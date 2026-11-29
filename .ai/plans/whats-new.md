@@ -169,6 +169,19 @@ Rules that go with the table:
       current version as seen, which clears the badge. Fresh installs record the version without a badge.
 - [ ] Edit mode, shown only when `tile-edit` is in the account's features: hold to select, size handle, drag with
       slots, pack upward, Done, Reset. Layout saved in `UserDefaults`.
+      - [x] First cut (2026-11-30, branch `start-tiles-today-layout`, not compiled locally): `TileLibrary.swift`
+        holds the library, the saved layout (`TileLayoutStore`, checked on load), the packing and the edit model.
+        Entered from Settings ("Edit start screen", testers only), not by holding a tile: holding Go starts a run,
+        and the hold gesture on buttons needs trying on a phone first. Tap selects, the handle steps through sizes,
+        drag moves within or between the zones with a dashed slot, Done and Reset in a bar across the top. While
+        editing, every tile shows, the ones hidden today faded (Create without "create-groups", no crew, nothing
+        nearby as a sample event tile).
+      - [x] Server: `tile-edit` in `Features.All`; admin label "Tile editing".
+      - [ ] Sizes offered so far are only those with a look built: Help, Account, Settings 1x1 and 2x2; Crew 6x1; Go
+        4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
+        for their looks.
+      - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
+      - [ ] VoiceOver: select and "Change size" work; moving a tile has no VoiceOver action yet.
 - [ ] Saved layouts handle the Event tile coming and going: when it's missing it leaves no hole (the grid packs);
       when it appears it goes in its starting-layout place (under Go), or the first free space if that's taken.
 

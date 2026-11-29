@@ -7,6 +7,9 @@ import UserNotifications
 /// (initials, crew name, blocked users, sign out) lives in `AuthSheet` instead.
 struct SettingsSheet: View {
     @Bindable var location: LocationManager
+    /// Puts the start screen into edit mode. Given only from the start screen, and only to testers (the
+    /// "tile-edit" feature); nil hides the row.
+    var onEditTiles: (() -> Void)? = nil
 
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var testNotificationSentAt: Date?
@@ -26,6 +29,16 @@ struct SettingsSheet: View {
                         DotSizePicker(selection: $location.mapDotSize, initials: location.runnerName)
                     }
                     .padding(.vertical, 4)
+                }
+                if let onEditTiles {
+                    Section {
+                        Button("Edit start screen") {
+                            dismiss()
+                            onEditTiles()
+                        }
+                    } footer: {
+                        Text("Move and resize the start screen's tiles. The layout is kept on this phone.")
+                    }
                 }
                 notificationsSection
                 if showsDeveloperSection {

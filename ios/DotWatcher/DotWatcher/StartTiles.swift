@@ -1,8 +1,8 @@
 import SwiftUI
 
-// The start screen's tiles: a 6-wide grid of squares, in the starting layout from .ai/plans/whats-new.md (today's
-// start screen, with the header's Help, Account and Settings icons moved into 1x1 tiles). Mock-up:
-// .ai/mockups/start-tiles.html. Edit mode and the What's new tile come later.
+// The start screen's tiles: a 6-wide grid of squares (.ai/plans/whats-new.md; mock-up .ai/mockups/start-tiles.html),
+// the small tiles' views, and edit mode on a tile. Which tiles exist, their sizes and the saved layout are in
+// `TileLibrary.swift`. The What's new tile comes later.
 
 /// Where a tile sits on the grid, in squares: column `x` (0 to 5) and row `y` from the top, `w` across and `h` down.
 struct TileSpan: Equatable {
@@ -117,10 +117,13 @@ struct StartTileGrid: Layout {
     }
 }
 
-/// A 1x1 tile: an icon only, on a slightly darker cream than Join and Create, with no frame. Its spoken label is
-/// the only text, so it is required.
+/// A small tile (Help, Account, Settings) on a slightly darker cream than Join and Create, with no frame. At 1x1
+/// it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the corner with the
+/// label and `line` along the bottom.
 struct IconTile<Icon: View>: View {
     let label: String
+    var line: String? = nil
+    var large = false
     var badge = 0
     let action: () -> Void
     @ViewBuilder let icon: () -> Icon
@@ -128,17 +131,99 @@ struct IconTile<Icon: View>: View {
     var body: some View {
         let colors = SignColors.current
         Button(action: action) {
-            icon()
-                .foregroundStyle(colors.altFg)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(colors.altBg.overlay(colors.altFg.opacity(0.08)))
-                .contentShape(Rectangle())
+            Group {
+                if large {
+                    VStack(alignment: .leading, spacing: 2) {
+                        icon()
+                        Spacer(minLength: 4)
+                        Text(label)
+                            .font(SignFont.font(size: 20))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        if let line {
+                            Text(line)
+                                .font(SignFont.font(size: 12))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                } else {
+                    icon()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .foregroundStyle(colors.altFg)
+            .background(colors.altBg.overlay(colors.altFg.opacity(0.08)))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) {
             if badge > 0 { TileBadge(count: badge).offset(x: 7, y: -7) }
         }
         .accessibilityLabel(label)
+    }
+}
+
+/// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it (the
+/// copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
+/// view), and the selected tile gets an orange frame and a round handle that steps through its sizes. Outside edit
+/// mode the tile is left alone.
+struct EditableTile: ViewModifier {
+    let tile: ShownTile
+    let model: StartTilesModel
+
+    func body(content: Content) -> some View {
+        if model.isEditing {
+            let spec = TileLibrary.spec(tile.kind)
+            let isSelected = model.selected == tile.kind
+            let isDragged = model.drag?.tile.id == tile.id
+            content
+                .allowsHitTesting(false)
+                .opacity(isDragged ? 0.25 : 1)
+                .overlay {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { model.selected = isSelected ? nil : tile.kind }
+                            .gesture(
+                                DragGesture(minimumDistance: 6, coordinateSpace: .named(StartTilesModel.space))
+                                    .onChanged { value in
+                                        model.dragChanged(
+                                            tile, frame: proxy.frame(in: .named(StartTilesModel.space)),
+                                            translation: value.translation
+                                        )
+                                    }
+                                    .onEnded { _ in model.dragEnded() }
+                            )
+                    }
+                }
+                .overlay {
+                    if isSelected { Rectangle().strokeBorder(SignPalette.orange, lineWidth: 3) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isSelected, spec.sizes.count > 1 {
+                        Button { model.cycleSize(of: tile.kind) } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(Circle().fill(SignPalette.orange))
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: 10, y: 10)
+                        .accessibilityLabel("Change size")
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(spec.name), \(tile.span.w) by \(tile.span.h)")
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { model.selected = isSelected ? nil : tile.kind }
+                .accessibilityAction(named: "Change size") { model.cycleSize(of: tile.kind) }
+        } else {
+            content
+        }
     }
 }
 
