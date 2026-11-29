@@ -37,6 +37,9 @@ struct CasualPosition: Decodable {
     /// The account's display name (its initials), for the letters on the dot. `runnerName` can be a crew nickname, which
     /// would be cut down to its first two letters. Absent from older servers.
     let displayName: String?
+    /// Shown because the person shares a group with you, not because they're crew: drawn faint. Absent
+    /// (false) from older servers and for crew.
+    let inGroup: Bool?
 }
 
 /// Someone who is not in your crew: a position and nothing else, so there is no name or id to show.
@@ -194,7 +197,7 @@ final class CasualStore {
         people = everyone
         nearby = live.nearby ?? []
         groupAreas = live.groupAreas ?? []
-        crewOut = everyone.filter { $0.isSelf != true }.count
+        crewOut = everyone.filter { $0.isSelf != true && $0.inGroup != true }.count
         await syncRoutes(live.routes ?? [], selfName: everyone.first { $0.isSelf == true }?.runnerName)
     }
 

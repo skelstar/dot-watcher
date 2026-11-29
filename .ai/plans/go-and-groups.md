@@ -391,6 +391,9 @@ Built from mock-up 0a.
       name) for active nearby groups that ask for an entry code, within 5 km, to "groups" accounts while out.
       Not the organiser's own (already drawn), not across a block, and never for groups without a code (their
       meeting point stays secret). Drawn as the same yellow spot. Tested on the iOS simulator; Android by CI.
+- [x] Group members who aren't crew drawn faint on the Go map (both phones): positions carry `inGroup`; the pin
+      and the people chip use a pale, solid version of the colour with the initials in the full colour. Crew
+      stay bright. Group members no longer count in "N of your crew is out now" or fire crew alerts.
 - [ ] Start screen redesign (as Android).
 
 ### Step 3 — Groups as their own thing; rules; events as run slices

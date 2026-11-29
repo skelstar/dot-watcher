@@ -58,6 +58,21 @@ public class GroupsCasualTests
     }
 
     [Fact]
+    public async Task GroupMembers_AreMarkedInGroup_AndTheViewerIsNot()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (alice, bob, _) = await GroupOfTwoAsync(client);
+        await GoAsync(client, bob.AccessToken, FarLatitude);
+        await GoAsync(client, alice.AccessToken, HereLatitude);
+
+        var positions = (await GetLiveAsync(client, alice.AccessToken)).Positions.Select(p => p[0]).ToList();
+
+        Assert.True(Assert.Single(positions, p => p.RunnerName == "Bobby").InGroup);
+        Assert.False(Assert.Single(positions, p => p.IsSelf).InGroup);
+    }
+
+    [Fact]
     public async Task WithoutTheFeature_GroupMembersAreNotNamed()
     {
         using var factory = new DotWatcherApiFactory { EnabledForAll = [Features.Crew, Features.Casual] };
@@ -167,7 +182,9 @@ public class GroupsCasualTests
             Assert.Equal(HttpStatusCode.OK, settings.StatusCode);
         }
 
-        Assert.Equal(new[] { "Bobby" }, (await GetLiveAsync(client, alice.AccessToken)).Participants);
+        var live = await GetLiveAsync(client, alice.AccessToken);
+        Assert.Equal(new[] { "Bobby" }, live.Participants);
+        Assert.True(live.Positions.Single()[0].InGroup);
     }
 
     [Fact]
@@ -201,6 +218,8 @@ public class GroupsCasualTests
 
         // Bob's crew label is his account's display name ("BO"), not the name he uses in the group.
         Assert.Equal(new[] { "BO" }, live.Participants);
+        // Crew first: drawn in their full colour, not as a group member.
+        Assert.False(live.Positions.Single()[0].InGroup);
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

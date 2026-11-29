@@ -53,9 +53,9 @@ class CrewOutTracker {
         /** A dot that drops out for a bad-signal stretch and comes back shouldn't alert twice. */
         val COOLDOWN: Duration = Duration.ofMinutes(30)
 
-        /** The crew on a Go run in one reply: not yourself, not crew in a named session. */
+        /** The crew on a Go run in one reply: not yourself, not crew in a named session, not group members. */
         fun outNames(positions: List<RunnerPosition>): Set<String> =
-            positions.filter { !it.isSelf && !it.inSession }.map { it.runnerName }.toSet()
+            positions.filter { !it.isSelf && !it.inSession && !it.inGroup }.map { it.runnerName }.toSet()
 
         /** "DW: Mia has joined", "DW: Mia and Sam have joined", "DW: Jo, Mia and Sam have joined". The "DW:" says
          *  whose alert it is on a watch, which shows the text but not the app's icon. */

@@ -13,6 +13,8 @@ struct MapPin: Identifiable {
     var isSelf = false
     /// In a named session: drawn with a padlock (Go only; a session's own members never are).
     var isLocked = false
+    /// In a group with the viewer but not crew: drawn in a faint version of their colour.
+    var isFaint = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
 }
@@ -209,6 +211,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                     label: pin.displayName,
                     size: pinSize,
                     isHighlighted: pin.isSelf,
+                    isFaint: pin.isFaint,
                     heading: pin.heading,
                     isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
                     isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,

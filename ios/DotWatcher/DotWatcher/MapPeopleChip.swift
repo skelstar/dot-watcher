@@ -9,6 +9,15 @@ import SwiftUI
 struct MapPerson: Identifiable, Hashable {
     let id: String
     var dotLabel: String? = nil
+    /// In a group with the viewer but not crew: drawn faint, as on the map.
+    var isFaint = false
+
+    /// The dot's fill and, for a faint dot, its letters (in the full colour).
+    func colors(me: String) -> (fill: Color, label: Color?) {
+        if id == me { return (RunnerColorPalette.currentUser, nil) }
+        let color = RunnerColorPalette.color(for: id)
+        return isFaint ? (RunnerColorPalette.faint(color), color) : (color, nil)
+    }
 }
 
 /// Up to four people as separate dots, you first, in the pins' colours; a dashed edge means no recent
@@ -44,7 +53,8 @@ struct MapPeopleChip: View {
                         label: person.dotLabel,
                         size: 34,
                         fontSize: 11,
-                        fillColor: person.id == me ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: person.id),
+                        fillColor: person.colors(me: me).fill,
+                        labelColor: person.colors(me: me).label,
                         isDisconnected: pin == nil || (age.map { $0 > MapPinAge.disconnectedAfter } ?? false)
                     )
                     .overlay(
@@ -125,7 +135,8 @@ struct MapPeopleSheet: View {
                                     label: person.dotLabel,
                                     size: 40,
                                     fontSize: 13,
-                                    fillColor: person.id == me ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: person.id),
+                                    fillColor: person.colors(me: me).fill,
+                                    labelColor: person.colors(me: me).label,
                                     isDisconnected: age == nil || (age ?? 0) > MapPinAge.disconnectedAfter
                                 )
                                 VStack(alignment: .leading, spacing: 2) {

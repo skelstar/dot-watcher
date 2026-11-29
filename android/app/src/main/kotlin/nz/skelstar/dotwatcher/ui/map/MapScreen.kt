@@ -136,6 +136,8 @@ fun MapScreen(
     nearby: List<NearbyDot> = emptyList(),
     /** Casual only: runners (by name) who are in a named session rather than out casually. */
     lockedRunners: Set<String> = emptySet(),
+    /** Casual only: runners (by name) shown because they share a group with the viewer, not as crew: drawn faint. */
+    faintRunners: Set<String> = emptySet(),
     /** The organiser of a nearby session: the range around the join location, drawn as a yellow spot. */
     joinRange: JoinRange? = null,
     /** Casual only: coded groups' join areas near the person, drawn like [joinRange]. */
@@ -357,7 +359,7 @@ fun MapScreen(
                     ceil(RING_STEPS * remainingMs / (interval * 1000.0)).toInt().coerceIn(0, RING_STEPS)
                 }
                 val specs = positions.associate {
-                    it.runnerName to pinSpecFor(it, currentUserName, now, ringStep, ownPaused, it.runnerName in lockedRunners)
+                    it.runnerName to pinSpecFor(it, currentUserName, now, ringStep, ownPaused, it.runnerName in lockedRunners, it.runnerName in faintRunners)
                 }
                 specs.values.distinctBy { it.key }.forEach { spec ->
                     if (currentStyle.getImage(spec.key) == null) {

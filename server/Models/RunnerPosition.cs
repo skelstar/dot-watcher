@@ -26,5 +26,9 @@ public record RunnerPosition(
     // RunnerName can be a crew nickname ("Sean" would be cut down to "SE").
     bool InSession = false,
     bool IsSelf = false,
-    string? DisplayName = null
+    string? DisplayName = null,
+    // Casual only: shown because the viewer shares an active group with them, not because they are crew.
+    // Phones draw these dots in a faint version of the colour. Left out when false.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool InGroup = false
 );

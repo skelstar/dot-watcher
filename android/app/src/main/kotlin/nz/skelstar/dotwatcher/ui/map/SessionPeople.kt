@@ -74,12 +74,14 @@ internal fun PersonDot(
     followed: Boolean = false,
     edge: Boolean = false,
     label: String? = null,
+    /** In a group with the viewer but not crew: a pale, solid fill with the letters in the full colour. */
+    faint: Boolean = false,
 ) {
-    val color = Color(
-        RunnerColorPalette.colorAt(
-            if (name == me) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(name)
-        )
-    )
+    val full = RunnerColorPalette.colorAt(
+        if (name == me) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(name)
+    ).toInt()
+    val isFaint = faint && name != me
+    val color = Color(full)
     val shape = CircleShape
     var dot = modifier.size(size).clip(shape)
     dot = if (noRecentPosition) {
@@ -87,13 +89,14 @@ internal fun PersonDot(
         // border needs a canvas and this is only a small dot.
         dot.background(Color.White).border(BorderStroke(2.dp, color), shape)
     } else {
-        dot.background(color).let { if (edge) it.border(BorderStroke(2.dp, Color.White), shape) else it }
+        dot.background(if (isFaint) Color(faintColor(full)) else color)
+            .let { if (edge) it.border(BorderStroke(2.dp, Color.White), shape) else it }
     }
     if (followed) dot = dot.border(BorderStroke(2.5.dp, Color.Black), shape)
     Box(modifier = dot, contentAlignment = Alignment.Center) {
         Text(
             text = initialsFor(label ?: name),
-            color = if (noRecentPosition) color else Color.White,
+            color = if (noRecentPosition || isFaint) color else Color.White,
             fontSize = (size.value * 0.32f).sp,
             fontWeight = FontWeight.Bold,
         )
@@ -120,6 +123,8 @@ internal fun MapPeopleChip(
     modifier: Modifier = Modifier,
     labels: Map<String, String> = emptyMap(),
     onBlock: ((String) -> Unit)? = null,
+    /** Names shown because they share a group with the viewer, not as crew: drawn faint. */
+    faint: Set<String> = emptySet(),
 ) {
     val now by rememberSecondClock()
     val overlapped = names.size > SEPARATE_DOT_LIMIT
@@ -152,6 +157,7 @@ internal fun MapPeopleChip(
                 followed = !overlapped && followed == name,
                 edge = overlapped,
                 label = labels[name],
+                faint = name in faint,
                 modifier = if (overlapped) {
                     Modifier
                 } else {
@@ -194,6 +200,7 @@ internal fun MapPeopleSheet(
     labels: Map<String, String> = emptyMap(),
     /** Asks to block someone; offered on everyone but you. Null on the Go map, which has no block. */
     onBlock: ((String) -> Unit)? = null,
+    faint: Set<String> = emptySet(),
 ) {
     val now by rememberSecondClock()
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -213,7 +220,7 @@ internal fun MapPeopleSheet(
                         .padding(horizontal = 24.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PersonDot(name = name, me = me, size = 40.dp, noRecentPosition = noPosition, label = labels[name])
+                    PersonDot(name = name, me = me, size = 40.dp, noRecentPosition = noPosition, label = labels[name], faint = name in faint)
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(if (name == me) "You" else name, style = MaterialTheme.typography.titleMedium)

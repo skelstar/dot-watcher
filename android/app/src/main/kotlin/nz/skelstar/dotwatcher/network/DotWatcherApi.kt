@@ -276,6 +276,9 @@ data class CasualPosition(
     /** The account's display name (its initials), for the letters on the dot. [runnerName] can be a crew
      *  nickname, which would be cut down to its first two letters. Absent from older servers. */
     val displayName: String? = null,
+    /** Shown because they share a group with you, not because they're crew: drawn faint. Absent (false)
+     *  from older servers and for crew. */
+    val inGroup: Boolean = false,
 )
 
 /** Someone who is not in your crew: a position and nothing else, so there is no name or id to show. */
@@ -350,6 +353,8 @@ data class RunnerPosition(
      *  and this account's own position. False in a session reply. Read by crew-out alerts. */
     val inSession: Boolean = false,
     val isSelf: Boolean = false,
+    /** Only in a Go post's reply: shown because they share a group with you, not as crew. No crew alert. */
+    val inGroup: Boolean = false,
 )
 
 /** A crash saved by [nz.skelstar.dotwatcher.crash.CrashReporter] and uploaded on the next launch.
