@@ -57,11 +57,13 @@ private func crewDot(for member: CrewMember, color: Color, size: CGFloat, ringed
 
 /// The slim "Your crew" row, the Crew tile on the start screen's grid (6x1): up to four faces, "+N" for the
 /// rest, and a count. Tapping opens the crew sheet. Draws nothing until the server has said it has
-/// crew, so an app running against an older server shows no trace of it. A 6x1 tile has no room for the status
-/// lines ("1 new person joined", "2 invites waiting"), so they show as a number badge on the corner and are read
-/// out as the row's value.
+/// crew, so an app running against an older server shows no trace of it. The status lines ("1 new person joined",
+/// "2 invites waiting") share one line under the title, and the corner badge is how many of the crew are out. The
+/// line under the tiles says the same in words, so the badge isn't read out.
 struct CrewRow: View {
     var crew: CrewStore
+    /// How many of the crew are out on Go; nil (no casual) or 0 shows no badge.
+    var crewOut: Int? = nil
 
     var body: some View {
         if crew.isAvailable {
@@ -100,6 +102,12 @@ struct CrewRow: View {
                             Text(summary.meta)
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
+                        } else if !notes.isEmpty {
+                            // One line, so the 6x1 tile only grows by a few points when there is news.
+                            Text(notes.joined(separator: " · "))
+                                .font(.app(.caption, weight: .semibold))
+                                .foregroundStyle(Color.accentColor)
+                                .lineLimit(1)
                         }
                     }
                     Spacer()
@@ -116,10 +124,8 @@ struct CrewRow: View {
             }
             .buttonStyle(.plain)
             .overlay(alignment: .topTrailing) {
-                let count = crew.newMemberIds.count + crew.pendingInvites
-                if count > 0 { TileBadge(count: count).offset(x: 7, y: -7) }
+                if let crewOut, crewOut > 0 { TileBadge(count: crewOut).offset(x: 7, y: -7) }
             }
-            .accessibilityValue(notes.joined(separator: ", "))
             .accessibilityHint("Opens your crew")
         }
     }

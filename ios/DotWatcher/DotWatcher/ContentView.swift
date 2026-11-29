@@ -411,7 +411,7 @@ struct ContentView: View {
             }
             .tile(x: 5, y: 1, w: 1, h: 1)
             if crew.isAvailable {
-                CrewRow(crew: crew)
+                CrewRow(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil)
                     .tile(x: 0, y: 2, w: 6, h: 1)
             }
         }

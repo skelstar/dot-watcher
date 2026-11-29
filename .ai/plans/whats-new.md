@@ -26,8 +26,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
     edge, centred in between. When 4 squares are too narrow (small phones, large text) it steps down a text size;
   - a row of 1x1 tiles right under the wordmark, pushed to the right like today's header icons: What's new, Help,
     Account, Settings. These replace the account, gear and help icons in the header;
-  - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") don't fit
-    at 6x1, so they become a number badge on its corner, and VoiceOver reads them as the row's value;
+  - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") share one
+    line under the title, and its corner badge is how many of the crew are out;
   - a flexible gap;
   - pinned to the bottom, as today: the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
@@ -97,7 +97,7 @@ this table together.
 | Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". |
 | Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", "Profile and sign-in". |
 | Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
-| Crew | top | x0 y2 | 1x1, 2x2, 4x2, **6x1** | 1x1: people icon. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron). Badge at every size: new people plus waiting invites. |
+| Crew | top | x0 y2 | 1x1, 2x2, 4x2, **6x1** | 1x1: people icon. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). Below 6x1 the new-people and invites news is only in the crew sheet. |
 | Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; 6x2 and 6x3 have the sand bar. Hold to start at every size. Badge: crew out. |
 | Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). Not its own entry in the saved layout. |
 | Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
@@ -116,6 +116,8 @@ Rules that go with the table:
   unknown tiles are dropped, new tiles (from an update) go to their starting spot or the first free space, and a size
   that's no longer in the table goes back to the starting size.
 - **Rows are at least square**, as in Layout: a look that needs more height than its squares grows its bottom row.
+- **Small phones keep small squares.** On a 320pt-wide phone (iPhone SE) a 1x1 tile is about 41pt, a little under
+  Apple's suggested 44pt tap target. Accepted (2026-11-30): the grid doesn't grow its squares to 44pt.
 
 ---
 
@@ -183,9 +185,5 @@ Rules that go with the table:
 - How many recent versions the list shows when nothing is new (proposed: the last five).
 - Where Help leads today, and whether it stays as it is behind the new tile. (Today iOS opens a help sheet; Android's
   help icon does nothing.)
-- Crew's badge: the library uses new people plus waiting invites at every size, since crew out shows on Go. The
-  mock-up's 1x1 Crew showed crew out instead. Which one?
-- 1x1 tiles on a 320pt-wide phone (iPhone SE) are about 41pt, under the 44pt Apple suggests for a tap target. Accept
-  it, or let the grid's squares grow to 44pt and the screen scroll?
 - Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.
