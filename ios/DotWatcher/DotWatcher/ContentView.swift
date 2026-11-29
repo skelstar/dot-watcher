@@ -317,60 +317,72 @@ struct ContentView: View {
 
     // MARK: - Header
 
-    private var headerSection: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 2) {
-                    Text("d")
-                        .font(.app(.largeTitle, weight: .bold))
-                    if location.isAuthenticated, !location.runnerName.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Button {
-                            nameInput = location.runnerName
-                            showNameEntry = true
-                        } label: {
-                            // With a server palette the dot is the Go colour and the initials the sign background.
-                            Text(location.runnerName.uppercased())
-                                .font(.app(.callout, weight: .bold))
-                                .foregroundStyle(AppliedPalette.shared.colors?.altBg ?? .white)
-                                .frame(width: 38, height: 38)
-                                .background(Circle().fill(AppliedPalette.shared.colors?.goBg ?? RunnerColorPalette.currentUser))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Edit your name")
-                    } else {
-                        Text("o")
-                            .font(.app(.largeTitle, weight: .bold))
+    /// The wordmark and version, lined up the way its tile says (see `TileSpan.horizontalAlignment`). At its own size
+    /// when the tile is wide enough; on a narrow phone or at a large text size, the next size down that fits.
+    private func headerSection(alignment: HorizontalAlignment) -> some View {
+        ViewThatFits(in: .horizontal) {
+            wordmark(.largeTitle, dot: 38, alignment: alignment)
+            wordmark(.title, dot: 32, alignment: alignment)
+            wordmark(.title2, dot: 28, alignment: alignment)
+        }
+    }
+
+    private func wordmark(_ style: Font.TextStyle, dot: CGFloat, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            HStack(spacing: 2) {
+                Text("d")
+                    .font(.app(style, weight: .bold))
+                if location.isAuthenticated, !location.runnerName.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button {
+                        nameInput = location.runnerName
+                        showNameEntry = true
+                    } label: {
+                        // With a server palette the dot is the Go colour and the initials the sign background.
+                        Text(location.runnerName.uppercased())
+                            .font(.app(.callout, weight: .bold))
+                            .foregroundStyle(AppliedPalette.shared.colors?.altBg ?? .white)
+                            .frame(width: dot, height: dot)
+                            .background(Circle().fill(AppliedPalette.shared.colors?.goBg ?? RunnerColorPalette.currentUser))
                     }
-                    Text("t-watchr")
-                        .font(.app(.largeTitle, weight: .bold))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit your name")
+                } else {
+                    Text("o")
+                        .font(.app(style, weight: .bold))
                 }
-                // The version and the palette's name, which is the release name for now. No build number or commit.
-                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-                let paletteName = AppliedPalette.shared.colors?.name
-                if version != nil || paletteName != nil {
-                    Text([version.map { "v\($0)" }, paletteName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.app(.caption2))
-                        .foregroundStyle(location.debugForceUltraConstrained ? Color.orange : Color(.tertiaryLabel))
-                        .contentShape(Rectangle())
-                        .onTapGesture { registerVersionTap() }
-                }
+                Text("t-watchr")
+                    .font(.app(style, weight: .bold))
             }
-            Spacer()
+            .fixedSize()
+            // The version and the palette's name, which is the release name for now. No build number or commit.
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            let paletteName = AppliedPalette.shared.colors?.name
+            if version != nil || paletteName != nil {
+                Text([version.map { "v\($0)" }, paletteName].compactMap { $0 }.joined(separator: " · "))
+                    .font(.app(.caption2))
+                    .foregroundStyle(location.debugForceUltraConstrained ? Color.orange : Color(.tertiaryLabel))
+                    .contentShape(Rectangle())
+                    .onTapGesture { registerVersionTap() }
+            }
         }
     }
 
     // MARK: - Tiles
 
-    /// The top of the start screen's grid, which scrolls: the wordmark and version as a 6x1 tile with no background
+    /// The top of the start screen's grid, which scrolls: the wordmark and version as a 4x1 tile with no background
     /// (its row grows to fit it), the 1x1 row (where the header's icons were) pushed to the right like they were, then
     /// Crew as a 6x1 strip. What's new takes column 2 of the 1x1 row once it is built.
     private var topTiles: some View {
-        StartTileGrid {
+        let wordmarkSpan = TileSpan(x: 0, y: 0, w: 4, h: 1)
+        return StartTileGrid {
             // The 8pt under it keeps the 16pt the header had above the icons, with the grid's 8pt gap.
-            headerSection
+            headerSection(alignment: wordmarkSpan.horizontalAlignment)
                 .padding(.bottom, 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .tile(x: 0, y: 0, w: 6, h: 1)
+                .frame(
+                    maxWidth: .infinity, maxHeight: .infinity,
+                    alignment: Alignment(horizontal: wordmarkSpan.horizontalAlignment, vertical: .top)
+                )
+                .tile(wordmarkSpan)
             IconTile(label: "Help", action: { showHelp = true }) {
                 Text("?")
                     .font(SignFont.font(size: 26))

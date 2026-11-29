@@ -10,6 +10,14 @@ struct TileSpan: Equatable {
     var y: Int
     var w: Int
     var h: Int
+
+    /// How content that doesn't fill its tile (the wordmark) lines up across it: on the left at the grid's left edge,
+    /// on the right at its right edge, centred anywhere between (a 4-wide tile at column 1).
+    var horizontalAlignment: HorizontalAlignment {
+        if x == 0 { return .leading }
+        if x + w == StartTileGrid.columns { return .trailing }
+        return .center
+    }
 }
 
 private struct TileSpanKey: LayoutValueKey {
@@ -19,7 +27,11 @@ private struct TileSpanKey: LayoutValueKey {
 extension View {
     /// Places this view on a `StartTileGrid`. Apply it last, after any other modifiers on the tile.
     func tile(x: Int, y: Int, w: Int, h: Int) -> some View {
-        layoutValue(key: TileSpanKey.self, value: TileSpan(x: x, y: y, w: w, h: h))
+        tile(TileSpan(x: x, y: y, w: w, h: h))
+    }
+
+    func tile(_ span: TileSpan) -> some View {
+        layoutValue(key: TileSpanKey.self, value: span)
     }
 }
 
