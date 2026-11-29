@@ -2,7 +2,7 @@
 
 *DotWatcher — plan, November 2026*
 
-Goal: rebuild the start screen as a grid of tiles under the dot-watchr wordmark (Tiles B in the mock-up), add a
+Goal: rebuild the start screen as a grid of tiles under the dot-watchr wordmark, starting in today's layout, add a
 What's new tile that lists the changes since the version the phone last ran, and let testers rearrange and resize the
 tiles. Mock-ups: [`.ai/mockups/start-tiles.html`](../mockups/start-tiles.html) (Today vs Tiles A vs Tiles B) and
 [`.ai/mockups/whats-new.html`](../mockups/whats-new.html) (the list the tile opens). Related:
@@ -17,12 +17,24 @@ nothing below is verified locally. Nothing in this plan is built yet.
 ## Decisions taken
 
 ### Layout
-- **Tiles B is the layout.** The wordmark is the hero. Every tile, Go included, sits right under it on a 6-wide grid of
-  squares: 2x2 Crew (with faces), Join and Create; then a row of 1x1 tiles (What's new, Help, Account, Settings);
-  then Go at 6x3.
+- **The starting layout looks like today's start screen** (decided 2026-11-30, replacing Tiles B as the default).
+  Everything sits on the 6-wide grid of squares, in today's order:
+  - the wordmark and version, as now (not a tile);
+  - a row of 1x1 tiles right under the wordmark, pushed to the right like today's header icons: What's new, Help,
+    Account, Settings. These replace the account, gear and help icons in the header;
+  - Crew as a 6x1 strip (today's crew row);
+  - the group cards, as today, until the group sign ([`group-sign.md`](group-sign.md)) lands;
+  - a flexible gap;
+  - pinned to the bottom, as today: Go at 6x3 (or "Back to the map" while out), any Event tiles at 6x2, then Join and
+    Create at 6x1.
+- **Two zones, as today.** The top zone (icon row, Crew, group cards) scrolls and packs upward. The bottom zone (Go,
+  Event, Join, Create) stays pinned above the home indicator and packs downward. The gap between them is whatever is
+  left. In edit mode a tile can be dragged from one zone to the other.
+- **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
 - **1x1 tiles are icon only.** Bigger tiles add a title and a short line.
 - **Badges are number only.** Navy over the corner on light tiles, sand inside Go. Go shows how many of your crew are out.
-- **Event tile.** Orange, shown above Go when an event is nearby. Allowed sizes 4x2 or 6x2.
+- **Event tile.** Orange, shown under Go (where today's nearby signs are) when an event is nearby. Allowed sizes 4x2 or
+  6x2.
 - **Light only**, matching #347 (the first cut drops the Appearance setting).
 
 ### Account and Settings
@@ -49,15 +61,15 @@ nothing below is verified locally. Nothing in this plan is built yet.
 
 ### Editing the layout
 - **Editing ships, but only for testers.** It sits behind a per-account feature flag, `tile-edit`. Everyone else gets
-  the fixed Tiles B layout.
+  the fixed starting layout (today's look).
 - **The layout is saved on the phone only**, not on the account. It is lost on reinstall or a new phone; that is
   acceptable for a small, low-stakes setting. Syncing it to the account can come later if anyone asks.
 - **Interaction as in the mock-up.** Press and hold a tile (or tap Edit tiles) to enter edit mode and select it. A round
   handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
   spot is highlighted. Tiles that are covered move to the first free space and the grid packs upward. Done (or a tap
-  on empty space) finishes. Reset puts Tiles B back.
-- **Allowed sizes:** What's new, Help, Account and Settings 1x1 or 2x2. Crew, Join and Create 1x1, 2x2 or 4x2. Go 2x2, 4x2, 6x2
-  or 6x3. Event 4x2 or 6x2.
+  on empty space) finishes. Reset puts the starting layout (today's look) back.
+- **Allowed sizes:** What's new, Help, Account and Settings 1x1 or 2x2. Crew, Join and Create 1x1, 2x2, 4x2 or 6x1
+  (6x1 added so the starting layout can match today). Go 2x2, 4x2, 6x2 or 6x3. Event 4x2 or 6x2.
 - **The flag gates only the editing.** The layout never leaves the phone, so the server has nothing to block. Hiding
   the controls is the whole gate.
 - **Signed-out users never get edit mode**, because the flag belongs to an account.
@@ -100,7 +112,9 @@ nothing below is verified locally. Nothing in this plan is built yet.
 
 ## iOS
 
-- [ ] Tiles B start screen in SwiftUI, replacing today's start buttons in `ContentView.swift`. Uses the remote palette.
+- [ ] Tile start screen in SwiftUI, starting in today's layout (see Layout), replacing today's header icons and start
+      signs in `ContentView.swift`. Uses the remote palette. Account's tile shows signed out too (it opens sign-in);
+      today's header hides the account icon when signed out.
 - [ ] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
       signed out.
 - [ ] Badges: crew-out count on Go, counts on other tiles where the mock-up shows them.
@@ -111,7 +125,7 @@ nothing below is verified locally. Nothing in this plan is built yet.
 - [ ] Edit mode, shown only when `tile-edit` is in the account's features: hold to select, size handle, drag with
       slots, pack upward, Done, Reset. Layout saved in `UserDefaults`.
 - [ ] Saved layouts handle the Event tile coming and going: when it's missing it leaves no hole (the grid packs);
-      when it appears it goes in its Tiles B place, or the first free space if that's taken.
+      when it appears it goes in its starting-layout place (under Go), or the first free space if that's taken.
 
 ## Android
 
@@ -122,7 +136,12 @@ nothing below is verified locally. Nothing in this plan is built yet.
 
 ## Open questions
 
-- Losing the flag: keep the tester's saved layout (proposed) or reset to Tiles B?
+- Losing the flag: keep the tester's saved layout (proposed) or reset to the starting layout?
 - How many recent versions the list shows when nothing is new (proposed: the last five).
-- Where Help leads today, and whether it stays as it is behind the new tile.
+- Where Help leads today, and whether it stays as it is behind the new tile. (Today iOS opens a help sheet; Android's
+  help icon does nothing.)
+- Height of the 6x1 tiles. On a 390pt-wide phone a square is about 53pt, but today's Join and Create signs are about
+  76pt tall (title, subtitle, icon). At 6x1 they are shorter than today unless the sign text is tightened. Go at 6x3
+  (about 175pt) is close to today's 180pt.
+- Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.
