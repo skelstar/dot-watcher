@@ -5,7 +5,7 @@ namespace DotWatcher.Server;
 /// <summary>Names of the features that can be switched on per account. See .ai/plans/crew-feature-flag.md.</summary>
 public static class Features
 {
-    public static readonly IReadOnlyList<string> All = [Crew, Casual, Events, Groups, CreateGroups];
+    public static readonly IReadOnlyList<string> All = [Crew, Casual, Events, Groups, CreateGroups, TileEdit];
 
     public const string Crew = "crew";
     public const string Casual = "casual";
@@ -19,6 +19,10 @@ public static class Features
     // should be able to make one, so a "groups" account also needs this to create (the phones hide Create
     // without it). Accounts without "groups" create sessions as before. Per account: off until granted.
     public const string CreateGroups = "create-groups";
+
+    // Testers may move and resize the start screen's tiles (see .ai/plans/whats-new.md, "Editing the layout").
+    // The layout stays on the phone; the server only says who sees the edit controls. Per account: off until granted.
+    public const string TileEdit = "tile-edit";
 }
 
 /// <summary>
