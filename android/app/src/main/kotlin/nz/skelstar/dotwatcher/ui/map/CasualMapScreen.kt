@@ -84,6 +84,7 @@ fun CasualMapScreen(
     val context = LocalContext.current
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
     var locked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var inGroup by remember { mutableStateOf<Set<String>>(emptySet()) }
     var nearby by remember { mutableStateOf<List<NearbyDot>>(emptyList()) }
     var showPeople by remember { mutableStateOf(false) }
     /** This person's runner name as the server sends it (their own row), for the chip's "you". */
@@ -137,6 +138,7 @@ fun CasualMapScreen(
             )
         }
         locked = everyone.filter { it.inSession }.map { it.runnerName }.toSet()
+        inGroup = everyone.filter { it.inGroup }.map { it.runnerName }.toSet()
         nearby = live.nearby
 
         val refs = live.routes.orEmpty()
@@ -287,6 +289,7 @@ fun CasualMapScreen(
             positions = positions,
             followed = followedRunner,
             labels = peopleLabels,
+            faint = inGroup,
             onSelect = { name ->
                 showPeople = false
                 followedRunner = name
@@ -327,6 +330,7 @@ fun CasualMapScreen(
             ownPaused = pausedForBattery,
             nearby = nearby,
             lockedRunners = locked,
+            faintRunners = inGroup,
             routes = routeLines,
             joinRange = ownedGroupJoinRange(groupsState?.joined.orEmpty(), organiserActions),
             routeFocus = routeFocus,
@@ -416,6 +420,7 @@ fun CasualMapScreen(
                 followed = followedRunner,
                 countLabel = "You and ${peopleNames.size - 1} crew out",
                 labels = peopleLabels,
+                faint = inGroup,
                 onFollow = ::toggleFollow,
                 onShowAll = { showPeople = true },
                 modifier = Modifier

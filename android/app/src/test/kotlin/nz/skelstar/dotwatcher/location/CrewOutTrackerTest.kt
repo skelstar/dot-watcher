@@ -69,6 +69,17 @@ class CrewOutTrackerTest {
     }
 
     @Test
+    fun `group members who aren't crew never count`() {
+        val out = CrewOutTracker.outNames(
+            listOf(
+                RunnerPosition(runnerName = "RUA", latitude = 0.0, longitude = 0.0, timestamp = "2026-11-29T08:00:00Z", inGroup = true),
+                RunnerPosition(runnerName = "MIA", latitude = 0.0, longitude = 0.0, timestamp = "2026-11-29T08:00:00Z"),
+            ),
+        )
+        assertEquals(setOf("MIA"), out)
+    }
+
+    @Test
     fun `titles`() {
         assertEquals("DW: Mia has joined", CrewOutTracker.title(listOf("Mia")))
         assertEquals("DW: Mia and Sam have joined", CrewOutTracker.title(listOf("Mia", "Sam")))

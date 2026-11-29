@@ -12,6 +12,8 @@ struct RunnerCircle: View {
     /// Overrides the circle's fill color (and switches the label to white for contrast).
     /// Defaults to the usual accent/gray behavior driven by `isHighlighted`.
     var fillColor: Color?
+    /// Overrides the label's colour (white on `fillColor` otherwise): the full colour on a faint fill.
+    var labelColor: Color?
     /// When true, renders a dashed outline with a transparent fill instead of `fillColor` —
     /// signals this runner hasn't sent a position in a while (see `MapPinAge.disconnectedAfter`).
     /// The initials stay visible, colored with `fillColor`, so who-is-who is still readable.
@@ -45,7 +47,7 @@ struct RunnerCircle: View {
             }
             Text(RunnerCircle.initials(for: label ?? name))
                 .font(.app(size: fontSize ?? size * 0.3, weight: .bold))
-                .foregroundStyle(isDisconnected ? color : (fillColor != nil || isHighlighted ? .white : .primary))
+                .foregroundStyle(isDisconnected ? color : (labelColor ?? (fillColor != nil || isHighlighted ? .white : .primary)))
         }
     }
 }

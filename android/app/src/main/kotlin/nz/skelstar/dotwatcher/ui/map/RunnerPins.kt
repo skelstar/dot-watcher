@@ -65,8 +65,11 @@ data class PinSpec(
     val paused: Boolean = false,
     /** In a named session rather than out casually: a small padlock on the dot. */
     val locked: Boolean = false,
+    /** In a group with the viewer but not crew: a pale, solid version of the colour, with the initials
+     *  in the full colour. Crew keep the bright fill. */
+    val faint: Boolean = false,
 ) {
-    val key: String get() = "pin|$label|$colorIndex|${state.ordinal}|$satellite|${ringStep ?: -1}|$paused|$locked"
+    val key: String get() = "pin|$label|$colorIndex|${state.ordinal}|$satellite|${ringStep ?: -1}|$paused|$locked|$faint"
 }
 
 /** The 1–2 letter tag drawn on a dot. Accounts are meant to carry 2-letter initials, but older
@@ -91,6 +94,7 @@ fun pinSpecFor(
     ringStep: Int?,
     ownPaused: Boolean = false,
     locked: Boolean = false,
+    faint: Boolean = false,
 ): PinSpec {
     val isMe = position.runnerName == currentUserName
     val age = if (isMe) null else runCatching {
@@ -110,7 +114,14 @@ fun pinSpecFor(
         ringStep = if (isMe && !ownPaused) ringStep else null,
         paused = isMe && ownPaused,
         locked = locked,
+        faint = faint && !isMe,
     )
+}
+
+/** A pale but solid version of [color] (ARGB), 60% of the way to white: group members who aren't crew. */
+fun faintColor(color: Int): Int {
+    fun lift(channel: Int) = channel + ((255 - channel) * 0.6f).toInt()
+    return (0xFF shl 24) or (lift((color shr 16) and 0xFF) shl 16) or (lift((color shr 8) and 0xFF) shl 8) or lift(color and 0xFF)
 }
 
 private const val SATELLITE_PATH = "M4 4l5 5M15 15l5 5M9 9l6 6M13 5a6 6 0 0 1 6 6M13 1a10 10 0 0 1 10 10M3 21l4-4"
@@ -131,7 +142,8 @@ fun pinBitmap(spec: PinSpec, density: Float): Bitmap {
     val textColor: Int
     when (spec.state) {
         PinState.Live -> {
-            canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            val fill = if (spec.faint && !spec.paused) faintColor(color) else color
+            canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = fill })
             val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = dp(3f)
@@ -150,7 +162,7 @@ fun pinBitmap(spec: PinSpec, density: Float): Bitmap {
                 val oval = RectF(cx - r, cy - r, cx + r, cy + r)
                 canvas.drawArc(oval, -90f, 360f * step.coerceIn(0, RING_STEPS) / RING_STEPS, false, border)
             }
-            textColor = 0xFFFFFFFF.toInt()
+            textColor = if (spec.faint && !spec.paused) color else 0xFFFFFFFF.toInt()
         }
         PinState.Stale -> {
             val fade = 140

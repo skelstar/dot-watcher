@@ -17,6 +17,9 @@ struct RunnerMapPin: View {
     var label: String?
     var size: CGFloat = 36
     var isHighlighted: Bool = false
+    /// Someone in a group with you who isn't crew: a pale, solid version of their colour, with the
+    /// initials in the full colour so they still read. Crew keep the bright fill.
+    var isFaint: Bool = false
     var heading: Double?
     var isStale: Bool = false
     var isDisconnected: Bool = false
@@ -38,6 +41,7 @@ struct RunnerMapPin: View {
     /// coloring. Also used for the chevron so it reads as part of the same dot instead of a
     /// separate white shape that's hard to see against light map backgrounds.
     private var dotColor: Color { isHighlighted ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: name) }
+    private var fillColor: Color { isFaint && !isHighlighted ? RunnerColorPalette.faint(dotColor) : dotColor }
 
     var body: some View {
         if isDisconnected {
@@ -46,7 +50,9 @@ struct RunnerMapPin: View {
             SleepPin(name: label ?? name, size: circleSize, color: dotColor)
         } else {
             ZStack {
-                RunnerCircle(name: name, label: label, size: circleSize, fontSize: size * 0.3, fillColor: dotColor)
+                RunnerCircle(
+                    name: name, label: label, size: circleSize, fontSize: size * 0.3, fillColor: fillColor,
+                    labelColor: isFaint && !isHighlighted ? dotColor : nil)
                 if let sendCountdown {
                     SendCountdownRing(remaining: sendCountdown, diameter: circleSize)
                 }

@@ -387,6 +387,9 @@ Built from mock-up 0a.
       `ownerDisplayName`). Run in the simulator.
 - [x] "Before you go" / "Who can see me" in a group, as Android (mock-up "Before you go · in a group" on the
       canvas): yellow circle and key in the picture, a line per group under My crew, no Hide my start area.
+- [x] Group members who aren't crew drawn faint on the Go map (both phones): positions carry `inGroup`; the pin
+      and the people chip use a pale, solid version of the colour with the initials in the full colour. Crew
+      stay bright. Group members no longer count in "N of your crew is out now" or fire crew alerts.
 - [ ] Start screen redesign (as Android).
 
 ### Step 3 — Groups as their own thing; rules; events as run slices
