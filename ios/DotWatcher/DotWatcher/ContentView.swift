@@ -278,7 +278,8 @@ struct ContentView: View {
                 EventSignButton(
                     eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
                     title: event.title, subtitle: event.subtitle, organiser: event.organiser,
-                    nudging: true
+                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+                    icon: .enter
                 ) {
                     nearbyCandidate = event
                 }

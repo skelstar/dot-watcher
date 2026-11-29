@@ -26,6 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -164,7 +167,7 @@ fun GroupSheet(
         ) {
             GroupInCard(group = group, isOut = isOut, time = time, onLeave = onLeave, organiser = organiser)
             error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Done") }
         }
     }
 }
@@ -231,8 +234,14 @@ fun GroupInCard(
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (organiser == null) {
-                TextButton(onClick = { confirmLeave = true }) {
-                    Text("Leave group", color = MaterialTheme.colorScheme.error)
+                // An outlined button in the error colour, so it reads as a button (as on iOS).
+                OutlinedButton(
+                    onClick = { confirmLeave = true },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    Text("Leave group")
                 }
             } else {
                 shownCode?.let { (label, code) ->
@@ -495,7 +504,7 @@ fun GroupsOnMapSheet(
                 )
             }
             error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Done") }
         }
     }
 }
