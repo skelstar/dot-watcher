@@ -1756,6 +1756,8 @@ struct RunnerPositionResponse: Codable {
     /// and this account's own position. Nil in a session reply.
     let inSession: Bool?
     let isSelf: Bool?
+    /// Only in a Go post's reply: shown because they share a group with you, not as crew. No crew alert.
+    let inGroup: Bool?
 
     var parsedTimestamp: Date? {
         positionTimestampParser.date(from: timestamp)

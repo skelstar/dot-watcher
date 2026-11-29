@@ -586,6 +586,7 @@ struct CasualMapScreen: View {
                     coordinate: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude),
                     heading: $0.heading,
                     isLocked: $0.inSession == true,
+                    isFaint: $0.inGroup == true,
                     timestamp: positionTimestampParser.date(from: $0.timestamp)
                 )
             }
@@ -619,6 +620,7 @@ struct CasualMapScreen: View {
             nearby: nearby,
             routes: casual.routeLines,
             joinRange: ownedGroupJoinRange(for: location),
+            otherJoinRanges: casual.groupJoinRanges,
             route: routeActions,
             // An organiser can drag the map and set their group's join location at the crosshair.
             crosshairActions: MapCrosshairAction.joinLocations(for: location),
@@ -711,7 +713,7 @@ struct CasualMapScreen: View {
     private var people: [MapPerson] {
         [MapPerson(id: location.runnerName)] + casual.people
             .filter { $0.isSelf != true }
-            .map { MapPerson(id: $0.runnerName, dotLabel: $0.displayName) }
+            .map { MapPerson(id: $0.runnerName, dotLabel: $0.displayName, isFaint: $0.inGroup == true) }
     }
 
     /// The same dot chip as the session map, without its block.

@@ -13,6 +13,8 @@ struct MapPin: Identifiable {
     var isSelf = false
     /// In a named session: drawn with a padlock (Go only; a session's own members never are).
     var isLocked = false
+    /// In a group with the viewer but not crew: drawn in a faint version of their colour.
+    var isFaint = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
 }
@@ -99,6 +101,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     var nearby: [MapPin] = []
     var routes: [[CLLocationCoordinate2D]] = []
     var joinRange: LinzJoinRange?
+    /// Coded groups' join areas near the person, drawn like `joinRange`.
+    var otherJoinRanges: [LinzJoinRange] = []
     /// nil hides the Route button.
     var route: RouteActions?
     /// What can be done at the map's centre. While the map is dragged off everyone (not fitting or following),
@@ -154,6 +158,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 markers: markers(at: context.date),
                 extraRoutes: routes,
                 joinRange: joinRange,
+                otherJoinRanges: otherJoinRanges,
                 camera: controller.camera,
                 onUserMovedCamera: { controller.userMovedCamera() },
                 onMarkerTap: handleMarkerTap,
@@ -206,6 +211,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                     label: pin.displayName,
                     size: pinSize,
                     isHighlighted: pin.isSelf,
+                    isFaint: pin.isFaint,
                     heading: pin.heading,
                     isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
                     isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,

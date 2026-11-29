@@ -49,7 +49,7 @@ final class CrewOutAlerts {
 
     /// Feed one successful Go post reply. Self and crew in a named session never count.
     func handle(positions: [RunnerPositionResponse], enabled: Bool, now: Date = Date()) {
-        let out = Set(positions.filter { $0.isSelf != true && $0.inSession != true }.map(\.runnerName))
+        let out = Set(positions.filter { $0.isSelf != true && $0.inSession != true && $0.inGroup != true }.map(\.runnerName))
         let fresh = tracker.update(out: out, now: now)
         guard enabled, !fresh.isEmpty else { return }
         post(names: fresh, trigger: nil)

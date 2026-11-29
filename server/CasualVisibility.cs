@@ -13,7 +13,8 @@ namespace DotWatcher.Server;
 /// <item>Group members (people the viewer shares an active group with, see .ai/plans/go-and-groups.md)
 /// are named at any distance too, but "My crew" doesn't apply to them: joining a group is the consent,
 /// and leaving it is the way out. Someone who is both crew and in the group keeps their crew label
-/// unless the crew rule hides them, and then appears under their group label.</item>
+/// unless the crew rule hides them, and then appears under their group label. Positions shown only
+/// because of a group carry <see cref="RunnerPosition.InGroup"/>, so phones can draw them fainter.</item>
 /// <item>Anyone else is an anonymous dot, only if both they and the viewer have the toggle on, they are
 /// within <see cref="NearbyRadiusMeters"/> of the viewer, and they are not within
 /// <see cref="StartFuzzMeters"/> of where their own run began (unless they turned
@@ -103,7 +104,7 @@ public static class CasualVisibility
             if (groupLabels is not null && groupLabels.TryGetValue(entry.UserId, out var groupLabel))
             {
                 participants.Add(groupLabel);
-                positions.Add([ToCasualPosition(entry, groupLabel, isSelf: false)]);
+                positions.Add([ToCasualPosition(entry, groupLabel, isSelf: false, inGroup: true)]);
                 AddRoute(entry, groupLabel);
                 continue;
             }
@@ -130,13 +131,14 @@ public static class CasualVisibility
     }
 
     /// <summary>The stored position, labelled for this viewer. RunnerName at rest is the account's initials.</summary>
-    private static RunnerPosition ToCasualPosition(CasualLiveEntry entry, string name, bool isSelf) =>
+    private static RunnerPosition ToCasualPosition(CasualLiveEntry entry, string name, bool isSelf, bool inGroup = false) =>
         entry.Position with
         {
             RunnerName = name,
             InSession = entry.InSession,
             IsSelf = isSelf,
             DisplayName = entry.Position.RunnerName,
+            InGroup = inGroup,
         };
 }
 
