@@ -208,7 +208,6 @@ struct ContentView: View {
             // bottom where a thumb reaches them.
             ScrollView {
                 VStack(spacing: 16) {
-                    headerSection
                     topTiles
                     if casual.isAvailable, !crew.members.isEmpty, let line = crewOutLine(casual.crewOut) {
                         Text(line)
@@ -362,16 +361,21 @@ struct ContentView: View {
 
     // MARK: - Tiles
 
-    /// The top of the start screen's grid, under the wordmark: the 1x1 row (where the header's icons were), pushed
-    /// to the right like they were, then Crew as a 6x1 strip. Scrolls with the wordmark. What's new takes column 2
-    /// of the first row once it is built.
+    /// The top of the start screen's grid, which scrolls: the wordmark and version as a 6x1 tile with no background
+    /// (its row grows to fit it), the 1x1 row (where the header's icons were) pushed to the right like they were, then
+    /// Crew as a 6x1 strip. What's new takes column 2 of the 1x1 row once it is built.
     private var topTiles: some View {
         StartTileGrid {
+            // The 8pt under it keeps the 16pt the header had above the icons, with the grid's 8pt gap.
+            headerSection
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .tile(x: 0, y: 0, w: 6, h: 1)
             IconTile(label: "Help", action: { showHelp = true }) {
                 Text("?")
                     .font(SignFont.font(size: 26))
             }
-            .tile(x: 3, y: 0, w: 1, h: 1)
+            .tile(x: 3, y: 1, w: 1, h: 1)
             // Who you are; signed out, the sign-in form. Editing the name stays on the initials dot in the wordmark.
             IconTile(label: "Account", action: { showAuth = true }) {
                 let initials = location.runnerName.trimmingCharacters(in: .whitespaces).uppercased()
@@ -387,16 +391,16 @@ struct ContentView: View {
                         .font(.system(size: 22, weight: .semibold))
                 }
             }
-            .tile(x: 4, y: 0, w: 1, h: 1)
+            .tile(x: 4, y: 1, w: 1, h: 1)
             // App preferences; the same sheet as the gear on the map rail.
             IconTile(label: "Settings", action: { showSettings = true }) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 22, weight: .semibold))
             }
-            .tile(x: 5, y: 0, w: 1, h: 1)
+            .tile(x: 5, y: 1, w: 1, h: 1)
             if crew.isAvailable {
                 CrewRow(crew: crew)
-                    .tile(x: 0, y: 1, w: 6, h: 1)
+                    .tile(x: 0, y: 2, w: 6, h: 1)
             }
         }
     }

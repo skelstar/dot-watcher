@@ -19,7 +19,9 @@ nothing below is verified locally. Nothing in this plan is built yet.
 ### Layout
 - **The starting layout looks like today's start screen** (decided 2026-11-30, replacing Tiles B as the default).
   Everything sits on the 6-wide grid of squares, in today's order:
-  - the wordmark and version, as now (not a tile);
+  - the wordmark and version as a 6x1 tile with no background, so it looks as now (decided 2026-11-30). It keeps
+    its taps: the initials dot edits the name, and ten taps on the version unlock developer options. Being a tile,
+    edit mode can move it later, as the mock-up's wordmark-in-the-middle and at-the-bottom options do;
   - a row of 1x1 tiles right under the wordmark, pushed to the right like today's header icons: What's new, Help,
     Account, Settings. These replace the account, gear and help icons in the header;
   - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") don't fit
@@ -73,7 +75,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
   spot is highlighted. Tiles that are covered move to the first free space and the grid packs upward. Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
 - **Allowed sizes:** What's new, Help, Account and Settings 1x1 or 2x2. Crew 1x1, 2x2, 4x2 or 6x1. Join and Create
-  1x1, 2x2, 3x2 or 4x2. (6x1 and 3x2 added so the starting layout can match today.) Go 2x2, 4x2, 6x2 or 6x3. Event
+  1x1, 2x2, 3x2 or 4x2. (6x1 and 3x2 added so the starting layout can match today.) Wordmark 6x1 for now; a narrower size needs the
+  wordmark to fit it, so it waits for edit mode. Go 2x2, 4x2, 6x2 or 6x3. Event
   4x2 or 6x2.
 - **The flag gates only the editing.** The layout never leaves the phone, so the server has nothing to block. Hiding
   the controls is the whole gate.
