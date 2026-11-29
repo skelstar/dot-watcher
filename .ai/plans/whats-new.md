@@ -76,14 +76,46 @@ nothing below is verified locally. Nothing in this plan is built yet.
   handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
   spot is highlighted. Tiles that are covered move to the first free space and the grid packs upward. Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
-- **Allowed sizes:** What's new, Help, Account and Settings 1x1 or 2x2. Crew 1x1, 2x2, 4x2 or 6x1. Join and Create
-  1x1, 2x2, 3x2 or 4x2. (6x1 and 3x2 added so the starting layout can match today.) Wordmark 4x1 (moves, doesn't resize). Go 2x2, 4x2, 6x2 or 6x3. Event
-  4x2 or 6x2.
+- **Allowed sizes and looks:** see the tile library below. The handle only offers the sizes listed there.
 - **The flag gates only the editing.** The layout never leaves the phone, so the server has nothing to block. Hiding
   the controls is the whole gate.
 - **Signed-out users never get edit mode**, because the flag belongs to an account.
 - **Losing the flag keeps the layout.** A tester taken off the flag keeps seeing their saved layout but can no longer
   edit it. (Proposed; confirm.)
+
+### Tile library
+
+Every kind of tile, the sizes it may take, and what it shows at each. Sizes are columns x rows of grid squares.
+The **bold** size is the starting layout's. This table is the spec; once edit mode is built, the register the
+apps actually read is a table in code on each platform (`TileLibrary` on iOS and on Android). Change both apps and
+this table together.
+
+| Tile | Zone | Starting spot | Sizes | What it shows |
+|---|---|---|---|---|
+| Wordmark | top | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
+| What's new | top | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
+| Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". |
+| Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", "Profile and sign-in". |
+| Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
+| Crew | top | x0 y2 | 1x1, 2x2, 4x2, **6x1** | 1x1: people icon. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron). Badge at every size: new people plus waiting invites. |
+| Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; 6x2 and 6x3 have the sand bar. Hold to start at every size. Badge: crew out. |
+| Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). Not its own entry in the saved layout. |
+| Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
+| Join | bottom | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
+| Create | bottom | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
+| Group sign | bottom | above the grid | (not a tile yet) | Today's group sign, pinned above the bottom zone until it gets a place on the grid. |
+
+Rules that go with the table:
+- **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew) and Event (nothing
+  nearby) leave no hole when missing: the zone packs. When they come back they go to their saved spot, or the first
+  free space if it's taken.
+- **Events share one slot.** The saved layout has one Event entry; when several runs are nearby, the extra tiles stack
+  straight under it at the same size, pushing the tiles below down. Runs change all the time, so saving a spot per run
+  wouldn't mean anything.
+- **What's saved:** one entry per tile, `{ id, zone, x, y, w, h }`, with a version number for the format. On load,
+  unknown tiles are dropped, new tiles (from an update) go to their starting spot or the first free space, and a size
+  that's no longer in the table goes back to the starting size.
+- **Rows are at least square**, as in Layout: a look that needs more height than its squares grows its bottom row.
 
 ---
 
@@ -151,5 +183,9 @@ nothing below is verified locally. Nothing in this plan is built yet.
 - How many recent versions the list shows when nothing is new (proposed: the last five).
 - Where Help leads today, and whether it stays as it is behind the new tile. (Today iOS opens a help sheet; Android's
   help icon does nothing.)
+- Crew's badge: the library uses new people plus waiting invites at every size, since crew out shows on Go. The
+  mock-up's 1x1 Crew showed crew out instead. Which one?
+- 1x1 tiles on a 320pt-wide phone (iPhone SE) are about 41pt, under the 44pt Apple suggests for a tap target. Accept
+  it, or let the grid's squares grow to 44pt and the screen scroll?
 - Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.
