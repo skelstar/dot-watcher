@@ -204,12 +204,12 @@ struct ContentView: View {
             if location.isOffline {
                 offlineBanner
             }
-            // Header, crew and any error scroll; the sign buttons stay pinned to the bottom where a
-            // thumb reaches them.
+            // Header, the top tiles and any error scroll; Go, the nearby signs, Join and Create stay pinned to the
+            // bottom where a thumb reaches them.
             ScrollView {
                 VStack(spacing: 16) {
                     headerSection
-                    CrewRow(crew: crew)
+                    topTiles
                     if casual.isAvailable, !crew.members.isEmpty, let line = crewOutLine(casual.crewOut) {
                         Text(line)
                             .font(.app(.subheadline))
@@ -260,49 +260,11 @@ struct ContentView: View {
     private var noSessionSigns: some View {
         VStack(spacing: 14) {
             // The groups the person is in (only with the "groups" feature), right above Go: who sees them by name.
+            // Not a tile yet: it stays above Go until the group sign gets a place on the grid.
             if !location.groupMemberships.isEmpty {
                 GroupSign(groups: location.groupMemberships, now: now) { openGroup = $0 }
             }
-            if location.isCasualTracking {
-                // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                EventSignButton(
-                    eyebrow: "You're out", title: "Back to the map",
-                    subtitle: "Tracking carries on while you're here"
-                ) { casual.isMapPresented = true }
-            } else if casual.isAvailable {
-                HoldSignButton(title: "Go", subtitle: "Hold to start") { casual.isBeforeYouGoPresented = true }
-            }
-            // Only when the server has events for this account (the "events" feature): the runs people
-            // nearby can join, or the placeholder while there's no position to look near.
-            ForEach(events.joinable) { event in
-                EventSignButton(
-                    eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
-                    title: event.title, subtitle: event.subtitle, organiser: event.organiser,
-                    nudging: true
-                ) {
-                    nearbyCandidate = event
-                }
-            }
-            if events.joinable.isEmpty, let event = events.events.first {
-                EventSignButton(eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle) {}
-            }
-            if events.isAvailable, location.nearbyLocationState == .needsPermission {
-                EventSignButton(
-                    eyebrow: "Nearby", title: "Find runs near you",
-                    subtitle: "Allow location to see who is starting close by",
-                    nudging: true
-                ) { location.requestWhenInUseAuthorizationIfNeeded() }
-            }
-            SignButton(title: "Join", subtitle: "Enter an invite code", icon: .enter) {
-                showJoinSheet = true
-            }
-            .disabled(isBusy)
-            if location.canCreate {
-                SignButton(title: "Create", subtitle: "Set up a new run for others", icon: .plus) {
-                    showCreateSession = true
-                }
-                .disabled(isBusy)
-            }
+            bottomTiles
         }
         .padding(.horizontal)
         .padding(.top, 8)
@@ -395,32 +357,112 @@ struct ContentView: View {
                 }
             }
             Spacer()
-            HStack(spacing: 16) {
-                // Account (who you are). Editing the name stays on the initials dot in the wordmark.
-                if location.isAuthenticated {
-                    Button { showAuth = true } label: {
-                        Image(systemName: "person.circle.fill")
-                            .font(.app(.title))
-                            .foregroundStyle(.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Account")
+        }
+    }
+
+    // MARK: - Tiles
+
+    /// The top of the start screen's grid, under the wordmark: the 1x1 row (where the header's icons were), pushed
+    /// to the right like they were, then Crew as a 6x1 strip. Scrolls with the wordmark. What's new takes column 2
+    /// of the first row once it is built.
+    private var topTiles: some View {
+        StartTileGrid {
+            IconTile(label: "Help", action: { showHelp = true }) {
+                Text("?")
+                    .font(SignFont.font(size: 26))
+            }
+            .tile(x: 3, y: 0, w: 1, h: 1)
+            // Who you are; signed out, the sign-in form. Editing the name stays on the initials dot in the wordmark.
+            IconTile(label: "Account", action: { showAuth = true }) {
+                let initials = location.runnerName.trimmingCharacters(in: .whitespaces).uppercased()
+                if location.isAuthenticated, !initials.isEmpty {
+                    let colors = SignColors.current
+                    Text(initials)
+                        .font(.app(size: 10, weight: .bold))
+                        .foregroundStyle(colors.altBg)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(colors.goBg))
+                } else {
+                    Image(systemName: "person")
+                        .font(.system(size: 22, weight: .semibold))
                 }
-                // App preferences; the same sheet as the gear on the map rail.
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape")
-                        .font(.app(.title))
-                        .foregroundStyle(.primary)
+            }
+            .tile(x: 4, y: 0, w: 1, h: 1)
+            // App preferences; the same sheet as the gear on the map rail.
+            IconTile(label: "Settings", action: { showSettings = true }) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 22, weight: .semibold))
+            }
+            .tile(x: 5, y: 0, w: 1, h: 1)
+            if crew.isAvailable {
+                CrewRow(crew: crew)
+                    .tile(x: 0, y: 1, w: 6, h: 1)
+            }
+        }
+    }
+
+    /// The bottom of the grid, pinned above the home indicator as the signs were: Go at 6x3 (or "Back to the map"
+    /// at 6x2 while out), each nearby sign at 6x2 under it, then Join and Create side by side at 3x2.
+    private var bottomTiles: some View {
+        let goRows = location.isCasualTracking ? 2 : (casual.isAvailable ? 3 : 0)
+        let joinable = Array(events.joinable.enumerated())
+        let placeholder = events.joinable.isEmpty ? events.events.first : nil
+        let asksForLocation = events.isAvailable && location.nearbyLocationState == .needsPermission
+        let placeholderRow = goRows + 2 * joinable.count
+        let locationRow = placeholderRow + (placeholder == nil ? 0 : 2)
+        let joinRow = locationRow + (asksForLocation ? 2 : 0)
+        return StartTileGrid {
+            if location.isCasualTracking {
+                // Reached from the Go map's "‹ Home" (groups): tracking carries on.
+                EventSignButton(
+                    eyebrow: "You're out", title: "Back to the map",
+                    subtitle: "Tracking carries on while you're here", fillsTile: true
+                ) { casual.isMapPresented = true }
+                .tile(x: 0, y: 0, w: 6, h: 2)
+            } else if casual.isAvailable {
+                HoldSignButton(title: "Go", subtitle: "Hold to start", fillsTile: true) {
+                    casual.isBeforeYouGoPresented = true
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-                Button { showHelp = true } label: {
-                    Image(systemName: "questionmark.circle")
-                        .font(.app(.title))
-                        .foregroundStyle(.primary)
+                .tile(x: 0, y: 0, w: 6, h: 3)
+            }
+            // Only when the server has events for this account (the "events" feature): the runs people
+            // nearby can join, or the placeholder while there's no position to look near.
+            ForEach(joinable, id: \.element.id) { index, event in
+                EventSignButton(
+                    eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
+                    title: event.title, subtitle: event.subtitle, organiser: event.organiser,
+                    nudging: true, fillsTile: true
+                ) {
+                    nearbyCandidate = event
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Help")
+                .tile(x: 0, y: goRows + 2 * index, w: 6, h: 2)
+            }
+            if let placeholder {
+                EventSignButton(
+                    eyebrow: placeholder.eyebrow, title: placeholder.title, subtitle: placeholder.subtitle,
+                    fillsTile: true
+                ) {}
+                .tile(x: 0, y: placeholderRow, w: 6, h: 2)
+            }
+            if asksForLocation {
+                EventSignButton(
+                    eyebrow: "Nearby", title: "Find runs near you",
+                    subtitle: "Allow location to see who is starting close by",
+                    nudging: true, fillsTile: true
+                ) { location.requestWhenInUseAuthorizationIfNeeded() }
+                .tile(x: 0, y: locationRow, w: 6, h: 2)
+            }
+            SignTile(title: "Join", subtitle: "Invite code", spokenSubtitle: "Enter an invite code", icon: .enter) {
+                showJoinSheet = true
+            }
+            .disabled(isBusy)
+            .tile(x: 0, y: joinRow, w: 3, h: 2)
+            if location.canCreate {
+                SignTile(title: "Create", subtitle: "New run", spokenSubtitle: "Set up a new run for others", icon: .plus) {
+                    showCreateSession = true
+                }
+                .disabled(isBusy)
+                .tile(x: 3, y: joinRow, w: 3, h: 2)
             }
         }
     }

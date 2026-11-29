@@ -55,15 +55,18 @@ private func crewDot(for member: CrewMember, color: Color, size: CGFloat, ringed
 
 // MARK: - Start-screen row
 
-/// The slim "Your crew" row: up to four faces, "+N" for the
+/// The slim "Your crew" row, the Crew tile on the start screen's grid (6x1): up to four faces, "+N" for the
 /// rest, and a count. Tapping opens the crew sheet. Draws nothing until the server has said it has
-/// crew, so an app running against an older server shows no trace of it.
+/// crew, so an app running against an older server shows no trace of it. A 6x1 tile has no room for the status
+/// lines ("1 new person joined", "2 invites waiting"), so they show as a number badge on the corner and are read
+/// out as the row's value.
 struct CrewRow: View {
     var crew: CrewStore
 
     var body: some View {
         if crew.isAvailable {
             let summary = CrewFormat.rowSummary(crew.members)
+            let notes = CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites)
             Button {
                 crew.isFlowPresented = true
             } label: {
@@ -98,11 +101,6 @@ struct CrewRow: View {
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
                         }
-                        ForEach(CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites), id: \.self) { note in
-                            Text(note)
-                                .font(.app(.caption, weight: .semibold))
-                                .foregroundStyle(Color.accentColor)
-                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -111,12 +109,17 @@ struct CrewRow: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(.systemGray5))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+            .overlay(alignment: .topTrailing) {
+                let count = crew.newMemberIds.count + crew.pendingInvites
+                if count > 0 { TileBadge(count: count).offset(x: 7, y: -7) }
+            }
+            .accessibilityValue(notes.joined(separator: ", "))
             .accessibilityHint("Opens your crew")
         }
     }

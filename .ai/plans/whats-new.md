@@ -22,12 +22,16 @@ nothing below is verified locally. Nothing in this plan is built yet.
   - the wordmark and version, as now (not a tile);
   - a row of 1x1 tiles right under the wordmark, pushed to the right like today's header icons: What's new, Help,
     Account, Settings. These replace the account, gear and help icons in the header;
-  - Crew as a 6x1 strip (today's crew row);
-  - the group cards, as today, until the group sign ([`group-sign.md`](group-sign.md)) lands;
+  - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") don't fit
+    at 6x1, so they become a number badge on its corner, and VoiceOver reads them as the row's value;
   - a flexible gap;
-  - pinned to the bottom, as today: Go at 6x3 (or "Back to the map" while out), any Event tiles at 6x2, then Join and
-    Create at 6x1.
-- **Two zones, as today.** The top zone (icon row, Crew, group cards) scrolls and packs upward. The bottom zone (Go,
+  - pinned to the bottom, as today: the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
+    "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
+    with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
+    so they share a row instead.
+- **Rows are at least square.** When a tile's content needs more height than its squares give (a larger text size,
+  or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
+- **Two zones, as today.** The top zone (icon row, Crew) scrolls and packs upward. The bottom zone (group sign, Go,
   Event, Join, Create) stays pinned above the home indicator and packs downward. The gap between them is whatever is
   left. In edit mode a tile can be dragged from one zone to the other.
 - **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
@@ -68,8 +72,9 @@ nothing below is verified locally. Nothing in this plan is built yet.
   handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
   spot is highlighted. Tiles that are covered move to the first free space and the grid packs upward. Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
-- **Allowed sizes:** What's new, Help, Account and Settings 1x1 or 2x2. Crew, Join and Create 1x1, 2x2, 4x2 or 6x1
-  (6x1 added so the starting layout can match today). Go 2x2, 4x2, 6x2 or 6x3. Event 4x2 or 6x2.
+- **Allowed sizes:** What's new, Help, Account and Settings 1x1 or 2x2. Crew 1x1, 2x2, 4x2 or 6x1. Join and Create
+  1x1, 2x2, 3x2 or 4x2. (6x1 and 3x2 added so the starting layout can match today.) Go 2x2, 4x2, 6x2 or 6x3. Event
+  4x2 or 6x2.
 - **The flag gates only the editing.** The layout never leaves the phone, so the server has nothing to block. Hiding
   the controls is the whole gate.
 - **Signed-out users never get edit mode**, because the flag belongs to an account.
@@ -112,13 +117,15 @@ nothing below is verified locally. Nothing in this plan is built yet.
 
 ## iOS
 
-- [ ] Tile start screen in SwiftUI, starting in today's layout (see Layout), replacing today's header icons and start
+- [x] Tile start screen in SwiftUI, starting in today's layout (see Layout), replacing today's header icons and start
       signs in `ContentView.swift`. Uses the remote palette. Account's tile shows signed out too (it opens sign-in);
-      today's header hides the account icon when signed out.
+      today's header hides the account icon when signed out. Grid in `StartTiles.swift` (`StartTileGrid`,
+      `IconTile`, `TileBadge`); Join and Create as `SignTile` in `LandingSigns.swift`. Branch
+      `start-tiles-today-layout`, not compiled locally.
 - [ ] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
       signed out.
 - [ ] Badges: crew-out count on Go, counts on other tiles where the mock-up shows them.
-- [ ] Event tile above Go when an event is nearby.
+- [x] Event tiles under Go (6x2) when an event is nearby: today's nearby signs, placed on the grid.
 - [ ] What's new: the 1x1 tile is always shown. Store the last-seen version; on launch, fetch
       `GET /whats-new?since=…` and show `newCount` as the badge when it is above 0. Opening the list records the
       current version as seen, which clears the badge. Fresh installs record the version without a badge.
@@ -140,8 +147,5 @@ nothing below is verified locally. Nothing in this plan is built yet.
 - How many recent versions the list shows when nothing is new (proposed: the last five).
 - Where Help leads today, and whether it stays as it is behind the new tile. (Today iOS opens a help sheet; Android's
   help icon does nothing.)
-- Height of the 6x1 tiles. On a 390pt-wide phone a square is about 53pt, but today's Join and Create signs are about
-  76pt tall (title, subtitle, icon). At 6x1 they are shorter than today unless the sign text is tightened. Go at 6x3
-  (about 175pt) is close to today's 180pt.
 - Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.

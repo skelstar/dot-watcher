@@ -213,32 +213,56 @@ private struct ArrowNudge: ViewModifier {
     }
 }
 
-/// The cream sign (Join, Create): navy text and frame.
-struct SignButton: View {
+/// The cream sign (Join, Create) as a tile on the start screen's grid: 3x2 in the starting layout, so Join and
+/// Create share a row. The icon sits in the top corner and the title and a short line run along the bottom, so
+/// both fit half the screen's width. Fills whatever size the grid gives it.
+struct SignTile: View {
     let title: String
+    /// The short line under the title ("Invite code"); half the width has no room for the longer one.
     let subtitle: String
+    /// What VoiceOver reads after the title, the longer line ("Enter an invite code").
+    let spokenSubtitle: String
     let icon: SignIcon
     let action: () -> Void
+
+    private static let iconHeight: CGFloat = 22
 
     var body: some View {
         let colors = SignColors.current
         Button(action: action) {
-            SignContent(title: title, subtitle: subtitle, titleSize: 26, icon: icon, ink: colors.altFg)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity)
-                .background(colors.altBg)
-                .overlay(Rectangle().strokeBorder(colors.altFg, lineWidth: signFrameWidth))
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 0) {
+                SignGlyph(icon: icon)
+                    .stroke(style: StrokeStyle(
+                        lineWidth: Self.iconHeight * SignIcon.stroke / icon.box.height,
+                        lineCap: .round, lineJoin: .round
+                    ))
+                    .frame(width: Self.iconHeight * icon.box.width / icon.box.height, height: Self.iconHeight)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 6)
+                VStack(alignment: .leading, spacing: signLineSpacing) {
+                    FittedSignTitle(title: title, size: 26)
+                    Text(subtitle)
+                        .font(SignFont.font(size: signSubtitleSize))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(colors.altFg)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(colors.altBg)
+            .overlay(Rectangle().strokeBorder(colors.altFg, lineWidth: signFrameWidth))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title). \(subtitle)")
+        .accessibilityLabel("\(title). \(spokenSubtitle)")
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// The Go sign, about 2.2x the height of `SignButton` with a sand bar across the top. Held rather than
+/// The Go sign, with a sand bar across the top. Held rather than
 /// tapped, like the round Go button was: a lighter fill sweeps across while it is pressed and
 /// `onComplete` runs when full, so a pocket can't start tracking.
 struct HoldSignButton: View {
@@ -246,6 +270,8 @@ struct HoldSignButton: View {
     let subtitle: String
     /// A small line above the title.
     var eyebrow: String? = nil
+    /// On the start screen's grid: fill the tile (6x3) instead of standing at its own 162pt minimum.
+    var fillsTile = false
     let onComplete: () -> Void
     @State private var progress: CGFloat = 0
 
@@ -259,7 +285,10 @@ struct HoldSignButton: View {
             )
             .padding(.horizontal, 20)
             .padding(.vertical, 18)
-            .frame(maxWidth: .infinity, minHeight: 162, alignment: .bottomLeading)
+            .frame(
+                maxWidth: .infinity, minHeight: fillsTile ? nil : 162, maxHeight: fillsTile ? .infinity : nil,
+                alignment: .bottomLeading
+            )
             .background(colors.goBg)
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
@@ -331,6 +360,8 @@ struct EventSignButton: View {
     let subtitle: String
     var organiser: String? = nil
     var nudging = false
+    /// On the start screen's grid: fill the tile (6x2), the text centred in it.
+    var fillsTile = false
     let action: () -> Void
 
     var body: some View {
@@ -345,7 +376,7 @@ struct EventSignButton: View {
                 )
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: fillsTile ? .infinity : nil)
             }
             .background(colors.accent)
             .contentShape(Rectangle())
