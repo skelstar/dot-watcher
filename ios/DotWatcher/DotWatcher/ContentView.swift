@@ -339,18 +339,21 @@ struct ContentView: View {
 
     // MARK: - Header
 
-    /// The wordmark and version, lined up the way its tile says (see `TileSpan.horizontalAlignment`). At its own size
-    /// when the tile is wide enough; on a narrow phone or at a large text size, the next size down that fits.
-    private func headerSection(alignment: HorizontalAlignment) -> some View {
+    /// The wordmark and version. At its own size when the tile is wide enough; on a narrow phone or at a large text
+    /// size, the next size down that fits. Its tile lines the whole block up (see `TileSpan.horizontalAlignment`).
+    private func headerSection() -> some View {
         ViewThatFits(in: .horizontal) {
-            wordmark(.largeTitle, dot: 38, alignment: alignment)
-            wordmark(.title, dot: 32, alignment: alignment)
-            wordmark(.title2, dot: 28, alignment: alignment)
+            wordmark(.largeTitle, dot: 38, tuck: 7)
+            wordmark(.title, dot: 32, tuck: 6)
+            wordmark(.title2, dot: 28, tuck: 4)
         }
     }
 
-    private func wordmark(_ style: Font.TextStyle, dot: CGFloat, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
+    /// The version line sits under the right end of the lettering, pulled up by `tuck` into the space a descender
+    /// would use (no letter in "dot-watchr" has one), so the block is about as tall as a square and its row hardly
+    /// grows.
+    private func wordmark(_ style: Font.TextStyle, dot: CGFloat, tuck: CGFloat) -> some View {
+        VStack(alignment: .trailing, spacing: -tuck) {
             HStack(spacing: 2) {
                 Text("d")
                     .font(.app(style, weight: .bold))
@@ -480,10 +483,9 @@ struct ContentView: View {
         let large = tile.span.w > 1
         switch tile.kind {
         case .wordmark:
-            // Lines up with where its tile sits: left at column 0, centred at column 1 (the bottom of the screen). No
-            // padding, so its row grows as little as it can past a square (the wordmark and version are a little
-            // taller than one).
-            headerSection(alignment: tile.span.horizontalAlignment)
+            // Lines up with where its tile sits: left at column 0, centred at column 1 (the bottom of the screen). The
+            // version is tucked under the lettering, so the block is about a square tall.
+            headerSection()
                 .frame(
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)
