@@ -250,9 +250,11 @@ struct GroupInCard: View {
             if isOrganiser, let organiser {
                 organiserControls(organiser)
             } else {
+                // A standard bordered button (tinted red by the destructive role), so it reads as a button.
                 Button("Leave group", role: .destructive) { confirmLeave = true }
                     .font(.subheadline.weight(.semibold))
-                    .padding(.top, 4)
+                    .buttonStyle(.bordered)
+                    .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -517,8 +519,14 @@ struct GroupsOnMapSheet: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.red)
                 }
-                Button("Done") { dismiss() }
-                    .frame(maxWidth: .infinity)
+                Button { dismiss() } label: {
+                    Text("Done")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.top, 8)
             }
             .padding(24)
         }

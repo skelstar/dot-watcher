@@ -12,9 +12,9 @@ class FaintPinTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun faintColor_liftsEachChannelSixtyPercentTowardWhite_andStaysOpaque() {
-        // Red #DC2626: 220 + 35 * 0.6 = 241 (0xF1); 38 + 217 * 0.6 = 168 (0xA8).
-        assertEquals(0xFFF1A8A8.toInt(), faintColor(0xFFDC2626.toInt()))
+    fun faintColor_liftsEachChannelSeventyPercentTowardWhite_andStaysOpaque() {
+        // Red #DC2626: 220 + 35 * 0.7 = 244 (0xF4); 38 + 217 * 0.7 = 189 (0xBD), rounded down.
+        assertEquals(0xFFF4BDBD.toInt(), faintColor(0xFFDC2626.toInt()))
         assertEquals(0xFFFFFFFF.toInt(), faintColor(0xFFFFFFFF.toInt()))
     }
 

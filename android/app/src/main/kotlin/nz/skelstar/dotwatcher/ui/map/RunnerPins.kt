@@ -118,9 +118,9 @@ fun pinSpecFor(
     )
 }
 
-/** A pale but solid version of [color] (ARGB), 60% of the way to white: group members who aren't crew. */
+/** A pale but solid version of [color] (ARGB), 70% of the way to white: group members who aren't crew. */
 fun faintColor(color: Int): Int {
-    fun lift(channel: Int) = channel + ((255 - channel) * 0.6f).toInt()
+    fun lift(channel: Int) = channel + ((255 - channel) * 0.7f).toInt()
     return (0xFF shl 24) or (lift((color shr 16) and 0xFF) shl 16) or (lift((color shr 8) and 0xFF) shl 8) or lift(color and 0xFF)
 }
 
