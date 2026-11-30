@@ -504,12 +504,13 @@ struct ContentView: View {
             ) {
                 let initials = location.runnerName.trimmingCharacters(in: .whitespaces).uppercased()
                 if location.isAuthenticated, !initials.isEmpty {
+                    // The same dot as the wordmark's: the palette's accent, with its ink for the initials.
                     let colors = SignColors.current
                     Text(initials)
                         .font(.app(size: 10, weight: .bold))
-                        .foregroundStyle(colors.altBg)
+                        .foregroundStyle(colors.accentInk)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(colors.goBg))
+                        .background(Circle().fill(colors.accent))
                 } else {
                     Image(systemName: "person")
                         .font(.system(size: 22, weight: .semibold))
