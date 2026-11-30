@@ -1,0 +1,54 @@
+#if DEBUG
+import Foundation
+
+/// Screenshots for CI's iOS preview (`.github/workflows/ios-preview.yml`). Launched with `-demoScene <name>`, the
+/// start screen fills with sample data and never reaches the server: the account counts as signed in but has no
+/// token (see `LocationManager.applyDemo`). Debug builds only, so it can't ship.
+enum DemoMode {
+    enum Scene: String, CaseIterable {
+        /// The starting layout (today's look), nobody out.
+        case start
+        /// A tester's layout: Account and Help beside the wordmark, Join and Create above Go.
+        case edited
+        /// Edit mode, Go selected.
+        case editing
+        /// Two runs nearby (one needs a code), two of the crew out, one new crew member.
+        case nearby
+    }
+
+    /// The scene asked for at launch, or nil for a normal launch.
+    static let scene: Scene? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let i = arguments.firstIndex(of: "-demoScene"), i + 1 < arguments.count else { return nil }
+        return Scene(rawValue: arguments[i + 1])
+    }()
+
+    static let crew: [CrewMember] = [
+        ("demo-pp", "Pip Parker"), ("demo-ad", "Ana Diaz"), ("demo-cm", "Cam Moore"),
+        ("demo-mb", "Mo Bell"), ("demo-jt", "Jo Tane"),
+    ].map { CrewMember(userId: $0.0, nickname: nil, displayName: $0.1, since: "2026-06-01T00:00:00Z") }
+
+    static let nearbyRuns: [NearbyEvent] = [
+        NearbyEvent(
+            id: "demo-run-1", eyebrow: "Near you · 1.2 km", title: "Sunday long run",
+            subtitle: "Organised by Ana Diaz", sessionId: "demo-session-1", organiser: "Ana Diaz"
+        ),
+        NearbyEvent(
+            id: "demo-run-2", eyebrow: "Near you · 3.4 km", title: "Hill reps",
+            subtitle: "Organised by Mo Bell", sessionId: "demo-session-2", organiser: "Mo Bell", needsCode: true
+        ),
+    ]
+
+    static var editedLayout: TileLayout {
+        func tile(_ kind: TileKind, _ zone: TileZone, _ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PlacedTile {
+            PlacedTile(kind: kind, zone: zone, span: TileSpan(x: x, y: y, w: w, h: h))
+        }
+        return TileLayout(checking: [
+            tile(.wordmark, .top, 0, 0, 4, 1), tile(.account, .top, 4, 0, 1, 1), tile(.help, .top, 5, 0, 1, 1),
+            tile(.settings, .top, 0, 1, 1, 1), tile(.crew, .top, 0, 2, 6, 1),
+            tile(.join, .bottom, 0, 0, 3, 2), tile(.create, .bottom, 3, 0, 3, 2), tile(.go, .bottom, 0, 2, 6, 3),
+            tile(.event, .bottom, 0, 5, 6, 2),
+        ])
+    }
+}
+#endif

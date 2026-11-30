@@ -69,6 +69,12 @@ struct ContentView: View {
             ))
             .preferredColorScheme(location.appearanceMode.colorScheme)
             .onAppear {
+                #if DEBUG
+                if let scene = DemoMode.scene {
+                    applyDemo(scene)
+                    return
+                }
+                #endif
                 UIDevice.current.isBatteryMonitoringEnabled = true
                 batteryLevel = UIDevice.current.batteryLevel
                 location.startConnectivityPolling()
@@ -382,6 +388,21 @@ struct ContentView: View {
             }
         }
     }
+
+    #if DEBUG
+    /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
+    private func applyDemo(_ scene: DemoMode.Scene) {
+        location.applyDemo(initials: "SK", features: ["crew", "casual", "events", tileEditFeature])
+        crew.applyDemo(DemoMode.crew, newMembers: scene == .nearby ? 1 : 0)
+        casual.applyDemo(crewOut: scene == .nearby ? 2 : 0)
+        events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
+        startTiles.applyDemo(
+            scene == .edited ? DemoMode.editedLayout : .starting,
+            editing: scene == .editing,
+            selected: scene == .editing ? .go : nil
+        )
+    }
+    #endif
 
     // MARK: - Tiles
 

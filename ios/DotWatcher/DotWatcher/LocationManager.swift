@@ -382,7 +382,17 @@ final class LocationManager {
     /// What `POST /location` is sent to: the casual session while out casually, else the selected one.
     private var postTargetId: String { casualSessionId ?? sessionId }
 
-    var isAuthenticated: Bool { accessToken != nil && currentUser != nil }
+    var isAuthenticated: Bool {
+        #if DEBUG
+        if isDemoSignedIn { return true }
+        #endif
+        return accessToken != nil && currentUser != nil
+    }
+
+    #if DEBUG
+    /// Demo mode (`DemoMode`, CI's screenshots): signed in as far as the screens can tell, but with no token.
+    private(set) var isDemoSignedIn = false
+    #endif
 
     var activeMembership: SessionMembership? {
         memberships.first { $0.sessionId == sessionId }
@@ -1795,3 +1805,15 @@ private final class LocationDelegate: NSObject, CLLocationManagerDelegate {
         }
     }
 }
+
+#if DEBUG
+extension LocationManager {
+    /// Demo mode (`DemoMode`): counts as signed in, with these initials and features, but holds no token, so every
+    /// request fails before it leaves the phone and nothing loads over the sample data on screen.
+    func applyDemo(initials: String, features: [String]) {
+        runnerName = initials
+        self.features = features
+        isDemoSignedIn = true
+    }
+}
+#endif

@@ -418,3 +418,14 @@ final class StartTilesModel {
         )
     }
 }
+
+#if DEBUG
+extension StartTilesModel {
+    /// Demo mode (`DemoMode`): show this layout, without saving it, optionally in edit mode with a tile selected.
+    func applyDemo(_ layout: TileLayout, editing: Bool, selected: TileKind?) {
+        self.layout = layout
+        isEditing = editing
+        self.selected = selected
+    }
+}
+#endif

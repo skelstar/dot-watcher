@@ -1,0 +1,106 @@
+# .github/workflows/ios-preview.yml
+#
+# Screenshots of the iOS start screen from every push that touches ios/, so changes can be seen without a Mac.
+# Builds the app for the simulator (Debug, no signing, no secrets, nothing uploaded to Apple), launches it in demo
+# mode on a regular and a small iPhone, and keeps one screenshot per scene as the run's "ios-preview" artifact
+# (Actions tab > the run > Artifacts). A failed build shows here too, as a compile check.
+#
+# Demo mode (ios/DotWatcher/DotWatcher/DemoMode.swift, Debug builds only): `-demoScene <name>` fills the start
+# screen with sample data and never reaches the server. Add a scene there and to SCENES below.
+#
+# Not a required check: it never blocks a merge. A newer push to the same branch cancels a run still going.
+name: iOS preview
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-preview.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT: ios/DotWatcher/DotWatcher.xcodeproj
+  SCHEME: DotWatcher
+  SCENES: "start edited editing nearby"
+
+jobs:
+  preview:
+    runs-on: macos-15 # has Xcode 26 installed, as for TestFlight
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build phase stamps the commit count as the build number
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Build for the simulator
+        run: |
+          set -euo pipefail
+          # No LINZ key: the map would be blank, and the start screen doesn't show it.
+          : > ios/DotWatcher/Config/Secrets.xcconfig
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tail -n 200
+
+      - name: Take screenshots
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
+          [[ -n "$app" ]] || { echo "::error::No .app was built"; exit 1; }
+          bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+          runtime=$(xcrun simctl list runtimes -j | jq -r '
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "App $bundle on $runtime"
+          mkdir -p screenshots
+
+          # $1 is the file prefix; the rest are device types to try in order (the first this runtime supports).
+          shoot() {
+            local label=$1; shift
+            local udid=""
+            for type in "$@"; do
+              if udid=$(xcrun simctl create "preview-$label" "$type" "$runtime" 2>/dev/null); then
+                echo "$label: $type"
+                break
+              fi
+            done
+            [[ -n "$udid" ]] || { echo "::warning::No simulator for $label"; return 0; }
+            xcrun simctl boot "$udid"
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 \
+              --wifiBars 3 --cellularBars 4 || true
+            xcrun simctl install "$udid" "$app"
+            for scene in $SCENES; do
+              xcrun simctl launch --terminate-running-process "$udid" "$bundle" -demoScene "$scene" > /dev/null
+              sleep 8 # first launch, fonts, the palette fade
+              xcrun simctl io "$udid" screenshot "screenshots/$label-$scene.png"
+            done
+            xcrun simctl shutdown "$udid"
+          }
+
+          shoot regular "iPhone 17" "iPhone 16" "iPhone 15"
+          shoot small "iPhone SE (3rd generation)" "iPhone 16e" "iPhone 13 mini"
+          ls -l screenshots
+
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-preview
+          path: screenshots
+          retention-days: 14
