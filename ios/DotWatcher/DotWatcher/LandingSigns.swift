@@ -330,6 +330,14 @@ struct OrganiserDot: View {
     }
 }
 
+extension SignColors {
+    /// The initials on the accent-coloured dot (the wordmark's and the Account tile's): white when it stands out
+    /// from the accent by at least 3:1, WCAG's bar for large or bold text, else the palette's accent ink.
+    var accentDotInk: Color {
+        Color.contrastRatio(.white, accent) >= 3 ? .white : accentInk
+    }
+}
+
 extension Color {
     /// WCAG contrast ratio between two colours, 1 to 21.
     static func contrastRatio(_ a: Color, _ b: Color) -> Double {

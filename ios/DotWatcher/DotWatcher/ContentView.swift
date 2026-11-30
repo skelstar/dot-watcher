@@ -362,11 +362,11 @@ struct ContentView: View {
                         nameInput = location.runnerName
                         showNameEntry = true
                     } label: {
-                        // The palette's accent (the nearby tiles' colour), with its ink for the initials, the pair
-                        // every palette keeps readable. Without a server palette, the built-in orange and ink.
+                        // The palette's accent (the nearby tiles' colour). Initials white where they stand out
+                        // enough, else the accent ink (`accentDotInk`). Without a server palette, the built-in orange.
                         Text(location.runnerName.uppercased())
                             .font(.app(.callout, weight: .bold))
-                            .foregroundStyle(SignColors.current.accentInk)
+                            .foregroundStyle(SignColors.current.accentDotInk)
                             .frame(width: dot, height: dot)
                             .background(Circle().fill(SignColors.current.accent))
                     }
@@ -504,11 +504,11 @@ struct ContentView: View {
             ) {
                 let initials = location.runnerName.trimmingCharacters(in: .whitespaces).uppercased()
                 if location.isAuthenticated, !initials.isEmpty {
-                    // The same dot as the wordmark's: the palette's accent, with its ink for the initials.
+                    // The same dot as the wordmark's: the palette's accent, initials from `accentDotInk`.
                     let colors = SignColors.current
                     Text(initials)
                         .font(.app(size: 10, weight: .bold))
-                        .foregroundStyle(colors.accentInk)
+                        .foregroundStyle(colors.accentDotInk)
                         .frame(width: 26, height: 26)
                         .background(Circle().fill(colors.accent))
                 } else {
