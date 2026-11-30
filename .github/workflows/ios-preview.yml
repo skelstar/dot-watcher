@@ -44,32 +44,6 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
 
-      # A new simulator's first boot takes minutes, so both start here, without waiting, and boot while the app
-      # builds. The screenshot step waits for them to finish.
-      - name: Start the simulators
-        run: |
-          set -euo pipefail
-          runtime=$(xcrun simctl list runtimes -j | jq -r '
-            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
-            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
-          echo "Runtime $runtime"
-          # $1 is the label; the rest are device types to try in order (the first this runtime supports).
-          start() {
-            local label=$1; shift
-            for type in "$@"; do
-              if udid=$(xcrun simctl create "preview-$label" "$type" "$runtime" 2>/dev/null); then
-                xcrun simctl boot "$udid"
-                echo "$label: $type ($udid)"
-                echo "$label $udid" >> "$RUNNER_TEMP/simulators"
-                return 0
-              fi
-            done
-            echo "::warning::No simulator for $label"
-          }
-          : > "$RUNNER_TEMP/simulators"
-          start regular "iPhone 17" "iPhone 16" "iPhone 15"
-          start small "iPhone SE (3rd generation)" "iPhone 16e" "iPhone 13 mini"
-
       - name: Build for the simulator
         run: |
           set -euo pipefail
@@ -85,14 +59,30 @@ jobs:
             | tail -n 200
 
       - name: Take screenshots
+        timeout-minutes: 15 # a stuck simulator fails the step instead of using the whole job
         run: |
           set -euo pipefail
           app=$(find "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
           [[ -n "$app" ]] || { echo "::error::No .app was built"; exit 1; }
           bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+          runtime=$(xcrun simctl list runtimes -j | jq -r '
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "App $bundle on $runtime"
           mkdir -p screenshots
-          # Each simulator started before the build; usually it has finished booting by now.
-          while read -r label udid <&3; do
+
+          # $1 is the file prefix; the rest are device types to try in order (the first this runtime supports).
+          shoot() {
+            local label=$1; shift
+            local udid=""
+            for type in "$@"; do
+              if udid=$(xcrun simctl create "preview-$label" "$type" "$runtime" 2>/dev/null); then
+                echo "$label: $type"
+                break
+              fi
+            done
+            [[ -n "$udid" ]] || { echo "::warning::No simulator for $label"; return 0; }
+            xcrun simctl boot "$udid"
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 \
               --wifiBars 3 --cellularBars 4 || true
@@ -102,7 +92,11 @@ jobs:
               sleep 5 # launch, fonts, layout
               xcrun simctl io "$udid" screenshot "screenshots/$label-$scene.png"
             done
-          done 3< "$RUNNER_TEMP/simulators" # on its own descriptor, so simctl reading stdin can't eat the list
+            xcrun simctl shutdown "$udid"
+          }
+
+          shoot regular "iPhone 17" "iPhone 16" "iPhone 15"
+          shoot small "iPhone SE (3rd generation)" "iPhone 16e" "iPhone 13 mini"
           ls -l screenshots
 
       - name: Keep the screenshots
