@@ -331,6 +331,8 @@ struct EventSignButton: View {
     let subtitle: String
     var organiser: String? = nil
     var nudging = false
+    /// The chevrons by default; `.enter` (the Join sign's arrow into a door) on a nearby run or group to join.
+    var icon: SignIcon = .chevrons
     let action: () -> Void
 
     var body: some View {
@@ -339,7 +341,7 @@ struct EventSignButton: View {
             VStack(spacing: 0) {
                 colors.accentInk.frame(height: signBarHeight)
                 SignContent(
-                    eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 28, icon: .chevrons,
+                    eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 28, icon: icon,
                     ink: colors.accentInk, nudging: nudging,
                     organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }
                 )

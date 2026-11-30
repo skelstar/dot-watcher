@@ -181,6 +181,8 @@ fun EventSignButton(
     modifier: Modifier = Modifier,
     organiser: String? = null,
     nudging: Boolean = false,
+    /** The chevrons by default; [SignIcon.Enter] (the Join sign's arrow into a door) on a run or group to join. */
+    icon: SignIcon = SignIcon.Chevrons,
 ) {
     val colors = animatedSignColors()
     Column(
@@ -194,7 +196,7 @@ fun EventSignButton(
             title = title,
             subtitle = subtitle,
             titleSize = 28,
-            icon = SignIcon.Chevrons,
+            icon = icon,
             ink = colors.accentInk,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             eyebrow = eyebrow,

@@ -310,7 +310,8 @@ fun SessionScreen(
                     title = event.title,
                     subtitle = event.subtitle,
                     organiser = event.organiser,
-                    nudging = true,
+                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+                    icon = SignIcon.Enter,
                     onClick = {
                         joinAttempted = false
                         nearbyCandidate = event
