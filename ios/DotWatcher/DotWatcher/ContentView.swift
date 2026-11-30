@@ -362,12 +362,13 @@ struct ContentView: View {
                         nameInput = location.runnerName
                         showNameEntry = true
                     } label: {
-                        // With a server palette the dot is the Go colour and the initials the sign background.
+                        // The palette's accent (the nearby tiles' colour), with its ink for the initials, the pair
+                        // every palette keeps readable. Without a server palette, the built-in orange and ink.
                         Text(location.runnerName.uppercased())
                             .font(.app(.callout, weight: .bold))
-                            .foregroundStyle(AppliedPalette.shared.colors?.altBg ?? .white)
+                            .foregroundStyle(SignColors.current.accentInk)
                             .frame(width: dot, height: dot)
-                            .background(Circle().fill(AppliedPalette.shared.colors?.goBg ?? RunnerColorPalette.currentUser))
+                            .background(Circle().fill(SignColors.current.accent))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit your name")
