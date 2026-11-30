@@ -459,10 +459,10 @@ struct ContentView: View {
         let large = tile.span.w > 1
         switch tile.kind {
         case .wordmark:
-            // The 8pt under it keeps the 16pt the header had above the icons, with the grid's 8pt gap. The wordmark
-            // lines up with where its tile sits: left at column 0, centred at column 1 (the bottom of the screen).
+            // Lines up with where its tile sits: left at column 0, centred at column 1 (the bottom of the screen). No
+            // padding, so its row grows as little as it can past a square (the wordmark and version are a little
+            // taller than one).
             headerSection(alignment: tile.span.horizontalAlignment)
-                .padding(.bottom, 8)
                 .frame(
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)

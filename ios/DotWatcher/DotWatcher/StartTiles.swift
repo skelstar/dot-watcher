@@ -37,8 +37,9 @@ extension View {
 
 /// Lays its tiles out on 6 columns of squares with an 8pt gap. Each tile is offered the size of the squares it
 /// spans and should fill it (`maxWidth`/`maxHeight: .infinity`). Rows are at least square: when a tile's content
-/// needs more height than its squares give (a larger text size, or a sign a little taller than its squares), its
-/// bottom row grows, and the rows under it move down rather than overlap. A view without `.tile(...)` isn't drawn.
+/// needs more height than its squares give (a larger text size, the wordmark, or a sign a little taller than its
+/// squares), its bottom row grows and the rows under it move down rather than overlap. Only that tile gets the extra
+/// height; the rest of the row stays square. A view without `.tile(...)` isn't drawn.
 struct StartTileGrid: Layout {
     static let columns = 6
     static let gap: CGFloat = 8
@@ -108,10 +109,15 @@ struct StartTileGrid: Layout {
                 subview.place(at: bounds.origin, proposal: .zero)
                 continue
             }
+            // A tile is as tall as its squares. Only a tile whose content needs more gets the taller rows; the others
+            // in those rows keep their size, at the top, rather than stretching (a 1x1 beside the wordmark stays square).
+            let width = rows.width(span)
+            let squares = rows.cell * CGFloat(span.h) + Self.gap * CGFloat(span.h - 1)
+            let needed = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
             subview.place(
                 at: CGPoint(x: bounds.minX + CGFloat(span.x) * (rows.cell + Self.gap), y: bounds.minY + tops[span.y]),
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: rows.width(span), height: rows.height(span))
+                proposal: ProposedViewSize(width: width, height: needed > squares ? rows.height(span) : squares)
             )
         }
     }
