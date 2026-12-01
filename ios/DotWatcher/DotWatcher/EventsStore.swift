@@ -111,3 +111,13 @@ struct EventsHost: ViewModifier {
             }
     }
 }
+
+#if DEBUG
+extension EventsStore {
+    /// Demo mode (`DemoMode`): these runs nearby; `available` as if the server has events for the account.
+    func applyDemo(_ events: [NearbyEvent], available: Bool) {
+        self.events = events
+        isAvailable = available
+    }
+}
+#endif

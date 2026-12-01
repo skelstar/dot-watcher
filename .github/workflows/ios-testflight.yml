@@ -11,6 +11,12 @@
 # commit ios-v<version> so git records what went up. Tags pushed with GITHUB_TOKEN don't start
 # workflows, so that tag doesn't trigger a second upload.
 #
+# A typed version can be uploaded again from later on the same branch (testing a feature branch
+# build after build): allowed when the commit already tagged with it is an ancestor of this one, and
+# the tag then moves to the new commit. The build number is higher each time. A version tagged on a
+# commit that isn't an ancestor (another branch) is still refused. TestFlight itself stops taking a
+# version once it has been approved for the App Store.
+#
 # Kraken also passes request_id (its own build id). It only appears in the run name, so Kraken can
 # find the run it started.
 #
@@ -98,8 +104,15 @@ jobs:
           tag="ios-v$VERSION"
           tagged=$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)
           if [[ -n "$tagged" && "$tagged" != "$(git rev-parse HEAD)" ]]; then
-            echo "::error::$tag already exists on ${tagged:0:7}, a different commit: $VERSION was uploaded from somewhere else. Pick a higher version."
-            exit 1
+            # The same version again is fine when the earlier upload is an ancestor of this commit: the same line of
+            # work, moved on. Its build number (the commit count) is higher, and the tag moves here after the upload.
+            # TestFlight takes it until that version is approved for the App Store.
+            if git merge-base --is-ancestor "$tagged" HEAD; then
+              echo "$VERSION was uploaded from ${tagged:0:7}, an earlier commit on this branch: uploading it again."
+            else
+              echo "::error::$tag already exists on ${tagged:0:7}, which isn't an earlier commit on this branch: $VERSION was uploaded from somewhere else. Pick a higher version."
+              exit 1
+            fi
           fi
           project_version=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' "$PROJECT/project.pbxproj" | awk '{print $3}')
           echo "Version $VERSION for this build (project says $project_version)."
@@ -207,6 +220,13 @@ jobs:
           tagged=$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)
           if [[ "$tagged" == "$head" ]]; then
             echo "$tag is already on this commit."
+          elif [[ -n "$tagged" ]] && git merge-base --is-ancestor "$tagged" "$head"; then
+            # The same version uploaded again further along the branch (see Check version): the tag follows it.
+            if git tag -f "$tag" "$head" && git push -f origin "refs/tags/$tag"; then
+              echo "Moved $tag from ${tagged:0:7} to ${head:0:7}."
+            else
+              echo "::warning::Couldn't move $tag to ${head:0:7}. The upload still worked; move the tag by hand."
+            fi
           elif [[ -n "$tagged" ]]; then
             echo "::warning::$tag is already on ${tagged:0:7}, not this commit; left it alone."
           elif git tag "$tag" "$head" && git push origin "refs/tags/$tag"; then
