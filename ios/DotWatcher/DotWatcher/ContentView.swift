@@ -580,7 +580,7 @@ struct ContentView: View {
         case .join:
             SignTile(
                 title: "Join", subtitle: tile.span.w >= 4 ? "Enter an invite code" : "Invite code",
-                spokenSubtitle: "Enter an invite code", icon: .enter
+                spokenSubtitle: "Enter an invite code", icon: .enter, size: signTileSize(tile.span)
             ) {
                 showJoinSheet = true
             }
@@ -588,12 +588,17 @@ struct ContentView: View {
         case .create:
             SignTile(
                 title: "Create", subtitle: tile.span.w >= 4 ? "Set up a new run for others" : "New run",
-                spokenSubtitle: "Set up a new run for others", icon: .plus
+                spokenSubtitle: "Set up a new run for others", icon: .plus, size: signTileSize(tile.span)
             ) {
                 showCreateSession = true
             }
             .disabled(isBusy)
         }
+    }
+
+    /// How much of Join or Create fits its tile: the icon alone at 1x1, a smaller sign at 2x2, the full one wider.
+    private func signTileSize(_ span: TileSpan) -> SignTile.Size {
+        span.w == 1 ? .iconOnly : span.w == 2 ? .small : .regular
     }
 
     /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place.

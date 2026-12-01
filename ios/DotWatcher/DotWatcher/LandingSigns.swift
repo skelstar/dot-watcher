@@ -173,15 +173,17 @@ private struct SignContent: View {
 private struct FittedSignTitle: View {
     let title: String
     let size: CGFloat
+    /// The smallest it shrinks to; small tiles (Join and Create at 2x2) go below the usual minimum.
+    var minimum: CGFloat = signTitleMinimumSize
 
     private var sizes: [CGFloat] {
-        size <= signTitleMinimumSize ? [size] : Array(stride(from: size, through: signTitleMinimumSize, by: -2))
+        size <= minimum ? [size] : Array(stride(from: size, through: minimum, by: -2))
     }
 
     private func line(_ size: CGFloat) -> some View {
         Text(title.lowercased())
             .font(SignFont.font(size: size))
-            .tracking(size == signTitleMinimumSize ? -0.02 * SignFont.uiFont(size: size).pointSize : 0)
+            .tracking(size == minimum ? -0.02 * SignFont.uiFont(size: size).pointSize : 0)
             .lineLimit(1)
     }
 
@@ -228,40 +230,52 @@ private struct ArrowNudge: ViewModifier {
 /// Create share a row. The icon sits in the top corner and the title and a short line run along the bottom, so
 /// both fit half the screen's width. Fills whatever size the grid gives it.
 struct SignTile: View {
+    /// How much of the sign fits its tile: the icon alone (1x1), everything smaller (2x2), or the full sign (3x2
+    /// and wider).
+    enum Size {
+        case iconOnly, small, regular
+    }
+
     let title: String
     /// The short line under the title ("Invite code"); half the width has no room for the longer one.
     let subtitle: String
     /// What VoiceOver reads after the title, the longer line ("Enter an invite code").
     let spokenSubtitle: String
     let icon: SignIcon
+    var size: Size = .regular
     let action: () -> Void
 
-    private static let iconHeight: CGFloat = 22
+    private var iconHeight: CGFloat { size == .small ? 18 : 22 }
 
     var body: some View {
         let colors = SignColors.current
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                SignGlyph(icon: icon)
-                    .stroke(style: StrokeStyle(
-                        lineWidth: Self.iconHeight * SignIcon.stroke / icon.box.height,
-                        lineCap: .round, lineJoin: .round
-                    ))
-                    .frame(width: Self.iconHeight * icon.box.width / icon.box.height, height: Self.iconHeight)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 6)
-                VStack(alignment: .leading, spacing: signLineSpacing) {
-                    FittedSignTitle(title: title, size: 26)
-                    Text(subtitle)
-                        .font(SignFont.font(size: signSubtitleSize))
-                        .lineLimit(1)
+            Group {
+                if size == .iconOnly {
+                    glyph
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        glyph
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        Spacer(minLength: size == .small ? 4 : 6)
+                        VStack(alignment: .leading, spacing: signLineSpacing) {
+                            FittedSignTitle(
+                                title: title, size: size == .small ? 20 : 26,
+                                minimum: size == .small ? 14 : signTitleMinimumSize
+                            )
+                            Text(subtitle)
+                                .font(SignFont.font(size: size == .small ? 11 : signSubtitleSize))
+                                .lineLimit(1)
+                                .minimumScaleFactor(size == .small ? 0.7 : 1)
+                        }
+                    }
+                    .padding(.horizontal, size == .small ? 10 : 14)
+                    .padding(.vertical, size == .small ? 8 : 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
             }
             .foregroundStyle(colors.altFg)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(colors.altBg)
             .overlay(Rectangle().strokeBorder(colors.altFg, lineWidth: signFrameWidth))
             .contentShape(Rectangle())
@@ -270,6 +284,16 @@ struct SignTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(spokenSubtitle)")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var glyph: some View {
+        SignGlyph(icon: icon)
+            .stroke(style: StrokeStyle(
+                lineWidth: iconHeight * SignIcon.stroke / icon.box.height,
+                lineCap: .round, lineJoin: .round
+            ))
+            .frame(width: iconHeight * icon.box.width / icon.box.height, height: iconHeight)
+            .accessibilityHidden(true)
     }
 }
 

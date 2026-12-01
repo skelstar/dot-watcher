@@ -36,7 +36,7 @@ enum TileLibrary {
     static func spec(_ kind: TileKind) -> TileSpec {
         func span(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> TileSpan { TileSpan(x: x, y: y, w: w, h: h) }
         let small = [TileSize(w: 1, h: 1), TileSize(w: 2, h: 2)]
-        let sign = [TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
+        let sign = [TileSize(w: 1, h: 1), TileSize(w: 2, h: 2), TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
         switch kind {
         case .wordmark: return TileSpec(name: "Wordmark", zone: .top, start: span(0, 0, 4, 1), sizes: [TileSize(w: 4, h: 1)])
         case .news: return TileSpec(name: "What's new", zone: .top, start: span(2, 1, 1, 1), sizes: small)

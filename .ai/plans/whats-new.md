@@ -191,9 +191,9 @@ Rules that go with the table:
         "Back to the map" at 2x2 is the orange sign with only a return arrow (`SignIcon.back`,
         `BackToMapIconTile`), decided 2026-12-01; the words are spoken. Demo scenes
         `goSmall` and `goWide`.
-      - [ ] Sizes offered so far are only those with a look built: What's new, Help, Account, Settings 1x1 and 2x2; Crew 6x1, 2x2, 4x2; Go
-        2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
-        for their looks.
+      - [x] Every size in the library has a look (2026-12-01): What's new, Help, Account, Settings 1x1 and 2x2; Crew
+        6x1, 2x2, 4x2; Go 2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 1x1, 2x2, 3x2, 4x2; Wordmark 4x1. Join and
+        Create's 1x1 is the icon alone in the frame; their 2x2 is the 3x2 sign made smaller (`SignTile.Size`).
       - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
       - [ ] VoiceOver: select and "Change size" work; moving a tile has no VoiceOver action yet.
 - [ ] Saved layouts handle the Event tile coming and going: when it's missing it leaves no hole (the grid packs);

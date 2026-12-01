@@ -162,7 +162,7 @@ td a:hover{text-decoration:underline}
   </div>
   <div>
     <h1>Tile library</h1>
-    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 11 tiles, 29 sizes: 25 have a look in the iOS app, 4 are only in the spec so far.</p>
+    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 11 tiles, 29 sizes, and every one has a look in the iOS app.</p>
     <p class="src">From the plan's Tile library table (.ai/plans/whats-new.md) and TileLibrary.swift on start-tiles-today-layout, 1 December 2026. The browser draws the looks, so they are close to the app's but not screenshots. The crew and run names are made up.</p>
   </div>
   <div>
@@ -239,9 +239,9 @@ const TILES=[
  {id:"event",name:"Event",zone:"bottom",x:0,y:3,sizes:[[4,2,"built"],[6,2,"start"]],
   shows:"4x2: eyebrow, title, chevrons. 6x2: adds the subtitle or \"Organised by\" and the dot. Covers nearby runs, the placeholder and \"Find runs near you\".",
   notes:["Several nearby runs stack straight down at the same size, pushing the tiles under them down."]},
- {id:"join",name:"Join",zone:"bottom",x:0,y:5,sizes:[[1,1,"planned"],[2,2,"planned"],[3,2,"start"],[4,2,"built"]],
+ {id:"join",name:"Join",zone:"bottom",x:0,y:5,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
   shows:"1x1: enter icon. 2x2 and 3x2: icon in the corner, \"Join\", \"Invite code\". 4x2: \"Join\", \"Enter an invite code\".",notes:[]},
- {id:"create",name:"Create",zone:"bottom",x:3,y:5,sizes:[[1,1,"planned"],[2,2,"planned"],[3,2,"start"],[4,2,"built"]],
+ {id:"create",name:"Create",zone:"bottom",x:3,y:5,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
   shows:"As Join, with the plus icon and \"New run\" (2x2, 3x2) or \"Set up a new run for others\" (4x2).",
   notes:["Only shown when the account can create runs."]},
 ];
