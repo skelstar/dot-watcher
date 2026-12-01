@@ -99,7 +99,7 @@ this table together.
 | Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
 | Crew | top | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
 | Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; 6x2 and 6x3 have the sand bar. Hold to start at every size. Badge: crew out. |
-| Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). Not its own entry in the saved layout. |
+| Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). At 2x2: the return arrow only, no words (decided 2026-12-01). Not its own entry in the saved layout. |
 | Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
 | Join | bottom | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
 | Create | bottom | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
@@ -163,6 +163,7 @@ Rules that go with the table:
 - [ ] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
       signed out.
 - [ ] Badges: crew-out count on Go, counts on other tiles where the mock-up shows them.
+      - [x] Go: crew-out count inside the tile's top corner, sand with a navy number (`TileBadge` style `.insideGo`).
 - [x] Event tiles under Go (6x2) when an event is nearby: today's nearby signs, placed on the grid.
 - [ ] What's new: the 1x1 tile is always shown. Store the last-seen version; on launch, fetch
       `GET /whats-new?since=…` and show `newCount` as the badge when it is above 0. Opening the list records the
@@ -181,8 +182,13 @@ Rules that go with the table:
         `CrewViews.swift` replaces `CrewRow`, in the small tiles' look at 6x1, 2x2 and 4x2, with the news badge
         (`TileBadge` style `.accent`) beside the crew-out badge. Faces stay in crew order: live positions carry no
         user id to tell which members are out. Demo scenes `crewSmall` and `crewWide`.
+      - [x] Go tile (2026-12-01, branch `start-tiles-go`, not compiled locally): 2x2 added (title and chevrons,
+        hold to start); the sand bar only at 6x2 and 6x3, as the library says; the crew-out badge at every size.
+        "Back to the map" at 2x2 is the orange sign with only a return arrow (`SignIcon.back`,
+        `BackToMapIconTile`), decided 2026-12-01; the words are spoken. Demo scenes
+        `goSmall` and `goWide`.
       - [ ] Sizes offered so far are only those with a look built: Help, Account, Settings 1x1 and 2x2; Crew 6x1, 2x2, 4x2; Go
-        4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
+        2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
         for their looks.
       - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
       - [ ] VoiceOver: select and "Change size" work; moving a tile has no VoiceOver action yet.

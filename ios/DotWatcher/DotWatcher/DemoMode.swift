@@ -18,11 +18,20 @@ enum DemoMode {
         case crewSmall
         /// Crew at 4x2, the same crew news.
         case crewWide
+        /// Go at 2x2 beside Create, two of the crew out (the badge inside Go).
+        case goSmall
+        /// Go at 4x2, no sand bar, two of the crew out.
+        case goWide
     }
 
     /// The crew scenes' news: whether a scene shows new members and waiting invites on the Crew tile.
     static func hasCrewNews(_ scene: Scene) -> Bool {
         scene == .crewSmall || scene == .crewWide
+    }
+
+    /// Whether a scene has two of the crew out (the badges on Go and Crew).
+    static func hasCrewOut(_ scene: Scene) -> Bool {
+        scene == .nearby || hasCrewNews(scene) || scene == .goSmall || scene == .goWide
     }
 
     /// The scene asked for at launch, or nil for a normal launch.
@@ -66,6 +75,15 @@ enum DemoMode {
         layout.cycleSize(of: .crew)
         if w == 4 { layout.cycleSize(of: .crew) }
         layout.move(.crew, to: .top, span: TileSpan(x: 0, y: 1, w: w, h: 2))
+        return layout
+    }
+
+    /// The starting layout with Go at `w`x2 in the bottom zone's top-left corner; the rest pack around it.
+    static func goLayout(w: Int) -> TileLayout {
+        var layout = TileLayout.starting
+        layout.cycleSize(of: .go)
+        if w == 4 { layout.cycleSize(of: .go) }
+        layout.move(.go, to: .bottom, span: TileSpan(x: 0, y: 0, w: w, h: 2))
         return layout
     }
 }

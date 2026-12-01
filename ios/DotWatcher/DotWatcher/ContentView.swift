@@ -401,12 +401,14 @@ struct ContentView: View {
         crew.applyDemo(
             DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
         )
-        casual.applyDemo(crewOut: scene == .nearby || crewNews ? 2 : 0)
+        casual.applyDemo(crewOut: DemoMode.hasCrewOut(scene) ? 2 : 0)
         events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
         let layout: TileLayout = switch scene {
         case .edited: DemoMode.editedLayout
         case .crewSmall: DemoMode.crewLayout(w: 2)
         case .crewWide: DemoMode.crewLayout(w: 4)
+        case .goSmall: DemoMode.goLayout(w: 2)
+        case .goWide: DemoMode.goLayout(w: 4)
         default: .starting
         }
         startTiles.applyDemo(
@@ -545,12 +547,22 @@ struct ContentView: View {
         case .go:
             if location.isCasualTracking, !startTiles.isEditing {
                 // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                EventSignButton(
-                    eyebrow: "You're out", title: "Back to the map",
-                    subtitle: "Tracking carries on while you're here", fillsTile: true
-                ) { casual.isMapPresented = true }
+                // At 2x2 only the return arrow fits.
+                if tile.span.w < 4 {
+                    BackToMapIconTile { casual.isMapPresented = true }
+                } else {
+                    EventSignButton(
+                        eyebrow: "You're out", title: "Back to the map",
+                        subtitle: "Tracking carries on while you're here", fillsTile: true
+                    ) { casual.isMapPresented = true }
+                }
             } else {
-                HoldSignButton(title: "Go", subtitle: "Hold to start", fillsTile: true) {
+                // The sand bar only at full width; 2x2 is the title and chevrons. The badge counts crew out.
+                HoldSignButton(
+                    title: "Go", subtitle: "Hold to start", fillsTile: true,
+                    showsBar: tile.span.w >= 6, compact: tile.span.w < 4,
+                    crewOut: casual.isAvailable ? casual.crewOut ?? 0 : 0
+                ) {
                     casual.isBeforeYouGoPresented = true
                 }
             }

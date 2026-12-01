@@ -90,6 +90,8 @@ td a:hover{text-decoration:underline}
 .q{font-size:26px;line-height:1}
 .badge{position:absolute;top:-7px;right:-7px;z-index:2;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--navy);color:var(--sand);font:700 11px/18px var(--ui);text-align:center;box-shadow:0 0 0 2px #fff}
 .k-go .badge,.k-sign .badge{top:20px;right:8px}
+.k-go .badge{background:var(--sand);color:var(--navy);box-shadow:none}
+.k-go.nobar .badge{top:8px}
 .k-sign .badge{top:8px}
 .crew{background:var(--small);flex-direction:row;align-items:center;gap:10px;padding:0 10px;font-family:var(--ui)}
 .crew.big{flex-direction:column;align-items:stretch;justify-content:space-between;padding:10px;background:var(--navy);color:var(--sand);font-family:var(--mono)}
@@ -159,7 +161,7 @@ td a:hover{text-decoration:underline}
   </div>
   <div>
     <h1>Tile library</h1>
-    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 11 tiles, 28 sizes: 19 have a look in the iOS app, 9 are only in the spec so far.</p>
+    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 11 tiles, 29 sizes: 23 have a look in the iOS app, 6 are only in the spec so far.</p>
     <p class="src">From the plan's Tile library table (.ai/plans/whats-new.md) and TileLibrary.swift on start-tiles-today-layout, 1 December 2026. The browser draws the looks, so they are close to the app's but not screenshots. The crew and run names are made up.</p>
   </div>
   <div>
@@ -194,6 +196,7 @@ td a:hover{text-decoration:underline}
 {
 const CHEV='<svg class="icon" viewBox="0 0 40 56" style="width:var(--cw);height:var(--ch)"><path d="M3.25 3.25 L18.25 28 L3.25 52.75"/><path d="M21.25 3.25 L36.25 28 L21.25 52.75"/></svg>';
 const ENTER='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M31 3.25 H52.75 V52.75 H31"/><path d="M3.25 28 H39"/><path d="M27.5 16.5 L39 28 L27.5 39.5"/></svg>';
+const RETURN='<svg class="icon" viewBox="0 0 56 56" style="width:34px;height:34px"><path d="M15 8 L3.25 19.75 L15 31.5"/><path d="M3.25 19.75 H36 A16.5 16.5 0 0 1 36 52.75 H18"/></svg>';
 const PLUS='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M28 3.25 V52.75"/><path d="M3.25 28 H52.75"/></svg>';
 const SPARKLE='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M28 3.25 C30 20 36 26 52.75 28 C36 30 30 36 28 52.75 C26 36 20 30 3.25 28 C20 26 26 20 28 3.25 Z"/></svg>';
 const GEAR='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M45.95 23.54 L52.41 23.94 L52.41 32.06 L45.95 32.46 L43.85 37.54 L48.14 42.39 L42.39 48.14 L37.54 43.85 L32.46 45.95 L32.06 52.41 L23.94 52.41 L23.54 45.95 L18.46 43.85 L13.61 48.14 L7.86 42.39 L12.15 37.54 L10.05 32.46 L3.59 32.06 L3.59 23.94 L10.05 23.54 L12.15 18.46 L7.86 13.61 L13.61 7.86 L18.46 12.15 L23.54 10.05 L23.94 3.59 L32.06 3.59 L32.46 10.05 L37.54 12.15 L42.39 7.86 L48.14 13.61 L43.85 18.46 Z"/><circle cx="28" cy="28" r="8"/></svg>';
@@ -222,15 +225,15 @@ const TILES=[
   notes:["The spec's 2x2 line is \"Profile and sign-in\"; the app says \"Your account\" or \"Sign in\". Which one?"]},
  {id:"settings",name:"Settings",zone:"top",x:5,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: gear. 2x2: gear, \"Settings\", \"This phone\".",notes:[]},
- {id:"crew",name:"Crew",zone:"top",x:0,y:2,sizes:[[2,2,"planned"],[4,2,"planned"],[6,1,"start"]],
+ {id:"crew",name:"Crew",zone:"top",x:0,y:2,sizes:[[2,2,"built"],[4,2,"built"],[6,1,"start"]],
   shows:"2x2: up to 3 faces, \"Crew\", \"2 of 5 out\". 4x2: up to 5 faces. 6x1: faces, +N and \"Your crew\". Badge at every size: how many are out.",
   notes:["Decided 1 December 2026: the small tiles' look (cream, no frame, navy text, square corners), like Help.","No 1x1: too small for a crew.","News gets its own badge at every size: orange, beside the navy crew-out badge. Below 6x1 that badge is the only sign of it."]},
- {id:"go",name:"Go",zone:"bottom",x:0,y:0,sizes:[[2,2,"planned"],[4,2,"built"],[6,2,"built"],[6,3,"start"]],
-  shows:"2x2: \"Go\" and chevrons. 4x2 and up: \"Go\", \"Hold to start\", chevrons; 6x2 and 6x3 add the sand bar. Hold to start at every size. Badge: crew out.",
+ {id:"go",name:"Go",zone:"bottom",x:0,y:0,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"],[6,3,"start"]],
+  shows:"2x2: \"Go\" and chevrons. 4x2 and up: \"Go\", \"Hold to start\", chevrons; 6x2 and 6x3 add the sand bar. Hold to start at every size. Badge: how many of your crew are out (the 2 drawn here is a sample), sand inside the tile's top corner.",
   notes:["The spec writes \"go\" in lower case; the app says \"Go\"."]},
- {id:"back",name:"Back to the map",zone:"bottom",x:0,y:0,sizes:[[4,2,"built"],[6,2,"built"]],
-  shows:"Takes Go's place while you're out on Go: the orange sign, \"Back to the map\". When Go is 6x3 it is one row shorter (6x2).",
-  notes:["Not its own entry in the saved layout: it uses Go's spot and size.","Open: what it looks like if Go is ever 2x2."]},
+ {id:"back",name:"Back to the map",zone:"bottom",x:0,y:0,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"]],
+  shows:"Takes Go's place while you're out on Go: the orange sign, \"Back to the map\". When Go is 6x3 it is one row shorter (6x2). At 2x2, only the return arrow.",
+  notes:["Not its own entry in the saved layout: it uses Go's spot and size.","Decided 1 December 2026: at 2x2, the return arrow only. The words are still spoken."]},
  {id:"event",name:"Event",zone:"bottom",x:0,y:3,sizes:[[4,2,"built"],[6,2,"start"]],
   shows:"4x2: eyebrow, title, chevrons. 6x2: adds the subtitle or \"Organised by\" and the dot. Covers nearby runs, the placeholder and \"Find runs near you\".",
   notes:["Several nearby runs stack straight down at the same size, pushing the tiles under them down."]},
@@ -260,9 +263,9 @@ function inner(id,w,h){
     case "go":{
       const t=w>=6?40:w>=4?32:24,sub=w>=4?`<div class="s" style="font-size:13px">Hold to start</div>`:"";
       const cv=w>=6?"--cw:26px;--ch:36px":"--cw:18px;--ch:25px";
-      return {cls:"k-go",html:badge(OUT)+(w>=6?'<div class="bar"></div>':"")+`<div class="body"><div class="txt"><div class="t" style="font-size:${t}px">Go</div>${sub}</div><span class="nudge" style="${cv}">${CHEV}</span></div>`};
+      return {cls:w>=6?"k-go":"k-go nobar",html:badge(OUT)+(w>=6?'<div class="bar"></div>':"")+`<div class="body"><div class="txt"><div class="t" style="font-size:${t}px">Go</div>${sub}</div><span class="nudge" style="${cv}">${CHEV}</span></div>`};
     }
-    case "back":return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">You're out</div><div class="t" style="font-size:${fit("Back to the map",W-24,22)}px">Back to the map</div>${w>=6?'<div class="s" style="font-size:11px">Tracking carries on while you\'re here</div>':""}</div></div>`};
+    case "back":if(w<4)return {cls:"k-sign",html:`<div class="body" style="justify-content:center">${RETURN}</div>`};return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">You're out</div><div class="t" style="font-size:${fit("Back to the map",W-24,22)}px">Back to the map</div>${w>=6?'<div class="s" style="font-size:11px">Tracking carries on while you\'re here</div>':""}</div></div>`};
     case "event":{
       const title="Sunday long run";
       return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">Nearby · 2.3 km</div><div class="t" style="font-size:${fit(title,W-64,22)}px">${title}</div>${w>=6?'<div class="org"><i></i>Organised by Mia</div>':""}</div><span style="--cw:16px;--ch:22px">${CHEV}</span></div>`};

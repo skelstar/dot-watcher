@@ -51,7 +51,7 @@ enum TileLibrary {
         case .go:
             return TileSpec(
                 name: "Go", zone: .bottom, start: span(0, 0, 6, 3),
-                sizes: [TileSize(w: 4, h: 2), TileSize(w: 6, h: 2), TileSize(w: 6, h: 3)]
+                sizes: [TileSize(w: 2, h: 2), TileSize(w: 4, h: 2), TileSize(w: 6, h: 2), TileSize(w: 6, h: 3)]
             )
         case .event:
             return TileSpec(

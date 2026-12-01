@@ -40,7 +40,8 @@ private let signTitleMinimumSize: CGFloat = 24
 /// The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
 /// chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
 enum SignIcon {
-    case chevrons, enter, plus
+    /// `back`: a return arrow, for "Back to the map" when Go's tile is too small for the words (2x2).
+    case chevrons, enter, plus, back
 
     /// Stroke width in the drawing's own units; the drawings are 56 units tall.
     fileprivate static let stroke: CGFloat = 6.5
@@ -70,6 +71,16 @@ enum SignIcon {
         case .plus:
             line(CGPoint(x: 28, y: s), CGPoint(x: 28, y: 56 - s))
             line(CGPoint(x: s, y: 28), CGPoint(x: 56 - s, y: 28))
+        case .back:
+            // An arrowhead pointing left, its shaft running right and curving round and back under itself.
+            line(CGPoint(x: 15, y: 8), CGPoint(x: s, y: 19.75), CGPoint(x: 15, y: 31.5))
+            path.move(to: CGPoint(x: s, y: 19.75))
+            path.addLine(to: CGPoint(x: 36, y: 19.75))
+            path.addArc(
+                center: CGPoint(x: 36, y: 36.25), radius: 16.5,
+                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false
+            )
+            path.addLine(to: CGPoint(x: 18, y: 52.75))
         }
         return path
     }
@@ -272,19 +283,46 @@ struct HoldSignButton: View {
     var eyebrow: String? = nil
     /// On the start screen's grid: fill the tile (6x3) instead of standing at its own 162pt minimum.
     var fillsTile = false
+    /// The sand bar across the top. The Go tile has it only at full width (6x2, 6x3).
+    var showsBar = true
+    /// The 2x2 Go tile: the title and chevrons only, smaller. The subtitle is still spoken.
+    var compact = false
+    /// How many of your crew are out, in a sand badge inside the tile's top corner (under the bar). 0 hides it.
+    var crewOut = 0
     let onComplete: () -> Void
     @State private var progress: CGFloat = 0
 
     var body: some View {
         let colors = SignColors.current
         VStack(spacing: 0) {
-            colors.goBar.frame(height: signBarHeight * 1.5)
-            SignContent(
-                eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 44, icon: .chevrons,
-                ink: colors.goFg, nudging: progress == 0
-            )
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            if showsBar { colors.goBar.frame(height: signBarHeight * 1.5) }
+            Group {
+                if compact {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        FittedSignTitle(title: title, size: 28)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        SignGlyph(icon: .chevrons)
+                            .stroke(style: StrokeStyle(
+                                lineWidth: 25 * SignIcon.stroke / SignIcon.chevrons.box.height,
+                                lineCap: .round, lineJoin: .round
+                            ))
+                            .frame(width: 25 * SignIcon.chevrons.box.width / SignIcon.chevrons.box.height, height: 25)
+                            .modifier(ArrowNudge(active: progress == 0))
+                            .padding(.bottom, 6)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(colors.goFg)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                } else {
+                    SignContent(
+                        eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 44, icon: .chevrons,
+                        ink: colors.goFg, nudging: progress == 0
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 18)
+                }
+            }
             .frame(
                 maxWidth: .infinity, minHeight: fillsTile ? nil : 162, maxHeight: fillsTile ? .infinity : nil,
                 alignment: .bottomLeading
@@ -296,13 +334,49 @@ struct HoldSignButton: View {
                         .frame(width: proxy.size.width * progress)
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if crewOut > 0 { TileBadge(count: crewOut, style: .insideGo).padding(8) }
+            }
             .contentShape(Rectangle())
             .holdToComplete(progress: $progress, onComplete: onComplete)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([eyebrow, title, subtitle].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityLabel(
+            ([eyebrow, title, subtitle] + [crewOut > 0 ? "\(crewOut) of your crew out" : nil])
+                .compactMap { $0 }.joined(separator: ". ")
+        )
         .accessibilityHint("Hold to start tracking")
         .accessibilityAction { onComplete() }
+    }
+}
+
+/// "Back to the map" when Go's tile is 2x2: the orange sign with its ink bar and only the return arrow, centred.
+/// The words are spoken.
+struct BackToMapIconTile: View {
+    let action: () -> Void
+
+    var body: some View {
+        let colors = SignColors.current
+        let size: CGFloat = 34
+        Button(action: action) {
+            VStack(spacing: 0) {
+                colors.accentInk.frame(height: signBarHeight)
+                SignGlyph(icon: .back)
+                    .stroke(style: StrokeStyle(
+                        lineWidth: size * SignIcon.stroke / SignIcon.back.box.height,
+                        lineCap: .round, lineJoin: .round
+                    ))
+                    .frame(width: size, height: size)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .foregroundStyle(colors.accentInk)
+            .background(colors.accent)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("You're out. Back to the map. Tracking carries on while you're here")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
