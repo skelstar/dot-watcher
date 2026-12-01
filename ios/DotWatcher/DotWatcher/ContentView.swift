@@ -218,8 +218,9 @@ struct ContentView: View {
             if startTiles.isEditing {
                 tileEditBar
             }
-            // The top tiles and any error scroll; the bottom tiles (Go, the nearby signs, Join and Create to start
-            // with) stay pinned to the bottom where a thumb reaches them.
+            // One scroll, everything floating to the top: the top tiles, any error, then the group sign and the
+            // bottom tiles (Go, the nearby signs, Join and Create to start with) straight under them. The spare
+            // height is left below, and a pull to refresh moves the whole screen.
             ScrollView {
                 VStack(spacing: 16) {
                     // No crew-out line under the tiles any more: the Crew and Go tiles show it.
@@ -239,6 +240,7 @@ struct ContentView: View {
                             .background(Color.red.opacity(0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
+                    noSessionSigns
                 }
                 .padding()
             }
@@ -254,7 +256,6 @@ struct ContentView: View {
                     await events.refresh()
                 }.value
             }
-            noSessionSigns
         }
         .coordinateSpace(.named(StartTilesModel.space))
         .overlay { tileDragOverlay }
@@ -282,9 +283,7 @@ struct ContentView: View {
             }
             tileGrid(.bottom)
         }
-        .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom)
+        // Inside the scroll now, which already pads the sides and the bottom.
         .sheet(item: $openGroup) { group in
             GroupSheet(location: location, sessionId: group.sessionId, isOut: location.isCasualTracking, now: now)
                 .presentationDetents([.medium, .large])

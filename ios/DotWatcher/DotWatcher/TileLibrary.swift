@@ -8,8 +8,8 @@ import SwiftUI
 /// the layout never leaves the phone.
 let tileEditFeature = "tile-edit"
 
-/// The two parts of the start screen. The top scrolls with the wordmark; the bottom is pinned above the home
-/// indicator. Each packs upward within itself, and a tile can be dragged from one to the other.
+/// The two parts of the start screen, one under the other in one scroll, both floating to the top (the group sign
+/// sits between them). Each packs upward within itself, and a tile can be dragged from one to the other.
 enum TileZone: String, CaseIterable {
     case top, bottom
 }

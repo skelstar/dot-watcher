@@ -28,16 +28,17 @@ nothing below is verified locally. Nothing in this plan is built yet.
     Account, Settings. These replace the account, gear and help icons in the header;
   - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") share one
     line under the title, and its corner badge is how many of the crew are out;
-  - a flexible gap;
-  - pinned to the bottom, as today: the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
+  - straight under them (no gap; changed 2026-12-02, was pinned to the bottom): the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
     with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
     so they share a row instead.
 - **Rows are at least square.** When a tile's content needs more height than its squares give (a larger text size,
   or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
-- **Two zones, as today.** The top zone (icon row, Crew) scrolls and packs upward. The bottom zone (group sign, Go,
-  Event, Join, Create) stays pinned above the home indicator and packs downward. The gap between them is whatever is
-  left. In edit mode a tile can be dragged from one zone to the other.
+- **Two zones, one scroll.** The top zone (icon row, Crew) and the bottom zone (group sign, Go, Event, Join, Create)
+  sit one under the other in the same scroll, everything floating to the top; the spare height is left below, and
+  a pull to refresh moves the whole screen. Each zone packs upward. In edit mode a tile can be dragged from one
+  zone to the other. (Decided 2026-12-02; before, the bottom zone was pinned above the home indicator for thumb
+  reach, which left a gap in the middle and split the screen on a pull to refresh.)
 - **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
 - **1x1 tiles are icon only.** Bigger tiles add a title and a short line.
 - **Badges are number only.** Navy over the corner on light tiles, sand inside Go. Go shows how many of your crew are out.
@@ -103,7 +104,7 @@ this table together.
 | Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
 | Join | bottom | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
 | Create | bottom | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
-| Group sign | bottom | above the grid | (not a tile yet) | Today's group sign, pinned above the bottom zone until it gets a place on the grid. |
+| Group sign | bottom | above the grid | (not a tile yet) | Today's group sign, between the two zones (above the bottom one) until it gets a place on the grid. |
 
 Rules that go with the table:
 - **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew) and Event (nothing
