@@ -160,14 +160,18 @@ Rules that go with the table:
       today's header hides the account icon when signed out. Grid in `StartTiles.swift` (`StartTileGrid`,
       `IconTile`, `TileBadge`); Join and Create as `SignTile` in `LandingSigns.swift`. Branch
       `start-tiles-today-layout`, not compiled locally.
-- [ ] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
-      signed out.
+- [x] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
+      signed out. (Done on iOS: `SettingsSheet.swift` holds dot size, notifications, developer options and About, none
+      behind sign-in; `AuthSheet` is Account only. Checked 2026-12-01.)
 - [ ] Badges: crew-out count on Go, counts on other tiles where the mock-up shows them.
       - [x] Go: crew-out count inside the tile's top corner, sand with a navy number (`TileBadge` style `.insideGo`).
 - [x] Event tiles under Go (6x2) when an event is nearby: today's nearby signs, placed on the grid.
 - [ ] What's new: the 1x1 tile is always shown. Store the last-seen version; on launch, fetch
       `GET /whats-new?since=…` and show `newCount` as the badge when it is above 0. Opening the list records the
       current version as seen, which clears the badge. Fresh installs record the version without a badge.
+      - [x] The tile (2026-12-01, branch `start-tiles-go`, not compiled locally): `TileKind.news` at x2 y1, 1x1
+        (sparkle) and 2x2 ("What's new", "Recent changes"). Tapping does nothing and there's no badge yet. Shown
+        outside edit mode only to testers (`tile-edit`) until the list behind it works.
 - [ ] Edit mode, shown only when `tile-edit` is in the account's features: hold to select, size handle, drag with
       slots, pack upward, Done, Reset. Layout saved in `UserDefaults`.
       - [x] First cut (2026-11-30, branch `start-tiles-today-layout`, not compiled locally): `TileLibrary.swift`
@@ -187,7 +191,7 @@ Rules that go with the table:
         "Back to the map" at 2x2 is the orange sign with only a return arrow (`SignIcon.back`,
         `BackToMapIconTile`), decided 2026-12-01; the words are spoken. Demo scenes
         `goSmall` and `goWide`.
-      - [ ] Sizes offered so far are only those with a look built: Help, Account, Settings 1x1 and 2x2; Crew 6x1, 2x2, 4x2; Go
+      - [ ] Sizes offered so far are only those with a look built: What's new, Help, Account, Settings 1x1 and 2x2; Crew 6x1, 2x2, 4x2; Go
         2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
         for their looks.
       - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
@@ -206,5 +210,6 @@ Rules that go with the table:
 
 - Losing the flag: keep the tester's saved layout (proposed) or reset to the starting layout?
 - How many recent versions the list shows when nothing is new (proposed: the last five).
-- Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
+- Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.) The tile
+  now exists but only testers see it, so for everyone else the row is still three tiles.
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.

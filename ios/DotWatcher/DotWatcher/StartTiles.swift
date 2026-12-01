@@ -2,7 +2,7 @@ import SwiftUI
 
 // The start screen's tiles: a 6-wide grid of squares (.ai/plans/whats-new.md; mock-up .ai/mockups/start-tiles.html),
 // the small tiles' views, and edit mode on a tile. Which tiles exist, their sizes and the saved layout are in
-// `TileLibrary.swift`. The What's new tile comes later.
+// `TileLibrary.swift`.
 
 /// Where a tile sits on the grid, in squares: column `x` (0 to 5) and row `y` from the top, `w` across and `h` down.
 struct TileSpan: Equatable {
@@ -123,9 +123,9 @@ struct StartTileGrid: Layout {
     }
 }
 
-/// A small tile (Help, Account, Settings) on a slightly darker cream than Join and Create, with no frame. At 1x1
-/// it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the corner with the
-/// label and `line` along the bottom.
+/// A small tile (What's new, Help, Account, Settings) on a slightly darker cream than Join and Create, with no
+/// frame. At 1x1 it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the
+/// corner with the label and `line` along the bottom.
 struct IconTile<Icon: View>: View {
     let label: String
     var line: String? = nil

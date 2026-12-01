@@ -486,6 +486,8 @@ struct ContentView: View {
         case .go: return casual.isAvailable || location.isCasualTracking
         case .create: return location.canCreate
         case .event: return !nearbySigns.isEmpty
+        // Testers only until the list behind it is built; the plan has it always shown after that.
+        case .news: return canEditTiles
         case .wordmark, .help, .account, .settings, .join: return true
         }
     }
@@ -502,6 +504,13 @@ struct ContentView: View {
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)
                 )
+        case .news:
+            // Does nothing yet: the list of changes and its count come later (.ai/plans/whats-new.md). With no count,
+            // the 2x2 line is "Recent changes" and there's no badge.
+            IconTile(label: "What's new", line: "Recent changes", large: large, action: {}) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 22, weight: .semibold))
+            }
         case .help:
             IconTile(label: "Help", line: "How it works", large: large, action: { showHelp = true }) {
                 Text("?")

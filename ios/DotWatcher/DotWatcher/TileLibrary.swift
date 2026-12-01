@@ -15,7 +15,7 @@ enum TileZone: String, CaseIterable {
 }
 
 enum TileKind: String, CaseIterable {
-    case wordmark, help, account, settings, crew, go, event, join, create
+    case wordmark, news, help, account, settings, crew, go, event, join, create
 }
 
 struct TileSize: Equatable {
@@ -39,6 +39,7 @@ enum TileLibrary {
         let sign = [TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
         switch kind {
         case .wordmark: return TileSpec(name: "Wordmark", zone: .top, start: span(0, 0, 4, 1), sizes: [TileSize(w: 4, h: 1)])
+        case .news: return TileSpec(name: "What's new", zone: .top, start: span(2, 1, 1, 1), sizes: small)
         case .help: return TileSpec(name: "Help", zone: .top, start: span(3, 1, 1, 1), sizes: small)
         case .account: return TileSpec(name: "Account", zone: .top, start: span(4, 1, 1, 1), sizes: small)
         case .settings: return TileSpec(name: "Settings", zone: .top, start: span(5, 1, 1, 1), sizes: small)
