@@ -185,7 +185,8 @@ td a:hover{text-decoration:underline}
   <div class="foot">
     <strong>Rules that go with the table</strong>
     <ul>
-      <li>Tiles that come and go (Go, Create, Crew, Event) keep their spot and leave no hole: the zone packs up.</li>
+      <li>Tiles stay exactly where they're put, gaps included. A tile dropped on others moves them to the first free space; nothing else moves.</li>
+      <li>Tiles that come and go (Go, Create, Crew, Event): while one is missing, a row it leaves empty closes up. When it's back, everything is where it was put.</li>
       <li>Events share one slot. Extra nearby runs stack straight under it at the same size.</li>
       <li>Saved per tile: <code>{ id, zone, x, y, w, h }</code>. A size no longer listed goes back to the starting size.</li>
       <li>Rows are at least square. On an iPhone SE a 1x1 tile is about 41pt, under the 44pt tap target; accepted.</li>

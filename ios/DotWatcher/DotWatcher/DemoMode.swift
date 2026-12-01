@@ -78,13 +78,19 @@ enum DemoMode {
         return layout
     }
 
-    /// The starting layout with Go at `w`x2 in the bottom zone's top-left corner; the rest pack around it.
+    /// The starting layout with Go at `w`x2 in the bottom zone's top-left corner, the bottom tiles placed around it
+    /// by hand (tiles no longer slide up): at 2x2, Create beside Go and Join under it; at 4x2, Join and Create under.
+    /// The event slot sits under Go; with nothing nearby its rows close up.
     static func goLayout(w: Int) -> TileLayout {
-        var layout = TileLayout.starting
-        layout.cycleSize(of: .go)
-        if w == 4 { layout.cycleSize(of: .go) }
-        layout.move(.go, to: .bottom, span: TileSpan(x: 0, y: 0, w: w, h: 2))
-        return layout
+        let bottom: [TileKind: TileSpan] = w == 2
+            ? [.go: TileSpan(x: 0, y: 0, w: 2, h: 2), .create: TileSpan(x: 3, y: 0, w: 3, h: 2),
+               .event: TileSpan(x: 0, y: 2, w: 6, h: 2), .join: TileSpan(x: 0, y: 4, w: 3, h: 2)]
+            : [.go: TileSpan(x: 0, y: 0, w: 4, h: 2), .event: TileSpan(x: 0, y: 2, w: 6, h: 2),
+               .join: TileSpan(x: 0, y: 4, w: 3, h: 2), .create: TileSpan(x: 3, y: 4, w: 3, h: 2)]
+        return TileLayout(checking: TileLayout.starting.tiles.map { tile in
+            guard let span = bottom[tile.kind] else { return tile }
+            return PlacedTile(kind: tile.kind, zone: .bottom, span: span)
+        })
     }
 }
 #endif

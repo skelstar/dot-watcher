@@ -36,7 +36,7 @@ nothing below is verified locally. Nothing in this plan is built yet.
   or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
 - **Two zones, one scroll.** The top zone (icon row, Crew) and the bottom zone (group sign, Go, Event, Join, Create)
   sit one under the other in the same scroll, everything floating to the top; the spare height is left below, and
-  a pull to refresh moves the whole screen. Each zone packs upward. In edit mode a tile can be dragged from one
+  a pull to refresh moves the whole screen. Tiles stay where they are put (see Editing the layout). In edit mode a tile can be dragged from one
   zone to the other. (Decided 2026-12-02; before, the bottom zone was pinned above the home indicator for thumb
   reach, which left a gap in the middle and split the screen on a pull to refresh.)
 - **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
@@ -75,7 +75,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
   acceptable for a small, low-stakes setting. Syncing it to the account can come later if anyone asks.
 - **Interaction as in the mock-up.** Press and hold a tile (or tap Edit tiles) to enter edit mode and select it. A round
   handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
-  spot is highlighted. Tiles that are covered move to the first free space and the grid packs upward. Done (or a tap
+  spot is highlighted. Tiles that are covered move to the first free space; nothing else moves, so gaps the person leaves stay
+  (decided 2026-12-02: a tile in the top left and one in the bottom right stay there). Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
 - **Allowed sizes and looks:** see the tile library below. The handle only offers the sizes listed there.
 - **The flag gates only the editing.** The layout never leaves the phone, so the server has nothing to block. Hiding
@@ -108,8 +109,9 @@ this table together.
 
 Rules that go with the table:
 - **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew) and Event (nothing
-  nearby) leave no hole when missing: the zone packs. When they come back they go to their saved spot, or the first
-  free space if it's taken.
+  nearby) don't leave an empty band when missing: a row left empty only because of them closes up, and the tiles
+  under it move up, while they're missing. The saved layout doesn't change, so when they come back everything is
+  where the person put it. Holes beside other tiles, and rows the person left empty, stay.
 - **Events share one slot.** The saved layout has one Event entry; when several runs are nearby, the extra tiles stack
   straight under it at the same size, pushing the tiles below down. Runs change all the time, so saving a spot per run
   wouldn't mean anything.
@@ -199,8 +201,9 @@ Rules that go with the table:
         not compiled locally; testers only, with a haptic; the Settings entry stays). Needs trying on a phone: a
         hold mustn't also open the tile when the finger lifts.
       - [ ] VoiceOver: select and "Change size" work; moving a tile has no VoiceOver action yet.
-- [ ] Saved layouts handle the Event tile coming and going: when it's missing it leaves no hole (the grid packs);
-      when it appears it goes in its starting-layout place (under Go), or the first free space if that's taken.
+- [x] Tiles stay where they're put, and tiles that come and go close only their own empty rows (2026-12-02,
+      branch `start-tiles-go`, not compiled locally): `TilePacking.settle` no longer slides tiles up, and
+      `TilePacking.closeRows` closes rows left empty by a missing tile when drawing.
 
 ## Android
 
