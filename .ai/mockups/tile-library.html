@@ -1,0 +1,375 @@
+<title>Tile Library</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@400;500;700&family=Space+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a spec sheet to discuss, dense and exact
+   IDEA a sign-maker's specimen sheet: every tile drawn at true scale on a strip of the 6-wide grid
+   PICTURE the starting layout on a phone, beside a tile x size matrix
+   COLOUR the app's own palette: navy, sand, cream, orange; the phone screen stays light in both themes
+   TYPE Space Mono (the signs) + Red Hat Text (the app)
+   LAYOUT laptop: phone left, title + matrix right; then one section per tile with its sizes in a row. Phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#12161d);--ink:light-dark(#1f2a3d,#ebe8de);--muted:light-dark(#5d6470,#a4a9b2);--line:light-dark(#dcd8cd,#2e343e);--panel:light-dark(#f4f2ec,#1a1f28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{--navy:#1f3350;--sand:#f2efe4;--cream:#f6f1e4;--orange:#f28c28;--dark:#1f2a3d;--small:color-mix(in srgb,#1f3350 8%,#f6f1e4);--cell:41px;--gap:8px;--mono:"Space Mono",ui-monospace,Menlo,monospace;--ui:"Red Hat Text",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--ui);overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.first{display:grid;gap:32px 48px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.first{grid-template-columns:340px minmax(0,1fr);align-items:start}.first .phone{grid-row:1/3}}
+h1{font:700 clamp(32px,5vw,46px)/1.05 var(--ui);letter-spacing:-.02em;margin:0 0 10px}
+.lede{margin:0;max-width:62ch}
+.src{margin:10px 0 0;font-size:13px;color:var(--muted);max-width:62ch}
+h2{font:700 24px/1.15 var(--ui);letter-spacing:-.01em;margin:0}
+.scroll{overflow-x:auto}
+/* The phone */
+.phone{width:340px;max-width:100%;justify-self:center;border:10px solid #1b1d22;border-radius:44px;background:#fff;color:#111827;padding:44px 17px 22px;display:flex;flex-direction:column;gap:12px;color-scheme:light;position:relative}
+.phone::before{content:"";position:absolute;top:10px;left:50%;width:90px;height:24px;transform:translateX(-50%);border-radius:14px;background:#1b1d22}
+.grid6{display:grid;grid-template-columns:repeat(6,var(--cell));grid-auto-rows:var(--cell);gap:var(--gap);position:relative}
+.groupsign{border:1.5px dashed #b9b3a2;color:#6b6556;font:500 12px/1.3 var(--ui);padding:10px;text-align:center;border-radius:3px}
+.spacer{height:14px}
+/* Matrix */
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font:700 13px var(--mono);color:var(--muted)}
+td a{color:inherit;text-decoration:none;font-weight:500}
+td a:hover{text-decoration:underline}
+.mk{display:inline-block;width:16px;height:16px;vertical-align:middle;border-radius:2px}
+.mk.start{background:var(--navy);box-shadow:0 0 0 2px var(--orange)}
+.mk.built{background:var(--navy)}
+.mk.planned{border:1.5px dashed var(--navy)}
+:root[data-theme=dark] .mk.built,:root[data-theme=dark] .mk.start{background:#9fb6d8}
+:root[data-theme=dark] .mk.planned{border-color:#9fb6d8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .mk.built,:root:not([data-theme=light]) .mk.start{background:#9fb6d8}:root:not([data-theme=light]) .mk.planned{border-color:#9fb6d8}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted);margin:12px 0 0}
+.legend span{display:inline-flex;gap:8px;align-items:center}
+.filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px;font-size:14px}
+.filter button{font:500 14px var(--ui);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:18px;padding:6px 14px;min-height:36px;cursor:pointer}
+.filter button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+/* Tile sections */
+.tiles{display:grid;gap:0}
+.tsec{display:grid;gap:14px 40px;padding-block:28px;border-top:1px solid var(--line);grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.tsec{grid-template-columns:280px minmax(0,1fr)}}
+.meta{font-size:14px;color:var(--muted);margin:4px 0 8px}
+.shows{margin:0;font-size:15px}
+.notes{margin:10px 0 0;padding-left:18px;font-size:14px;display:grid;gap:4px}
+.notes li::marker{color:var(--orange)}
+.sizes{display:flex;flex-wrap:wrap;gap:16px}
+.card{background:var(--panel);border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
+.card .screen{background:#fff;border-radius:6px;padding:10px;color-scheme:light}
+.cap{display:flex;gap:10px;align-items:center;font-size:14px}
+.cap b{font:700 15px var(--mono)}
+.chip{font-size:12px;font-weight:500;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--muted)}
+.chip.start{background:var(--orange);border-color:var(--orange);color:var(--dark)}
+.chip.planned{border-style:dashed}
+.slot{border:1.5px dashed #d6d0bf;border-radius:3px}
+/* Tiles */
+.tile{position:relative;z-index:1;overflow:hidden;display:flex;flex-direction:column;font-family:var(--mono);color:var(--navy)}
+.tile.ovf{overflow:visible}
+.tile .icon{display:block;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:6.5;flex:none}
+.k-small{background:var(--small);align-items:center;justify-content:center}
+.k-small.big{align-items:flex-start;justify-content:space-between;padding:10px}
+.k-alt{background:var(--cream);border:2px solid var(--navy);padding:9px 10px;justify-content:space-between}
+.k-alt.one{align-items:center;justify-content:center;padding:0}
+.k-alt .top{display:flex;justify-content:flex-end}
+.k-go{background:var(--navy);color:var(--sand);justify-content:flex-start}
+.k-go .bar{height:12px;background:var(--sand);flex:none}
+.k-go .body,.k-sign .body{flex:1;display:flex;align-items:flex-end;gap:10px;padding:10px 12px}
+.k-sign{background:var(--orange);color:var(--dark);border-top:12px solid var(--dark)}
+.k-sign .body{align-items:center}
+.txt{flex:1;display:grid;gap:1px}
+.t{line-height:1.05;white-space:nowrap}
+.s{line-height:1.2;white-space:nowrap}
+.eb{font-size:10px;letter-spacing:.5px;white-space:nowrap}
+.org{display:flex;gap:5px;align-items:center;font-size:11px;margin-top:3px}
+.org i{width:14px;height:14px;border-radius:50%;background:var(--navy);display:inline-block}
+.dot{width:38px;height:38px;border-radius:50%;background:var(--orange);color:var(--dark);display:grid;place-items:center;font:700 13px var(--ui)}
+.q{font-size:26px;line-height:1}
+.badge{position:absolute;top:-7px;right:-7px;z-index:2;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--navy);color:var(--sand);font:700 11px/18px var(--ui);text-align:center;box-shadow:0 0 0 2px #fff}
+.k-go .badge,.k-sign .badge{top:20px;right:8px}
+.k-sign .badge{top:8px}
+.crew{background:var(--small);flex-direction:row;align-items:center;gap:10px;padding:0 10px;font-family:var(--ui)}
+.crew.big{flex-direction:column;align-items:stretch;justify-content:space-between;padding:10px;background:var(--navy);color:var(--sand);font-family:var(--mono)}
+.faces{display:flex}
+.faces span{width:26px;height:26px;border-radius:50%;margin-left:-6px;border:2px solid var(--small);display:grid;place-items:center;font:700 9px var(--ui);color:#fff}
+.crew.big .faces span{border-color:var(--navy)}
+.faces span:first-child{margin-left:0}
+.faces .more{background:var(--navy);color:var(--sand)}
+.crew.big .faces .more{background:var(--sand);color:var(--navy)}
+.crew .ct{flex:1;display:grid}
+.crew .ct b{font-size:14px}
+.crew .ct small{font-size:11px;color:#5d6470}
+.wm{background:transparent;justify-content:flex-start;font-family:var(--ui);color:#111827}
+.wm .w{font:700 26px/1 var(--ui);letter-spacing:-.5px;display:flex;align-items:center}
+.wm .o{width:24px;height:24px;border-radius:50%;background:var(--orange);color:var(--dark);font-size:9px;display:inline-grid;place-items:center;margin:0 1px;letter-spacing:0}
+.wm .v{font-size:10px;color:#6b7280;margin-top:2px}
+@media(prefers-reduced-motion:no-preference){.nudge{animation:nudge 3.5s ease-in-out infinite}}
+@keyframes nudge{0%,30%,100%{transform:translateX(0)}6%,18%{transform:translateX(6px)}12%,24%{transform:translateX(0)}}
+/* Crew workshop */
+.lab{display:grid;gap:16px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:14px}
+.ctl div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ctl span{color:var(--muted);margin-right:2px}
+.ctl button{font:500 13px var(--ui);color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:16px;padding:5px 12px;min-height:32px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.vcard .strips{display:grid;gap:12px}
+.vcard .lbl{font:700 12px var(--mono);color:#6b7280;margin-bottom:4px}
+.vcard h3{font:700 16px var(--ui);margin:0}
+.vcard p{margin:0;font-size:13px;color:var(--muted)}
+.grow{grid-auto-rows:minmax(var(--cell),auto)}
+.nolook{grid-column:1/span 6;border:1.5px dashed #d6d0bf;color:#6b7280;font:500 12px var(--ui);display:grid;place-items:center;min-height:var(--cell);border-radius:3px}
+.cr{position:relative;z-index:1;display:flex;font-family:var(--mono)}
+.cr.v-today{background:#e5e5ea;border-radius:14px;color:#111827;font-family:var(--ui);--edge:#e5e5ea}
+.cr.v-a{background:var(--small);color:var(--navy);--edge:var(--small);--mbg:var(--navy);--mfg:var(--sand)}
+.cr.v-b{background:var(--cream);border:2px solid var(--navy);color:var(--navy);--edge:var(--cream);--mbg:var(--navy);--mfg:var(--sand)}
+.cr.v-c{background:var(--navy);color:var(--sand);--edge:var(--navy);--mbg:var(--sand);--mfg:var(--navy)}
+.cr.one{align-items:center;justify-content:center}
+.cr.block{flex-direction:column;justify-content:space-between;padding:9px 10px}
+.cr.row{flex-direction:row;align-items:center;gap:10px;padding:8px 12px}
+.cr.v-today.row{padding:10px 16px;gap:12px}
+.cr .icon{display:block;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:6.5;flex:none}
+.fcs{display:flex;align-items:center}
+.fc{border-radius:50%;border:2px solid var(--edge);margin-left:-8px;display:grid;place-items:center;color:#fff;font-weight:700;font-family:var(--ui);flex:none}
+.fc:first-child{margin-left:0}
+.fc.out{box-shadow:0 0 0 2px var(--orange)}
+.fc.more{background:var(--mbg);color:var(--mfg)}
+.fc.add{border:2px dashed currentColor;background:transparent;color:inherit;font-size:18px;font-weight:400}
+.plusn{font:700 12px var(--ui);color:#6b7280;margin-left:6px}
+.cr .ct{flex:1;display:grid;min-width:0}
+.cr .ttl{font:600 17px/1.2 var(--ui)}
+.cr small{font-size:11px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+.cr small.nw{font-weight:700;opacity:1}
+.cr.v-today small.nw{color:#c46a12}
+.badge.news{background:var(--orange);color:var(--dark);z-index:3}
+.qs{margin:0;padding-left:18px;font-size:14px;display:grid;gap:4px}
+.qs li::marker{color:var(--orange)}
+.foot{font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:20px}
+.foot ul{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+</style>
+
+<div class="band"><div class="wrap first">
+  <div class="phone" aria-label="The starting layout">
+    <div class="grid6" id="ph-top"></div>
+    <div class="spacer"></div>
+    <div class="groupsign">Group sign: pinned above the bottom zone, not a tile yet</div>
+    <div class="grid6" id="ph-bottom"></div>
+  </div>
+  <div>
+    <h1>Tile library</h1>
+    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 11 tiles, 28 sizes: 19 have a look in the iOS app, 9 are only in the spec so far.</p>
+    <p class="src">From the plan's Tile library table (.ai/plans/whats-new.md) and TileLibrary.swift on start-tiles-today-layout, 1 December 2026. The browser draws the looks, so they are close to the app's but not screenshots. The crew and run names are made up.</p>
+  </div>
+  <div>
+    <div class="scroll"><table id="matrix"></table></div>
+    <div class="legend">
+      <span><i class="mk start"></i>Starting size</span>
+      <span><i class="mk built"></i>Built in iOS</span>
+      <span><i class="mk planned"></i>In the spec, no look yet</span>
+    </div>
+    <div class="filter" role="group" aria-label="Show sizes">
+      <button type="button" data-f="all" aria-pressed="true">All sizes</button>
+      <button type="button" data-f="built" aria-pressed="false">Built</button>
+      <button type="button" data-f="planned" aria-pressed="false">Not built yet</button>
+    </div>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <div class="tiles" id="tiles"></div>
+  <div class="foot">
+    <strong>Rules that go with the table</strong>
+    <ul>
+      <li>Tiles that come and go (Go, Create, Crew, Event) keep their spot and leave no hole: the zone packs up.</li>
+      <li>Events share one slot. Extra nearby runs stack straight under it at the same size.</li>
+      <li>Saved per tile: <code>{ id, zone, x, y, w, h }</code>. A size no longer listed goes back to the starting size.</li>
+      <li>Rows are at least square. On an iPhone SE a 1x1 tile is about 41pt, under the 44pt tap target; accepted.</li>
+    </ul>
+  </div>
+</div></div>
+
+<script>
+{
+const CHEV='<svg class="icon" viewBox="0 0 40 56" style="width:var(--cw);height:var(--ch)"><path d="M3.25 3.25 L18.25 28 L3.25 52.75"/><path d="M21.25 3.25 L36.25 28 L21.25 52.75"/></svg>';
+const ENTER='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M31 3.25 H52.75 V52.75 H31"/><path d="M3.25 28 H39"/><path d="M27.5 16.5 L39 28 L27.5 39.5"/></svg>';
+const PLUS='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M28 3.25 V52.75"/><path d="M3.25 28 H52.75"/></svg>';
+const SPARKLE='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M28 3.25 C30 20 36 26 52.75 28 C36 30 30 36 28 52.75 C26 36 20 30 3.25 28 C20 26 26 20 28 3.25 Z"/></svg>';
+const GEAR='<svg class="icon" viewBox="0 0 56 56" style="width:22px;height:22px"><path d="M45.95 23.54 L52.41 23.94 L52.41 32.06 L45.95 32.46 L43.85 37.54 L48.14 42.39 L42.39 48.14 L37.54 43.85 L32.46 45.95 L32.06 52.41 L23.94 52.41 L23.54 45.95 L18.46 43.85 L13.61 48.14 L7.86 42.39 L12.15 37.54 L10.05 32.46 L3.59 32.06 L3.59 23.94 L10.05 23.54 L12.15 18.46 L7.86 13.61 L13.61 7.86 L18.46 12.15 L23.54 10.05 L23.94 3.59 L32.06 3.59 L32.46 10.05 L37.54 12.15 L42.39 7.86 L48.14 13.61 L43.85 18.46 Z"/><circle cx="28" cy="28" r="8"/></svg>';
+const PEOPLE='<svg class="icon" viewBox="0 0 56 56" style="width:24px;height:24px"><circle cx="20" cy="17" r="9"/><path d="M4 50 C4 36 11 30 20 30 C29 30 36 36 36 50"/><path d="M36 9 A9 9 0 1 1 36 25"/><path d="M42 31 C48 33 52 40 52 50"/></svg>';
+const CREW=[["MK","#2e7d6b"],["JT","#b5482f"],["PR","#6a4c93"],["AL","#3a6ea5"],["BW","#8a6d1f"],["RN","#4f7d2e"]];
+const OUT=2;
+const CELL=41,GAP=8;
+const px=n=>n*CELL+(n-1)*GAP;
+// Monospaced sign titles shrink to fit their width, like FittedSignTitle (Space Mono is about 0.6em a character).
+const fit=(text,avail,max,min=9)=>Math.max(min,Math.min(max,avail/(text.length*0.6)));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// The library. sizes: [w, h, status], status start | built | planned. Edit here, then republish.
+const TILES=[
+ {id:"wordmark",name:"Wordmark",zone:"top",x:0,y:0,sizes:[[4,1,"start"]],
+  shows:"The wordmark and version, no background. Keeps its taps: the initials dot edits your name, ten taps on the version open developer options.",
+  notes:["Lines up by position: left at x0, right against the right edge, centred at x1 (for a spot at the bottom of the screen).","Steps down a text size when it doesn't fit."]},
+ {id:"news",name:"What's new",zone:"top",x:2,y:1,sizes:[[1,1,"planned-start"],[2,2,"planned"]],
+  shows:"1x1: sparkle icon. 2x2: icon, \"What's new\", \"6 changes\" or \"Recent changes\". Count badge at both sizes.",
+  notes:["Not in the app's tile list yet, so it's the first tile to add.","Always shown. The count clears when the list is opened, until the next update with notes."]},
+ {id:"help",name:"Help",zone:"top",x:3,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+  shows:"1x1: \"?\". 2x2: \"?\", \"Help\", \"How it works\".",
+  notes:["Open: where Help leads. iOS opens a help sheet; Android's help icon does nothing."]},
+ {id:"account",name:"Account",zone:"top",x:4,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+  shows:"1x1: initials dot (a person icon when signed out). 2x2: the same, \"Account\" and a line.",
+  notes:["The spec's 2x2 line is \"Profile and sign-in\"; the app says \"Your account\" or \"Sign in\". Which one?"]},
+ {id:"settings",name:"Settings",zone:"top",x:5,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+  shows:"1x1: gear. 2x2: gear, \"Settings\", \"This phone\".",notes:[]},
+ {id:"crew",name:"Crew",zone:"top",x:0,y:2,sizes:[[2,2,"planned"],[4,2,"planned"],[6,1,"start"]],
+  shows:"2x2: up to 3 faces, \"Crew\", \"2 of 5 out\". 4x2: up to 5 faces. 6x1: faces, +N and \"Your crew\". Badge at every size: how many are out.",
+  notes:["Decided 1 December 2026: the small tiles' look (cream, no frame, navy text, square corners), like Help.","No 1x1: too small for a crew.","News gets its own badge at every size: orange, beside the navy crew-out badge. Below 6x1 that badge is the only sign of it."]},
+ {id:"go",name:"Go",zone:"bottom",x:0,y:0,sizes:[[2,2,"planned"],[4,2,"built"],[6,2,"built"],[6,3,"start"]],
+  shows:"2x2: \"Go\" and chevrons. 4x2 and up: \"Go\", \"Hold to start\", chevrons; 6x2 and 6x3 add the sand bar. Hold to start at every size. Badge: crew out.",
+  notes:["The spec writes \"go\" in lower case; the app says \"Go\"."]},
+ {id:"back",name:"Back to the map",zone:"bottom",x:0,y:0,sizes:[[4,2,"built"],[6,2,"built"]],
+  shows:"Takes Go's place while you're out on Go: the orange sign, \"Back to the map\". When Go is 6x3 it is one row shorter (6x2).",
+  notes:["Not its own entry in the saved layout: it uses Go's spot and size.","Open: what it looks like if Go is ever 2x2."]},
+ {id:"event",name:"Event",zone:"bottom",x:0,y:3,sizes:[[4,2,"built"],[6,2,"start"]],
+  shows:"4x2: eyebrow, title, chevrons. 6x2: adds the subtitle or \"Organised by\" and the dot. Covers nearby runs, the placeholder and \"Find runs near you\".",
+  notes:["Several nearby runs stack straight down at the same size, pushing the tiles under them down."]},
+ {id:"join",name:"Join",zone:"bottom",x:0,y:5,sizes:[[1,1,"planned"],[2,2,"planned"],[3,2,"start"],[4,2,"built"]],
+  shows:"1x1: enter icon. 2x2 and 3x2: icon in the corner, \"Join\", \"Invite code\". 4x2: \"Join\", \"Enter an invite code\".",notes:[]},
+ {id:"create",name:"Create",zone:"bottom",x:3,y:5,sizes:[[1,1,"planned"],[2,2,"planned"],[3,2,"start"],[4,2,"built"]],
+  shows:"As Join, with the plus icon and \"New run\" (2x2, 3x2) or \"Set up a new run for others\" (4x2).",
+  notes:["Only shown when the account can create runs."]},
+];
+const isStart=s=>s.endsWith("start");
+const isBuilt=s=>s==="start"||s==="built";
+
+function inner(id,w,h){
+  const W=px(w),H=px(h),one=w===1,big=w>1&&h>1;
+  const sign=(t,s,icon,right=true)=>{
+    const ti=fit(t,W-24,w>=4?22:20,12),si=s?fit(s,W-24,12,8):0;
+    return `<div class="top"${right?"":' style="justify-content:flex-start"'}>${icon}</div><div><div class="t" style="font-size:${ti}px">${esc(t)}</div>${s?`<div class="s" style="font-size:${si}px">${esc(s)}</div>`:""}</div>`;
+  };
+  const badge=n=>n?`<span class="badge">${n}</span>`:"";
+  switch(id){
+    case "wordmark":return {cls:"wm",html:`<div class="w">d<span class="o">SK</span>t-watchr</div><div class="v">1.4.15</div>`};
+    case "news":return one?{cls:"k-small ovf",html:badge(6)+SPARKLE}:{cls:"k-small big ovf",html:badge(6)+sign("What's new","6 changes",SPARKLE,false)};
+    case "help":{const q='<span class="q">?</span>';return one?{cls:"k-small",html:q}:{cls:"k-small big",html:sign("Help","How it works",q,false)};}
+    case "account":{const d='<span class="dot">SK</span>';return one?{cls:"k-small",html:d}:{cls:"k-small big",html:sign("Account","Your account",d,false)};}
+    case "settings":return one?{cls:"k-small",html:GEAR}:{cls:"k-small big",html:sign("Settings","This phone",GEAR,false)};
+    case "crew":return crewTile("today",w,h,ST)||crewTile("a",w,h,ST);
+    case "go":{
+      const t=w>=6?40:w>=4?32:24,sub=w>=4?`<div class="s" style="font-size:13px">Hold to start</div>`:"";
+      const cv=w>=6?"--cw:26px;--ch:36px":"--cw:18px;--ch:25px";
+      return {cls:"k-go",html:badge(OUT)+(w>=6?'<div class="bar"></div>':"")+`<div class="body"><div class="txt"><div class="t" style="font-size:${t}px">Go</div>${sub}</div><span class="nudge" style="${cv}">${CHEV}</span></div>`};
+    }
+    case "back":return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">You're out</div><div class="t" style="font-size:${fit("Back to the map",W-24,22)}px">Back to the map</div>${w>=6?'<div class="s" style="font-size:11px">Tracking carries on while you\'re here</div>':""}</div></div>`};
+    case "event":{
+      const title="Sunday long run";
+      return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">Nearby · 2.3 km</div><div class="t" style="font-size:${fit(title,W-64,22)}px">${title}</div>${w>=6?'<div class="org"><i></i>Organised by Mia</div>':""}</div><span style="--cw:16px;--ch:22px">${CHEV}</span></div>`};
+    }
+    case "join":return one?{cls:"k-alt one",html:ENTER}:{cls:"k-alt",html:sign("Join",w>=4?"Enter an invite code":"Invite code",ENTER)};
+    case "create":return one?{cls:"k-alt one",html:PLUS}:{cls:"k-alt",html:sign("Create",w>=4?"Set up a new run for others":"New run",PLUS)};
+  }
+}
+const tileEl=(id,x,y,w,h)=>{const r=inner(id,w,h);const c=r.cls.startsWith("cr ")?r.cls:`tile ${r.cls}`;return `<div class="${c}" style="grid-column:${x+1}/span ${w};grid-row:${y+1}/span ${h}">${r.html}</div>`;};
+
+// ---------- Crew workshop ----------
+// The crew in the order the row shows them; the first `out` are out on Go (people out first is a proposal).
+const CREW9=[["MK","#2e7d6b"],["JT","#b5482f"],["PR","#6a4c93"],["AL","#3a6ea5"],["BW","#8a6d1f"],["RN","#4f7d2e"],["SO","#a0436b"],["DH","#5a6b7d"],["EV","#9a5a1e"]];
+const ST={members:5,out:2,news:"none"};
+const VARIANTS=[
+  {v:"today",name:"Today",about:"Built: system grey, rounded corners, Red Hat Text. Only 6x1 exists."},
+  {v:"a",name:"Chosen: like Help",about:"The small tiles' cream, no frame, navy text. No 1x1."},
+];
+function crewTile(v,w,h,st){
+  const n=st.members,out=Math.min(st.out,n);
+  if(v==="today"&&!(w===6&&h===1))return null;
+  const ppl=CREW9.slice(0,n).map((p,i)=>({i:p[0],c:p[1],out:i<out}));
+  // News (new people + waiting invites) gets its own badge in the accent, just left of the crew-out one.
+  const newsN=n?{none:0,person:1,invite:2,both:3}[st.news]:0;
+  const badge=(out?`<span class="badge">${out}</span>`:"")+(newsN&&v!=="today"?`<span class="badge news" style="right:${out?"15px":"-7px"}" title="New people and waiting invites">${newsN}</span>`:"");
+  const sz=s=>`width:${s}px;height:${s}px;font-size:${Math.round(s*.34)}px`;
+  const face=(p,s)=>`<span class="fc${p.out&&v!=="today"?" out":""}" style="background:${p.c};${sz(s)}">${p.i}</span>`;
+  const faces=(max,s)=>{const shown=ppl.slice(0,max),extra=n-shown.length;
+    const more=extra>0?(v==="today"?`<span class="plusn">+${extra}</span>`:`<span class="fc more" style="${sz(s)}">+${extra}</span>`):"";
+    return `<div class="fcs">${shown.map(p=>face(p,s)).join("")}${more}</div>`;};
+  const add=s=>`<div class="fcs"><span class="fc add" style="width:${s}px;height:${s}px">+</span></div>`;
+  const news=[st.news==="person"||st.news==="both"?"1 new person joined":"",st.news==="invite"||st.news==="both"?"2 invites waiting":""].filter(Boolean).join(" · ");
+  if(w===1)return {cls:`cr v-${v} one`,html:badge+(n?PEOPLE:PLUS)};
+  if(h===1){
+    const s=v==="today"?38:30;
+    const title=v==="today"?`<b class="ttl">Your crew</b>`:`<div class="t" style="font-size:17px;line-height:1.1">Your crew</div>`;
+    const sub=!n?"Add people that you know":news||(v==="today"?"":out?`${out} of ${n} out`:"Nobody out right now");
+    const chev=`<span style="--cw:10px;--ch:14px;opacity:.55">${CHEV}</span>`;
+    return {cls:`cr v-${v} row`,html:badge+(n?faces(4,s):add(s))+`<div class="ct">${title}${sub?`<small class="${news&&n?"nw":""}">${esc(sub)}</small>`:""}</div>`+chev};
+  }
+  const W=px(w),wide=w>=4,s=wide?28:22;
+  const line=!n?(wide?"Add people that you know":"Add people"):out?(wide?`${out} of your crew ${out===1?"is":"are"} out`:`${out} of ${n} out`):(wide?"Nobody out right now":`${n} people`);
+  return {cls:`cr v-${v} block`,html:badge+(n?faces(wide?5:3,s):add(s))+`<div><div class="t" style="font-size:${fit("Crew",W-20,22)}px">Crew</div><div class="s" style="font-size:${fit(line,W-20,12,8)}px">${esc(line)}</div></div>`};
+}
+const CREW_SIZES=[[2,2],[4,2],[6,1]];
+function renderLab(){
+  const lab=document.getElementById("crew-lab");
+  if(!lab)return;
+  lab.querySelector(".vgrid").innerHTML=VARIANTS.map(({v,name,about})=>`<div class="card vcard"><div><h3>${name}</h3><p>${about}</p></div><div class="screen strips">${CREW_SIZES.map(([w,h])=>{
+    const r=crewTile(v,w,h,ST);
+    const body=r?`${Array.from({length:6*h},(_,i)=>`<div class="slot" style="grid-column:${i%6+1};grid-row:${Math.floor(i/6)+1}"></div>`).join("")}<div class="${r.cls}" style="grid-column:1/span ${w};grid-row:1/span ${h}">${r.html}</div>`:`<div class="nolook">No look yet</div>`;
+    return `<div><div class="lbl">${w}x${h}</div><div class="grid6 grow">${body}</div></div>`;}).join("")}</div></div>`).join("");
+  document.getElementById("ph-top").innerHTML=zoneHtml("top");
+}
+const LAB_HTML=`<div class="lab" id="crew-lab">
+  <div class="ctl">
+    <div data-k="members"><span>Crew</span><button data-v="0">Nobody yet</button><button data-v="5">5 people</button><button data-v="9">9 people</button></div>
+    <div data-k="out"><span>Out on Go</span><button data-v="0">0</button><button data-v="2">2</button><button data-v="5">5</button></div>
+    <div data-k="news"><span>News</span><button data-v="none">None</button><button data-v="person">New person</button><button data-v="invite">Invites</button><button data-v="both">Both</button></div>
+  </div>
+  <div class="sizes vgrid"></div>
+  <div><strong style="font-size:15px">To decide</strong><ul class="qs">
+    <li>Faces: people out first with an orange ring (drawn here), or the crew's own order as today?</li>
+    <li>6x1 with no news: show the out count (drawn here) or leave the line empty as today? The badge already counts them.</li>
+    <li>News badge (orange, beside the crew-out badge): one number for new people plus waiting invites (drawn here: 1 + 2 = 3), or new people only, with invites left to the sheet?</li>
+    <li>When does the news badge clear: on opening the crew sheet (as the new-people line does today), and invites only once they're used?</li>
+    <li>On 6x1 the news is also written out on the line. Keep both, or drop the orange badge there?</li>
+    <li>Today's 38pt faces make the 6x1 row grow past one square; the restyles use 30pt so it stays one square tall.</li>
+  </ul></div>
+</div>`;
+
+// The starting layout on the phone.
+const startSize=t=>t.sizes.find(s=>isStart(s[2]));
+const zoneHtml=zone=>TILES.filter(t=>t.zone===zone&&t.id!=="back").map(t=>{const [w,h]=startSize(t);return tileEl(t.id,t.x,t.y,w,h);}).join("");
+document.getElementById("ph-top").innerHTML=zoneHtml("top");
+document.getElementById("ph-bottom").innerHTML=zoneHtml("bottom");
+
+// The matrix: one row per tile, one column per size any tile takes.
+const ALL=[...new Set(TILES.flatMap(t=>t.sizes.map(([w,h])=>`${w}x${h}`)))].sort((a,b)=>{const [aw,ah]=a.split("x").map(Number),[bw,bh]=b.split("x").map(Number);return aw-bw||ah-bh;});
+const mkFor=s=>s==="start"?"start":s==="built"?"built":s==="planned-start"?"planned\" style=\"box-shadow:0 0 0 2px var(--orange)":"planned";
+document.getElementById("matrix").innerHTML=`<thead><tr><th>Tile</th>${ALL.map(s=>`<th>${s}</th>`).join("")}</tr></thead><tbody>${TILES.map(t=>`<tr><td><a href="#${t.id}">${esc(t.name)}</a></td>${ALL.map(s=>{const m=t.sizes.find(([w,h])=>`${w}x${h}`===s);return `<td>${m?`<i class="mk ${mkFor(m[2])}" title="${esc(t.name)} ${s}"></i>`:""}</td>`;}).join("")}</tr>`).join("")}</tbody>`;
+
+// One section per tile, each size on its own strip of the grid.
+const label=s=>s==="start"?["start","Starting size, built"]:s==="built"?["","Built"]:s==="planned-start"?["start planned","Starting size, no look yet"]:["planned","No look yet"];
+function card(t,[w,h,s]){
+  const x=Math.min(t.x,6-w);
+  const slots=Array.from({length:6*h},(_,i)=>`<div class="slot" style="grid-column:${i%6+1};grid-row:${Math.floor(i/6)+1}"></div>`).join("");
+  const [cls,text]=label(s);
+  return `<div class="card" data-s="${isBuilt(s)?"built":"planned"}"><div class="cap"><b>${w}x${h}</b><span class="chip ${cls}">${text}</span></div><div class="screen"><div class="grid6">${slots}${tileEl(t.id,x,0,w,h)}</div></div></div>`;
+}
+document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.zone==="top"?"Top zone":"Bottom zone"}${t.id==="back"?", in Go's spot":`, starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
+
+// Crew workshop controls
+document.querySelectorAll("#crew-lab .ctl div").forEach(g=>{
+  const k=g.dataset.k,bs=[...g.querySelectorAll("button")];
+  const mark=()=>bs.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===String(ST[k]))));
+  bs.forEach(b=>{b.type="button";b.addEventListener("click",()=>{ST[k]=k==="news"?b.dataset.v:Number(b.dataset.v);mark();renderLab();});});
+  mark();
+});
+renderLab();
+
+// Filter
+const btns=[...document.querySelectorAll(".filter button")];
+btns.forEach(b=>b.addEventListener("click",()=>{
+  btns.forEach(o=>o.setAttribute("aria-pressed",String(o===b)));
+  const f=b.dataset.f;
+  document.querySelectorAll(".card:not(.vcard)").forEach(c=>{c.hidden=f!=="all"&&c.dataset.s!==f;});
+}));
+}
+</script>
