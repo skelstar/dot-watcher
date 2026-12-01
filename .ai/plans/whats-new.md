@@ -94,8 +94,8 @@ this table together.
 |---|---|---|---|---|
 | Wordmark | top | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
 | What's new | top | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
-| Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". |
-| Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", "Profile and sign-in". |
+| Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". Opens the help sheet (iOS today; Android gets the same). |
+| Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
 | Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
 | Crew | top | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
 | Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Badge: crew out, "crew 2" from 4x2 up, "2" at 2x2. |
@@ -206,7 +206,5 @@ Rules that go with the table:
 
 - Losing the flag: keep the tester's saved layout (proposed) or reset to the starting layout?
 - How many recent versions the list shows when nothing is new (proposed: the last five).
-- Where Help leads today, and whether it stays as it is behind the new tile. (Today iOS opens a help sheet; Android's
-  help icon does nothing.)
 - Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.
