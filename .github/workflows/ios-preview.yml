@@ -1,21 +1,18 @@
 # .github/workflows/ios-preview.yml
 #
-# Screenshots of the iOS start screen from every push that touches ios/, so changes can be seen without a Mac.
-# Builds the app for the simulator (Debug, no signing, no secrets, nothing uploaded to Apple), launches it in demo
-# mode on a regular and a small iPhone, and keeps one screenshot per scene as the run's "ios-preview" artifact
-# (Actions tab > the run > Artifacts). A failed build shows here too, as a compile check.
+# Screenshots of the iOS start screen, so changes can be seen without a Mac. Run by hand only (Actions tab > iOS
+# preview > Run workflow, pick the branch; or `gh workflow run ios-preview.yml --ref <branch>`); it used to run on
+# every push that touched ios/. Builds the app for the simulator (Debug, no signing, no secrets, nothing uploaded
+# to Apple), launches it in demo mode on a regular and a small iPhone, and keeps one screenshot per scene as the
+# run's "ios-preview" artifact (Actions tab > the run > Artifacts). A failed build shows here too, as a compile check.
 #
 # Demo mode (ios/DotWatcher/DotWatcher/DemoMode.swift, Debug builds only): `-demoScene <name>` fills the start
 # screen with sample data and never reaches the server. Add a scene there and to SCENES below.
 #
-# Not a required check: it never blocks a merge. A newer push to the same branch cancels a run still going.
+# Not a required check: it never blocks a merge. A newer run on the same branch cancels one still going.
 name: iOS preview
 
 on:
-  push:
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-preview.yml"
   workflow_dispatch:
 
 concurrency:
