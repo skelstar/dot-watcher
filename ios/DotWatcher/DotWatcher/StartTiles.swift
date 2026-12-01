@@ -245,6 +245,8 @@ struct TileBadge: View {
 
     let count: Int
     var style: Style = .go
+    /// A word before the number ("crew 2"), where the tile has room for it.
+    var word: String? = nil
 
     var body: some View {
         let colors = SignColors.current
@@ -253,10 +255,12 @@ struct TileBadge: View {
         case .accent: (colors.accent, colors.accentDotInk)
         case .insideGo: (colors.goFg, colors.goBg)
         }
-        Text("\(count)")
+        Text(word.map { "\($0) \(count)" } ?? "\(count)")
             .font(.app(size: 11, weight: .bold))
             .foregroundStyle(ink)
-            .padding(.horizontal, 5)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, word == nil ? 5 : 9)
             .frame(minWidth: 20, minHeight: 20)
             .background(Capsule().fill(fill))
             .padding(style == .insideGo ? 0 : 2)

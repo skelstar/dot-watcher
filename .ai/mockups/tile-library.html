@@ -92,6 +92,7 @@ td a:hover{text-decoration:underline}
 .k-go .badge,.k-sign .badge{top:20px;right:8px}
 .k-go .badge{background:var(--sand);color:var(--navy);box-shadow:none}
 .k-go.nobar .badge{top:8px}
+.k-go .badge.word{height:20px;padding:0 9px;border-radius:10px;line-height:20px;white-space:nowrap}
 .k-sign .badge{top:8px}
 .crew{background:var(--small);flex-direction:row;align-items:center;gap:10px;padding:0 10px;font-family:var(--ui)}
 .crew.big{flex-direction:column;align-items:stretch;justify-content:space-between;padding:10px;background:var(--navy);color:var(--sand);font-family:var(--mono)}
@@ -229,7 +230,7 @@ const TILES=[
   shows:"2x2: up to 3 faces, \"Crew\", \"2 of 5 out\". 4x2: up to 5 faces. 6x1: faces, +N and \"Your crew\". Badge at every size: how many are out.",
   notes:["Decided 1 December 2026: the small tiles' look (cream, no frame, navy text, square corners), like Help.","No 1x1: too small for a crew.","News gets its own badge at every size: orange, beside the navy crew-out badge. Below 6x1 that badge is the only sign of it."]},
  {id:"go",name:"Go",zone:"bottom",x:0,y:0,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"],[6,3,"start"]],
-  shows:"2x2: \"Go\" and chevrons. 4x2 and up: \"Go\", \"Hold to start\", chevrons; 6x2 and 6x3 add the sand bar. Hold to start at every size. Badge: how many of your crew are out (the 2 drawn here is a sample), sand inside the tile's top corner.",
+  shows:"2x2: \"Go\" and chevrons. 4x2 and up: \"Go\", \"Hold to start\", chevrons; only 6x3 adds the sand bar. Hold to start at every size. Badge: how many of your crew are out, sand inside the top corner: \"crew 2\" at 4x2 and up, just \"2\" at 2x2 (2 is a sample).",
   notes:["The spec writes \"go\" in lower case; the app says \"Go\"."]},
  {id:"back",name:"Back to the map",zone:"bottom",x:0,y:0,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"]],
   shows:"Takes Go's place while you're out on Go: the orange sign, \"Back to the map\". When Go is 6x3 it is one row shorter (6x2). At 2x2, only the return arrow.",
@@ -261,9 +262,9 @@ function inner(id,w,h){
     case "settings":return one?{cls:"k-small",html:GEAR}:{cls:"k-small big",html:sign("Settings","This phone",GEAR,false)};
     case "crew":return crewTile("today",w,h,ST)||crewTile("a",w,h,ST);
     case "go":{
-      const t=w>=6?40:w>=4?32:24,sub=w>=4?`<div class="s" style="font-size:13px">Hold to start</div>`:"";
-      const cv=w>=6?"--cw:26px;--ch:36px":"--cw:18px;--ch:25px";
-      return {cls:w>=6?"k-go":"k-go nobar",html:badge(OUT)+(w>=6?'<div class="bar"></div>':"")+`<div class="body"><div class="txt"><div class="t" style="font-size:${t}px">Go</div>${sub}</div><span class="nudge" style="${cv}">${CHEV}</span></div>`};
+      const t=w>=4?40:24,sub=w>=4?`<div class="s" style="font-size:13px">Hold to start</div>`:"";
+      const cv=w>=4?"--cw:26px;--ch:36px":"--cw:18px;--ch:25px";
+      return {cls:h>=3?"k-go":"k-go nobar",html:(OUT&&w>=4?`<span class="badge word">crew ${OUT}</span>`:badge(OUT))+(h>=3?'<div class="bar"></div>':"")+`<div class="body"><div class="txt"><div class="t" style="font-size:${t}px">Go</div>${sub}</div><span class="nudge" style="${cv}">${CHEV}</span></div>`};
     }
     case "back":if(w<4)return {cls:"k-sign",html:`<div class="body" style="justify-content:center">${RETURN}</div>`};return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">You're out</div><div class="t" style="font-size:${fit("Back to the map",W-24,22)}px">Back to the map</div>${w>=6?'<div class="s" style="font-size:11px">Tracking carries on while you\'re here</div>':""}</div></div>`};
     case "event":{

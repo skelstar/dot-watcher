@@ -557,10 +557,10 @@ struct ContentView: View {
                     ) { casual.isMapPresented = true }
                 }
             } else {
-                // The sand bar only at full width; 2x2 is the title and chevrons. The badge counts crew out.
+                // The sand bar only at 6x3; 2x2 is the title and chevrons. The badge counts crew out.
                 HoldSignButton(
                     title: "Go", subtitle: "Hold to start", fillsTile: true,
-                    showsBar: tile.span.w >= 6, compact: tile.span.w < 4,
+                    showsBar: tile.span.h >= 3, compact: tile.span.w < 4,
                     crewOut: casual.isAvailable ? casual.crewOut ?? 0 : 0
                 ) {
                     casual.isBeforeYouGoPresented = true

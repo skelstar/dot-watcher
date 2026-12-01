@@ -283,11 +283,12 @@ struct HoldSignButton: View {
     var eyebrow: String? = nil
     /// On the start screen's grid: fill the tile (6x3) instead of standing at its own 162pt minimum.
     var fillsTile = false
-    /// The sand bar across the top. The Go tile has it only at full width (6x2, 6x3).
+    /// The sand bar across the top. The Go tile has it only at 6x3.
     var showsBar = true
     /// The 2x2 Go tile: the title and chevrons only, smaller. The subtitle is still spoken.
     var compact = false
-    /// How many of your crew are out, in a sand badge inside the tile's top corner (under the bar). 0 hides it.
+    /// How many of your crew are out, in a sand badge inside the tile's top corner (under the bar): "crew 2", or
+    /// just "2" when `compact`. 0 hides it.
     var crewOut = 0
     let onComplete: () -> Void
     @State private var progress: CGFloat = 0
@@ -335,7 +336,9 @@ struct HoldSignButton: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if crewOut > 0 { TileBadge(count: crewOut, style: .insideGo).padding(8) }
+                if crewOut > 0 {
+                    TileBadge(count: crewOut, style: .insideGo, word: compact ? nil : "crew").padding(8)
+                }
             }
             .contentShape(Rectangle())
             .holdToComplete(progress: $progress, onComplete: onComplete)
