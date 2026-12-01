@@ -399,3 +399,13 @@ final class CasualStore {
         Task { await refresh() }
     }
 }
+
+#if DEBUG
+extension CasualStore {
+    /// Demo mode (`DemoMode`): Go is on for the account, with this many of the crew out.
+    func applyDemo(crewOut: Int) {
+        availability = .available
+        self.crewOut = crewOut
+    }
+}
+#endif

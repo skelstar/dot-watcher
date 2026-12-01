@@ -10,6 +10,8 @@ struct ContentView: View {
     @State private var casual = CasualStore()
     /// Public events near the person; the start screen shows a sign for the first one. See `EventsStore`.
     @State private var events = EventsStore()
+    /// The start screen's tile layout and edit mode. See `TileLibrary.swift`.
+    @State private var startTiles = StartTilesModel()
     @State private var batteryLevel: Float = UIDevice.current.batteryLevel
     @State private var showNameEntry: Bool = false
     @State private var nameInput: String = ""
@@ -67,6 +69,12 @@ struct ContentView: View {
             ))
             .preferredColorScheme(location.appearanceMode.colorScheme)
             .onAppear {
+                #if DEBUG
+                if let scene = DemoMode.scene {
+                    applyDemo(scene)
+                    return
+                }
+                #endif
                 UIDevice.current.isBatteryMonitoringEnabled = true
                 batteryLevel = UIDevice.current.batteryLevel
                 location.startConnectivityPolling()
@@ -103,8 +111,11 @@ struct ContentView: View {
                     .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .sheet(isPresented: $showSettings) {
-                SettingsSheet(location: location)
-                    .preferredColorScheme(location.appearanceMode.colorScheme)
+                SettingsSheet(
+                    location: location,
+                    onEditTiles: canEditTiles ? { startTiles.startEditing() } : nil
+                )
+                .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .sheet(isPresented: $showNameEntry) {
                 NameEntryView(
@@ -204,12 +215,14 @@ struct ContentView: View {
             if location.isOffline {
                 offlineBanner
             }
-            // Header, crew and any error scroll; the sign buttons stay pinned to the bottom where a
-            // thumb reaches them.
+            if startTiles.isEditing {
+                tileEditBar
+            }
+            // The top tiles and any error scroll; the bottom tiles (Go, the nearby signs, Join and Create to start
+            // with) stay pinned to the bottom where a thumb reaches them.
             ScrollView {
                 VStack(spacing: 16) {
-                    headerSection
-                    CrewRow(crew: crew)
+                    tileGrid(.top)
                     if casual.isAvailable, !crew.members.isEmpty, let line = crewOutLine(casual.crewOut) {
                         Text(line)
                             .font(.app(.subheadline))
@@ -234,6 +247,8 @@ struct ContentView: View {
                 }
                 .padding()
             }
+            // A drag in edit mode moves a tile, not the page.
+            .scrollDisabled(startTiles.isEditing)
             .refreshable {
                 // Detached: `.refreshable` cancels its closure's Task once the pull gesture is released, which
                 // cut off every request after the first (see `sessionView`'s refresh).
@@ -246,8 +261,14 @@ struct ContentView: View {
             }
             noSessionSigns
         }
+        .coordinateSpace(.named(StartTilesModel.space))
+        .overlay { tileDragOverlay }
         .background {
             if let screen = AppliedPalette.shared.colors?.screen { screen.ignoresSafeArea() }
+        }
+        // Signed out, or taken off "tile-edit", the controls go; the layout stays.
+        .onChange(of: canEditTiles) { _, canEdit in
+            if !canEdit { startTiles.finishEditing() }
         }
         .task {
             while !Task.isCancelled {
@@ -260,50 +281,11 @@ struct ContentView: View {
     private var noSessionSigns: some View {
         VStack(spacing: 14) {
             // The groups the person is in (only with the "groups" feature), right above Go: who sees them by name.
+            // Not a tile yet: it stays above Go until the group sign gets a place on the grid.
             if !location.groupMemberships.isEmpty {
                 GroupSign(groups: location.groupMemberships, now: now) { openGroup = $0 }
             }
-            if location.isCasualTracking {
-                // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                EventSignButton(
-                    eyebrow: "You're out", title: "Back to the map",
-                    subtitle: "Tracking carries on while you're here"
-                ) { casual.isMapPresented = true }
-            } else if casual.isAvailable {
-                HoldSignButton(title: "Go", subtitle: "Hold to start") { casual.isBeforeYouGoPresented = true }
-            }
-            // Only when the server has events for this account (the "events" feature): the runs people
-            // nearby can join, or the placeholder while there's no position to look near.
-            ForEach(events.joinable) { event in
-                EventSignButton(
-                    eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
-                    title: event.title, subtitle: event.subtitle, organiser: event.organiser,
-                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                    icon: .enter
-                ) {
-                    nearbyCandidate = event
-                }
-            }
-            if events.joinable.isEmpty, let event = events.events.first {
-                EventSignButton(eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle) {}
-            }
-            if events.isAvailable, location.nearbyLocationState == .needsPermission {
-                EventSignButton(
-                    eyebrow: "Nearby", title: "Find runs near you",
-                    subtitle: "Allow location to see who is starting close by",
-                    nudging: true
-                ) { location.requestWhenInUseAuthorizationIfNeeded() }
-            }
-            SignButton(title: "Join", subtitle: "Enter an invite code", icon: .enter) {
-                showJoinSheet = true
-            }
-            .disabled(isBusy)
-            if location.canCreate {
-                SignButton(title: "Create", subtitle: "Set up a new run for others", icon: .plus) {
-                    showCreateSession = true
-                }
-                .disabled(isBusy)
-            }
+            tileGrid(.bottom)
         }
         .padding(.horizontal)
         .padding(.top, 8)
@@ -357,72 +339,306 @@ struct ContentView: View {
 
     // MARK: - Header
 
-    private var headerSection: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 2) {
-                    Text("d")
-                        .font(.app(.largeTitle, weight: .bold))
-                    if location.isAuthenticated, !location.runnerName.trimmingCharacters(in: .whitespaces).isEmpty {
-                        Button {
-                            nameInput = location.runnerName
-                            showNameEntry = true
-                        } label: {
-                            // With a server palette the dot is the Go colour and the initials the sign background.
-                            Text(location.runnerName.uppercased())
-                                .font(.app(.callout, weight: .bold))
-                                .foregroundStyle(AppliedPalette.shared.colors?.altBg ?? .white)
-                                .frame(width: 38, height: 38)
-                                .background(Circle().fill(AppliedPalette.shared.colors?.goBg ?? RunnerColorPalette.currentUser))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Edit your name")
-                    } else {
-                        Text("o")
-                            .font(.app(.largeTitle, weight: .bold))
-                    }
-                    Text("t-watchr")
-                        .font(.app(.largeTitle, weight: .bold))
-                }
-                // The version and the palette's name, which is the release name for now. No build number or commit.
-                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-                let paletteName = AppliedPalette.shared.colors?.name
-                if version != nil || paletteName != nil {
-                    Text([version.map { "v\($0)" }, paletteName].compactMap { $0 }.joined(separator: " · "))
-                        .font(.app(.caption2))
-                        .foregroundStyle(location.debugForceUltraConstrained ? Color.orange : Color(.tertiaryLabel))
-                        .contentShape(Rectangle())
-                        .onTapGesture { registerVersionTap() }
-                }
-            }
-            Spacer()
-            HStack(spacing: 16) {
-                // Account (who you are). Editing the name stays on the initials dot in the wordmark.
-                if location.isAuthenticated {
-                    Button { showAuth = true } label: {
-                        Image(systemName: "person.circle.fill")
-                            .font(.app(.title))
-                            .foregroundStyle(.primary)
+    /// The wordmark and version. At its own size when the tile is wide enough; on a narrow phone or at a large text
+    /// size, the next size down that fits. Its tile lines the whole block up (see `TileSpan.horizontalAlignment`).
+    private func headerSection() -> some View {
+        ViewThatFits(in: .horizontal) {
+            wordmark(.largeTitle, dot: 38, tuck: 7)
+            wordmark(.title, dot: 32, tuck: 6)
+            wordmark(.title2, dot: 28, tuck: 4)
+        }
+    }
+
+    /// The version line sits under the right end of the lettering, pulled up by `tuck` into the space a descender
+    /// would use (no letter in "dot-watchr" has one), so the block is about as tall as a square and its row hardly
+    /// grows.
+    private func wordmark(_ style: Font.TextStyle, dot: CGFloat, tuck: CGFloat) -> some View {
+        VStack(alignment: .trailing, spacing: -tuck) {
+            HStack(spacing: 2) {
+                Text("d")
+                    .font(.app(style, weight: .bold))
+                if location.isAuthenticated, !location.runnerName.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button {
+                        nameInput = location.runnerName
+                        showNameEntry = true
+                    } label: {
+                        // The palette's accent (the nearby tiles' colour). Initials white where they stand out
+                        // enough, else the accent ink (`accentDotInk`). Without a server palette, the built-in orange.
+                        Text(location.runnerName.uppercased())
+                            .font(.app(.callout, weight: .bold))
+                            .foregroundStyle(SignColors.current.accentDotInk)
+                            .frame(width: dot, height: dot)
+                            .background(Circle().fill(SignColors.current.accent))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Account")
+                    .accessibilityLabel("Edit your name")
+                } else {
+                    Text("o")
+                        .font(.app(style, weight: .bold))
                 }
-                // App preferences; the same sheet as the gear on the map rail.
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape")
-                        .font(.app(.title))
-                        .foregroundStyle(.primary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-                Button { showHelp = true } label: {
-                    Image(systemName: "questionmark.circle")
-                        .font(.app(.title))
-                        .foregroundStyle(.primary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Help")
+                Text("t-watchr")
+                    .font(.app(style, weight: .bold))
             }
+            .fixedSize()
+            // The version and the palette's name, which is the release name for now. No build number or commit.
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            let paletteName = AppliedPalette.shared.colors?.name
+            if version != nil || paletteName != nil {
+                Text([version.map { "v\($0)" }, paletteName].compactMap { $0 }.joined(separator: " · "))
+                    .font(.app(.caption2))
+                    .foregroundStyle(location.debugForceUltraConstrained ? Color.orange : Color(.tertiaryLabel))
+                    .contentShape(Rectangle())
+                    .onTapGesture { registerVersionTap() }
+            }
+        }
+    }
+
+    #if DEBUG
+    /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
+    private func applyDemo(_ scene: DemoMode.Scene) {
+        location.applyDemo(initials: "SK", features: ["crew", "casual", "events", tileEditFeature])
+        crew.applyDemo(DemoMode.crew, newMembers: scene == .nearby ? 1 : 0)
+        casual.applyDemo(crewOut: scene == .nearby ? 2 : 0)
+        events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
+        startTiles.applyDemo(
+            scene == .edited ? DemoMode.editedLayout : .starting,
+            editing: scene == .editing,
+            selected: scene == .editing ? .go : nil
+        )
+    }
+    #endif
+
+    // MARK: - Tiles
+
+    /// Whether the account sees the edit controls: testers with "tile-edit", signed in.
+    private var canEditTiles: Bool {
+        location.isAuthenticated && location.features.contains(tileEditFeature)
+    }
+
+    /// The nearby signs, in the order they stack under the event tile's spot: the runs people nearby can join, the
+    /// placeholder while there's no position to look near, then the ask to allow location.
+    private enum NearbySign {
+        case joinable(NearbyEvent)
+        case placeholder(NearbyEvent)
+        case askLocation
+    }
+
+    private var nearbySigns: [NearbySign] {
+        // Only when the server has events for this account (the "events" feature).
+        var signs = events.joinable.map(NearbySign.joinable)
+        if events.joinable.isEmpty, let event = events.events.first { signs.append(.placeholder(event)) }
+        if events.isAvailable, location.nearbyLocationState == .needsPermission { signs.append(.askLocation) }
+        return signs
+    }
+
+    /// Which tiles are on the screen right now. In edit mode every tile is, so even one that is hidden today
+    /// (Create without "create-groups", no crew, nothing nearby) can be put somewhere; those are drawn faded.
+    private func isTilePresent(_ kind: TileKind) -> Bool {
+        startTiles.isEditing || isTilePresentOutsideEditing(kind)
+    }
+
+    /// One zone of the start screen's grid, from the saved layout (or the starting one, today's look). The grid's
+    /// frame is kept for edit mode's drops.
+    private func tileGrid(_ zone: TileZone) -> some View {
+        let shown = startTiles.layout.shown(
+            in: zone,
+            isPresent: { isTilePresent($0) },
+            eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
+            goIsShort: !startTiles.isEditing && location.isCasualTracking
+        )
+        return StartTileGrid {
+            ForEach(shown) { tile in
+                tileView(tile)
+                    .modifier(EditableTile(tile: tile, model: startTiles))
+                    .tile(tile.span)
+            }
+        }
+        .animation(.snappy, value: startTiles.layout)
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named(StartTilesModel.space))
+        } action: { frame in
+            startTiles.gridFrames[zone] = frame
+        }
+    }
+
+    /// A tile's look, chosen by its kind and size. Tiles that wouldn't be on the screen outside edit mode are faded.
+    @ViewBuilder
+    private func tileView(_ tile: ShownTile) -> some View {
+        let faded = startTiles.isEditing && !isTilePresentOutsideEditing(tile.kind)
+        tileContent(tile)
+            .opacity(faded ? 0.45 : 1)
+    }
+
+    private func isTilePresentOutsideEditing(_ kind: TileKind) -> Bool {
+        switch kind {
+        case .crew: return crew.isAvailable
+        case .go: return casual.isAvailable || location.isCasualTracking
+        case .create: return location.canCreate
+        case .event: return !nearbySigns.isEmpty
+        case .wordmark, .help, .account, .settings, .join: return true
+        }
+    }
+
+    @ViewBuilder
+    private func tileContent(_ tile: ShownTile) -> some View {
+        let large = tile.span.w > 1
+        switch tile.kind {
+        case .wordmark:
+            // Lines up with where its tile sits: left at column 0, centred at column 1 (the bottom of the screen). The
+            // version is tucked under the lettering, so the block is about a square tall.
+            headerSection()
+                .frame(
+                    maxWidth: .infinity, maxHeight: .infinity,
+                    alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)
+                )
+        case .help:
+            IconTile(label: "Help", line: "How it works", large: large, action: { showHelp = true }) {
+                Text("?")
+                    .font(SignFont.font(size: 26))
+            }
+        case .account:
+            // Who you are; signed out, the sign-in form. Editing the name stays on the initials dot in the wordmark.
+            IconTile(
+                label: "Account", line: location.isAuthenticated ? "Your account" : "Sign in", large: large,
+                action: { showAuth = true }
+            ) {
+                let initials = location.runnerName.trimmingCharacters(in: .whitespaces).uppercased()
+                if location.isAuthenticated, !initials.isEmpty {
+                    // The same dot as the wordmark's (initials from `accentDotInk`), at the Crew tile's size.
+                    let colors = SignColors.current
+                    Text(initials)
+                        .font(.app(size: 38 * 0.34, weight: .bold))
+                        .foregroundStyle(colors.accentDotInk)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(colors.accent))
+                } else {
+                    Image(systemName: "person")
+                        .font(.system(size: 22, weight: .semibold))
+                }
+            }
+        case .settings:
+            // App preferences; the same sheet as the gear on the map rail.
+            IconTile(label: "Settings", line: "This phone", large: large, action: { showSettings = true }) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 22, weight: .semibold))
+            }
+        case .crew:
+            if crew.isAvailable {
+                CrewRow(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil)
+            } else {
+                // Edit mode only: somewhere to put Crew before the account has it.
+                Text("Your crew")
+                    .font(.app(.headline))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 14))
+            }
+        case .go:
+            if location.isCasualTracking, !startTiles.isEditing {
+                // Reached from the Go map's "‹ Home" (groups): tracking carries on.
+                EventSignButton(
+                    eyebrow: "You're out", title: "Back to the map",
+                    subtitle: "Tracking carries on while you're here", fillsTile: true
+                ) { casual.isMapPresented = true }
+            } else {
+                HoldSignButton(title: "Go", subtitle: "Hold to start", fillsTile: true) {
+                    casual.isBeforeYouGoPresented = true
+                }
+            }
+        case .event:
+            nearbyTile(tile.index)
+        case .join:
+            SignTile(
+                title: "Join", subtitle: tile.span.w >= 4 ? "Enter an invite code" : "Invite code",
+                spokenSubtitle: "Enter an invite code", icon: .enter
+            ) {
+                showJoinSheet = true
+            }
+            .disabled(isBusy)
+        case .create:
+            SignTile(
+                title: "Create", subtitle: tile.span.w >= 4 ? "Set up a new run for others" : "New run",
+                spokenSubtitle: "Set up a new run for others", icon: .plus
+            ) {
+                showCreateSession = true
+            }
+            .disabled(isBusy)
+        }
+    }
+
+    /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place.
+    @ViewBuilder
+    private func nearbyTile(_ index: Int) -> some View {
+        let signs = nearbySigns
+        if index < signs.count {
+            switch signs[index] {
+            case .joinable(let event):
+                EventSignButton(
+                    eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
+                    title: event.title, subtitle: event.subtitle, organiser: event.organiser,
+                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+                    icon: .enter, fillsTile: true
+                ) {
+                    nearbyCandidate = event
+                }
+            case .placeholder(let event):
+                EventSignButton(
+                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, fillsTile: true
+                ) {}
+            case .askLocation:
+                EventSignButton(
+                    eyebrow: "Nearby", title: "Find runs near you",
+                    subtitle: "Allow location to see who is starting close by",
+                    nudging: true, fillsTile: true
+                ) { location.requestWhenInUseAuthorizationIfNeeded() }
+            }
+        } else {
+            EventSignButton(
+                eyebrow: "Nearby", title: "A run near you",
+                subtitle: "Shows here when a run starts close by", fillsTile: true
+            ) {}
+        }
+    }
+
+    /// Edit mode's bar across the top of the start screen.
+    private var tileEditBar: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Button("Reset") { withAnimation(.snappy) { startTiles.reset() } }
+                Spacer()
+                Text("Edit start screen")
+                    .font(.app(.headline))
+                Spacer()
+                Button("Done") { startTiles.finishEditing() }
+                    .fontWeight(.semibold)
+            }
+            Text("Tap a tile to select it. Drag to move it.")
+                .font(.app(.caption))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    /// The copy of the dragged tile that follows the finger, and the dashed slot where it would land. Drawn over
+    /// the whole start screen so the scroll view doesn't clip it on the way between the zones.
+    @ViewBuilder
+    private var tileDragOverlay: some View {
+        if let drag = startTiles.drag {
+            ZStack(alignment: .topLeading) {
+                if let target = drag.target, let slot = startTiles.slotFrame(target) {
+                    Rectangle()
+                        .strokeBorder(SignPalette.orange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: slot.width, height: slot.height)
+                        .offset(x: slot.minX, y: slot.minY)
+                }
+                tileView(drag.tile)
+                    .frame(width: drag.frame.width, height: drag.frame.height)
+                    .shadow(radius: 8)
+                    .offset(x: drag.frame.minX, y: drag.frame.minY)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
         }
     }
 

@@ -55,15 +55,20 @@ private func crewDot(for member: CrewMember, color: Color, size: CGFloat, ringed
 
 // MARK: - Start-screen row
 
-/// The slim "Your crew" row: up to four faces, "+N" for the
+/// The slim "Your crew" row, the Crew tile on the start screen's grid (6x1): up to four faces, "+N" for the
 /// rest, and a count. Tapping opens the crew sheet. Draws nothing until the server has said it has
-/// crew, so an app running against an older server shows no trace of it.
+/// crew, so an app running against an older server shows no trace of it. The status lines ("1 new person joined",
+/// "2 invites waiting") share one line under the title, and the corner badge is how many of the crew are out. The
+/// line under the tiles says the same in words, so the badge isn't read out.
 struct CrewRow: View {
     var crew: CrewStore
+    /// How many of the crew are out on Go; nil (no casual) or 0 shows no badge.
+    var crewOut: Int? = nil
 
     var body: some View {
         if crew.isAvailable {
             let summary = CrewFormat.rowSummary(crew.members)
+            let notes = CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites)
             Button {
                 crew.isFlowPresented = true
             } label: {
@@ -97,11 +102,12 @@ struct CrewRow: View {
                             Text(summary.meta)
                                 .font(.app(.caption))
                                 .foregroundStyle(.secondary)
-                        }
-                        ForEach(CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites), id: \.self) { note in
-                            Text(note)
+                        } else if !notes.isEmpty {
+                            // One line, so the 6x1 tile only grows by a few points when there is news.
+                            Text(notes.joined(separator: " · "))
                                 .font(.app(.caption, weight: .semibold))
                                 .foregroundStyle(Color.accentColor)
+                                .lineLimit(1)
                         }
                     }
                     Spacer()
@@ -111,12 +117,15 @@ struct CrewRow: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(.systemGray5))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .contentShape(RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+            .overlay(alignment: .topTrailing) {
+                if let crewOut, crewOut > 0 { TileBadge(count: crewOut).offset(x: 7, y: -7) }
+            }
             .accessibilityHint("Opens your crew")
         }
     }
