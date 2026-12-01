@@ -222,13 +222,8 @@ struct ContentView: View {
             // with) stay pinned to the bottom where a thumb reaches them.
             ScrollView {
                 VStack(spacing: 16) {
+                    // No crew-out line under the tiles any more: the Crew and Go tiles show it.
                     tileGrid(.top)
-                    if casual.isAvailable, !crew.members.isEmpty, let line = crewOutLine(casual.crewOut) {
-                        Text(line)
-                            .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                     if let error = casual.startError {
                         Text(error)
                             .font(.app(.subheadline, weight: .semibold))
@@ -460,7 +455,10 @@ struct ContentView: View {
         return StartTileGrid {
             ForEach(shown) { tile in
                 tileView(tile)
-                    .modifier(EditableTile(tile: tile, model: startTiles))
+                    // Holding a tile starts edit mode, except Go, where holding starts a run.
+                    .modifier(EditableTile(
+                        tile: tile, model: startTiles, canHoldToEdit: canEditTiles && tile.kind != .go
+                    ))
                     .tile(tile.span)
             }
         }
@@ -547,7 +545,7 @@ struct ContentView: View {
                 CrewTile(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil, span: tile.span)
             } else {
                 // Edit mode only: somewhere to put Crew before the account has it.
-                Text("Crew")
+                Text("crew")
                     .font(SignFont.font(size: 17))
                     .foregroundStyle(SignColors.current.altFg)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

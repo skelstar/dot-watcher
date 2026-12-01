@@ -194,7 +194,9 @@ Rules that go with the table:
       - [x] Every size in the library has a look (2026-12-01): What's new, Help, Account, Settings 1x1 and 2x2; Crew
         6x1, 2x2, 4x2; Go 2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 1x1, 2x2, 3x2, 4x2; Wordmark 4x1. Join and
         Create's 1x1 is the icon alone in the frame; their 2x2 is the 3x2 sign made smaller (`SignTile.Size`).
-      - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
+      - [x] Enter edit mode by holding a tile (not Go), as in the mock-up (2026-12-02, branch `start-tiles-go`,
+        not compiled locally; testers only, with a haptic; the Settings entry stays). Needs trying on a phone: a
+        hold mustn't also open the tile when the finger lifts.
       - [ ] VoiceOver: select and "Change size" work; moving a tile has no VoiceOver action yet.
 - [ ] Saved layouts handle the Event tile coming and going: when it's missing it leaves no hole (the grid packs);
       when it appears it goes in its starting-layout place (under Go), or the first free space if that's taken.

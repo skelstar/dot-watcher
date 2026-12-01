@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The start screen's tiles: a 6-wide grid of squares (.ai/plans/whats-new.md; mock-up .ai/mockups/start-tiles.html),
 // the small tiles' views, and edit mode on a tile. Which tiles exist, their sizes and the saved layout are in
@@ -179,6 +180,8 @@ struct IconTile<Icon: View>: View {
 struct EditableTile: ViewModifier {
     let tile: ShownTile
     let model: StartTilesModel
+    /// Testers (signed in, "tile-edit") on any tile but Go: holding it starts edit mode with it selected.
+    var canHoldToEdit = false
 
     func body(content: Content) -> some View {
         if model.isEditing {
@@ -227,6 +230,23 @@ struct EditableTile: ViewModifier {
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { model.selected = isSelected ? nil : tile.kind }
                 .accessibilityAction(named: "Change size") { model.cycleSize(of: tile.kind) }
+        } else if canHoldToEdit {
+            // Simultaneous, so a tap still reaches the tile's button and a moving finger still scrolls. Once the
+            // hold fires, edit mode swaps this branch for the one above, which drops the button mid-touch, so
+            // lifting the finger doesn't also open the tile.
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.5)
+                        .onEnded { _ in
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            model.startEditing()
+                            model.selected = tile.kind
+                        }
+                )
+                .accessibilityAction(named: "Edit start screen") {
+                    model.startEditing()
+                    model.selected = tile.kind
+                }
         } else {
             content
         }

@@ -303,14 +303,14 @@ function crewTile(v,w,h,st){
   if(w===1)return {cls:`cr v-${v} one`,html:badge+(n?PEOPLE:PLUS)};
   if(h===1){
     const s=v==="today"?38:30;
-    const title=v==="today"?`<b class="ttl">Your crew</b>`:`<div class="t" style="font-size:17px;line-height:1.1">Your crew</div>`;
+    const title=v==="today"?`<b class="ttl">Your crew</b>`:`<div class="t" style="font-size:17px;line-height:1.1">your crew</div>`;
     const sub=!n?"Add people that you know":news||(v==="today"?"":out?`${out} of ${n} out`:"Nobody out right now");
     const chev=`<span style="--cw:10px;--ch:14px;opacity:.55">${CHEV}</span>`;
     return {cls:`cr v-${v} row`,html:badge+(n?faces(4,s):add(s))+`<div class="ct">${title}${sub?`<small class="${news&&n?"nw":""}">${esc(sub)}</small>`:""}</div>`+chev};
   }
   const W=px(w),wide=w>=4,s=wide?28:22;
   const line=!n?(wide?"Add people that you know":"Add people"):out?(wide?`${out} of your crew ${out===1?"is":"are"} out`:`${out} of ${n} out`):(wide?"Nobody out right now":`${n} people`);
-  return {cls:`cr v-${v} block`,html:badge+(n?faces(wide?5:3,s):add(s))+`<div><div class="t" style="font-size:${fit("Crew",W-20,22)}px">Crew</div><div class="s" style="font-size:${fit(line,W-20,12,8)}px">${esc(line)}</div></div>`};
+  return {cls:`cr v-${v} block`,html:badge+(n?faces(wide?5:3,s):add(s))+`<div><div class="t" style="font-size:${fit("Crew",W-20,22)}px">crew</div><div class="s" style="font-size:${fit(line,W-20,12,8)}px">${esc(line)}</div></div>`};
 }
 const CREW_SIZES=[[2,2],[4,2],[6,1]];
 function renderLab(){
