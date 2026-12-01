@@ -233,19 +233,26 @@ struct EditableTile: ViewModifier {
     }
 }
 
-/// A count on a tile's corner: a number only, the Go colours (navy, sand number) with a ring of the screen's
-/// colour so it stands off the tile it overlaps. The tile reads the count out itself, so the badge is hidden.
+/// A count on a tile's corner: a number only, with a ring of the screen's colour so it stands off the tile it
+/// overlaps. Counts of people out use the Go colours (navy, sand number); news (new crew, invites) uses the accent,
+/// with the accent dot's ink so a pale server palette still reads. The tile reads the count out itself, so the
+/// badge is hidden.
 struct TileBadge: View {
+    enum Style {
+        case go, accent
+    }
+
     let count: Int
+    var style: Style = .go
 
     var body: some View {
         let colors = SignColors.current
         Text("\(count)")
             .font(.app(size: 11, weight: .bold))
-            .foregroundStyle(colors.goFg)
+            .foregroundStyle(style == .go ? colors.goFg : colors.accentDotInk)
             .padding(.horizontal, 5)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Capsule().fill(colors.goBg))
+            .background(Capsule().fill(style == .go ? colors.goBg : colors.accent))
             .padding(2)
             .background(Capsule().fill(colors.screen ?? Color(.systemBackground)))
             .accessibilityHidden(true)

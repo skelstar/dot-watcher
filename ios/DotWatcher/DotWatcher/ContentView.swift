@@ -397,11 +397,20 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(initials: "SK", features: ["crew", "casual", "events", tileEditFeature])
-        crew.applyDemo(DemoMode.crew, newMembers: scene == .nearby ? 1 : 0)
-        casual.applyDemo(crewOut: scene == .nearby ? 2 : 0)
+        let crewNews = DemoMode.hasCrewNews(scene)
+        crew.applyDemo(
+            DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
+        )
+        casual.applyDemo(crewOut: scene == .nearby || crewNews ? 2 : 0)
         events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
+        let layout: TileLayout = switch scene {
+        case .edited: DemoMode.editedLayout
+        case .crewSmall: DemoMode.crewLayout(w: 2)
+        case .crewWide: DemoMode.crewLayout(w: 4)
+        default: .starting
+        }
         startTiles.applyDemo(
-            scene == .edited ? DemoMode.editedLayout : .starting,
+            layout,
             editing: scene == .editing,
             selected: scene == .editing ? .go : nil
         )
@@ -524,13 +533,14 @@ struct ContentView: View {
             }
         case .crew:
             if crew.isAvailable {
-                CrewRow(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil)
+                CrewTile(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil, span: tile.span)
             } else {
                 // Edit mode only: somewhere to put Crew before the account has it.
-                Text("Your crew")
-                    .font(.app(.headline))
+                Text("Crew")
+                    .font(SignFont.font(size: 17))
+                    .foregroundStyle(SignColors.current.altFg)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 14))
+                    .background(CrewTile.tileBackground(SignColors.current))
             }
         case .go:
             if location.isCasualTracking, !startTiles.isEditing {

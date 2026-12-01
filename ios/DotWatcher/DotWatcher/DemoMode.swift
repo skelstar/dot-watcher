@@ -14,6 +14,15 @@ enum DemoMode {
         case editing
         /// Two runs nearby (one needs a code), two of the crew out, one new crew member.
         case nearby
+        /// Crew at 2x2 beside the small tiles: two out, one new member and two invites waiting (both badges).
+        case crewSmall
+        /// Crew at 4x2, the same crew news.
+        case crewWide
+    }
+
+    /// The crew scenes' news: whether a scene shows new members and waiting invites on the Crew tile.
+    static func hasCrewNews(_ scene: Scene) -> Bool {
+        scene == .crewSmall || scene == .crewWide
     }
 
     /// The scene asked for at launch, or nil for a normal launch.
@@ -49,6 +58,15 @@ enum DemoMode {
             tile(.join, .bottom, 0, 0, 3, 2), tile(.create, .bottom, 3, 0, 3, 2), tile(.go, .bottom, 0, 2, 6, 3),
             tile(.event, .bottom, 0, 5, 6, 2),
         ])
+    }
+
+    /// The starting layout with Crew at `w`x2 at the start of the small tiles' row; the rest pack around it.
+    static func crewLayout(w: Int) -> TileLayout {
+        var layout = TileLayout.starting
+        layout.cycleSize(of: .crew)
+        if w == 4 { layout.cycleSize(of: .crew) }
+        layout.move(.crew, to: .top, span: TileSpan(x: 0, y: 1, w: w, h: 2))
+        return layout
     }
 }
 #endif

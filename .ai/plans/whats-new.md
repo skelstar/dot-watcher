@@ -97,7 +97,7 @@ this table together.
 | Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". |
 | Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", "Profile and sign-in". |
 | Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
-| Crew | top | x0 y2 | 1x1, 2x2, 4x2, **6x1** | 1x1: people icon. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). Below 6x1 the new-people and invites news is only in the crew sheet. |
+| Crew | top | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
 | Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; 6x2 and 6x3 have the sand bar. Hold to start at every size. Badge: crew out. |
 | Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). Not its own entry in the saved layout. |
 | Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
@@ -177,7 +177,11 @@ Rules that go with the table:
         editing, every tile shows, the ones hidden today faded (Create without "create-groups", no crew, nothing
         nearby as a sample event tile).
       - [x] Server: `tile-edit` in `Features.All`; admin label "Tile editing".
-      - [ ] Sizes offered so far are only those with a look built: Help, Account, Settings 1x1 and 2x2; Crew 6x1; Go
+      - [x] Crew tile (2026-12-01, branch `start-tiles-crew`, not compiled locally): `CrewTile` in
+        `CrewViews.swift` replaces `CrewRow`, in the small tiles' look at 6x1, 2x2 and 4x2, with the news badge
+        (`TileBadge` style `.accent`) beside the crew-out badge. Faces stay in crew order: live positions carry no
+        user id to tell which members are out. Demo scenes `crewSmall` and `crewWide`.
+      - [ ] Sizes offered so far are only those with a look built: Help, Account, Settings 1x1 and 2x2; Crew 6x1, 2x2, 4x2; Go
         4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
         for their looks.
       - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
