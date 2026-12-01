@@ -25,7 +25,7 @@ concurrency:
 env:
   PROJECT: ios/DotWatcher/DotWatcher.xcodeproj
   SCHEME: DotWatcher
-  SCENES: "start edited editing nearby"
+  SCENES: "start edited editing nearby crewSmall crewWide"
 
 jobs:
   preview:

@@ -55,79 +55,160 @@ private func crewDot(for member: CrewMember, color: Color, size: CGFloat, ringed
 
 // MARK: - Start-screen row
 
-/// The slim "Your crew" row, the Crew tile on the start screen's grid (6x1): up to four faces, "+N" for the
-/// rest, and a count. Tapping opens the crew sheet. Draws nothing until the server has said it has
-/// crew, so an app running against an older server shows no trace of it. The status lines ("1 new person joined",
-/// "2 invites waiting") share one line under the title, and the corner badge is how many of the crew are out. The
-/// line under the tiles says the same in words, so the badge isn't read out.
-struct CrewRow: View {
+/// The Crew tile on the start screen's grid, in the small tiles' look (as Help, Account and Settings: cream, no
+/// frame, navy, square). Three sizes (.ai/plans/whats-new.md, "Tile library"; no 1x1, too small for a crew):
+/// - 6x1: up to four faces, "+N" for the rest, "Your crew", and the news on one line under it.
+/// - 2x2: up to three faces, "Crew" and a short line ("2 of 5 out").
+/// - 4x2: up to five faces, "Crew" and a longer line ("2 of your crew are out").
+/// Two badges on the corner at every size: the crew out on Go (the Go colours), and beside it the news, new people
+/// plus waiting invites (the accent); below 6x1 that badge is the only sign of the news. Tapping opens the crew
+/// sheet. Draws nothing until the server has said it has crew, so an app running against an older server shows no
+/// trace of it. The badges are hidden from VoiceOver: the tile's label says the same in words.
+struct CrewTile: View {
     var crew: CrewStore
     /// How many of the crew are out on Go; nil (no casual) or 0 shows no badge.
     var crewOut: Int? = nil
+    let span: TileSpan
+
+    private var isRow: Bool { span.h == 1 }
+    private var isWide: Bool { span.w >= 4 }
 
     var body: some View {
         if crew.isAvailable {
-            let summary = CrewFormat.rowSummary(crew.members)
+            let colors = SignColors.current
             let notes = CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites)
+            let news = crew.members.isEmpty ? 0 : crew.newMemberIds.count + crew.pendingInvites
+            let out = crewOut ?? 0
             Button {
                 crew.isFlowPresented = true
             } label: {
-                HStack(spacing: 12) {
-                    if summary.faces.isEmpty {
-                        Circle()
-                            .strokeBorder(Color.secondary, lineWidth: 2)
-                            .frame(width: 34, height: 34)
-                            .overlay(Image(systemName: "plus").foregroundStyle(.secondary))
-                            .accessibilityHidden(true)
-                    } else {
-                        HStack(spacing: -10) {
-                            ForEach(summary.faces) { member in
-                                // No ring here: the row is already "Your crew", and rings overlapping
-                                // looked messy. A card-coloured edge keeps overlapped dots apart, and
-                                // 38 is the outer size the ringed 30 dot used to have.
-                                crewDot(for: member, color: crew.color(for: member.userId), size: 38, ringed: false)
-                                    .overlay(Circle().strokeBorder(Color(.systemGray5), lineWidth: 2))
-                            }
-                        }
-                        if summary.extra > 0 {
-                            Text("+\(summary.extra)")
-                                .font(.app(.caption, weight: .bold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.title)
-                            .font(.app(.headline))
-                        if !summary.meta.isEmpty {
-                            Text(summary.meta)
-                                .font(.app(.caption))
-                                .foregroundStyle(.secondary)
-                        } else if !notes.isEmpty {
-                            // One line, so the 6x1 tile only grows by a few points when there is news.
-                            Text(notes.joined(separator: " · "))
-                                .font(.app(.caption, weight: .semibold))
-                                .foregroundStyle(Color.accentColor)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
+                Group {
+                    if isRow { row(notes: notes) } else { block }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(.systemGray5))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+                .foregroundStyle(colors.altFg)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Self.tileBackground(colors))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .overlay(alignment: .topTrailing) {
-                if let crewOut, crewOut > 0 { TileBadge(count: crewOut).offset(x: 7, y: -7) }
+                HStack(spacing: -2) {
+                    if news > 0 { TileBadge(count: news, style: .accent) }
+                    if out > 0 { TileBadge(count: out) }
+                }
+                .offset(x: 7, y: -7)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(spokenLabel(notes: notes))
             .accessibilityHint("Opens your crew")
         }
+    }
+
+    /// The small tiles' cream, a shade darker than Join and Create (as `IconTile`).
+    static func tileBackground(_ colors: SignColors) -> some View {
+        colors.altBg.overlay(colors.altFg.opacity(0.08))
+    }
+
+    // MARK: Sizes
+
+    private func row(notes: [String]) -> some View {
+        let summary = CrewFormat.rowSummary(crew.members)
+        let line = summary.meta.isEmpty ? notes.joined(separator: " · ") : summary.meta
+        return HStack(spacing: 10) {
+            faces(max: CrewFormat.rowFaces, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(summary.title)
+                    .font(SignFont.font(size: 17))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if !line.isEmpty {
+                    // One line, so the 6x1 tile only grows by a few points when there is news.
+                    Text(line)
+                        .font(.app(size: 11, weight: summary.meta.isEmpty ? .bold : .regular))
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .opacity(0.55)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+    }
+
+    private var block: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            faces(max: isWide ? 5 : 3, size: isWide ? 28 : 22)
+            Spacer(minLength: 4)
+            Text("Crew")
+                .font(SignFont.font(size: 20))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(blockLine)
+                .font(SignFont.font(size: 12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .padding(10)
+    }
+
+    /// "2 of 5 out" on 2x2, "2 of your crew are out" on 4x2. Without Go (no casual), how many there are.
+    private var blockLine: String {
+        let count = crew.members.count
+        guard count > 0 else { return isWide ? "Add people that you know" : "Add people" }
+        switch crewOut {
+        case let out? where out > 0:
+            return isWide ? "\(out) of your crew \(out == 1 ? "is" : "are") out" : "\(out) of \(count) out"
+        case 0?:
+            return isWide ? "Nobody out right now" : "\(count) \(count == 1 ? "person" : "people")"
+        default:
+            return "\(count) \(count == 1 ? "person" : "people")"
+        }
+    }
+
+    /// Up to `max` faces overlapping, a "+N" dot for the rest; an empty crew gets a dashed "+" to add someone.
+    @ViewBuilder
+    private func faces(max: Int, size: CGFloat) -> some View {
+        let colors = SignColors.current
+        let members = crew.members
+        if members.isEmpty {
+            Circle()
+                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                .frame(width: size, height: size)
+                .overlay(Image(systemName: "plus").font(.system(size: size * 0.45, weight: .semibold)))
+        } else {
+            let shown = Array(members.prefix(max))
+            let extra = members.count - shown.count
+            HStack(spacing: -size * 0.28) {
+                ForEach(shown) { member in
+                    // No crew ring: the tile is already the crew. A tile-coloured edge keeps overlapped dots apart.
+                    crewDot(for: member, color: crew.color(for: member.userId), size: size, ringed: false)
+                        .padding(2)
+                        .background(Circle().fill(colors.altBg).overlay(Circle().fill(colors.altFg.opacity(0.08))))
+                }
+                if extra > 0 {
+                    Text("+\(extra)")
+                        .font(.app(size: size * 0.34, weight: .bold))
+                        .foregroundStyle(colors.altBg)
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(colors.altFg))
+                        .padding(2)
+                        .background(Circle().fill(colors.altBg).overlay(Circle().fill(colors.altFg.opacity(0.08))))
+                }
+            }
+        }
+    }
+
+    /// "Crew, 5 people, 2 out, 1 new person joined, 2 invites waiting", or "Your crew, add people that you know".
+    private func spokenLabel(notes: [String]) -> String {
+        let count = crew.members.count
+        guard count > 0 else { return "Your crew, add people that you know" }
+        var parts = ["Your crew", "\(count) \(count == 1 ? "person" : "people")"]
+        if let out = crewOut, out > 0 { parts.append("\(out) out") }
+        parts += notes
+        return parts.joined(separator: ", ")
     }
 }
 

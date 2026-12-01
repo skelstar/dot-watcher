@@ -327,11 +327,13 @@ final class CrewStore {
 
 #if DEBUG
 extension CrewStore {
-    /// Demo mode (`DemoMode`): this crew, with the first `newMembers` of them new since the sheet was last opened.
-    func applyDemo(_ members: [CrewMember], newMembers: Int = 0) {
+    /// Demo mode (`DemoMode`): this crew, with the first `newMembers` of them new since the sheet was last opened,
+    /// and `pendingInvites` codes sent out that nobody has used yet.
+    func applyDemo(_ members: [CrewMember], newMembers: Int = 0, pendingInvites: Int = 0) {
         availability = .available
         self.members = members
         newMemberIds = Set(members.prefix(newMembers).map(\.userId))
+        self.pendingInvites = pendingInvites
     }
 }
 #endif

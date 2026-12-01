@@ -42,7 +42,12 @@ enum TileLibrary {
         case .help: return TileSpec(name: "Help", zone: .top, start: span(3, 1, 1, 1), sizes: small)
         case .account: return TileSpec(name: "Account", zone: .top, start: span(4, 1, 1, 1), sizes: small)
         case .settings: return TileSpec(name: "Settings", zone: .top, start: span(5, 1, 1, 1), sizes: small)
-        case .crew: return TileSpec(name: "Crew", zone: .top, start: span(0, 2, 6, 1), sizes: [TileSize(w: 6, h: 1)])
+        case .crew:
+            // No 1x1: too small for a crew.
+            return TileSpec(
+                name: "Crew", zone: .top, start: span(0, 2, 6, 1),
+                sizes: [TileSize(w: 6, h: 1), TileSize(w: 2, h: 2), TileSize(w: 4, h: 2)]
+            )
         case .go:
             return TileSpec(
                 name: "Go", zone: .bottom, start: span(0, 0, 6, 3),
