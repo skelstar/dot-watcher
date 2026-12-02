@@ -235,36 +235,26 @@ struct EditableTile: ViewModifier {
 
 /// A count on a tile's corner: a number only, with a ring of the screen's colour so it stands off the tile it
 /// overlaps. Counts of people out use the Go colours (navy, sand number); news (new crew, invites) uses the accent,
-/// with the accent dot's ink so a pale server palette still reads. On Go itself the badge sits inside the tile, so
-/// it turns the colours round (sand, navy number) and needs no ring. The tile reads the count out itself, so the
+/// with the accent dot's ink so a pale server palette still reads. The tile reads the count out itself, so the
 /// badge is hidden.
 struct TileBadge: View {
     enum Style {
-        case go, accent, insideGo
+        case go, accent
     }
 
     let count: Int
     var style: Style = .go
-    /// A word before the number ("crew 2"), where the tile has room for it.
-    var word: String? = nil
 
     var body: some View {
         let colors = SignColors.current
-        let (fill, ink): (Color, Color) = switch style {
-        case .go: (colors.goBg, colors.goFg)
-        case .accent: (colors.accent, colors.accentDotInk)
-        case .insideGo: (colors.goFg, colors.goBg)
-        }
-        Text(word.map { "\($0) \(count)" } ?? "\(count)")
+        Text("\(count)")
             .font(.app(size: 11, weight: .bold))
-            .foregroundStyle(ink)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, word == nil ? 5 : 9)
+            .foregroundStyle(style == .go ? colors.goFg : colors.accentDotInk)
+            .padding(.horizontal, 5)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Capsule().fill(fill))
-            .padding(style == .insideGo ? 0 : 2)
-            .background(Capsule().fill(style == .insideGo ? Color.clear : colors.screen ?? Color(.systemBackground)))
+            .background(Capsule().fill(style == .go ? colors.goBg : colors.accent))
+            .padding(2)
+            .background(Capsule().fill(colors.screen ?? Color(.systemBackground)))
             .accessibilityHidden(true)
     }
 }
