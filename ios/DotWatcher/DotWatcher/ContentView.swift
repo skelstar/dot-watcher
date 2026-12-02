@@ -218,17 +218,13 @@ struct ContentView: View {
             if startTiles.isEditing {
                 tileEditBar
             }
-            // The top tiles and any error scroll; the bottom tiles (Go, the nearby signs, Join and Create to start
-            // with) stay pinned to the bottom where a thumb reaches them.
+            // One scroll, everything floating to the top: the top tiles, any error, then the group sign and the
+            // bottom tiles (Go, the nearby signs, Join and Create to start with) straight under them. The spare
+            // height is left below, and a pull to refresh moves the whole screen.
             ScrollView {
                 VStack(spacing: 16) {
+                    // No crew-out line under the tiles any more: the Crew and Go tiles show it.
                     tileGrid(.top)
-                    if casual.isAvailable, !crew.members.isEmpty, let line = crewOutLine(casual.crewOut) {
-                        Text(line)
-                            .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                     if let error = casual.startError {
                         Text(error)
                             .font(.app(.subheadline, weight: .semibold))
@@ -244,6 +240,7 @@ struct ContentView: View {
                             .background(Color.red.opacity(0.12))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
+                    noSessionSigns
                 }
                 .padding()
             }
@@ -259,7 +256,6 @@ struct ContentView: View {
                     await events.refresh()
                 }.value
             }
-            noSessionSigns
         }
         .coordinateSpace(.named(StartTilesModel.space))
         .overlay { tileDragOverlay }
@@ -287,9 +283,7 @@ struct ContentView: View {
             }
             tileGrid(.bottom)
         }
-        .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom)
+        // Inside the scroll now, which already pads the sides and the bottom.
         .sheet(item: $openGroup) { group in
             GroupSheet(location: location, sessionId: group.sessionId, isOut: location.isCasualTracking, now: now)
                 .presentationDetents([.medium, .large])
@@ -401,12 +395,14 @@ struct ContentView: View {
         crew.applyDemo(
             DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
         )
-        casual.applyDemo(crewOut: scene == .nearby || crewNews ? 2 : 0)
+        casual.applyDemo(crewOut: DemoMode.hasCrewOut(scene) ? 2 : 0)
         events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
         let layout: TileLayout = switch scene {
         case .edited: DemoMode.editedLayout
         case .crewSmall: DemoMode.crewLayout(w: 2)
         case .crewWide: DemoMode.crewLayout(w: 4)
+        case .goSmall: DemoMode.goLayout(w: 2)
+        case .goWide: DemoMode.goLayout(w: 4)
         default: .starting
         }
         startTiles.applyDemo(
@@ -458,7 +454,10 @@ struct ContentView: View {
         return StartTileGrid {
             ForEach(shown) { tile in
                 tileView(tile)
-                    .modifier(EditableTile(tile: tile, model: startTiles))
+                    // Holding a tile starts edit mode, except Go, where holding starts a run.
+                    .modifier(EditableTile(
+                        tile: tile, model: startTiles, canHoldToEdit: canEditTiles && tile.kind != .go
+                    ))
                     .tile(tile.span)
             }
         }
@@ -484,6 +483,8 @@ struct ContentView: View {
         case .go: return casual.isAvailable || location.isCasualTracking
         case .create: return location.canCreate
         case .event: return !nearbySigns.isEmpty
+        // Testers only until the list behind it is built; the plan has it always shown after that.
+        case .news: return canEditTiles
         case .wordmark, .help, .account, .settings, .join: return true
         }
     }
@@ -500,6 +501,13 @@ struct ContentView: View {
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)
                 )
+        case .news:
+            // Does nothing yet: the list of changes and its count come later (.ai/plans/whats-new.md). With no count,
+            // the 2x2 line is "Recent changes" and there's no badge.
+            IconTile(label: "What's new", line: "Recent changes", large: large, action: {}) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 22, weight: .semibold))
+            }
         case .help:
             IconTile(label: "Help", line: "How it works", large: large, action: { showHelp = true }) {
                 Text("?")
@@ -536,7 +544,7 @@ struct ContentView: View {
                 CrewTile(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil, span: tile.span)
             } else {
                 // Edit mode only: somewhere to put Crew before the account has it.
-                Text("Crew")
+                Text("crew")
                     .font(SignFont.font(size: 17))
                     .foregroundStyle(SignColors.current.altFg)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -545,12 +553,22 @@ struct ContentView: View {
         case .go:
             if location.isCasualTracking, !startTiles.isEditing {
                 // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                EventSignButton(
-                    eyebrow: "You're out", title: "Back to the map",
-                    subtitle: "Tracking carries on while you're here", fillsTile: true
-                ) { casual.isMapPresented = true }
+                // At 2x2 only the return arrow fits.
+                if tile.span.w < 4 {
+                    BackToMapIconTile { casual.isMapPresented = true }
+                } else {
+                    EventSignButton(
+                        eyebrow: "You're out", title: "Back to the map",
+                        subtitle: "Tracking carries on while you're here", fillsTile: true
+                    ) { casual.isMapPresented = true }
+                }
             } else {
-                HoldSignButton(title: "Go", subtitle: "Hold to start", fillsTile: true) {
+                // The sand bar only at 6x3; 2x2 is the title and chevrons. The badge counts crew out.
+                HoldSignButton(
+                    title: "Go", subtitle: "Hold to start", fillsTile: true,
+                    showsBar: tile.span.h >= 3, compact: tile.span.w < 4,
+                    crewOut: casual.isAvailable ? casual.crewOut ?? 0 : 0
+                ) {
                     casual.isBeforeYouGoPresented = true
                 }
             }
@@ -559,7 +577,7 @@ struct ContentView: View {
         case .join:
             SignTile(
                 title: "Join", subtitle: tile.span.w >= 4 ? "Enter an invite code" : "Invite code",
-                spokenSubtitle: "Enter an invite code", icon: .enter
+                spokenSubtitle: "Enter an invite code", icon: .enter, size: signTileSize(tile.span)
             ) {
                 showJoinSheet = true
             }
@@ -567,12 +585,17 @@ struct ContentView: View {
         case .create:
             SignTile(
                 title: "Create", subtitle: tile.span.w >= 4 ? "Set up a new run for others" : "New run",
-                spokenSubtitle: "Set up a new run for others", icon: .plus
+                spokenSubtitle: "Set up a new run for others", icon: .plus, size: signTileSize(tile.span)
             ) {
                 showCreateSession = true
             }
             .disabled(isBusy)
         }
+    }
+
+    /// How much of Join or Create fits its tile: the icon alone at 1x1, a smaller sign at 2x2, the full one wider.
+    private func signTileSize(_ span: TileSpan) -> SignTile.Size {
+        span.w == 1 ? .iconOnly : span.w == 2 ? .small : .regular
     }
 
     /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place.

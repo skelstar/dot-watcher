@@ -1,8 +1,9 @@
 import SwiftUI
+import UIKit
 
 // The start screen's tiles: a 6-wide grid of squares (.ai/plans/whats-new.md; mock-up .ai/mockups/start-tiles.html),
 // the small tiles' views, and edit mode on a tile. Which tiles exist, their sizes and the saved layout are in
-// `TileLibrary.swift`. The What's new tile comes later.
+// `TileLibrary.swift`.
 
 /// Where a tile sits on the grid, in squares: column `x` (0 to 5) and row `y` from the top, `w` across and `h` down.
 struct TileSpan: Equatable {
@@ -123,9 +124,9 @@ struct StartTileGrid: Layout {
     }
 }
 
-/// A small tile (Help, Account, Settings) on a slightly darker cream than Join and Create, with no frame. At 1x1
-/// it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the corner with the
-/// label and `line` along the bottom.
+/// A small tile (What's new, Help, Account, Settings) on a slightly darker cream than Join and Create, with no
+/// frame. At 1x1 it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the
+/// corner with the label and `line` along the bottom.
 struct IconTile<Icon: View>: View {
     let label: String
     var line: String? = nil
@@ -179,6 +180,8 @@ struct IconTile<Icon: View>: View {
 struct EditableTile: ViewModifier {
     let tile: ShownTile
     let model: StartTilesModel
+    /// Testers (signed in, "tile-edit") on any tile but Go: holding it starts edit mode with it selected.
+    var canHoldToEdit = false
 
     func body(content: Content) -> some View {
         if model.isEditing {
@@ -227,6 +230,23 @@ struct EditableTile: ViewModifier {
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { model.selected = isSelected ? nil : tile.kind }
                 .accessibilityAction(named: "Change size") { model.cycleSize(of: tile.kind) }
+        } else if canHoldToEdit {
+            // Simultaneous, so a tap still reaches the tile's button and a moving finger still scrolls. Once the
+            // hold fires, edit mode swaps this branch for the one above, which drops the button mid-touch, so
+            // lifting the finger doesn't also open the tile.
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.5)
+                        .onEnded { _ in
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            model.startEditing()
+                            model.selected = tile.kind
+                        }
+                )
+                .accessibilityAction(named: "Edit start screen") {
+                    model.startEditing()
+                    model.selected = tile.kind
+                }
         } else {
             content
         }
@@ -235,26 +255,36 @@ struct EditableTile: ViewModifier {
 
 /// A count on a tile's corner: a number only, with a ring of the screen's colour so it stands off the tile it
 /// overlaps. Counts of people out use the Go colours (navy, sand number); news (new crew, invites) uses the accent,
-/// with the accent dot's ink so a pale server palette still reads. The tile reads the count out itself, so the
+/// with the accent dot's ink so a pale server palette still reads. On Go itself the badge sits inside the tile, so
+/// it turns the colours round (sand, navy number) and needs no ring. The tile reads the count out itself, so the
 /// badge is hidden.
 struct TileBadge: View {
     enum Style {
-        case go, accent
+        case go, accent, insideGo
     }
 
     let count: Int
     var style: Style = .go
+    /// A word before the number ("crew 2"), where the tile has room for it.
+    var word: String? = nil
 
     var body: some View {
         let colors = SignColors.current
-        Text("\(count)")
+        let (fill, ink): (Color, Color) = switch style {
+        case .go: (colors.goBg, colors.goFg)
+        case .accent: (colors.accent, colors.accentDotInk)
+        case .insideGo: (colors.goFg, colors.goBg)
+        }
+        Text(word.map { "\($0) \(count)" } ?? "\(count)")
             .font(.app(size: 11, weight: .bold))
-            .foregroundStyle(style == .go ? colors.goFg : colors.accentDotInk)
-            .padding(.horizontal, 5)
+            .foregroundStyle(ink)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, word == nil ? 5 : 9)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Capsule().fill(style == .go ? colors.goBg : colors.accent))
-            .padding(2)
-            .background(Capsule().fill(colors.screen ?? Color(.systemBackground)))
+            .background(Capsule().fill(fill))
+            .padding(style == .insideGo ? 0 : 2)
+            .background(Capsule().fill(style == .insideGo ? Color.clear : colors.screen ?? Color(.systemBackground)))
             .accessibilityHidden(true)
     }
 }

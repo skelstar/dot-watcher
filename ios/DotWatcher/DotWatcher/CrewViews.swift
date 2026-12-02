@@ -118,7 +118,8 @@ struct CrewTile: View {
         return HStack(spacing: 10) {
             faces(max: CrewFormat.rowFaces, size: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(summary.title)
+                // Lower case, as every sign's title; VoiceOver reads the tile's own label.
+                Text(summary.title.lowercased())
                     .font(SignFont.font(size: 17))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -142,7 +143,7 @@ struct CrewTile: View {
         VStack(alignment: .leading, spacing: 2) {
             faces(max: isWide ? 5 : 3, size: isWide ? 28 : 22)
             Spacer(minLength: 4)
-            Text("Crew")
+            Text("crew")
                 .font(SignFont.font(size: 20))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

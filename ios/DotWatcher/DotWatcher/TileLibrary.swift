@@ -8,14 +8,14 @@ import SwiftUI
 /// the layout never leaves the phone.
 let tileEditFeature = "tile-edit"
 
-/// The two parts of the start screen. The top scrolls with the wordmark; the bottom is pinned above the home
-/// indicator. Each packs upward within itself, and a tile can be dragged from one to the other.
+/// The two parts of the start screen, one under the other in one scroll, both floating to the top (the group sign
+/// sits between them). Each packs upward within itself, and a tile can be dragged from one to the other.
 enum TileZone: String, CaseIterable {
     case top, bottom
 }
 
 enum TileKind: String, CaseIterable {
-    case wordmark, help, account, settings, crew, go, event, join, create
+    case wordmark, news, help, account, settings, crew, go, event, join, create
 }
 
 struct TileSize: Equatable {
@@ -36,9 +36,10 @@ enum TileLibrary {
     static func spec(_ kind: TileKind) -> TileSpec {
         func span(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> TileSpan { TileSpan(x: x, y: y, w: w, h: h) }
         let small = [TileSize(w: 1, h: 1), TileSize(w: 2, h: 2)]
-        let sign = [TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
+        let sign = [TileSize(w: 1, h: 1), TileSize(w: 2, h: 2), TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
         switch kind {
         case .wordmark: return TileSpec(name: "Wordmark", zone: .top, start: span(0, 0, 4, 1), sizes: [TileSize(w: 4, h: 1)])
+        case .news: return TileSpec(name: "What's new", zone: .top, start: span(2, 1, 1, 1), sizes: small)
         case .help: return TileSpec(name: "Help", zone: .top, start: span(3, 1, 1, 1), sizes: small)
         case .account: return TileSpec(name: "Account", zone: .top, start: span(4, 1, 1, 1), sizes: small)
         case .settings: return TileSpec(name: "Settings", zone: .top, start: span(5, 1, 1, 1), sizes: small)
@@ -51,7 +52,7 @@ enum TileLibrary {
         case .go:
             return TileSpec(
                 name: "Go", zone: .bottom, start: span(0, 0, 6, 3),
-                sizes: [TileSize(w: 4, h: 2), TileSize(w: 6, h: 2), TileSize(w: 6, h: 3)]
+                sizes: [TileSize(w: 2, h: 2), TileSize(w: 4, h: 2), TileSize(w: 6, h: 2), TileSize(w: 6, h: 3)]
             )
         case .event:
             return TileSpec(
@@ -71,8 +72,8 @@ protocol Spanned {
     var span: TileSpan { get set }
 }
 
-/// How tiles settle, the same rules as the mock-up: a tile dropped on others stays, the ones it covers move to the
-/// first free space that fits, and then everything slides up as far as it goes.
+/// How tiles settle: a tile dropped on others stays, and the ones it covers move to the first free space that fits.
+/// Nothing else moves, so gaps the person leaves stay where they are (decided 2026-12-02; tiles used to slide up).
 enum TilePacking {
     static func overlaps(_ a: TileSpan, _ b: TileSpan) -> Bool {
         a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -99,8 +100,8 @@ enum TilePacking {
         a.y != b.y ? a.y < b.y : a.x < b.x
     }
 
-    /// The item at `pinnedIndex` stays where it is; anything it covers moves to the first free space; then all
-    /// pack upward.
+    /// The item at `pinnedIndex` stays where it is; anything it covers moves to the first free space. The rest stay
+    /// put, gaps and all.
     static func settle<T: Spanned>(_ items: [T], pinnedIndex: Int? = nil) -> [T] {
         var items = items
         var placed: [TileSpan] = pinnedIndex.map { [items[$0].span] } ?? []
@@ -112,27 +113,22 @@ enum TilePacking {
             if hits(items[i].span, placed) { items[i].span = firstFit(items[i].span, placed) }
             placed.append(items[i].span)
         }
-        return packUp(items, pinnedIndex: pinnedIndex)
+        return items
     }
 
-    /// Slides every item up as far as it goes, top to bottom, so missing tiles leave no hole.
-    static func packUp<T: Spanned>(_ items: [T], pinnedIndex: Int? = nil) -> [T] {
-        var items = items
-        let order = items.indices.sorted { a, b in
-            let sa = items[a].span, sb = items[b].span
-            if sa.y != sb.y { return sa.y < sb.y }
-            if sa.x != sb.x { return sa.x < sb.x }
-            return a == pinnedIndex
+    /// Closes the rows a missing tile leaves empty: a row with nothing drawn in it, that some saved tile (now
+    /// missing, or shorter) covers, is taken out, and everything under it moves up a row. Rows the person left empty
+    /// on purpose stay, and so do holes beside other tiles. The saved layout itself never changes.
+    static func closeRows<T: Spanned>(_ items: [T], saved: [TileSpan]) -> [T] {
+        func covers(_ span: TileSpan, _ row: Int) -> Bool { span.y <= row && row < span.y + span.h }
+        let bottom = (items.map(\.span) + saved).map { $0.y + $0.h }.max() ?? 0
+        let closed = (0..<bottom).filter { row in
+            !items.contains { covers($0.span, row) } && saved.contains { covers($0, row) }
         }
-        var done: [TileSpan] = []
-        for i in order {
-            while items[i].span.y > 0 {
-                var up = items[i].span
-                up.y -= 1
-                if hits(up, done) { break }
-                items[i].span = up
-            }
-            done.append(items[i].span)
+        guard !closed.isEmpty else { return items }
+        var items = items
+        for i in items.indices {
+            items[i].span.y -= closed.filter { $0 < items[i].span.y }.count
         }
         return items
     }
@@ -171,7 +167,7 @@ struct ShownTile: Identifiable, Equatable, Spanned {
     var id: String { "\(kind.rawValue)-\(index)" }
 }
 
-/// Where every tile goes: one entry per kind, each zone already packed.
+/// Where every tile goes: one entry per kind, exactly where the person put it (no two overlapping).
 struct TileLayout: Equatable {
     private(set) var tiles: [PlacedTile]
 
@@ -226,7 +222,7 @@ struct TileLayout: Equatable {
         resettle(tiles[i].zone, pinned: kind)
     }
 
-    /// Puts the tile at `span` in `zone`, moving what it covers; the zone it left packs up.
+    /// Puts the tile at `span` in `zone`, moving what it covers; the spot it left stays empty.
     mutating func move(_ kind: TileKind, to zone: TileZone, span: TileSpan) {
         guard let i = tiles.firstIndex(where: { $0.kind == kind }) else { return }
         let from = tiles[i].zone
@@ -244,7 +240,8 @@ struct TileLayout: Equatable {
 
     /// What to draw in `zone`: the tiles that are present, `eventCount` event tiles stacked straight down from the
     /// event tile's spot (pushing what's under them down), Go one row shorter at 6x3 while "Back to the map" stands
-    /// in for it, all packed up so a missing tile leaves no hole.
+    /// in for it. Rows left empty only because a tile is missing (or Go is shorter) close up while it's missing; the
+    /// person's own gaps stay.
     func shown(in zone: TileZone, isPresent: (TileKind) -> Bool, eventCount: Int, goIsShort: Bool) -> [ShownTile] {
         var items: [ShownTile] = []
         var fixed: Set<Int> = []
@@ -267,7 +264,8 @@ struct TileLayout: Equatable {
                 items.append(ShownTile(kind: tile.kind, index: 0, span: tile.span))
             }
         }
-        return TilePacking.packUp(TilePacking.pushDown(items, fixed: fixed))
+        let saved = tiles.filter { $0.zone == zone }.map(\.span)
+        return TilePacking.closeRows(TilePacking.pushDown(items, fixed: fixed), saved: saved)
     }
 }
 

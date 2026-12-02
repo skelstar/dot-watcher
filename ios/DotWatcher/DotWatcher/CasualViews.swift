@@ -100,15 +100,6 @@ extension View {
 
 // MARK: - Start screen
 
-/// The line under the crew row: who is out, or that nobody is. nil while still loading.
-func crewOutLine(_ crewOut: Int?) -> String? {
-    switch crewOut {
-    case nil: return nil
-    case 0: return "No crew out right now. They'll show up here."
-    case 1: return "1 of your crew is out now"
-    default: return "\(crewOut ?? 0) of your crew are out now"
-    }
-}
 
 // MARK: - Before you go
 

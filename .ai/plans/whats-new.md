@@ -28,16 +28,17 @@ nothing below is verified locally. Nothing in this plan is built yet.
     Account, Settings. These replace the account, gear and help icons in the header;
   - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") share one
     line under the title, and its corner badge is how many of the crew are out;
-  - a flexible gap;
-  - pinned to the bottom, as today: the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
+  - straight under them (no gap; changed 2026-12-02, was pinned to the bottom): the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
     with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
     so they share a row instead.
 - **Rows are at least square.** When a tile's content needs more height than its squares give (a larger text size,
   or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
-- **Two zones, as today.** The top zone (icon row, Crew) scrolls and packs upward. The bottom zone (group sign, Go,
-  Event, Join, Create) stays pinned above the home indicator and packs downward. The gap between them is whatever is
-  left. In edit mode a tile can be dragged from one zone to the other.
+- **Two zones, one scroll.** The top zone (icon row, Crew) and the bottom zone (group sign, Go, Event, Join, Create)
+  sit one under the other in the same scroll, everything floating to the top; the spare height is left below, and
+  a pull to refresh moves the whole screen. Tiles stay where they are put (see Editing the layout). In edit mode a tile can be dragged from one
+  zone to the other. (Decided 2026-12-02; before, the bottom zone was pinned above the home indicator for thumb
+  reach, which left a gap in the middle and split the screen on a pull to refresh.)
 - **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
 - **1x1 tiles are icon only.** Bigger tiles add a title and a short line.
 - **Badges are number only.** Navy over the corner on light tiles, sand inside Go. Go shows how many of your crew are out.
@@ -74,7 +75,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
   acceptable for a small, low-stakes setting. Syncing it to the account can come later if anyone asks.
 - **Interaction as in the mock-up.** Press and hold a tile (or tap Edit tiles) to enter edit mode and select it. A round
   handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
-  spot is highlighted. Tiles that are covered move to the first free space and the grid packs upward. Done (or a tap
+  spot is highlighted. Tiles that are covered move to the first free space; nothing else moves, so gaps the person leaves stay
+  (decided 2026-12-02: a tile in the top left and one in the bottom right stay there). Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
 - **Allowed sizes and looks:** see the tile library below. The handle only offers the sizes listed there.
 - **The flag gates only the editing.** The layout never leaves the phone, so the server has nothing to block. Hiding
@@ -94,21 +96,22 @@ this table together.
 |---|---|---|---|---|
 | Wordmark | top | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
 | What's new | top | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
-| Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". |
-| Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", "Profile and sign-in". |
+| Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". Opens the help sheet (iOS today; Android gets the same). |
+| Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
 | Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
 | Crew | top | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
-| Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; 6x2 and 6x3 have the sand bar. Hold to start at every size. Badge: crew out. |
-| Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). Not its own entry in the saved layout. |
+| Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Badge: crew out, "crew 2" from 4x2 up, "2" at 2x2. |
+| Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). At 2x2: the return arrow only, no words (decided 2026-12-01). Not its own entry in the saved layout. |
 | Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
 | Join | bottom | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
 | Create | bottom | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
-| Group sign | bottom | above the grid | (not a tile yet) | Today's group sign, pinned above the bottom zone until it gets a place on the grid. |
+| Group sign | bottom | above the grid | (not a tile yet) | Today's group sign, between the two zones (above the bottom one) until it gets a place on the grid. |
 
 Rules that go with the table:
 - **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew) and Event (nothing
-  nearby) leave no hole when missing: the zone packs. When they come back they go to their saved spot, or the first
-  free space if it's taken.
+  nearby) don't leave an empty band when missing: a row left empty only because of them closes up, and the tiles
+  under it move up, while they're missing. The saved layout doesn't change, so when they come back everything is
+  where the person put it. Holes beside other tiles, and rows the person left empty, stay.
 - **Events share one slot.** The saved layout has one Event entry; when several runs are nearby, the extra tiles stack
   straight under it at the same size, pushing the tiles below down. Runs change all the time, so saving a spot per run
   wouldn't mean anything.
@@ -160,13 +163,18 @@ Rules that go with the table:
       today's header hides the account icon when signed out. Grid in `StartTiles.swift` (`StartTileGrid`,
       `IconTile`, `TileBadge`); Join and Create as `SignTile` in `LandingSigns.swift`. Branch
       `start-tiles-today-layout`, not compiled locally.
-- [ ] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
-      signed out.
+- [x] Split `AuthSheet.swift` into an Account sheet and a Settings sheet as described in Decisions; Settings opens
+      signed out. (Done on iOS: `SettingsSheet.swift` holds dot size, notifications, developer options and About, none
+      behind sign-in; `AuthSheet` is Account only. Checked 2026-12-01.)
 - [ ] Badges: crew-out count on Go, counts on other tiles where the mock-up shows them.
+      - [x] Go: crew-out count inside the tile's top corner, sand with a navy number (`TileBadge` style `.insideGo`).
 - [x] Event tiles under Go (6x2) when an event is nearby: today's nearby signs, placed on the grid.
 - [ ] What's new: the 1x1 tile is always shown. Store the last-seen version; on launch, fetch
       `GET /whats-new?since=…` and show `newCount` as the badge when it is above 0. Opening the list records the
       current version as seen, which clears the badge. Fresh installs record the version without a badge.
+      - [x] The tile (2026-12-01, branch `start-tiles-go`, not compiled locally): `TileKind.news` at x2 y1, 1x1
+        (sparkle) and 2x2 ("What's new", "Recent changes"). Tapping does nothing and there's no badge yet. Shown
+        outside edit mode only to testers (`tile-edit`) until the list behind it works.
 - [ ] Edit mode, shown only when `tile-edit` is in the account's features: hold to select, size handle, drag with
       slots, pack upward, Done, Reset. Layout saved in `UserDefaults`.
       - [x] First cut (2026-11-30, branch `start-tiles-today-layout`, not compiled locally): `TileLibrary.swift`
@@ -181,13 +189,21 @@ Rules that go with the table:
         `CrewViews.swift` replaces `CrewRow`, in the small tiles' look at 6x1, 2x2 and 4x2, with the news badge
         (`TileBadge` style `.accent`) beside the crew-out badge. Faces stay in crew order: live positions carry no
         user id to tell which members are out. Demo scenes `crewSmall` and `crewWide`.
-      - [ ] Sizes offered so far are only those with a look built: Help, Account, Settings 1x1 and 2x2; Crew 6x1, 2x2, 4x2; Go
-        4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 3x2, 4x2; Wordmark 4x1. The rest of the library's sizes wait
-        for their looks.
-      - [ ] Enter edit mode by holding a tile (not Go), as in the mock-up.
+      - [x] Go tile (2026-12-01, branch `start-tiles-go`, not compiled locally): 2x2 added (title and chevrons,
+        hold to start); the sand bar only at 6x3; the crew-out badge at every size, "crew 2" from 4x2 up.
+        "Back to the map" at 2x2 is the orange sign with only a return arrow (`SignIcon.back`,
+        `BackToMapIconTile`), decided 2026-12-01; the words are spoken. Demo scenes
+        `goSmall` and `goWide`.
+      - [x] Every size in the library has a look (2026-12-01): What's new, Help, Account, Settings 1x1 and 2x2; Crew
+        6x1, 2x2, 4x2; Go 2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 1x1, 2x2, 3x2, 4x2; Wordmark 4x1. Join and
+        Create's 1x1 is the icon alone in the frame; their 2x2 is the 3x2 sign made smaller (`SignTile.Size`).
+      - [x] Enter edit mode by holding a tile (not Go), as in the mock-up (2026-12-02, branch `start-tiles-go`,
+        not compiled locally; testers only, with a haptic; the Settings entry stays). Needs trying on a phone: a
+        hold mustn't also open the tile when the finger lifts.
       - [ ] VoiceOver: select and "Change size" work; moving a tile has no VoiceOver action yet.
-- [ ] Saved layouts handle the Event tile coming and going: when it's missing it leaves no hole (the grid packs);
-      when it appears it goes in its starting-layout place (under Go), or the first free space if that's taken.
+- [x] Tiles stay where they're put, and tiles that come and go close only their own empty rows (2026-12-02,
+      branch `start-tiles-go`, not compiled locally): `TilePacking.settle` no longer slides tiles up, and
+      `TilePacking.closeRows` closes rows left empty by a missing tile when drawing.
 
 ## Android
 
@@ -200,7 +216,6 @@ Rules that go with the table:
 
 - Losing the flag: keep the tester's saved layout (proposed) or reset to the starting layout?
 - How many recent versions the list shows when nothing is new (proposed: the last five).
-- Where Help leads today, and whether it stays as it is behind the new tile. (Today iOS opens a help sheet; Android's
-  help icon does nothing.)
-- Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.)
+- Until What's new is built, does the icon row ship with three tiles (Help, Account, Settings)? (Proposed: yes.) The tile
+  now exists but only testers see it, so for everyone else the row is still three tiles.
 - Android's equivalent of `AuthSheet` and what it holds, to confirm the split matches iOS.

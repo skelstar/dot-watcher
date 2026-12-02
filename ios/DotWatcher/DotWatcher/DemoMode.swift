@@ -18,11 +18,20 @@ enum DemoMode {
         case crewSmall
         /// Crew at 4x2, the same crew news.
         case crewWide
+        /// Go at 2x2 beside Create, two of the crew out (the badge inside Go).
+        case goSmall
+        /// Go at 4x2, no sand bar, two of the crew out.
+        case goWide
     }
 
     /// The crew scenes' news: whether a scene shows new members and waiting invites on the Crew tile.
     static func hasCrewNews(_ scene: Scene) -> Bool {
         scene == .crewSmall || scene == .crewWide
+    }
+
+    /// Whether a scene has two of the crew out (the badges on Go and Crew).
+    static func hasCrewOut(_ scene: Scene) -> Bool {
+        scene == .nearby || hasCrewNews(scene) || scene == .goSmall || scene == .goWide
     }
 
     /// The scene asked for at launch, or nil for a normal launch.
@@ -67,6 +76,21 @@ enum DemoMode {
         if w == 4 { layout.cycleSize(of: .crew) }
         layout.move(.crew, to: .top, span: TileSpan(x: 0, y: 1, w: w, h: 2))
         return layout
+    }
+
+    /// The starting layout with Go at `w`x2 in the bottom zone's top-left corner, the bottom tiles placed around it
+    /// by hand (tiles no longer slide up): at 2x2, Create beside Go and Join under it; at 4x2, Join and Create under.
+    /// The event slot sits under Go; with nothing nearby its rows close up.
+    static func goLayout(w: Int) -> TileLayout {
+        let bottom: [TileKind: TileSpan] = w == 2
+            ? [.go: TileSpan(x: 0, y: 0, w: 2, h: 2), .create: TileSpan(x: 3, y: 0, w: 3, h: 2),
+               .event: TileSpan(x: 0, y: 2, w: 6, h: 2), .join: TileSpan(x: 0, y: 4, w: 3, h: 2)]
+            : [.go: TileSpan(x: 0, y: 0, w: 4, h: 2), .event: TileSpan(x: 0, y: 2, w: 6, h: 2),
+               .join: TileSpan(x: 0, y: 4, w: 3, h: 2), .create: TileSpan(x: 3, y: 4, w: 3, h: 2)]
+        return TileLayout(checking: TileLayout.starting.tiles.map { tile in
+            guard let span = bottom[tile.kind] else { return tile }
+            return PlacedTile(kind: tile.kind, zone: .bottom, span: span)
+        })
     }
 }
 #endif
