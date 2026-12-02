@@ -50,6 +50,28 @@ fun crewRowNotes(newMembers: Int, pendingInvites: Int): List<String> = buildList
     if (pendingInvites == 1) add("1 invite waiting") else if (pendingInvites > 1) add("$pendingInvites invites waiting")
 }
 
+/** The line on the 2x2 and 4x2 ([wide]) Crew tile. [crewOut] is null without Go. */
+fun crewTileLine(members: Int, crewOut: Int?, wide: Boolean): String = when {
+    members == 0 -> if (wide) "Add people that you know" else "Add people"
+    crewOut != null && crewOut > 0 ->
+        if (wide) "$crewOut of your crew ${if (crewOut == 1) "is" else "are"} out" else "$crewOut of $members out"
+    crewOut == 0 && wide -> "Nobody out right now"
+    else -> if (members == 1) "1 person" else "$members people"
+}
+
+/** What TalkBack says for the Crew tile at every size, badges included. */
+fun crewTileLabel(members: Int, crewOut: Int?, notes: List<String>): String =
+    if (members == 0) {
+        "Your crew, add people that you know"
+    } else {
+        buildList {
+            add("Your crew")
+            add(if (members == 1) "1 person" else "$members people")
+            if (crewOut != null && crewOut > 0) add("$crewOut out")
+            addAll(notes)
+        }.joinToString(", ")
+    }
+
 /** "since March" for this year, "since March 2025" otherwise; [zone] is where "March" is read. */
 fun crewSinceLabel(since: String, now: Instant, zone: ZoneId): String {
     val then = runCatching { OffsetDateTime.parse(since).toInstant().atZone(zone) }.getOrNull()

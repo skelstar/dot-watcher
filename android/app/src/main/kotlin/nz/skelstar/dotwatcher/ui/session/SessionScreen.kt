@@ -1,5 +1,6 @@
 package nz.skelstar.dotwatcher.ui.session
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -20,14 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,8 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -60,9 +62,9 @@ import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.SessionUiState
 import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.crew.CrewModel
+import nz.skelstar.dotwatcher.data.TileLayoutStore
 import nz.skelstar.dotwatcher.events.EventsModel
 import nz.skelstar.dotwatcher.ui.casual.BeforeYouGoSheet
-import nz.skelstar.dotwatcher.ui.casual.crewOutLine
 import nz.skelstar.dotwatcher.blocks.BlocksModel
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 import java.time.Duration
@@ -74,14 +76,29 @@ import nz.skelstar.dotwatcher.location.LocationTrackingService
 import nz.skelstar.dotwatcher.location.TrackingState
 import nz.skelstar.dotwatcher.ui.CodeBoxField
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
-import nz.skelstar.dotwatcher.ui.crew.CrewRow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
+import nz.skelstar.dotwatcher.ui.crew.CrewTile
+import nz.skelstar.dotwatcher.ui.landing.BackToMapIconTile
 import nz.skelstar.dotwatcher.ui.landing.EventSignButton
 import nz.skelstar.dotwatcher.ui.landing.HoldSignButton
 import nz.skelstar.dotwatcher.ui.theme.AppliedSignColors
 import nz.skelstar.dotwatcher.ui.theme.PALETTE_FADE_MILLIS
 import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
-import nz.skelstar.dotwatcher.ui.landing.SignButton
+import nz.skelstar.dotwatcher.ui.landing.SignTile
+import nz.skelstar.dotwatcher.ui.landing.SignTileSize
+import nz.skelstar.dotwatcher.ui.start.AccountDot
+import nz.skelstar.dotwatcher.ui.start.EditableTile
+import nz.skelstar.dotwatcher.ui.start.GroupSignSample
+import nz.skelstar.dotwatcher.ui.start.HelpSheet
+import nz.skelstar.dotwatcher.ui.start.IconTile
+import nz.skelstar.dotwatcher.ui.start.Sparkle
+import nz.skelstar.dotwatcher.ui.start.StartTileGrid
+import nz.skelstar.dotwatcher.ui.start.TileEditBar
+import nz.skelstar.dotwatcher.ui.start.TileEditor
+import nz.skelstar.dotwatcher.ui.start.TileKind
+import nz.skelstar.dotwatcher.ui.start.shownTiles
+import nz.skelstar.dotwatcher.ui.start.tileGridSquares
+import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.landing.SignIcon
 import nz.skelstar.dotwatcher.nearby.ActiveSessionConflict
 import nz.skelstar.dotwatcher.nearby.NEARBY_MAX_TITLE_LENGTH
@@ -151,6 +168,8 @@ fun SessionScreen(
     hasPreciseLocation: Boolean,
     /** Where the person is now, for the Create dialog's map of the join area. */
     loadPreviewFix: (suspend () -> Fix?)? = null,
+    /** Testers (the "tile-edit" feature) can edit the tiles, and see the What's new tile, which does nothing yet. */
+    isTileTester: Boolean = false,
 ) {
     var showJoinDialog by remember { mutableStateOf(false) }
     // Pull-to-refresh: the spinner shows until the nearby list has loaded.
@@ -182,6 +201,7 @@ fun SessionScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
 
@@ -209,15 +229,47 @@ fun SessionScreen(
         }
     }
 
-    // Header, crew and any error scroll; the three sign buttons stay pinned to the bottom where a
-    // thumb reaches them. Kept inside the system bars: with three-button navigation the bottom button
-    // would otherwise run under the nav bar (the map screens allow for the bars themselves).
+    // The nearby tiles: the runs people nearby can join, or the placeholder while there's no position to look near.
+    val nearby = eventsState.joinable.ifEmpty { eventsState.events.take(1) }
+    // Where the person put the tiles, and edit mode (testers only).
+    val context = LocalContext.current
+    val editor = remember { TileEditor(TileLayoutStore(context)) }
+    val editing = editor.isEditing
+    // Taken off "tile-edit", the controls go; the layout stays.
+    LaunchedEffect(isTileTester) { if (!isTileTester) editor.finish() }
+    BackHandler(enabled = editing) { editor.finish() }
+    val isHere: (TileKind) -> Boolean = { kind ->
+        when (kind) {
+            // Does nothing yet, so testers only.
+            TileKind.News -> isTileTester
+            // Hidden entirely until the server says it has crew (see CrewTile).
+            TileKind.Crew -> crewState.isAvailable
+            // The groups the person is in (only with the "groups" feature): who sees them by name.
+            TileKind.Group -> groupsState.joined.isNotEmpty()
+            TileKind.Go -> outOnGo || casualState.isAvailable
+            TileKind.Event -> nearby.isNotEmpty()
+            // With groups, Create makes a group, which needs "create-groups". Read from the account's features
+            // (as the server last said) so it doesn't flash up before the groups list loads.
+            TileKind.Create -> groupsState.canCreate && groups.canCreate
+            else -> true
+        }
+    }
+    // In edit mode every tile is here, so even one that is hidden today can be put somewhere.
+    val tiles = shownTiles(
+        editor.layout.spans,
+        eventCount = if (editing) 1 else nearby.size,
+        goIsShort = outOnGo && !editing,
+    ) { editing || isHere(it) }
+
+    // Every tile on one grid in one scroll, floating to the top, with any error under them. Kept inside the system
+    // bars (the map screens allow for the bars themselves).
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(animatedScreenColor())
             .safeDrawingPadding(),
     ) {
+        if (editing) TileEditBar(editor)
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
@@ -230,124 +282,144 @@ fun SessionScreen(
                     refreshing = false
                 }
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, top = 8.dp, end = 24.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                AppHeader(onAccountClick = { showAccount = true }, onSettingsClick = { showSettings = true })
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Hidden entirely until the server says it has crew (see CrewRow).
-                if (crewState.isAvailable) {
-                    CrewRow(state = crewState, onClick = { crewStage = CrewStage.List })
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                // Hidden until the server has casual for this account, and when there is no crew to be out.
-                if (casualState.isAvailable && crewState.members.isNotEmpty()) {
-                    crewOutLine(casualState.crewOut)?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                StartTileGrid(
+                    tiles,
+                    Modifier.fillMaxWidth().tileGridSquares(editor),
+                    // Two spare rows, so there's room to drop a tile under the others.
+                    minRows = if (editing) (tiles.maxOfOrNull { it.span.y + it.span.h } ?: 0) + 2 else 0,
+                    onMetrics = { editor.metrics = it },
+                    raised = editor.selected,
+                ) { tile ->
+                    val span = tile.span
+                    val large = span.w > 1
+                    // The line under a nearby tile's title, and under "Back to the map", only at full width.
+                    val fullWidth = span.w >= 6
+                    val signSize = when (span.w) {
+                        1 -> SignTileSize.IconOnly
+                        2 -> SignTileSize.Small
+                        else -> SignTileSize.Regular
+                    }
+                    EditableTile(
+                        tile = tile,
+                        editor = editor,
+                        // Holding Go starts a run.
+                        canHoldToEdit = isTileTester && tile.kind != TileKind.Go,
+                        faded = editing && !isHere(tile.kind),
+                    ) {
+                        when (tile.kind) {
+                            TileKind.Wordmark -> Wordmark()
+                            TileKind.News -> IconTile("What's new", onClick = {}, line = "Recent changes", large = large) { Sparkle(it) }
+                            TileKind.Help -> IconTile("Help", onClick = { showHelp = true }, line = "How it works", large = large) { ink ->
+                                Text("?", color = ink, style = TextStyle(fontFamily = SignFontFamily, fontSize = 26.sp))
+                            }
+                            TileKind.Account -> IconTile("Account", onClick = { showAccount = true }, line = "Your account", large = large) { ink ->
+                                if (account.displayName.isBlank()) {
+                                    Icon(Icons.Outlined.Person, contentDescription = null, tint = ink)
+                                } else {
+                                    AccountDot(account.displayName)
+                                }
+                            }
+                            // App preferences; the same sheet as the gear on the map rail.
+                            TileKind.Settings -> IconTile("Settings", onClick = { showSettings = true }, line = "This phone", large = large) { ink ->
+                                Icon(Icons.Outlined.Settings, contentDescription = null, tint = ink)
+                            }
+                            TileKind.Crew -> CrewTile(
+                                state = crewState,
+                                crewOut = if (casualState.isAvailable) casualState.crewOut else null,
+                                span = span,
+                                onClick = { crewStage = CrewStage.List },
+                            )
+                            TileKind.Group -> if (groupsState.joined.isEmpty()) {
+                                GroupSignSample()
+                            } else {
+                                GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
+                            }
+                            TileKind.Go -> if (outOnGo && !editing && span.w < 4) {
+                                BackToMapIconTile(onClick = onBackToMap)
+                            } else if (outOnGo && !editing) {
+                                EventSignButton(
+                                    eyebrow = "You're out",
+                                    title = "Back to the map",
+                                    subtitle = "Tracking carries on while you're here",
+                                    showsSubtitle = fullWidth,
+                                    onClick = onBackToMap,
+                                )
+                            } else {
+                                HoldSignButton(
+                                    title = "Go",
+                                    subtitle = "Hold to start",
+                                    crewOut = if (casualState.isAvailable) casualState.crewOut ?: 0 else 0,
+                                    showsBar = span.h >= 3,
+                                    compact = span.w < 4,
+                                    onComplete = { showBeforeYouGo = true },
+                                )
+                            }
+                            TileKind.Event -> {
+                                val event = nearby.getOrNull(tile.index)
+                                val joinable = event?.sessionId != null
+                                EventSignButton(
+                                    // With nothing nearby, a sample to place in edit mode.
+                                    eyebrow = when {
+                                        event == null -> "Nearby"
+                                        event.needsCode == true -> "${event.eyebrow} · Code needed"
+                                        else -> event.eyebrow
+                                    },
+                                    title = event?.title ?: "A run near you",
+                                    subtitle = event?.subtitle ?: "Shows here when one is close",
+                                    organiser = event?.organiser,
+                                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+                                    icon = if (joinable) SignIcon.Enter else SignIcon.Chevrons,
+                                    showsSubtitle = fullWidth,
+                                    onClick = {
+                                        if (joinable) {
+                                            joinAttempted = false
+                                            nearbyCandidate = event
+                                        }
+                                    },
+                                )
+                            }
+                            TileKind.Join -> SignTile(
+                                title = "Join",
+                                subtitle = if (span.w >= 4) "Enter an invite code" else "Invite code",
+                                size = signSize,
+                                spokenSubtitle = "Enter an invite code",
+                                icon = SignIcon.Enter,
+                                enabled = state !is SessionUiState.Loading,
+                                onClick = { showJoinDialog = true },
+                            )
+                            TileKind.Create -> SignTile(
+                                title = "Create",
+                                subtitle = if (span.w >= 4) "Set up a new run for others" else "New run",
+                                size = signSize,
+                                spokenSubtitle = "Set up a new run for others",
+                                icon = SignIcon.Plus,
+                                enabled = state !is SessionUiState.Loading,
+                                onClick = { showCreateDialog = true },
+                            )
+                        }
                     }
                 }
 
-                groupsState.error?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = it, color = MaterialTheme.colorScheme.error)
-                }
-
+                groupsState.error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
                 when (state) {
-                    is SessionUiState.Loading -> {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        CircularProgressIndicator()
-                    }
-                    is SessionUiState.Error -> {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = state.message,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    is SessionUiState.Loading -> CircularProgressIndicator()
+                    is SessionUiState.Error -> Text(text = state.message, color = MaterialTheme.colorScheme.error)
                     SessionUiState.Idle -> Unit
                 }
             }
         }
-
-        Column(
-            modifier = Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // The groups the person is in (only with the "groups" feature), right above Go: who sees them by name.
-            if (groupsState.joined.isNotEmpty()) {
-                GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
-            }
-            if (outOnGo) {
-                EventSignButton(
-                    eyebrow = "You're out",
-                    title = "Back to the map",
-                    subtitle = "Tracking carries on while you're here",
-                    onClick = onBackToMap,
-                )
-            } else if (casualState.isAvailable) {
-                HoldSignButton(
-                    title = "Go",
-                    subtitle = "Hold to start",
-                    onComplete = { showBeforeYouGo = true },
-                )
-            }
-            // Only when the server has events for this account (the "events" feature): the runs people
-            // nearby can join, or the placeholder while there's no position to look near.
-            eventsState.joinable.forEach { event ->
-                EventSignButton(
-                    eyebrow = if (event.needsCode == true) "${event.eyebrow} · Code needed" else event.eyebrow,
-                    title = event.title,
-                    subtitle = event.subtitle,
-                    organiser = event.organiser,
-                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                    icon = SignIcon.Enter,
-                    onClick = {
-                        joinAttempted = false
-                        nearbyCandidate = event
-                    },
-                )
-            }
-            if (eventsState.joinable.isEmpty()) {
-                eventsState.events.firstOrNull()?.let { event ->
-                    EventSignButton(
-                        eyebrow = event.eyebrow,
-                        title = event.title,
-                        subtitle = event.subtitle,
-                        onClick = {},
-                    )
-                }
-            }
-            SignButton(
-                title = "Join",
-                subtitle = "Enter an invite code",
-                icon = SignIcon.Enter,
-                enabled = state !is SessionUiState.Loading,
-                onClick = { showJoinDialog = true },
-            )
-            // With groups, Create makes a group, which needs "create-groups". Read from the account's features
-            // (as the server last said) so it doesn't flash up before the groups list loads.
-            if (groupsState.canCreate && groups.canCreate) {
-                SignButton(
-                    title = "Create",
-                    subtitle = "Set up a new run for others",
-                    icon = SignIcon.Plus,
-                    enabled = state !is SessionUiState.Loading,
-                    onClick = { showCreateDialog = true },
-                )
-            }
-        }
     }
+
+    if (showHelp) HelpSheet(onDismiss = { showHelp = false })
 
     val openGroup = groupsState.joined.firstOrNull { it.sessionId == openGroupId }
     LaunchedEffect(openGroupId, openGroup == null) {
@@ -414,6 +486,14 @@ fun SessionScreen(
             appearance = appearance,
             onAppearanceChange = onAppearanceChange,
             onDismiss = { showSettings = false },
+            onEditTiles = if (isTileTester) {
+                {
+                    showSettings = false
+                    editor.start()
+                }
+            } else {
+                null
+            },
         )
     }
 
@@ -492,82 +572,42 @@ fun SessionScreen(
     }
 }
 
-private val HeaderIconSize = 34.dp
-private val HeaderButtonSize = 44.dp
-
-/** App wordmark + badge + version line, with account/settings/help icon buttons — matches the iOS header
- *  shown atop every no-session-screen state (media-files/Simulator Screenshot ... 16.19.49.png).
- *  The version line is [BuildConfig.VERSION_NAME] and the server palette's name (the release name), as on iOS;
- *  no build number or commit. */
+/** The wordmark and, under it, [BuildConfig.VERSION_NAME] with the server palette's name (the release name), as on
+ *  iOS; no build number or commit. No background. */
 @Composable
-private fun AppHeader(onAccountClick: () -> Unit, onSettingsClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "dot", style = MaterialTheme.typography.headlineLarge)
-                // The dot is the Go colour with the initials in the Sign background colour, when the server has a palette.
-                val palette = AppliedSignColors.palette
-                val dotColor by animateColorAsState(
-                    palette?.goBg ?: MaterialTheme.colorScheme.primary, tween(PALETTE_FADE_MILLIS), label = "dot",
-                )
-                val initialsColor by animateColorAsState(
-                    palette?.altBg ?: MaterialTheme.colorScheme.onPrimary, tween(PALETTE_FADE_MILLIS), label = "initials",
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .size(32.dp)
-                        .background(dotColor, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "DW",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = initialsColor,
-                    )
-                }
-                Text(text = "watchr", style = MaterialTheme.typography.headlineLarge)
-            }
-            Text(
-                // The version and the palette's name, which is the release name for now. No build number.
-                text = listOfNotNull("v${BuildConfig.VERSION_NAME}", AppliedSignColors.palette?.name).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun Wordmark() {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "dot", maxLines = 1, softWrap = false, style = MaterialTheme.typography.headlineLarge)
+            // The dot is the Go colour with the initials in the Sign background colour, when the server has a palette.
+            val palette = AppliedSignColors.palette
+            val dotColor by animateColorAsState(
+                palette?.goBg ?: MaterialTheme.colorScheme.primary, tween(PALETTE_FADE_MILLIS), label = "dot",
             )
+            val initialsColor by animateColorAsState(
+                palette?.altBg ?: MaterialTheme.colorScheme.onPrimary, tween(PALETTE_FADE_MILLIS), label = "initials",
+            )
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(32.dp)
+                    .background(dotColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "DW",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = initialsColor,
+                )
+            }
+            Text(text = "watchr", maxLines = 1, softWrap = false, style = MaterialTheme.typography.headlineLarge)
         }
-        // iOS draws these as ~28pt (.title) primary-colored glyphs. Material's circle glyphs only fill
-        // about 20/24 of their box, so the box must be ~34dp for the visible circle to be ~28dp.
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(onClick = onAccountClick, modifier = Modifier.size(HeaderButtonSize)) {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Account",
-                    modifier = Modifier.size(HeaderIconSize),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            // App preferences; the same sheet as the gear on the map rail.
-            IconButton(onClick = onSettingsClick, modifier = Modifier.size(HeaderButtonSize)) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
-                    modifier = Modifier.size(HeaderIconSize),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            IconButton(onClick = {}, modifier = Modifier.size(HeaderButtonSize)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                    contentDescription = "Help",
-                    modifier = Modifier.size(HeaderIconSize),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
+        Text(
+            // The version and the palette's name, which is the release name for now. No build number.
+            text = listOfNotNull("v${BuildConfig.VERSION_NAME}", AppliedSignColors.palette?.name).joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -1,0 +1,84 @@
+package nz.skelstar.dotwatcher.ui.start
+
+// The start screen's tiles as data, kept free of Compose so the rules can be unit tested. The readable copy is
+// .ai/plans/whats-new.md, "Tile library"; iOS's is TileLibrary.swift.
+
+/** Testers with this feature can edit the start screen, and see the What's new tile. */
+const val TILE_EDIT_FEATURE = "tile-edit"
+
+const val TILE_COLUMNS = 6
+
+enum class TileKind { Wordmark, News, Help, Account, Settings, Crew, Group, Go, Event, Join, Create }
+
+/** Where a tile sits, in squares: column [x] and row [y] from the top left, [w] across and [h] down. */
+data class TileSpan(val x: Int, val y: Int, val w: Int, val h: Int) {
+    fun overlaps(other: TileSpan) =
+        x < other.x + other.w && other.x < x + w && y < other.y + other.h && other.y < y + h
+
+    fun covers(row: Int) = row >= y && row < y + h
+}
+
+/** A tile as drawn right now. [index] is which nearby run it is, 0 for every other tile. */
+data class ShownTile(val kind: TileKind, val index: Int, val span: TileSpan)
+
+/** The starting layout, the same as iOS's. */
+val StartingLayout: Map<TileKind, TileSpan> = mapOf(
+    TileKind.Wordmark to TileSpan(0, 0, 4, 1),
+    TileKind.News to TileSpan(2, 1, 1, 1),
+    TileKind.Help to TileSpan(3, 1, 1, 1),
+    TileKind.Account to TileSpan(4, 1, 1, 1),
+    TileKind.Settings to TileSpan(5, 1, 1, 1),
+    TileKind.Crew to TileSpan(0, 2, 6, 1),
+    TileKind.Group to TileSpan(0, 3, 6, 2),
+    TileKind.Go to TileSpan(0, 5, 6, 3),
+    TileKind.Event to TileSpan(0, 8, 6, 2),
+    TileKind.Join to TileSpan(0, 10, 3, 2),
+    TileKind.Create to TileSpan(3, 10, 3, 2),
+)
+
+/**
+ * What to draw from [layout]: the tiles [isPresent] says are here, with [eventCount] nearby runs stacked down from
+ * the event tile's spot, pushing what's under them down. [goIsShort] makes a 6x3 Go one row shorter, for "Back to the
+ * map". Rows left empty only because a tile is missing or shorter close up.
+ */
+fun shownTiles(
+    layout: Map<TileKind, TileSpan>,
+    eventCount: Int,
+    goIsShort: Boolean,
+    isPresent: (TileKind) -> Boolean,
+): List<ShownTile> {
+    val events = mutableListOf<ShownTile>()
+    val others = mutableListOf<ShownTile>()
+    layout.forEach { (kind, span) ->
+        when {
+            kind == TileKind.Event ->
+                repeat(eventCount) { n -> events += ShownTile(kind, n, span.copy(y = span.y + n * span.h)) }
+            !isPresent(kind) -> Unit
+            kind == TileKind.Go && goIsShort && span.h == 3 -> others += ShownTile(kind, 0, span.copy(h = 2))
+            else -> others += ShownTile(kind, 0, span)
+        }
+    }
+    return closeRows(pushDown(others, events), layout.values)
+}
+
+/** [fixed] stay where they are; each of [tiles] that covers one moves straight down until it doesn't. */
+private fun pushDown(tiles: List<ShownTile>, fixed: List<ShownTile>): List<ShownTile> {
+    val placed = fixed.toMutableList()
+    tiles.sortedWith(compareBy({ it.span.y }, { it.span.x })).forEach { tile ->
+        var span = tile.span
+        while (placed.any { it.span.overlaps(span) }) span = span.copy(y = span.y + 1)
+        placed += tile.copy(span = span)
+    }
+    return placed
+}
+
+/** Takes out each row with nothing drawn in it that a tile of the layout ([saved]) covers. Other empty rows stay. */
+private fun closeRows(tiles: List<ShownTile>, saved: Collection<TileSpan>): List<ShownTile> {
+    val bottom = (tiles.map { it.span } + saved).maxOfOrNull { it.y + it.h } ?: 0
+    val closed = (0 until bottom).filter { row ->
+        tiles.none { it.span.covers(row) } && saved.any { it.covers(row) }
+    }
+    return tiles.map { tile ->
+        tile.copy(span = tile.span.copy(y = tile.span.y - closed.count { it < tile.span.y }))
+    }
+}

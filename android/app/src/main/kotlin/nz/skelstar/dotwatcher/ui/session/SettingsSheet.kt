@@ -46,6 +46,8 @@ fun SettingsSheet(
     @Suppress("UNUSED_PARAMETER") appearance: AppearanceMode,
     @Suppress("UNUSED_PARAMETER") onAppearanceChange: (AppearanceMode) -> Unit,
     onDismiss: () -> Unit,
+    /** Puts the start screen into edit mode. Only from the start screen, for testers; null hides the row. */
+    onEditTiles: (() -> Unit)? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -60,6 +62,15 @@ fun SettingsSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
+
+            onEditTiles?.let { edit ->
+                TextButton(onClick = edit) { Text("Edit start screen") }
+                Text(
+                    "Move and resize the start screen's tiles. The layout is kept on this phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Text(
                 "Notifications",

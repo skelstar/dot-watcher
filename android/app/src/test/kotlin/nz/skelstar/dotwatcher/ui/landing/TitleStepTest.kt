@@ -32,4 +32,13 @@ class TitleStepTest {
 
     @Test fun `a title already at the minimum is only cut`() =
         assertEquals(TitleStep(22, tight = false, cut = true), step("a very long name indeed here", baseSize = 22))
+
+    @Test fun `a small tile's title can go below 24`() =
+        assertEquals(
+            TitleStep(20, tight = false),
+            chooseTitleStep(20, minimum = 14) { it.size <= 20 },
+        )
+
+    @Test fun `a small tile's title stops at its own minimum`() =
+        assertEquals(TitleStep(14, tight = true, cut = true), chooseTitleStep(20, minimum = 14) { false })
 }
