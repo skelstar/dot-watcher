@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,39 +82,62 @@ private val BarHeight = 12.dp
 private val FrameWidth = 2.dp
 
 /**
- * A full-width rectangular "sign" button for the start screen: title and a smaller line under it on
- * the left, an icon on the right. [SignButton] is the cream one (Join, Create);
- * [HoldSignButton] is the navy Go sign.
+ * The cream, framed sign (Join, Create) on the start screen's grid: the icon in the top corner, the title and a short
+ * line under it along the bottom. TalkBack reads [spokenSubtitle], the longer line. Matches iOS's `SignTile`.
  */
 @Composable
-fun SignButton(
+fun SignTile(
     title: String,
     subtitle: String,
+    spokenSubtitle: String,
     icon: SignIcon,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
     val colors = animatedSignColors()
-    SignContent(
-        title = title,
-        subtitle = subtitle,
-        titleSize = 26,
-        icon = icon,
-        ink = colors.altFg,
+    val base = LocalTextStyle.current
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.altBg)
             .border(FrameWidth, colors.altFg, RectangleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        // The grid gives the smallest height; SpaceBetween spreads the rest without squashing the text.
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Canvas(Modifier.align(Alignment.End).size(width = 22.dp * (icon.boxWidth / IconBoxHeight), height = 22.dp)) {
+            drawSignIcon(icon, colors.altFg, mirrored)
+        }
+        Column(Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = "$title. $spokenSubtitle" }) {
+            FittedSignTitle(
+                title = title,
+                color = colors.altFg,
+                style = base.merge(
+                    TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = 26.sp, lineHeight = 27.3.sp),
+                ),
+            )
+            Text(
+                text = subtitle,
+                color = colors.altFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = base.merge(
+                    TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp),
+                ),
+                modifier = Modifier.padding(top = SubtitleGap),
+            )
+        }
+    }
 }
 
 /**
- * The Go sign, about 2.2x the height of [SignButton] with a sand bar across the top. Held rather
- * than tapped, as the round Go button was: a lighter fill sweeps across while it is pressed and
- * [onComplete] runs when full, so a pocket can't start tracking. TalkBack gets a long-press action.
+ * The Go sign, filling its tile (6x3), with a sand bar across the top. Held rather than tapped, as the round Go button
+ * was: a lighter fill sweeps across while it is pressed and [onComplete] runs when full, so a pocket can't start
+ * tracking. TalkBack gets a long-press action. [crewOut] is how many of your crew are out, as the group icon and a
+ * number in the top corner; 0 hides it.
  */
 @Composable
 fun HoldSignButton(
@@ -119,8 +145,7 @@ fun HoldSignButton(
     subtitle: String,
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
-    /** A small line above the title. */
-    eyebrow: String? = null,
+    crewOut: Int = 0,
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -128,42 +153,60 @@ fun HoldSignButton(
     val colors = animatedSignColors()
     // Read through derivedStateOf so the fill's frames don't recompose the sign, only the start and end.
     val held by remember { derivedStateOf { progress.value > 0f } }
+    val crewOutSpoken = if (crewOut > 0) "$crewOut of your crew out" else null
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(colors.goBg)
+            .drawBehind {
+                drawRect(colors.goFg.copy(alpha = 0.28f), size = Size(size.width * progress.value, size.height))
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = { holdToComplete(progress, scope, haptic, onComplete) })
+            }
             .semantics {
-                contentDescription = listOfNotNull(eyebrow, title, subtitle).joinToString(". ") + "."
+                contentDescription = listOfNotNull(title, subtitle, crewOutSpoken).joinToString(". ") + "."
                 onLongClick(label = "Start tracking") { onComplete(); true }
             },
+        propagateMinConstraints = true,
     ) {
-        Box(Modifier.fillMaxWidth().height(BarHeight * 1.5f).background(colors.goBar))
-        SignContent(
-            title = title,
-            subtitle = subtitle,
-            titleSize = 44,
-            icon = SignIcon.Chevrons,
-            ink = colors.goFg,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 162.dp)
-                .background(colors.goBg)
-                .drawBehind {
-                    drawRect(
-                        colors.goFg.copy(alpha = 0.28f),
-                        size = Size(size.width * progress.value, size.height),
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures(onPress = { holdToComplete(progress, scope, haptic, onComplete) })
-                }
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            alignBottom = true,
-            eyebrow = eyebrow,
-            nudging = !held,
-        )
+        // The bar at the top and the sign along the bottom of whatever height the grid gives.
+        Column(verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.fillMaxWidth().height(GoBarHeight).background(colors.goBar))
+            SignContent(
+                title = title,
+                subtitle = subtitle,
+                titleSize = 44,
+                icon = SignIcon.Chevrons,
+                ink = colors.goFg,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                nudging = !held,
+            )
+        }
+        if (crewOut > 0) {
+            // White where it stands out from Go's colour, else Go's own ink, so a pale palette still reads.
+            val ink = if (contrastRatio(Color.White, colors.goBg) >= 3f) Color.White else colors.goFg
+            Row(
+                modifier = Modifier.padding(top = GoBarHeight + 10.dp, end = 12.dp).clearAndSetSemantics { },
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(Icons.Filled.Group, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "$crewOut",
+                    color = ink,
+                    style = TextStyle(
+                        fontFamily = UiFontFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
+                    ),
+                )
+            }
+        }
     }
 }
+
+private val GoBarHeight = BarHeight * 1.5f
 
 /**
  * A public event happening near the runner, shown under Go in orange with ink text and a ink bar so it
@@ -288,7 +331,6 @@ private fun SignContent(
     icon: SignIcon,
     ink: Color,
     modifier: Modifier = Modifier,
-    alignBottom: Boolean = false,
     eyebrow: String? = null,
     nudging: Boolean = false,
     organiser: (@Composable () -> Unit)? = null,
@@ -311,7 +353,7 @@ private fun SignContent(
     val placement = iconPlacement(icon.scale, eyebrow?.uppercase(), eyebrowStyle, title, titleStyle, subtitle, subtitleStyle)
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
 
-    Box(modifier = modifier, contentAlignment = if (alignBottom) Alignment.BottomStart else Alignment.TopStart) {
+    Box(modifier = modifier, contentAlignment = Alignment.TopStart) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
                 eyebrow?.let { Text(text = it.uppercase(), color = ink, style = eyebrowStyle) }

@@ -29,6 +29,7 @@ import nz.skelstar.dotwatcher.ui.map.CasualMapScreen
 import nz.skelstar.dotwatcher.ui.map.LiveMapScreen
 import nz.skelstar.dotwatcher.ui.map.ShareLocationSheet
 import nz.skelstar.dotwatcher.ui.session.SessionScreen
+import nz.skelstar.dotwatcher.ui.start.TILE_EDIT_FEATURE
 import nz.skelstar.dotwatcher.ui.theme.DotWatcherTheme
 
 /**
@@ -121,6 +122,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onDismissActiveSessionConflict = viewModel::dismissActiveSessionConflict,
                     hasPreciseLocation = viewModel.hasPreciseLocation,
                     loadPreviewFix = viewModel::previewFix,
+                    isTileTester = viewModel.repository.hasFeature(TILE_EDIT_FEATURE),
                     onStartCasual = { duration ->
                         if (hasBackgroundLocationPermission) {
                             casualNeedsLocationPermission = false
