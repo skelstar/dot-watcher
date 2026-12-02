@@ -567,9 +567,11 @@ struct ContentView: View {
                 if tile.span.w < 4 {
                     BackToMapIconTile { casual.isMapPresented = true }
                 } else {
+                    // The line under the title only at full width, as the nearby tile.
                     EventSignButton(
                         eyebrow: "You're out", title: "Back to the map",
-                        subtitle: "Tracking carries on while you're here", fillsTile: true
+                        subtitle: "Tracking carries on while you're here", fillsTile: true,
+                        showsSubtitle: tile.span.w >= 6
                     ) { casual.isMapPresented = true }
                 }
             } else {
@@ -583,7 +585,7 @@ struct ContentView: View {
                 }
             }
         case .event:
-            nearbyTile(tile.index)
+            nearbyTile(tile.index, span: tile.span)
         case .join:
             SignTile(
                 title: "Join", subtitle: tile.span.w >= 4 ? "Enter an invite code" : "Invite code",
@@ -628,10 +630,12 @@ struct ContentView: View {
         .foregroundStyle(colors.accentInk)
     }
 
-    /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place.
+    /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place. At 4x2 it's the eyebrow,
+    /// title and icon only (the plan's Tile library), so it fits its two rows beside a 2x2 tile.
     @ViewBuilder
-    private func nearbyTile(_ index: Int) -> some View {
+    private func nearbyTile(_ index: Int, span: TileSpan) -> some View {
         let signs = nearbySigns
+        let full = span.w >= 6
         if index < signs.count {
             switch signs[index] {
             case .joinable(let event):
@@ -639,25 +643,26 @@ struct ContentView: View {
                     eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
                     title: event.title, subtitle: event.subtitle, organiser: event.organiser,
                     // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                    icon: .enter, fillsTile: true
+                    icon: .enter, fillsTile: true, showsSubtitle: full
                 ) {
                     nearbyCandidate = event
                 }
             case .placeholder(let event):
                 EventSignButton(
-                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, fillsTile: true
+                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, fillsTile: true,
+                    showsSubtitle: full
                 ) {}
             case .askLocation:
                 EventSignButton(
                     eyebrow: "Nearby", title: "Find runs near you",
-                    subtitle: "Allow location to see who is starting close by",
-                    nudging: true, fillsTile: true
+                    subtitle: "Allow location to see them",
+                    nudging: true, fillsTile: true, showsSubtitle: full
                 ) { location.requestWhenInUseAuthorizationIfNeeded() }
             }
         } else {
             EventSignButton(
                 eyebrow: "Nearby", title: "A run near you",
-                subtitle: "Shows here when a run starts close by", fillsTile: true
+                subtitle: "Shows here when one is close", fillsTile: true, showsSubtitle: full
             ) {}
         }
     }
