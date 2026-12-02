@@ -127,6 +127,8 @@ private struct SignContent: View {
     var nudging = false
     /// When set, the subtitle is "Organised by" and this dot instead of the `subtitle` text (nearby tiles).
     var organiser: OrganiserDot?
+    /// False leaves the subtitle line out (a tile too short for it); VoiceOver still reads it from the sign's label.
+    var showsSubtitle = true
 
     var body: some View {
         let placement = IconPlacement(icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize)
@@ -138,7 +140,9 @@ private struct SignContent: View {
                         .tracking(1)
                 }
                 FittedSignTitle(title: title, size: titleSize)
-                if let organiser {
+                if !showsSubtitle {
+                    EmptyView()
+                } else if let organiser {
                     HStack(spacing: 6) {
                         Text("Organised by")
                             .font(SignFont.font(size: signSubtitleSize))
@@ -517,13 +521,20 @@ struct EventSignButton: View {
         Button(action: action) {
             VStack(spacing: 0) {
                 colors.accentInk.frame(height: signBarHeight)
-                SignContent(
-                    eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 28, icon: icon,
-                    ink: colors.accentInk, nudging: nudging,
-                    organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }
-                )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                Group {
+                    if fillsTile {
+                        // The grid never grows, so the sign fits its tile ("Back to the map" or a nearby run at 4x2):
+                        // as it is, then with less padding, then without the subtitle, then the title alone.
+                        ViewThatFits(in: .vertical) {
+                            content(colors, padding: 12)
+                            content(colors, padding: 8)
+                            content(colors, padding: 8, showsSubtitle: false)
+                            content(colors, padding: 8, showsEyebrow: false, showsSubtitle: false)
+                        }
+                    } else {
+                        content(colors, padding: 12)
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: fillsTile ? .infinity : nil)
             }
             .background(colors.accent)
@@ -533,6 +544,18 @@ struct EventSignButton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(eyebrow). \(title). \(subtitle)")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func content(
+        _ colors: SignColors, padding: CGFloat, showsEyebrow: Bool = true, showsSubtitle: Bool = true
+    ) -> some View {
+        SignContent(
+            eyebrow: showsEyebrow ? eyebrow : nil, title: title, subtitle: subtitle, titleSize: 28, icon: icon,
+            ink: colors.accentInk, nudging: nudging,
+            organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }, showsSubtitle: showsSubtitle
+        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, padding)
     }
 }
 
