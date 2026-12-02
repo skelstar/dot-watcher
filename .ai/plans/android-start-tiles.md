@@ -50,13 +50,16 @@ Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
 - [x] `TileLayoutStore` saves `{ id, x, y, w, h }`, format version 2, in SharedPreferences (the app has no DataStore).
       The start screen loads it. Nothing saves yet: that is PR 4.
 - [x] Unit tests, and a step in `android-gradle.yml` that runs all the app's unit tests.
-- [ ] CI build and tests pass. They have never run in CI before, so an older test may fail too.
+- [x] CI build and tests pass (PR #466). One run failed to download JUnit and passed on a re-run.
 
-### 4. Edit mode (testers only, `tile-edit`)
-- [ ] Enter by holding any tile except Go, or from Settings ("Edit start screen").
-- [ ] Tap selects; a round handle steps through sizes; drag moves; Reset and Done in a bar.
-- [ ] Dashed grid squares behind the tiles, two spare rows at the bottom, solid backing behind faded tiles.
-- [ ] TalkBack actions for select and change size.
+### 4. Edit mode (testers only, `tile-edit`; branch `android-tile-edit`, on top of PR 3)
+- [x] Enter by holding any tile except Go, or from Settings ("Edit start screen"). Back, or Done, leaves.
+- [x] Tap selects; a round handle steps through sizes; drag moves; Reset and Done in a bar.
+- [x] Dashed grid squares behind the tiles, two spare rows at the bottom, solid backing behind faded tiles.
+- [x] TalkBack actions for select and change size. Moving has no TalkBack action yet (nor on iOS).
+- [ ] CI build and tests pass.
+- [ ] Tried on a phone: hold, tap, drag, resize, scrolling on empty squares, Go's hold, pull to refresh.
+- Not done: the screen doesn't scroll by itself when a tile is dragged to its edge; tiles don't animate as they move.
 
 ## Things to know
 - Account features are already read: `repository.hasFeature("tile-edit")`. The note in `whats-new.md` saying they need

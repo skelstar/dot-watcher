@@ -1,5 +1,6 @@
 package nz.skelstar.dotwatcher.ui.session
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -86,12 +87,17 @@ import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
 import nz.skelstar.dotwatcher.ui.landing.SignTile
 import nz.skelstar.dotwatcher.ui.landing.SignTileSize
 import nz.skelstar.dotwatcher.ui.start.AccountDot
+import nz.skelstar.dotwatcher.ui.start.EditableTile
+import nz.skelstar.dotwatcher.ui.start.GroupSignSample
 import nz.skelstar.dotwatcher.ui.start.HelpSheet
 import nz.skelstar.dotwatcher.ui.start.IconTile
 import nz.skelstar.dotwatcher.ui.start.Sparkle
 import nz.skelstar.dotwatcher.ui.start.StartTileGrid
+import nz.skelstar.dotwatcher.ui.start.TileEditBar
+import nz.skelstar.dotwatcher.ui.start.TileEditor
 import nz.skelstar.dotwatcher.ui.start.TileKind
 import nz.skelstar.dotwatcher.ui.start.shownTiles
+import nz.skelstar.dotwatcher.ui.start.tileGridSquares
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.landing.SignIcon
 import nz.skelstar.dotwatcher.nearby.ActiveSessionConflict
@@ -162,7 +168,7 @@ fun SessionScreen(
     hasPreciseLocation: Boolean,
     /** Where the person is now, for the Create dialog's map of the join area. */
     loadPreviewFix: (suspend () -> Fix?)? = null,
-    /** Testers (the "tile-edit" feature) see the What's new tile, which does nothing yet. */
+    /** Testers (the "tile-edit" feature) can edit the tiles, and see the What's new tile, which does nothing yet. */
     isTileTester: Boolean = false,
 ) {
     var showJoinDialog by remember { mutableStateOf(false) }
@@ -225,150 +231,190 @@ fun SessionScreen(
 
     // The nearby tiles: the runs people nearby can join, or the placeholder while there's no position to look near.
     val nearby = eventsState.joinable.ifEmpty { eventsState.events.take(1) }
-    // Where the person put the tiles. Nothing changes it until edit mode comes (PR 4).
+    // Where the person put the tiles, and edit mode (testers only).
     val context = LocalContext.current
-    val layout = remember { TileLayoutStore(context).load() }
-    val tiles = shownTiles(layout.spans, eventCount = nearby.size, goIsShort = outOnGo) { kind ->
+    val editor = remember { TileEditor(TileLayoutStore(context)) }
+    val editing = editor.isEditing
+    // Taken off "tile-edit", the controls go; the layout stays.
+    LaunchedEffect(isTileTester) { if (!isTileTester) editor.finish() }
+    BackHandler(enabled = editing) { editor.finish() }
+    val isHere: (TileKind) -> Boolean = { kind ->
         when (kind) {
+            // Does nothing yet, so testers only.
             TileKind.News -> isTileTester
             // Hidden entirely until the server says it has crew (see CrewTile).
             TileKind.Crew -> crewState.isAvailable
             // The groups the person is in (only with the "groups" feature): who sees them by name.
             TileKind.Group -> groupsState.joined.isNotEmpty()
             TileKind.Go -> outOnGo || casualState.isAvailable
+            TileKind.Event -> nearby.isNotEmpty()
             // With groups, Create makes a group, which needs "create-groups". Read from the account's features
             // (as the server last said) so it doesn't flash up before the groups list loads.
             TileKind.Create -> groupsState.canCreate && groups.canCreate
             else -> true
         }
     }
+    // In edit mode every tile is here, so even one that is hidden today can be put somewhere.
+    val tiles = shownTiles(
+        editor.layout.spans,
+        eventCount = if (editing) 1 else nearby.size,
+        goIsShort = outOnGo && !editing,
+    ) { editing || isHere(it) }
 
     // Every tile on one grid in one scroll, floating to the top, with any error under them. Kept inside the system
     // bars (the map screens allow for the bars themselves).
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = {
-            scope.launch {
-                refreshing = true
-                crew.refresh()
-                casual.refresh()
-                groups.refresh()
-                events.refreshNow()
-                refreshing = false
-            }
-        },
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(animatedScreenColor())
             .safeDrawingPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            StartTileGrid(tiles, Modifier.fillMaxWidth()) { tile ->
-                val span = tile.span
-                val large = span.w > 1
-                // The line under a nearby tile's title, and under "Back to the map", only at full width.
-                val fullWidth = span.w >= 6
-                val signSize = when (span.w) {
-                    1 -> SignTileSize.IconOnly
-                    2 -> SignTileSize.Small
-                    else -> SignTileSize.Regular
+        if (editing) TileEditBar(editor)
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    crew.refresh()
+                    casual.refresh()
+                    groups.refresh()
+                    events.refreshNow()
+                    refreshing = false
                 }
-                when (tile.kind) {
-                    TileKind.Wordmark -> Wordmark()
-                    TileKind.News -> IconTile("What's new", onClick = {}, line = "Recent changes", large = large) { Sparkle(it) }
-                    TileKind.Help -> IconTile("Help", onClick = { showHelp = true }, line = "How it works", large = large) { ink ->
-                        Text("?", color = ink, style = TextStyle(fontFamily = SignFontFamily, fontSize = 26.sp))
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                StartTileGrid(
+                    tiles,
+                    Modifier.fillMaxWidth().tileGridSquares(editor),
+                    // Two spare rows, so there's room to drop a tile under the others.
+                    minRows = if (editing) (tiles.maxOfOrNull { it.span.y + it.span.h } ?: 0) + 2 else 0,
+                    onMetrics = { editor.metrics = it },
+                    raised = editor.selected,
+                ) { tile ->
+                    val span = tile.span
+                    val large = span.w > 1
+                    // The line under a nearby tile's title, and under "Back to the map", only at full width.
+                    val fullWidth = span.w >= 6
+                    val signSize = when (span.w) {
+                        1 -> SignTileSize.IconOnly
+                        2 -> SignTileSize.Small
+                        else -> SignTileSize.Regular
                     }
-                    TileKind.Account -> IconTile("Account", onClick = { showAccount = true }, line = "Your account", large = large) { ink ->
-                        if (account.displayName.isBlank()) {
-                            Icon(Icons.Outlined.Person, contentDescription = null, tint = ink)
-                        } else {
-                            AccountDot(account.displayName)
+                    EditableTile(
+                        tile = tile,
+                        editor = editor,
+                        // Holding Go starts a run.
+                        canHoldToEdit = isTileTester && tile.kind != TileKind.Go,
+                        faded = editing && !isHere(tile.kind),
+                    ) {
+                        when (tile.kind) {
+                            TileKind.Wordmark -> Wordmark()
+                            TileKind.News -> IconTile("What's new", onClick = {}, line = "Recent changes", large = large) { Sparkle(it) }
+                            TileKind.Help -> IconTile("Help", onClick = { showHelp = true }, line = "How it works", large = large) { ink ->
+                                Text("?", color = ink, style = TextStyle(fontFamily = SignFontFamily, fontSize = 26.sp))
+                            }
+                            TileKind.Account -> IconTile("Account", onClick = { showAccount = true }, line = "Your account", large = large) { ink ->
+                                if (account.displayName.isBlank()) {
+                                    Icon(Icons.Outlined.Person, contentDescription = null, tint = ink)
+                                } else {
+                                    AccountDot(account.displayName)
+                                }
+                            }
+                            // App preferences; the same sheet as the gear on the map rail.
+                            TileKind.Settings -> IconTile("Settings", onClick = { showSettings = true }, line = "This phone", large = large) { ink ->
+                                Icon(Icons.Outlined.Settings, contentDescription = null, tint = ink)
+                            }
+                            TileKind.Crew -> CrewTile(
+                                state = crewState,
+                                crewOut = if (casualState.isAvailable) casualState.crewOut else null,
+                                span = span,
+                                onClick = { crewStage = CrewStage.List },
+                            )
+                            TileKind.Group -> if (groupsState.joined.isEmpty()) {
+                                GroupSignSample()
+                            } else {
+                                GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
+                            }
+                            TileKind.Go -> if (outOnGo && !editing && span.w < 4) {
+                                BackToMapIconTile(onClick = onBackToMap)
+                            } else if (outOnGo && !editing) {
+                                EventSignButton(
+                                    eyebrow = "You're out",
+                                    title = "Back to the map",
+                                    subtitle = "Tracking carries on while you're here",
+                                    showsSubtitle = fullWidth,
+                                    onClick = onBackToMap,
+                                )
+                            } else {
+                                HoldSignButton(
+                                    title = "Go",
+                                    subtitle = "Hold to start",
+                                    crewOut = if (casualState.isAvailable) casualState.crewOut ?: 0 else 0,
+                                    showsBar = span.h >= 3,
+                                    compact = span.w < 4,
+                                    onComplete = { showBeforeYouGo = true },
+                                )
+                            }
+                            TileKind.Event -> {
+                                val event = nearby.getOrNull(tile.index)
+                                val joinable = event?.sessionId != null
+                                EventSignButton(
+                                    // With nothing nearby, a sample to place in edit mode.
+                                    eyebrow = when {
+                                        event == null -> "Nearby"
+                                        event.needsCode == true -> "${event.eyebrow} · Code needed"
+                                        else -> event.eyebrow
+                                    },
+                                    title = event?.title ?: "A run near you",
+                                    subtitle = event?.subtitle ?: "Shows here when one is close",
+                                    organiser = event?.organiser,
+                                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+                                    icon = if (joinable) SignIcon.Enter else SignIcon.Chevrons,
+                                    showsSubtitle = fullWidth,
+                                    onClick = {
+                                        if (joinable) {
+                                            joinAttempted = false
+                                            nearbyCandidate = event
+                                        }
+                                    },
+                                )
+                            }
+                            TileKind.Join -> SignTile(
+                                title = "Join",
+                                subtitle = if (span.w >= 4) "Enter an invite code" else "Invite code",
+                                size = signSize,
+                                spokenSubtitle = "Enter an invite code",
+                                icon = SignIcon.Enter,
+                                enabled = state !is SessionUiState.Loading,
+                                onClick = { showJoinDialog = true },
+                            )
+                            TileKind.Create -> SignTile(
+                                title = "Create",
+                                subtitle = if (span.w >= 4) "Set up a new run for others" else "New run",
+                                size = signSize,
+                                spokenSubtitle = "Set up a new run for others",
+                                icon = SignIcon.Plus,
+                                enabled = state !is SessionUiState.Loading,
+                                onClick = { showCreateDialog = true },
+                            )
                         }
                     }
-                    // App preferences; the same sheet as the gear on the map rail.
-                    TileKind.Settings -> IconTile("Settings", onClick = { showSettings = true }, line = "This phone", large = large) { ink ->
-                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = ink)
-                    }
-                    TileKind.Crew -> CrewTile(
-                        state = crewState,
-                        crewOut = if (casualState.isAvailable) casualState.crewOut else null,
-                        span = span,
-                        onClick = { crewStage = CrewStage.List },
-                    )
-                    TileKind.Group ->
-                        GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
-                    TileKind.Go -> if (outOnGo && span.w < 4) {
-                        BackToMapIconTile(onClick = onBackToMap)
-                    } else if (outOnGo) {
-                        EventSignButton(
-                            eyebrow = "You're out",
-                            title = "Back to the map",
-                            subtitle = "Tracking carries on while you're here",
-                            showsSubtitle = fullWidth,
-                            onClick = onBackToMap,
-                        )
-                    } else {
-                        HoldSignButton(
-                            title = "Go",
-                            subtitle = "Hold to start",
-                            crewOut = if (casualState.isAvailable) casualState.crewOut ?: 0 else 0,
-                            showsBar = span.h >= 3,
-                            compact = span.w < 4,
-                            onComplete = { showBeforeYouGo = true },
-                        )
-                    }
-                    TileKind.Event -> {
-                        val event = nearby[tile.index]
-                        val joinable = event.sessionId != null
-                        EventSignButton(
-                            eyebrow = if (event.needsCode == true) "${event.eyebrow} · Code needed" else event.eyebrow,
-                            title = event.title,
-                            subtitle = event.subtitle,
-                            organiser = event.organiser,
-                            // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                            icon = if (joinable) SignIcon.Enter else SignIcon.Chevrons,
-                            showsSubtitle = fullWidth,
-                            onClick = {
-                                if (joinable) {
-                                    joinAttempted = false
-                                    nearbyCandidate = event
-                                }
-                            },
-                        )
-                    }
-                    TileKind.Join -> SignTile(
-                        title = "Join",
-                        subtitle = if (span.w >= 4) "Enter an invite code" else "Invite code",
-                        size = signSize,
-                        spokenSubtitle = "Enter an invite code",
-                        icon = SignIcon.Enter,
-                        enabled = state !is SessionUiState.Loading,
-                        onClick = { showJoinDialog = true },
-                    )
-                    TileKind.Create -> SignTile(
-                        title = "Create",
-                        subtitle = if (span.w >= 4) "Set up a new run for others" else "New run",
-                        size = signSize,
-                        spokenSubtitle = "Set up a new run for others",
-                        icon = SignIcon.Plus,
-                        enabled = state !is SessionUiState.Loading,
-                        onClick = { showCreateDialog = true },
-                    )
                 }
-            }
 
-            groupsState.error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
-            when (state) {
-                is SessionUiState.Loading -> CircularProgressIndicator()
-                is SessionUiState.Error -> Text(text = state.message, color = MaterialTheme.colorScheme.error)
-                SessionUiState.Idle -> Unit
+                groupsState.error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
+                when (state) {
+                    is SessionUiState.Loading -> CircularProgressIndicator()
+                    is SessionUiState.Error -> Text(text = state.message, color = MaterialTheme.colorScheme.error)
+                    SessionUiState.Idle -> Unit
+                }
             }
         }
     }
@@ -440,6 +486,14 @@ fun SessionScreen(
             appearance = appearance,
             onAppearanceChange = onAppearanceChange,
             onDismiss = { showSettings = false },
+            onEditTiles = if (isTileTester) {
+                {
+                    showSettings = false
+                    editor.start()
+                }
+            } else {
+                null
+            },
         )
     }
 
