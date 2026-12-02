@@ -73,14 +73,16 @@ import nz.skelstar.dotwatcher.location.LocationTrackingService
 import nz.skelstar.dotwatcher.location.TrackingState
 import nz.skelstar.dotwatcher.ui.CodeBoxField
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
-import nz.skelstar.dotwatcher.ui.crew.CrewRow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
+import nz.skelstar.dotwatcher.ui.crew.CrewTile
+import nz.skelstar.dotwatcher.ui.landing.BackToMapIconTile
 import nz.skelstar.dotwatcher.ui.landing.EventSignButton
 import nz.skelstar.dotwatcher.ui.landing.HoldSignButton
 import nz.skelstar.dotwatcher.ui.theme.AppliedSignColors
 import nz.skelstar.dotwatcher.ui.theme.PALETTE_FADE_MILLIS
 import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
 import nz.skelstar.dotwatcher.ui.landing.SignTile
+import nz.skelstar.dotwatcher.ui.landing.SignTileSize
 import nz.skelstar.dotwatcher.ui.start.AccountDot
 import nz.skelstar.dotwatcher.ui.start.HelpSheet
 import nz.skelstar.dotwatcher.ui.start.IconTile
@@ -225,7 +227,7 @@ fun SessionScreen(
     val tiles = shownTiles(StartingLayout, eventCount = nearby.size, goIsShort = outOnGo) { kind ->
         when (kind) {
             TileKind.News -> isTileTester
-            // Hidden entirely until the server says it has crew (see CrewRow).
+            // Hidden entirely until the server says it has crew (see CrewTile).
             TileKind.Crew -> crewState.isAvailable
             // The groups the person is in (only with the "groups" feature): who sees them by name.
             TileKind.Group -> groupsState.joined.isNotEmpty()
@@ -264,13 +266,22 @@ fun SessionScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             StartTileGrid(tiles, Modifier.fillMaxWidth()) { tile ->
+                val span = tile.span
+                val large = span.w > 1
+                // The line under a nearby tile's title, and under "Back to the map", only at full width.
+                val fullWidth = span.w >= 6
+                val signSize = when (span.w) {
+                    1 -> SignTileSize.IconOnly
+                    2 -> SignTileSize.Small
+                    else -> SignTileSize.Regular
+                }
                 when (tile.kind) {
                     TileKind.Wordmark -> Wordmark()
-                    TileKind.News -> IconTile("What's new", onClick = {}) { Sparkle(it) }
-                    TileKind.Help -> IconTile("Help", onClick = { showHelp = true }) { ink ->
+                    TileKind.News -> IconTile("What's new", onClick = {}, line = "Recent changes", large = large) { Sparkle(it) }
+                    TileKind.Help -> IconTile("Help", onClick = { showHelp = true }, line = "How it works", large = large) { ink ->
                         Text("?", color = ink, style = TextStyle(fontFamily = SignFontFamily, fontSize = 26.sp))
                     }
-                    TileKind.Account -> IconTile("Account", onClick = { showAccount = true }) { ink ->
+                    TileKind.Account -> IconTile("Account", onClick = { showAccount = true }, line = "Your account", large = large) { ink ->
                         if (account.displayName.isBlank()) {
                             Icon(Icons.Outlined.Person, contentDescription = null, tint = ink)
                         } else {
@@ -278,17 +289,25 @@ fun SessionScreen(
                         }
                     }
                     // App preferences; the same sheet as the gear on the map rail.
-                    TileKind.Settings -> IconTile("Settings", onClick = { showSettings = true }) { ink ->
+                    TileKind.Settings -> IconTile("Settings", onClick = { showSettings = true }, line = "This phone", large = large) { ink ->
                         Icon(Icons.Outlined.Settings, contentDescription = null, tint = ink)
                     }
-                    TileKind.Crew -> CrewRow(state = crewState, onClick = { crewStage = CrewStage.List })
+                    TileKind.Crew -> CrewTile(
+                        state = crewState,
+                        crewOut = if (casualState.isAvailable) casualState.crewOut else null,
+                        span = span,
+                        onClick = { crewStage = CrewStage.List },
+                    )
                     TileKind.Group ->
                         GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
-                    TileKind.Go -> if (outOnGo) {
+                    TileKind.Go -> if (outOnGo && span.w < 4) {
+                        BackToMapIconTile(onClick = onBackToMap)
+                    } else if (outOnGo) {
                         EventSignButton(
                             eyebrow = "You're out",
                             title = "Back to the map",
                             subtitle = "Tracking carries on while you're here",
+                            showsSubtitle = fullWidth,
                             onClick = onBackToMap,
                         )
                     } else {
@@ -296,6 +315,8 @@ fun SessionScreen(
                             title = "Go",
                             subtitle = "Hold to start",
                             crewOut = if (casualState.isAvailable) casualState.crewOut ?: 0 else 0,
+                            showsBar = span.h >= 3,
+                            compact = span.w < 4,
                             onComplete = { showBeforeYouGo = true },
                         )
                     }
@@ -309,6 +330,7 @@ fun SessionScreen(
                             organiser = event.organiser,
                             // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
                             icon = if (joinable) SignIcon.Enter else SignIcon.Chevrons,
+                            showsSubtitle = fullWidth,
                             onClick = {
                                 if (joinable) {
                                     joinAttempted = false
@@ -319,7 +341,8 @@ fun SessionScreen(
                     }
                     TileKind.Join -> SignTile(
                         title = "Join",
-                        subtitle = "Invite code",
+                        subtitle = if (span.w >= 4) "Enter an invite code" else "Invite code",
+                        size = signSize,
                         spokenSubtitle = "Enter an invite code",
                         icon = SignIcon.Enter,
                         enabled = state !is SessionUiState.Loading,
@@ -327,7 +350,8 @@ fun SessionScreen(
                     )
                     TileKind.Create -> SignTile(
                         title = "Create",
-                        subtitle = "New run",
+                        subtitle = if (span.w >= 4) "Set up a new run for others" else "New run",
+                        size = signSize,
                         spokenSubtitle = "Set up a new run for others",
                         icon = SignIcon.Plus,
                         enabled = state !is SessionUiState.Loading,
