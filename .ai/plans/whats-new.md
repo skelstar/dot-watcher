@@ -41,7 +41,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
   reach, which left a gap in the middle and split the screen on a pull to refresh.)
 - **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
 - **1x1 tiles are icon only.** Bigger tiles add a title and a short line.
-- **Badges are number only.** Navy over the corner on light tiles, sand inside Go. Go shows how many of your crew are out.
+- **Badges are number only.** Navy over the corner on light tiles. Go is the exception: how many of your crew are out
+  is the group icon (`person.2.fill`) and the count, white on Go's navy, in its top corner (decided 2026-12-02).
 - **Event tile.** Orange, shown under Go (where today's nearby signs are) when an event is nearby. Allowed sizes 4x2 or
   6x2.
 - **Light only**, matching #347 (the first cut drops the Appearance setting).
@@ -100,7 +101,7 @@ this table together.
 | Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
 | Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
 | Crew | top | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
-| Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Badge: crew out, "crew 2" from 4x2 up, "2" at 2x2. |
+| Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Crew out: the group icon and the count, white, top right, at every size. |
 | Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). At 2x2: the return arrow only, no words (decided 2026-12-01). Not its own entry in the saved layout. |
 | Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
 | Join | bottom | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
@@ -167,7 +168,8 @@ Rules that go with the table:
       signed out. (Done on iOS: `SettingsSheet.swift` holds dot size, notifications, developer options and About, none
       behind sign-in; `AuthSheet` is Account only. Checked 2026-12-01.)
 - [ ] Badges: crew-out count on Go, counts on other tiles where the mock-up shows them.
-      - [x] Go: crew-out count inside the tile's top corner, sand with a navy number (`TileBadge` style `.insideGo`).
+      - [x] Go: crew-out count in the tile's top corner, the group icon and the number in white (`goCountInk`: Go's
+        ink instead where white wouldn't stand out on a server palette).
 - [x] Event tiles under Go (6x2) when an event is nearby: today's nearby signs, placed on the grid.
 - [ ] What's new: the 1x1 tile is always shown. Store the last-seen version; on launch, fetch
       `GET /whats-new?since=…` and show `newCount` as the badge when it is above 0. Opening the list records the
@@ -190,7 +192,7 @@ Rules that go with the table:
         (`TileBadge` style `.accent`) beside the crew-out badge. Faces stay in crew order: live positions carry no
         user id to tell which members are out. Demo scenes `crewSmall` and `crewWide`.
       - [x] Go tile (2026-12-01, branch `start-tiles-go`, not compiled locally): 2x2 added (title and chevrons,
-        hold to start); the sand bar only at 6x3; the crew-out badge at every size, "crew 2" from 4x2 up.
+        hold to start); the sand bar only at 6x3; the crew-out count (group icon and number) at every size.
         "Back to the map" at 2x2 is the orange sign with only a return arrow (`SignIcon.back`,
         `BackToMapIconTile`), decided 2026-12-01; the words are spoken. Demo scenes
         `goSmall` and `goWide`.
