@@ -11,7 +11,7 @@ let tileEditFeature = "tile-edit"
 /// Every tile is on one grid, in one scroll (decided 2026-12-02; there used to be a top and a bottom zone, with the
 /// group sign between them).
 enum TileKind: String, CaseIterable {
-    case wordmark, news, help, account, settings, crew, group, go, event, join, create
+    case wordmark, status, news, help, account, settings, crew, group, go, event, join, create
 }
 
 struct TileSize: Equatable {
@@ -34,6 +34,11 @@ enum TileLibrary {
         let sign = [TileSize(w: 1, h: 1), TileSize(w: 2, h: 2), TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
         switch kind {
         case .wordmark: return TileSpec(name: "Wordmark", start: span(0, 0, 4, 1), sizes: [TileSize(w: 4, h: 1)])
+        case .status:
+            // Beside the wordmark, filling the top row.
+            return TileSpec(
+                name: "Status", start: span(4, 0, 2, 1), sizes: [TileSize(w: 2, h: 1), TileSize(w: 1, h: 1)]
+            )
         case .news: return TileSpec(name: "What's new", start: span(2, 1, 1, 1), sizes: small)
         case .help: return TileSpec(name: "Help", start: span(3, 1, 1, 1), sizes: small)
         case .account: return TileSpec(name: "Account", start: span(4, 1, 1, 1), sizes: small)
