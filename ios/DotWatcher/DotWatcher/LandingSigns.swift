@@ -311,8 +311,8 @@ struct HoldSignButton: View {
     var showsBar = true
     /// The 2x2 Go tile: the title and chevrons only, smaller. The subtitle is still spoken.
     var compact = false
-    /// How many of your crew are out, in a sand badge inside the tile's top corner (under the bar): "crew 2", or
-    /// just "2" when `compact`. 0 hides it.
+    /// How many of your crew are out: the group icon and the count, white on the Go colour, in the tile's top
+    /// corner (under the bar). 0 hides it.
     var crewOut = 0
     let onComplete: () -> Void
     @State private var progress: CGFloat = 0
@@ -361,7 +361,16 @@ struct HoldSignButton: View {
             }
             .overlay(alignment: .topTrailing) {
                 if crewOut > 0 {
-                    TileBadge(count: crewOut, style: .insideGo, word: compact ? nil : "crew").padding(8)
+                    HStack(spacing: 5) {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("\(crewOut)")
+                            .font(.app(size: 14, weight: .bold))
+                    }
+                    .foregroundStyle(colors.goCountInk)
+                    .padding(.top, 10)
+                    .padding(.trailing, 12)
+                    .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
@@ -432,6 +441,12 @@ struct OrganiserDot: View {
 }
 
 extension SignColors {
+    /// The crew-out count on Go: white where it stands out from Go's colour by at least 3:1 (WCAG's bar for large
+    /// or bold text), else Go's own ink, so a pale server palette still reads.
+    var goCountInk: Color {
+        Color.contrastRatio(.white, goBg) >= 3 ? .white : goFg
+    }
+
     /// The initials on the accent-coloured dot (the wordmark's and the Account tile's): white when it stands out
     /// from the accent by at least 3:1, WCAG's bar for large or bold text, else the palette's accent ink.
     var accentDotInk: Color {
