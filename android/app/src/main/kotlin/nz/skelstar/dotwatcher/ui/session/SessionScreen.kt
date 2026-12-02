@@ -95,6 +95,7 @@ import nz.skelstar.dotwatcher.ui.start.HelpSheet
 import nz.skelstar.dotwatcher.ui.start.IconTile
 import nz.skelstar.dotwatcher.ui.start.Sparkle
 import nz.skelstar.dotwatcher.ui.start.StartTileGrid
+import nz.skelstar.dotwatcher.ui.start.StatusTile
 import nz.skelstar.dotwatcher.ui.start.TileEditBar
 import nz.skelstar.dotwatcher.ui.start.TileEditor
 import nz.skelstar.dotwatcher.ui.start.TileKind
@@ -320,6 +321,7 @@ fun SessionScreen(
                     ) {
                         when (tile.kind) {
                             TileKind.Wordmark -> Wordmark()
+                            TileKind.Status -> StatusTile(isTracking = outOnGo, isSmall = span.w == 1)
                             TileKind.News -> IconTile("What's new", onClick = {}, line = "Recent changes", large = large) { Sparkle(it) }
                             TileKind.Help -> IconTile("Help", onClick = { showHelp = true }, line = "How it works", large = large) { ink ->
                                 Text("?", color = ink, style = TextStyle(fontFamily = SignFontFamily, fontSize = 26.sp))

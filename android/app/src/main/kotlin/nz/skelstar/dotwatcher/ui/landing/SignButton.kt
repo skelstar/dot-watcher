@@ -637,7 +637,7 @@ private fun Modifier.nudge(): Modifier {
 
 /** False when the system's animator duration scale is off (Settings > Accessibility > Remove animations). */
 @Composable
-private fun animationsEnabled(): Boolean {
+internal fun animationsEnabled(): Boolean {
     val resolver = LocalContext.current.contentResolver
     return remember(resolver) {
         Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f

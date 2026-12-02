@@ -25,8 +25,8 @@ class TileLayoutTest {
         val moved = start.withMoved(TileKind.Help, TileSpan(4, 1, 1, 1))
         assertUsable(moved)
         assertEquals(TileSpan(4, 1, 1, 1), moved.spans[TileKind.Help])
-        // Account was there: it goes to the first free square, beside the wordmark.
-        assertEquals(TileSpan(4, 0, 1, 1), moved.spans[TileKind.Account])
+        // Account was there: it goes to the first free square, at the start of the small tiles' row.
+        assertEquals(TileSpan(0, 1, 1, 1), moved.spans[TileKind.Account])
         val others = TileKind.entries - TileKind.Help - TileKind.Account
         others.forEach { assertEquals(start.spans[it], moved.spans[it]) }
     }
@@ -91,7 +91,7 @@ class TileLayoutTest {
         val layout = TileLayout.checked(saved)
         assertUsable(layout)
         assertEquals(TileSpan(2, 1, 1, 1), layout.spans[TileKind.Help])
-        assertEquals(TileSpan(4, 0, 1, 1), layout.spans[TileKind.News])
+        assertEquals(TileSpan(0, 1, 1, 1), layout.spans[TileKind.News])
     }
 
     // Rows 100 apart, except that row 1 grew by 50.
