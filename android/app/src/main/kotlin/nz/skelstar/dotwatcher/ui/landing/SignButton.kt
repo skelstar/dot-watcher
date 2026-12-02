@@ -306,25 +306,34 @@ fun EventSignButton(
             .fillMaxWidth()
             .background(colors.accent)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { if (!showsSubtitle) contentDescription = "$eyebrow. $title. $subtitle" },
+            // The sign can step down and leave lines out, so TalkBack always reads the whole of it from here.
+            .semantics { contentDescription = "$eyebrow. $title. $subtitle" },
         // With the empty box at the end, this centres the sign under the bar.
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.fillMaxWidth().height(BarHeight).background(colors.accentInk))
-        SignContent(
-            title = title,
-            subtitle = subtitle,
-            titleSize = 28,
-            icon = icon,
-            ink = colors.accentInk,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                .then(if (showsSubtitle) Modifier else Modifier.clearAndSetSemantics { }),
-            eyebrow = eyebrow,
-            nudging = nudging,
-            organiser = organiser?.let { name -> @Composable { OrganiserDot(name, colors) } },
-            showsSubtitle = showsSubtitle,
-            subtitleMaxLines = 1,
-        )
+        val sign = @Composable { withEyebrow: Boolean, withSubtitle: Boolean ->
+            SignContent(
+                title = title,
+                subtitle = subtitle,
+                titleSize = 28,
+                icon = icon,
+                ink = colors.accentInk,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clearAndSetSemantics { },
+                eyebrow = if (withEyebrow) eyebrow else null,
+                nudging = nudging,
+                organiser = organiser?.let { name -> @Composable { OrganiserDot(name, colors) } },
+                showsSubtitle = withSubtitle,
+                subtitleMaxLines = 1,
+            )
+        }
+        // The grid never grows, so the sign fits its tile ("Back to the map" or a nearby run): as asked, then without
+        // the subtitle, then the title alone.
+        FirstThatFits(Modifier.weight(1f, fill = false)) {
+            sign(true, showsSubtitle)
+            sign(true, false)
+            sign(false, false)
+        }
         Box(Modifier)
     }
 }
