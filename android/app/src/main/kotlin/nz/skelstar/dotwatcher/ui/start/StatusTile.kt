@@ -43,9 +43,9 @@ private val TrackingDarkRed = Color(0xFFA81E25)
 
 /**
  * Whether the app is tracking, as on iOS (.ai/mockups/tile-library.html, Status). At 2x1 one centred word on rounded
- * corners: "ready" in green on the small tiles' cream, or "tracking" in white on red. At 1x1 ([isSmall]) a dot in the
- * same colours. While tracking the red pulses and glows into the gap round the tile, and holds still when animations
- * are off. Not a button.
+ * corners: "ready" in green on the small tiles' cream, or "tracking" in white on red. At 1x1 ([isSmall]) a dot on that
+ * cream, green or red. While tracking the red (the tile at 2x1, the dot at 1x1) pulses and glows, and holds still when
+ * animations are off. Not a button.
  */
 @Composable
 fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
@@ -66,10 +66,8 @@ fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                if (isTracking) {
-                    val amount = dim?.value ?: 0f
-                    drawGlow(corner, 1f - amount * 0.8f)
-                    drawRoundRect(lerp(TrackingRed, TrackingDarkRed, amount), cornerRadius = CornerRadius(corner.toPx()))
+                if (isTracking && !isSmall) {
+                    drawTracking(corner, dim?.value ?: 0f)
                 } else {
                     drawRoundRect(cream, cornerRadius = CornerRadius(corner.toPx()))
                 }
@@ -77,8 +75,12 @@ fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
             .clearAndSetSemantics { contentDescription = if (isTracking) "Status: tracking" else "Status: ready" },
         contentAlignment = Alignment.Center,
     ) {
-        val ink = if (isTracking) Color.White else ReadyGreen
-        if (isSmall) Box(Modifier.size(18.dp).background(ink, CircleShape)) else StatusWord(isTracking, ink)
+        when {
+            !isSmall -> StatusWord(isTracking, if (isTracking) Color.White else ReadyGreen)
+            // Corners of half its size make it a circle.
+            isTracking -> Box(Modifier.size(18.dp).drawBehind { drawTracking(9.dp, dim?.value ?: 0f) })
+            else -> Box(Modifier.size(18.dp).background(ReadyGreen, CircleShape))
+        }
     }
 }
 
@@ -100,6 +102,12 @@ private fun StatusWord(isTracking: Boolean, ink: Color) {
             softWrap = false,
         )
     }
+}
+
+/** The tracking red, glowing; [dim] runs from 0 (bright) to 1 (dark). */
+private fun DrawScope.drawTracking(corner: Dp, dim: Float) {
+    drawGlow(corner, 1f - dim * 0.8f)
+    drawRoundRect(lerp(TrackingRed, TrackingDarkRed, dim), cornerRadius = CornerRadius(corner.toPx()))
 }
 
 /** A soft red halo within the grid's 8dp gap: rings that fade as they go out. */
