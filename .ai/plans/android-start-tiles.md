@@ -19,7 +19,7 @@ Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
 - Branch from `staging`; PRs go into `staging`. No git worktrees. Commit only when the owner asks.
 - Don't change the Android version number by hand.
 - The Android SDK is not on the owner's Mac (gone since about 2026-11-24). CI (`android-gradle.yml`) builds the debug
-  app on each pull request. It does not run unit tests.
+  app on each pull request, and runs the unit tests from PR 3 on.
 
 ## PRs
 
@@ -42,13 +42,15 @@ Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
 - [x] Crew in the small tiles' look at 6x1, 2x2 and 4x2, with both badges.
 - [x] Join and Create at 1x1 (icon only) and 2x2 (smaller sign).
 - [x] Nearby at 4x2 (no line under the title). At 6x2 it must fit two rows.
-- [ ] CI build passes.
+- [x] CI build passes (PR #465).
 - [ ] Looked at on a phone. Until PR 4, only the starting sizes can be seen: Crew 6x1 and nearby 6x2 are the changes.
 
-### 3. Layout rules
-- [ ] Port the rest of `TileLibrary.swift`: sizes per tile, `settle`, `move`, `cycleSize`, checking a saved layout.
-- [ ] Save the layout on the phone as `{ id, x, y, w, h }`, format version 2 as on iOS. No old layouts to convert.
-- [ ] Unit tests for moving, resizing and loading a bad layout. Add a test step to `android-gradle.yml`.
+### 3. Layout rules (branch `android-tile-layout`, on top of PR 2)
+- [x] `TileLayout.kt`: sizes per tile, moving, stepping through sizes, and checking a saved layout.
+- [x] `TileLayoutStore` saves `{ id, x, y, w, h }`, format version 2, in SharedPreferences (the app has no DataStore).
+      The start screen loads it. Nothing saves yet: that is PR 4.
+- [x] Unit tests, and a step in `android-gradle.yml` that runs all the app's unit tests.
+- [ ] CI build and tests pass. They have never run in CI before, so an older test may fail too.
 
 ### 4. Edit mode (testers only, `tile-edit`)
 - [ ] Enter by holding any tile except Go, or from Settings ("Edit start screen").
