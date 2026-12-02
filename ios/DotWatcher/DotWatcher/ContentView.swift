@@ -439,6 +439,7 @@ struct ContentView: View {
         let shown = startTiles.layout.shown(
             isPresent: { isTilePresent($0) },
             eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
+            groupCount: startTiles.isEditing ? 1 : location.groupMemberships.count,
             goIsShort: !startTiles.isEditing && location.isCasualTracking
         )
         // In edit mode, every square a tile can use, behind the tiles: down to the last tile and two rows more, so

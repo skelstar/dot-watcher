@@ -109,7 +109,7 @@ this table together.
 | Event | x0 y8 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
 | Join | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
 | Create | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
-| Group sign | x0 y3 | **6x2** | Today's group sign (the groups you're in, each opening its settings). Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. One group fits 6x2; more make its row grow. A tile since 2026-12-02. |
+| Group sign | x0 y3 | **6x2** | Today's group sign (the groups you're in, each opening its settings). Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. One group fits 6x2; each group after that adds a whole row (6x3 for two, and so on), and the tiles under it move down by whole rows (decided 2026-12-03). A tile since 2026-12-02. |
 
 Rules that go with the table:
 - **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew), Event (nothing
