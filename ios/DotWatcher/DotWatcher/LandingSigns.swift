@@ -40,8 +40,7 @@ private let signTitleMinimumSize: CGFloat = 24
 /// The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
 /// chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
 enum SignIcon {
-    /// `back`: a return arrow, for "Back to the map" when Go's tile is too small for the words (2x2).
-    case chevrons, enter, plus, back
+    case chevrons, enter, plus
 
     /// Stroke width in the drawing's own units; the drawings are 56 units tall.
     fileprivate static let stroke: CGFloat = 6.5
@@ -71,16 +70,6 @@ enum SignIcon {
         case .plus:
             line(CGPoint(x: 28, y: s), CGPoint(x: 28, y: 56 - s))
             line(CGPoint(x: s, y: 28), CGPoint(x: 56 - s, y: 28))
-        case .back:
-            // An arrowhead pointing left, its shaft running right and curving round and back under itself.
-            line(CGPoint(x: 15, y: 8), CGPoint(x: s, y: 19.75), CGPoint(x: 15, y: 31.5))
-            path.move(to: CGPoint(x: s, y: 19.75))
-            path.addLine(to: CGPoint(x: 36, y: 19.75))
-            path.addArc(
-                center: CGPoint(x: 36, y: 36.25), radius: 16.5,
-                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false
-            )
-            path.addLine(to: CGPoint(x: 18, y: 52.75))
         }
         return path
     }
@@ -412,24 +401,32 @@ struct HoldSignButton: View {
     }
 }
 
-/// "Back to the map" when Go's tile is 2x2: the orange sign with its ink bar and only the return arrow, centred.
-/// The words are spoken.
-struct BackToMapIconTile: View {
+/// "Back to the map", in Go's spot and size while out on a Go run: the orange sign with a drawn slice of map, not the
+/// real route (option D in .ai/mockups/tile-library.html). The Status tile says "tracking", so this doesn't. At 2x2 the
+/// map fills the tile, with Go's nudging chevrons in the corner and the words only spoken.
+struct BackToMapTile: View {
+    /// 2x2.
+    let isSmall: Bool
     let action: () -> Void
 
     var body: some View {
         let colors = SignColors.current
-        let size: CGFloat = 34
         Button(action: action) {
             VStack(spacing: 0) {
                 colors.accentInk.frame(height: signBarHeight)
-                SignGlyph(icon: .back)
-                    .stroke(style: StrokeStyle(
-                        lineWidth: size * SignIcon.stroke / SignIcon.back.box.height,
-                        lineCap: .round, lineJoin: .round
-                    ))
-                    .frame(width: size, height: size)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if isSmall {
+                    MapPeek()
+                        .overlay(alignment: .bottomTrailing) { chevrons }
+                } else {
+                    GeometryReader { proxy in
+                        HStack(spacing: 0) {
+                            MapPeek().frame(width: proxy.size.width * 0.3)
+                            words
+                                .padding(.horizontal, 12)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        }
+                    }
+                }
             }
             .foregroundStyle(colors.accentInk)
             .background(colors.accent)
@@ -440,6 +437,84 @@ struct BackToMapIconTile: View {
         .accessibilityLabel("You're out. Back to the map. Tracking carries on while you're here")
         .accessibilityAddTraits(.isButton)
     }
+
+    private var chevrons: some View {
+        SignGlyph(icon: .chevrons)
+            .stroke(style: StrokeStyle(
+                lineWidth: 25 * SignIcon.stroke / SignIcon.chevrons.box.height, lineCap: .round, lineJoin: .round
+            ))
+            .foregroundStyle(SignPalette.ink)
+            .frame(width: 25 * SignIcon.chevrons.box.width / SignIcon.chevrons.box.height, height: 25)
+            .modifier(ArrowNudge(active: true))
+            .padding(.trailing, 16)
+            .padding(.bottom, 12)
+    }
+
+    /// One line when it fits (6x2), else two (4x2), stepping down in size.
+    private var words: some View {
+        ViewThatFits {
+            line("back to the map", size: 26)
+            line("back to the map", size: 22)
+            line("back to\nthe map", size: 26)
+            line("back to\nthe map", size: 22)
+            line("back to\nthe map", size: 18)
+            line("back to\nthe map", size: 14)
+            Text("back to\nthe map")
+                .font(SignFont.font(size: 14))
+                .minimumScaleFactor(0.4)
+        }
+    }
+
+    private func line(_ text: String, size: CGFloat) -> some View {
+        Text(text)
+            .font(SignFont.font(size: size))
+            .multilineTextAlignment(.leading)
+            .fixedSize()
+    }
+}
+
+/// A drawn slice of map: streets, a dotted route and your dot. Fills its space, cropped like a photo. Its colours are
+/// fixed, so it reads as a map under any palette.
+private struct MapPeek: View {
+    var body: some View {
+        Canvas { context, size in
+            let side = max(size.width, size.height)
+            let unit = side / 100
+            // The drawing is 100 units square, centred.
+            context.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
+            context.scaleBy(x: unit, y: unit)
+            var streets = Path()
+            for y in [30.0, 74.0] {
+                streets.move(to: CGPoint(x: -10, y: y))
+                streets.addLine(to: CGPoint(x: 110, y: y))
+            }
+            for x in [34.0, 78.0] {
+                streets.move(to: CGPoint(x: x, y: -10))
+                streets.addLine(to: CGPoint(x: x, y: 110))
+            }
+            context.stroke(streets, with: .color(Self.street), lineWidth: 7)
+            var route = Path()
+            route.move(to: CGPoint(x: -6, y: 96))
+            route.addCurve(
+                to: CGPoint(x: 28, y: 80), control1: CGPoint(x: 10, y: 92), control2: CGPoint(x: 20, y: 86)
+            )
+            route.addCurve(
+                to: CGPoint(x: 46, y: 64), control1: CGPoint(x: 36, y: 74), control2: CGPoint(x: 40, y: 68)
+            )
+            context.stroke(
+                route, with: .color(SignPalette.ink), style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [1, 9])
+            )
+            let dot = Path(ellipseIn: CGRect(x: 37, y: 51, width: 22, height: 22))
+            context.fill(dot, with: .color(SignPalette.navy))
+            context.stroke(dot, with: .color(.white), lineWidth: 4)
+        }
+        .background(Self.land)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    private static let land = Color(red: 0xF6 / 255, green: 0xEF / 255, blue: 0xE2 / 255)
+    private static let street = Color(red: 0xE2 / 255, green: 0xD6 / 255, blue: 0xBF / 255)
 }
 
 /// The organiser of a nearby run, drawn small after "Organised by": a dot in the tile's ink with the initials in
@@ -523,7 +598,7 @@ struct EventSignButton: View {
                 colors.accentInk.frame(height: signBarHeight)
                 Group {
                     if fillsTile {
-                        // The grid never grows, so the sign fits its tile ("Back to the map" or a nearby run at 4x2):
+                        // The grid never grows, so the sign fits its tile (a nearby run at 4x2):
                         // as it is, then with less padding, then without the subtitle, then the title alone.
                         ViewThatFits(in: .vertical) {
                             content(colors, padding: 12)

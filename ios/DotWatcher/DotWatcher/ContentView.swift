@@ -568,15 +568,7 @@ struct ContentView: View {
         case .go:
             if location.isCasualTracking, !startTiles.isEditing {
                 // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                // At 2x2 only the return arrow fits.
-                if tile.span.w < 4 {
-                    BackToMapIconTile { casual.isMapPresented = true }
-                } else {
-                    EventSignButton(
-                        eyebrow: "You're out", title: "Back to the map",
-                        subtitle: "Tracking carries on while you're here", fillsTile: true
-                    ) { casual.isMapPresented = true }
-                }
+                BackToMapTile(isSmall: tile.span.w < 4) { casual.isMapPresented = true }
             } else {
                 // The sand bar only at 6x3; 2x2 is the title and chevrons. The badge counts crew out.
                 HoldSignButton(
