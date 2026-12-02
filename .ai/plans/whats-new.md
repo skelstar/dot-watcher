@@ -32,8 +32,9 @@ nothing below is verified locally. Nothing in this plan is built yet.
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
     with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
     so they share a row instead.
-- **Rows are at least square.** When a tile's content needs more height than its squares give (a larger text size,
-  or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
+- **Every tile is exactly its squares** (decided 2026-12-03). Rows are always one square tall and the grid never
+  grows to fit content, so every tile lines up with the grid. A look that doesn't fit steps down instead: the 4x2 Go
+  sign tightens its padding, then shows the compact title and chevrons; the wordmark takes a smaller size.
 - **Two zones, one scroll.** The top zone (icon row, Crew) and the bottom zone (group sign, Go, Event, Join, Create)
   sit one under the other in the same scroll, everything floating to the top; the spare height is left below, and
   a pull to refresh moves the whole screen. Tiles stay where they are put (see Editing the layout). In edit mode a tile can be dragged from one
@@ -118,7 +119,7 @@ Rules that go with the table:
 - **What's saved:** one entry per tile, `{ id, zone, x, y, w, h }`, with a version number for the format. On load,
   unknown tiles are dropped, new tiles (from an update) go to their starting spot or the first free space, and a size
   that's no longer in the table goes back to the starting size.
-- **Rows are at least square**, as in Layout: a look that needs more height than its squares grows its bottom row.
+- **Every tile is exactly its squares**, as in Layout: a look that needs more height steps down, the grid doesn't grow.
 - **Small phones keep small squares.** On a 320pt-wide phone (iPhone SE) a 1x1 tile is about 41pt, a little under
   Apple's suggested 44pt tap target. Accepted (2026-11-30): the grid doesn't grow its squares to 44pt.
 
