@@ -441,7 +441,14 @@ struct ContentView: View {
             eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
             goIsShort: !startTiles.isEditing && location.isCasualTracking
         )
+        // In edit mode, every square a tile can use, behind the tiles: down to the last tile and two rows more, so
+        // there's room to drop a tile under the others.
+        let rows = startTiles.isEditing ? (shown.map { $0.span.y + $0.span.h }.max() ?? 0) + 2 : 0
         return StartTileGrid {
+            ForEach(0..<rows * StartTileGrid.columns, id: \.self) { i in
+                TileGridSlot()
+                    .tile(x: i % StartTileGrid.columns, y: i / StartTileGrid.columns, w: 1, h: 1)
+            }
             ForEach(shown) { tile in
                 tileView(tile)
                     // Holding a tile starts edit mode, except Go, where holding starts a run.
@@ -465,6 +472,8 @@ struct ContentView: View {
         let faded = startTiles.isEditing && !isTilePresentOutsideEditing(tile.kind)
         tileContent(tile)
             .opacity(faded ? 0.45 : 1)
+            // Solid behind a faded tile, so edit mode's grid squares don't show through it.
+            .background(faded ? (SignColors.current.screen ?? Color(.systemBackground)) : .clear)
     }
 
     private func isTilePresentOutsideEditing(_ kind: TileKind) -> Bool {

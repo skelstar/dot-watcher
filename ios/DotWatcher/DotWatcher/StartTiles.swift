@@ -173,6 +173,20 @@ struct IconTile<Icon: View>: View {
     }
 }
 
+/// One square of the grid, drawn dashed behind the tiles in edit mode so the room the tiles have is visible. Not
+/// touchable and not read out.
+struct TileGridSlot: View {
+    var body: some View {
+        let ink = SignColors.current.altFg
+        Rectangle()
+            .fill(ink.opacity(0.04))
+            .overlay(Rectangle().strokeBorder(ink.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it (the
 /// copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
 /// view), and the selected tile gets an orange frame and a round handle that steps through its sizes. Outside edit

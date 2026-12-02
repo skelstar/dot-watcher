@@ -376,6 +376,10 @@ struct HoldSignButton: View {
             .contentShape(Rectangle())
             .holdToComplete(progress: $progress, onComplete: onComplete)
         }
+        // Go sits low on the start screen, where iOS holds a still finger back while it checks for the swipe
+        // home, so the fill started late unless the finger moved (the map's hold-to-stop pill had the same). While
+        // Go is on screen our touches there come first; going home takes a second swipe.
+        .defersSystemGestures(on: .bottom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             ([eyebrow, title, subtitle] + [crewOut > 0 ? "\(crewOut) of your crew out" : nil])
