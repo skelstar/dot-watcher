@@ -28,17 +28,19 @@ nothing below is verified locally. Nothing in this plan is built yet.
     Account, Settings. These replace the account, gear and help icons in the header;
   - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") share one
     line under the title, and its corner badge is how many of the crew are out;
-  - straight under them (no gap; changed 2026-12-02, was pinned to the bottom): the group sign (not a tile yet, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
+  - straight under them (no gap; changed 2026-12-02, was pinned to the bottom): the group sign at 6x2 while you're
+    in a group (a tile since 2026-12-02, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
     with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
     so they share a row instead.
 - **Rows are at least square.** When a tile's content needs more height than its squares give (a larger text size,
   or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
-- **Two zones, one scroll.** The top zone (icon row, Crew) and the bottom zone (group sign, Go, Event, Join, Create)
-  sit one under the other in the same scroll, everything floating to the top; the spare height is left below, and
-  a pull to refresh moves the whole screen. Tiles stay where they are put (see Editing the layout). In edit mode a tile can be dragged from one
-  zone to the other. (Decided 2026-12-02; before, the bottom zone was pinned above the home indicator for thumb
-  reach, which left a gap in the middle and split the screen on a pull to refresh.)
+- **One grid, one scroll.** Every tile, the group sign included, is on one 6-wide grid in one scroll, floating to
+  the top; the spare height is left below, and a pull to refresh moves the whole screen. Tiles stay where they are
+  put (see Editing the layout), and the gap between any two tiles is the grid's 8pt. (Decided 2026-12-02. First the
+  bottom zone was pinned above the home indicator for thumb reach, which left a gap in the middle and split the
+  screen on a pull to refresh; then the two zones shared one scroll with the group sign between them, which left
+  uneven gaps around it.)
 - **Tiles B stays in the mock-up** as a layout a tester can build with edit mode. It is no longer the default.
 - **1x1 tiles are icon only.** Bigger tiles add a title and a short line.
 - **Badges are number only.** Navy over the corner on light tiles. Go is the exception: how many of your crew are out
@@ -93,32 +95,33 @@ The **bold** size is the starting layout's. This table is the spec; once edit mo
 apps actually read is a table in code on each platform (`TileLibrary` on iOS and on Android). Change both apps and
 this table together.
 
-| Tile | Zone | Starting spot | Sizes | What it shows |
-|---|---|---|---|---|
-| Wordmark | top | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
-| What's new | top | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
-| Help | top | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". Opens the help sheet (iOS today; Android gets the same). |
-| Account | top | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
-| Settings | top | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
-| Crew | top | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
-| Go | bottom | x0 y0 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Crew out: the group icon and the count, white, top right, at every size. |
-| Back to the map | bottom | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). At 2x2: the return arrow only, no words (decided 2026-12-01). Not its own entry in the saved layout. |
-| Event | bottom | x0 y3 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
-| Join | bottom | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
-| Create | bottom | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
-| Group sign | bottom | above the grid | (not a tile yet) | Today's group sign, between the two zones (above the bottom one) until it gets a place on the grid. |
+| Tile | Starting spot | Sizes | What it shows |
+|---|---|---|---|
+| Wordmark | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
+| What's new | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
+| Help | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". Opens the help sheet (iOS today; Android gets the same). |
+| Account | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
+| Settings | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
+| Crew | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
+| Go | x0 y5 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Crew out: the group icon and the count, white, top right, at every size. |
+| Back to the map | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). At 2x2: the return arrow only, no words (decided 2026-12-01). Not its own entry in the saved layout. |
+| Event | x0 y8 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
+| Join | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
+| Create | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
+| Group sign | x0 y3 | **6x2** | Today's group sign (the groups you're in, each opening its settings). Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. One group fits 6x2; more make its row grow. A tile since 2026-12-02. |
 
 Rules that go with the table:
-- **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew) and Event (nothing
-  nearby) don't leave an empty band when missing: a row left empty only because of them closes up, and the tiles
+- **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew), Event (nothing
+  nearby) and the group sign (not in a group) don't leave an empty band when missing: a row left empty only because of them closes up, and the tiles
   under it move up, while they're missing. The saved layout doesn't change, so when they come back everything is
   where the person put it. Holes beside other tiles, and rows the person left empty, stay.
 - **Events share one slot.** The saved layout has one Event entry; when several runs are nearby, the extra tiles stack
   straight under it at the same size, pushing the tiles below down. Runs change all the time, so saving a spot per run
   wouldn't mean anything.
-- **What's saved:** one entry per tile, `{ id, zone, x, y, w, h }`, with a version number for the format. On load,
+- **What's saved:** one entry per tile, `{ id, x, y, w, h }`, with a version number for the format (2). On load,
   unknown tiles are dropped, new tiles (from an update) go to their starting spot or the first free space, and a size
-  that's no longer in the table goes back to the starting size.
+  that's no longer in the table goes back to the starting size. Version 1 had a `zone` per tile with each zone's rows
+  from 0; it loads with the bottom zone's tiles under the top zone's, and the group sign gets new rows above Go.
 - **Rows are at least square**, as in Layout: a look that needs more height than its squares grows its bottom row.
 - **Small phones keep small squares.** On a 320pt-wide phone (iPhone SE) a 1x1 tile is about 41pt, a little under
   Apple's suggested 44pt tap target. Accepted (2026-11-30): the grid doesn't grow its squares to 44pt.
@@ -183,7 +186,7 @@ Rules that go with the table:
         holds the library, the saved layout (`TileLayoutStore`, checked on load), the packing and the edit model.
         Entered from Settings ("Edit start screen", testers only), not by holding a tile: holding Go starts a run,
         and the hold gesture on buttons needs trying on a phone first. Tap selects, the handle steps through sizes,
-        drag moves within or between the zones with a dashed slot, Done and Reset in a bar across the top. While
+        drag moves the tile anywhere on the grid with a dashed slot, Done and Reset in a bar across the top. While
         editing, every tile shows, the ones hidden today faded (Create without "create-groups", no crew, nothing
         nearby as a sample event tile).
       - [x] Server: `tile-edit` in `Features.All`; admin label "Tile editing".
@@ -199,6 +202,10 @@ Rules that go with the table:
       - [x] Every size in the library has a look (2026-12-01): What's new, Help, Account, Settings 1x1 and 2x2; Crew
         6x1, 2x2, 4x2; Go 2x2, 4x2, 6x2, 6x3; Event 4x2, 6x2; Join and Create 1x1, 2x2, 3x2, 4x2; Wordmark 4x1. Join and
         Create's 1x1 is the icon alone in the frame; their 2x2 is the 3x2 sign made smaller (`SignTile.Size`).
+      - [x] One grid (2026-12-02, branch `start-tiles-one-grid`, not compiled locally): `TileZone` is gone, every tile
+        is on one `StartTileGrid`, and the group sign is `TileKind.group` (6x2 at x0 y3, only while you're in a group).
+        Saved layouts are version 2 (`{ id, x, y, w, h }`); version 1 loads with the bottom zone under the top, and
+        the group sign gets new rows above Go. In edit mode with no groups it shows a sample to place.
       - [x] Enter edit mode by holding a tile (not Go), as in the mock-up (2026-12-02, branch `start-tiles-go`,
         not compiled locally; testers only, with a haptic; the Settings entry stays). Needs trying on a phone: a
         hold mustn't also open the tile when the finger lifts.

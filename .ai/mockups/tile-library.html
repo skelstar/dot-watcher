@@ -27,7 +27,9 @@ h2{font:700 24px/1.15 var(--ui);letter-spacing:-.01em;margin:0}
 .phone{width:340px;max-width:100%;justify-self:center;border:10px solid #1b1d22;border-radius:44px;background:#fff;color:#111827;padding:44px 17px 22px;display:flex;flex-direction:column;gap:12px;color-scheme:light;position:relative}
 .phone::before{content:"";position:absolute;top:10px;left:50%;width:90px;height:24px;transform:translateX(-50%);border-radius:14px;background:#1b1d22}
 .grid6{display:grid;grid-template-columns:repeat(6,var(--cell));grid-auto-rows:var(--cell);gap:var(--gap);position:relative}
-.groupsign{border:1.5px dashed #b9b3a2;color:#6b6556;font:500 12px/1.3 var(--ui);padding:10px;text-align:center;border-radius:3px}
+.k-grp{background:var(--orange);color:var(--dark);border-top:6px solid var(--dark);padding:8px 14px 8px 16px;justify-content:flex-start;gap:4px}
+.k-grp .row{display:flex;align-items:center;gap:12px}
+.k-grp .gear{width:30px;height:30px;flex:none;fill:currentColor}
 .spacer{height:14px}
 /* Matrix */
 table{border-collapse:collapse;font-size:14px;width:100%}
@@ -159,14 +161,11 @@ td a:hover{text-decoration:underline}
 
 <div class="band"><div class="wrap first">
   <div class="phone" aria-label="The starting layout">
-    <div class="grid6" id="ph-top"></div>
-    <div class="spacer"></div>
-    <div class="groupsign">Group sign: pinned above the bottom zone, not a tile yet</div>
-    <div class="grid6" id="ph-bottom"></div>
+    <div class="grid6" id="ph"></div>
   </div>
   <div>
     <h1>Tile library</h1>
-    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 11 tiles, 29 sizes, and every one has a look in the iOS app.</p>
+    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 12 tiles, 30 sizes, and every one has a look in the iOS app.</p>
     <p class="src">From the plan's Tile library table (.ai/plans/whats-new.md) and TileLibrary.swift on start-tiles-today-layout, 1 December 2026. The browser draws the looks, so they are close to the app's but not screenshots. The crew and run names are made up.</p>
   </div>
   <div>
@@ -190,9 +189,10 @@ td a:hover{text-decoration:underline}
     <strong>Rules that go with the table</strong>
     <ul>
       <li>Tiles stay exactly where they're put, gaps included. A tile dropped on others moves them to the first free space; nothing else moves.</li>
-      <li>Tiles that come and go (Go, Create, Crew, Event): while one is missing, a row it leaves empty closes up. When it's back, everything is where it was put.</li>
+      <li>All the tiles are on one grid, the group sign included, so every gap is the grid's 8pt.</li>
+      <li>Tiles that come and go (Go, Create, Crew, Event, the group sign): while one is missing, a row it leaves empty closes up. When it's back, everything is where it was put.</li>
       <li>Events share one slot. Extra nearby runs stack straight under it at the same size.</li>
-      <li>Saved per tile: <code>{ id, zone, x, y, w, h }</code>. A size no longer listed goes back to the starting size.</li>
+      <li>Saved per tile: <code>{ id, x, y, w, h }</code> (format version 2; version 1 had a zone per tile and loads with the bottom zone under the top). A size no longer listed goes back to the starting size.</li>
       <li>Rows are at least square. On an iPhone SE a 1x1 tile is about 41pt, under the 44pt tap target; accepted.</li>
     </ul>
   </div>
@@ -219,36 +219,39 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 
 // The library. sizes: [w, h, status], status start | built | planned. Edit here, then republish.
 const TILES=[
- {id:"wordmark",name:"Wordmark",zone:"top",x:0,y:0,sizes:[[4,1,"start"]],
+ {id:"wordmark",name:"Wordmark",x:0,y:0,sizes:[[4,1,"start"]],
   shows:"The wordmark and version, no background. Keeps its taps: the initials dot edits your name, ten taps on the version open developer options.",
   notes:["Lines up by position: left at x0, right against the right edge, centred at x1 (for a spot at the bottom of the screen).","Steps down a text size when it doesn't fit."]},
- {id:"news",name:"What's new",zone:"top",x:2,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+ {id:"news",name:"What's new",x:2,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: sparkle icon. 2x2: icon, \"What's new\", \"6 changes\" or \"Recent changes\". Count badge at both sizes.",
   notes:["Built 1 December 2026, look only: tapping does nothing and the app shows no count yet, so its 2x2 line is \"Recent changes\". Only testers see it for now. The 6 drawn here is a sample.","Always shown. The count clears when the list is opened, until the next update with notes."]},
- {id:"help",name:"Help",zone:"top",x:3,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+ {id:"help",name:"Help",x:3,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: \"?\". 2x2: \"?\", \"Help\", \"How it works\".",
   notes:["Decided 1 December 2026: opens the help sheet, as iOS does today. Android's help icon does nothing yet; it gets the same sheet."]},
- {id:"account",name:"Account",zone:"top",x:4,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+ {id:"account",name:"Account",x:4,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: initials dot (a person icon when signed out). 2x2: the same, \"Account\", and \"Your account\" signed in or \"Sign in\" signed out.",
   notes:["Decided 1 December 2026: the app's lines, which say what a tap does. The spec's \"Profile and sign-in\" is dropped."]},
- {id:"settings",name:"Settings",zone:"top",x:5,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
+ {id:"settings",name:"Settings",x:5,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: gear. 2x2: gear, \"Settings\", \"This phone\".",
   notes:["Opens the Settings sheet: dot size, notifications, developer options, About. Works signed out; who you are is on Account."]},
- {id:"crew",name:"Crew",zone:"top",x:0,y:2,sizes:[[2,2,"built"],[4,2,"built"],[6,1,"start"]],
+ {id:"crew",name:"Crew",x:0,y:2,sizes:[[2,2,"built"],[4,2,"built"],[6,1,"start"]],
   shows:"2x2: up to 3 faces, \"Crew\", \"2 of 5 out\". 4x2: up to 5 faces. 6x1: faces, +N and \"Your crew\". Badge at every size: how many are out.",
   notes:["Decided 1 December 2026: the small tiles' look (cream, no frame, navy text, square corners), like Help.","No 1x1: too small for a crew.","News gets its own badge at every size: orange, beside the navy crew-out badge. Below 6x1 that badge is the only sign of it."]},
- {id:"go",name:"Go",zone:"bottom",x:0,y:0,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"],[6,3,"start"]],
+ {id:"group",name:"Group sign",x:0,y:3,sizes:[[6,2,"start"]],
+  shows:"The groups you're in, each opening its settings: the orange sign with its ink bar, \"Your group\", the group's name, how long it runs, a gear.",
+  notes:["A tile since 2 December 2026, when the two zones became one grid. Only while you're in a group; while you aren't, its rows close up and the tiles under it move up.","One group fits 6x2; more groups make its row grow. In edit mode with no groups it shows a sample to place."]},
+ {id:"go",name:"Go",x:0,y:5,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"],[6,3,"start"]],
   shows:"2x2: \"Go\" and chevrons. 4x2 and up: \"Go\", \"Hold to start\", chevrons; only 6x3 adds the sand bar. Hold to start at every size. Crew out: the filled group icon and the count, white on the navy, top right, at every size (2 is a sample; in the app the icon is SF Symbols person.2.fill).",
   notes:["The spec writes \"go\" in lower case; the app says \"Go\"."]},
- {id:"back",name:"Back to the map",zone:"bottom",x:0,y:0,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"]],
+ {id:"back",name:"Back to the map",x:0,y:5,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"]],
   shows:"Takes Go's place while you're out on Go: the orange sign, \"Back to the map\". When Go is 6x3 it is one row shorter (6x2). At 2x2, only the return arrow.",
   notes:["Not its own entry in the saved layout: it uses Go's spot and size.","Decided 1 December 2026: at 2x2, the return arrow only. The words are still spoken."]},
- {id:"event",name:"Event",zone:"bottom",x:0,y:3,sizes:[[4,2,"built"],[6,2,"start"]],
+ {id:"event",name:"Event",x:0,y:8,sizes:[[4,2,"built"],[6,2,"start"]],
   shows:"4x2: eyebrow, title, chevrons. 6x2: adds the subtitle or \"Organised by\" and the dot. Covers nearby runs, the placeholder and \"Find runs near you\".",
   notes:["Several nearby runs stack straight down at the same size, pushing the tiles under them down."]},
- {id:"join",name:"Join",zone:"bottom",x:0,y:5,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
+ {id:"join",name:"Join",x:0,y:10,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
   shows:"1x1: enter icon. 2x2 and 3x2: icon in the corner, \"Join\", \"Invite code\". 4x2: \"Join\", \"Enter an invite code\".",notes:[]},
- {id:"create",name:"Create",zone:"bottom",x:3,y:5,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
+ {id:"create",name:"Create",x:3,y:10,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
   shows:"As Join, with the plus icon and \"New run\" (2x2, 3x2) or \"Set up a new run for others\" (4x2).",
   notes:["Only shown when the account can create runs."]},
 ];
@@ -269,6 +272,7 @@ function inner(id,w,h){
     case "account":{const d='<span class="dot">SK</span>';return one?{cls:"k-small",html:d}:{cls:"k-small big",html:sign("Account","Your account",d,false)};}
     case "settings":return one?{cls:"k-small",html:GEAR}:{cls:"k-small big",html:sign("Settings","This phone",GEAR,false)};
     case "crew":return crewTile("today",w,h,ST)||crewTile("a",w,h,ST);
+    case "group":return {cls:"k-grp",html:`<div class="eb">YOUR GROUP</div><div class="row"><div class="txt"><div class="t" style="font-size:20px">Sunday crew</div><div class="s" style="font-size:12px">Until 9:00 pm · 6 people</div></div><svg class="gear" viewBox="0 0 56 56"><path d="M45.95 23.54 L52.41 23.94 L52.41 32.06 L45.95 32.46 L43.85 37.54 L48.14 42.39 L42.39 48.14 L37.54 43.85 L32.46 45.95 L32.06 52.41 L23.94 52.41 L23.54 45.95 L18.46 43.85 L13.61 48.14 L7.86 42.39 L12.15 37.54 L10.05 32.46 L3.59 32.06 L3.59 23.94 L10.05 23.54 L12.15 18.46 L7.86 13.61 L13.61 7.86 L18.46 12.15 L23.54 10.05 L23.94 3.59 L32.06 3.59 L32.46 10.05 L37.54 12.15 L42.39 7.86 L48.14 13.61 L43.85 18.46 Z M28 20 A8 8 0 1 0 28 36 A8 8 0 1 0 28 20 Z" fill-rule="evenodd"/></svg></div>`};
     case "go":{
       const t=w>=4?40:24,sub=w>=4?`<div class="s" style="font-size:13px">Hold to start</div>`:"";
       const cv=w>=4?"--cw:26px;--ch:36px":"--cw:18px;--ch:25px";
@@ -327,7 +331,7 @@ function renderLab(){
     const r=crewTile(v,w,h,ST);
     const body=r?`${Array.from({length:6*h},(_,i)=>`<div class="slot" style="grid-column:${i%6+1};grid-row:${Math.floor(i/6)+1}"></div>`).join("")}<div class="${r.cls}" style="grid-column:1/span ${w};grid-row:1/span ${h}">${r.html}</div>`:`<div class="nolook">No look yet</div>`;
     return `<div><div class="lbl">${w}x${h}</div><div class="grid6 grow">${body}</div></div>`;}).join("")}</div></div>`).join("");
-  document.getElementById("ph-top").innerHTML=zoneHtml("top");
+  document.getElementById("ph").innerHTML=gridHtml();
 }
 const LAB_HTML=`<div class="lab" id="crew-lab">
   <div class="ctl">
@@ -348,9 +352,8 @@ const LAB_HTML=`<div class="lab" id="crew-lab">
 
 // The starting layout on the phone.
 const startSize=t=>t.sizes.find(s=>isStart(s[2]));
-const zoneHtml=zone=>TILES.filter(t=>t.zone===zone&&t.id!=="back").map(t=>{const [w,h]=startSize(t);return tileEl(t.id,t.x,t.y,w,h);}).join("");
-document.getElementById("ph-top").innerHTML=zoneHtml("top");
-document.getElementById("ph-bottom").innerHTML=zoneHtml("bottom");
+const gridHtml=()=>TILES.filter(t=>t.id!=="back").map(t=>{const [w,h]=startSize(t);return tileEl(t.id,t.x,t.y,w,h);}).join("");
+document.getElementById("ph").innerHTML=gridHtml();
 
 // The matrix: one row per tile, one column per size any tile takes.
 const ALL=[...new Set(TILES.flatMap(t=>t.sizes.map(([w,h])=>`${w}x${h}`)))].sort((a,b)=>{const [aw,ah]=a.split("x").map(Number),[bw,bh]=b.split("x").map(Number);return aw-bw||ah-bh;});
@@ -365,7 +368,7 @@ function card(t,[w,h,s]){
   const [cls,text]=label(s);
   return `<div class="card" data-s="${isBuilt(s)?"built":"planned"}"><div class="cap"><b>${w}x${h}</b><span class="chip ${cls}">${text}</span></div><div class="screen"><div class="grid6">${slots}${tileEl(t.id,x,0,w,h)}</div></div></div>`;
 }
-document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.zone==="top"?"Top zone":"Bottom zone"}${t.id==="back"?", in Go's spot":`, starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
+document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.id==="back"?"In Go's spot":`Starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
 
 // Crew workshop controls
 document.querySelectorAll("#crew-lab .ctl div").forEach(g=>{
