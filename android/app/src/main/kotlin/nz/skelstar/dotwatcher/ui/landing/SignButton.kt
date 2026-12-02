@@ -40,7 +40,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Rect as GeometryRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -80,7 +79,7 @@ import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
 import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
 
-private val BarHeight = 12.dp
+internal val BarHeight = 12.dp
 private val FrameWidth = 2.dp
 
 /** How much of Join or Create fits its tile: the icon alone (1x1), everything smaller (2x2), or the full sign. */
@@ -139,7 +138,7 @@ fun SignTile(
 
 /** A sign's icon on its own, [height] tall. */
 @Composable
-private fun SignGlyph(icon: SignIcon, ink: Color, height: Dp, modifier: Modifier = Modifier) {
+internal fun SignGlyph(icon: SignIcon, ink: Color, height: Dp, modifier: Modifier = Modifier) {
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
     Canvas(modifier.size(width = height * (icon.boxWidth / IconBoxHeight), height = height)) {
         drawSignIcon(icon, ink, mirrored)
@@ -153,26 +152,6 @@ internal fun FittedSignLine(text: String, color: Color, size: Int, minimum: Int,
         TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = size.sp),
     )
     FittedSignTitle(text, color, style, modifier, minimum, shown = text, lineHeightScale = 1.25f)
-}
-
-/**
- * "Back to the map" when Go's tile is 2x2: the orange sign with its bar and only the return arrow. TalkBack reads the
- * words.
- */
-@Composable
-fun BackToMapIconTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = animatedSignColors()
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.accent)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "You're out. Back to the map. Tracking carries on while you're here" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(BarHeight).background(colors.accentInk))
-        SignGlyph(SignIcon.Back, colors.accentInk, 34.dp, Modifier.padding(top = BarHeight))
-    }
 }
 
 /**
@@ -327,7 +306,7 @@ fun EventSignButton(
                 subtitleMaxLines = 1,
             )
         }
-        // The grid never grows, so the sign fits its tile ("Back to the map" or a nearby run): as asked, then without
+        // The grid never grows, so the sign fits its tile (a nearby run): as asked, then without
         // the subtitle, then the title alone.
         FirstThatFits(Modifier.weight(1f, fill = false)) {
             sign(true, showsSubtitle)
@@ -368,10 +347,9 @@ internal fun contrastRatio(a: Color, b: Color): Float {
 
 /**
  * The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
- * chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one, a return arrow for
- * "Back to the map" at 2x2.
+ * chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
  */
-enum class SignIcon { Chevrons, Enter, Plus, Back }
+enum class SignIcon { Chevrons, Enter, Plus }
 
 /** The drawings are 56 units tall; chevrons are 40 wide, the others square. */
 private const val IconBoxHeight = 56f
@@ -408,17 +386,6 @@ private fun DrawScope.drawSignIcon(icon: SignIcon, color: Color, mirrored: Boole
             SignIcon.Plus -> {
                 line(28f, s, 28f, 56 - s)
                 line(s, 28f, 56 - s, 28f)
-            }
-            SignIcon.Back -> {
-                // The arrowhead, then the shaft running right and curving round and back under itself.
-                line(15f, 8f, s, 19.75f, 15f, 31.5f)
-                val shaft = Path().apply {
-                    moveTo(s * unit, 19.75f * unit)
-                    lineTo(36f * unit, 19.75f * unit)
-                    arcTo(GeometryRect(19.5f * unit, 19.75f * unit, 52.5f * unit, 52.75f * unit), -90f, 180f, false)
-                    lineTo(18f * unit, 52.75f * unit)
-                }
-                drawPath(shaft, color, style = stroke)
             }
         }
     }
@@ -616,7 +583,7 @@ private const val NudgePush = 7f
  * "this way" on the Go sign. Moves the drawing only, so the sign's layout doesn't change.
  */
 @Composable
-private fun Modifier.nudge(): Modifier {
+internal fun Modifier.nudge(): Modifier {
     val x by rememberInfiniteTransition(label = "arrow nudge").animateFloat(
         initialValue = 0f,
         targetValue = 0f,

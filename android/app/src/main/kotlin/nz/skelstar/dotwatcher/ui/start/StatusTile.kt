@@ -86,7 +86,7 @@ fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
 @Composable
 private fun StatusWord(isTracking: Boolean, ink: Color) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val style = TextStyle(fontFamily = SignFontFamily, fontSize = 18.sp)
+        val style = TextStyle(fontFamily = SignFontFamily, fontSize = 18.sp, lineHeight = 23.sp, letterSpacing = 0.sp)
         val measurer = rememberTextMeasurer()
         val longest = remember(measurer) { measurer.measure("tracking", style, maxLines = 1).size }
         val scale = with(LocalDensity.current) {

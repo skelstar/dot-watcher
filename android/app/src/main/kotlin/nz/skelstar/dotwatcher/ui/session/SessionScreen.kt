@@ -79,7 +79,6 @@ import nz.skelstar.dotwatcher.ui.CodeBoxField
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
 import nz.skelstar.dotwatcher.ui.crew.CrewTile
-import nz.skelstar.dotwatcher.ui.landing.BackToMapIconTile
 import nz.skelstar.dotwatcher.ui.landing.EventSignButton
 import nz.skelstar.dotwatcher.ui.landing.HoldSignButton
 import nz.skelstar.dotwatcher.ui.theme.AppliedSignColors
@@ -88,6 +87,7 @@ import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
 import nz.skelstar.dotwatcher.ui.landing.SignTile
 import nz.skelstar.dotwatcher.ui.landing.SignTileSize
 import nz.skelstar.dotwatcher.ui.start.AccountDot
+import nz.skelstar.dotwatcher.ui.start.BackToMapTile
 import nz.skelstar.dotwatcher.ui.start.EditableTile
 import nz.skelstar.dotwatcher.ui.start.FirstThatFits
 import nz.skelstar.dotwatcher.ui.start.GroupSignSample
@@ -305,7 +305,7 @@ fun SessionScreen(
                 ) { tile ->
                     val span = tile.span
                     val large = span.w > 1
-                    // The line under a nearby tile's title, and under "Back to the map", only at full width.
+                    // The line under a nearby tile's title, only at full width.
                     val fullWidth = span.w >= 6
                     val signSize = when (span.w) {
                         1 -> SignTileSize.IconOnly
@@ -348,16 +348,8 @@ fun SessionScreen(
                             } else {
                                 GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
                             }
-                            TileKind.Go -> if (outOnGo && !editing && span.w < 4) {
-                                BackToMapIconTile(onClick = onBackToMap)
-                            } else if (outOnGo && !editing) {
-                                EventSignButton(
-                                    eyebrow = "You're out",
-                                    title = "Back to the map",
-                                    subtitle = "Tracking carries on while you're here",
-                                    showsSubtitle = fullWidth,
-                                    onClick = onBackToMap,
-                                )
+                            TileKind.Go -> if (outOnGo && !editing) {
+                                BackToMapTile(isSmall = span.w < 4, onClick = onBackToMap)
                             } else {
                                 HoldSignButton(
                                     title = "Go",
