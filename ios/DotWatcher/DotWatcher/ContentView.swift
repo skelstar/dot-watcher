@@ -218,17 +218,12 @@ struct ContentView: View {
             if startTiles.isEditing {
                 tileEditBar
             }
-            // The top tiles and any error scroll; the bottom tiles (Go, the nearby signs, Join and Create to start
-            // with) stay pinned to the bottom where a thumb reaches them.
+            // One scroll, everything floating to the top: all the tiles on one grid (the group sign is one of them),
+            // then any error. The spare height is left below, and a pull to refresh moves the whole screen.
             ScrollView {
                 VStack(spacing: 16) {
-                    tileGrid(.top)
-                    if casual.isAvailable, !crew.members.isEmpty, let line = crewOutLine(casual.crewOut) {
-                        Text(line)
-                            .font(.app(.subheadline))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    // No crew-out line under the tiles any more: the Crew and Go tiles show it.
+                    noSessionSigns
                     if let error = casual.startError {
                         Text(error)
                             .font(.app(.subheadline, weight: .semibold))
@@ -259,7 +254,6 @@ struct ContentView: View {
                     await events.refresh()
                 }.value
             }
-            noSessionSigns
         }
         .coordinateSpace(.named(StartTilesModel.space))
         .overlay { tileDragOverlay }
@@ -278,18 +272,9 @@ struct ContentView: View {
         }
     }
 
+    /// The start screen's grid, with the sheets its tiles open. Inside the scroll, which pads the sides and bottom.
     private var noSessionSigns: some View {
-        VStack(spacing: 14) {
-            // The groups the person is in (only with the "groups" feature), right above Go: who sees them by name.
-            // Not a tile yet: it stays above Go until the group sign gets a place on the grid.
-            if !location.groupMemberships.isEmpty {
-                GroupSign(groups: location.groupMemberships, now: now) { openGroup = $0 }
-            }
-            tileGrid(.bottom)
-        }
-        .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom)
+        tileGrid
         .sheet(item: $openGroup) { group in
             GroupSheet(location: location, sessionId: group.sessionId, isOut: location.isCasualTracking, now: now)
                 .presentationDetents([.medium, .large])
@@ -397,11 +382,22 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(initials: "SK", features: ["crew", "casual", "events", tileEditFeature])
-        crew.applyDemo(DemoMode.crew, newMembers: scene == .nearby ? 1 : 0)
-        casual.applyDemo(crewOut: scene == .nearby ? 2 : 0)
+        let crewNews = DemoMode.hasCrewNews(scene)
+        crew.applyDemo(
+            DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
+        )
+        casual.applyDemo(crewOut: DemoMode.hasCrewOut(scene) ? 2 : 0)
         events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
+        let layout: TileLayout = switch scene {
+        case .edited: DemoMode.editedLayout
+        case .crewSmall: DemoMode.crewLayout(w: 2)
+        case .crewWide: DemoMode.crewLayout(w: 4)
+        case .goSmall: DemoMode.goLayout(w: 2)
+        case .goWide: DemoMode.goLayout(w: 4)
+        default: .starting
+        }
         startTiles.applyDemo(
-            scene == .edited ? DemoMode.editedLayout : .starting,
+            layout,
             editing: scene == .editing,
             selected: scene == .editing ? .go : nil
         )
@@ -437,19 +433,28 @@ struct ContentView: View {
         startTiles.isEditing || isTilePresentOutsideEditing(kind)
     }
 
-    /// One zone of the start screen's grid, from the saved layout (or the starting one, today's look). The grid's
-    /// frame is kept for edit mode's drops.
-    private func tileGrid(_ zone: TileZone) -> some View {
+    /// The start screen's grid, from the saved layout (or the starting one, today's look). The grid's frame is kept
+    /// for edit mode's drops.
+    private var tileGrid: some View {
         let shown = startTiles.layout.shown(
-            in: zone,
             isPresent: { isTilePresent($0) },
             eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
             goIsShort: !startTiles.isEditing && location.isCasualTracking
         )
+        // In edit mode, every square a tile can use, behind the tiles: down to the last tile and two rows more, so
+        // there's room to drop a tile under the others.
+        let rows = startTiles.isEditing ? (shown.map { $0.span.y + $0.span.h }.max() ?? 0) + 2 : 0
         return StartTileGrid {
+            ForEach(0..<rows * StartTileGrid.columns, id: \.self) { i in
+                TileGridSlot()
+                    .tile(x: i % StartTileGrid.columns, y: i / StartTileGrid.columns, w: 1, h: 1)
+            }
             ForEach(shown) { tile in
                 tileView(tile)
-                    .modifier(EditableTile(tile: tile, model: startTiles))
+                    // Holding a tile starts edit mode, except Go, where holding starts a run.
+                    .modifier(EditableTile(
+                        tile: tile, model: startTiles, canHoldToEdit: canEditTiles && tile.kind != .go
+                    ))
                     .tile(tile.span)
             }
         }
@@ -457,7 +462,7 @@ struct ContentView: View {
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(StartTilesModel.space))
         } action: { frame in
-            startTiles.gridFrames[zone] = frame
+            startTiles.gridFrame = frame
         }
     }
 
@@ -467,6 +472,8 @@ struct ContentView: View {
         let faded = startTiles.isEditing && !isTilePresentOutsideEditing(tile.kind)
         tileContent(tile)
             .opacity(faded ? 0.45 : 1)
+            // Solid behind a faded tile, so edit mode's grid squares don't show through it.
+            .background(faded ? (SignColors.current.screen ?? Color(.systemBackground)) : .clear)
     }
 
     private func isTilePresentOutsideEditing(_ kind: TileKind) -> Bool {
@@ -475,6 +482,10 @@ struct ContentView: View {
         case .go: return casual.isAvailable || location.isCasualTracking
         case .create: return location.canCreate
         case .event: return !nearbySigns.isEmpty
+        // The groups the person is in (only with the "groups" feature): who sees them by name.
+        case .group: return !location.groupMemberships.isEmpty
+        // Testers only until the list behind it is built; the plan has it always shown after that.
+        case .news: return canEditTiles
         case .wordmark, .help, .account, .settings, .join: return true
         }
     }
@@ -491,6 +502,13 @@ struct ContentView: View {
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)
                 )
+        case .news:
+            // Does nothing yet: the list of changes and its count come later (.ai/plans/whats-new.md). With no count,
+            // the 2x2 line is "Recent changes" and there's no badge.
+            IconTile(label: "What's new", line: "Recent changes", large: large, action: {}) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 22, weight: .semibold))
+            }
         case .help:
             IconTile(label: "Help", line: "How it works", large: large, action: { showHelp = true }) {
                 Text("?")
@@ -524,23 +542,43 @@ struct ContentView: View {
             }
         case .crew:
             if crew.isAvailable {
-                CrewRow(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil)
+                CrewTile(crew: crew, crewOut: casual.isAvailable ? casual.crewOut : nil, span: tile.span)
             } else {
                 // Edit mode only: somewhere to put Crew before the account has it.
-                Text("Your crew")
-                    .font(.app(.headline))
+                Text("crew")
+                    .font(SignFont.font(size: 17))
+                    .foregroundStyle(SignColors.current.altFg)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 14))
+                    .background(CrewTile.tileBackground(SignColors.current))
+            }
+        case .group:
+            if location.groupMemberships.isEmpty {
+                // Edit mode only: somewhere to put the group sign before you're in a group.
+                groupSignSample
+            } else {
+                GroupSign(groups: location.groupMemberships, now: now) { openGroup = $0 }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(SignColors.current.accent)
             }
         case .go:
             if location.isCasualTracking, !startTiles.isEditing {
                 // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                EventSignButton(
-                    eyebrow: "You're out", title: "Back to the map",
-                    subtitle: "Tracking carries on while you're here", fillsTile: true
-                ) { casual.isMapPresented = true }
+                // At 2x2 only the return arrow fits.
+                if tile.span.w < 4 {
+                    BackToMapIconTile { casual.isMapPresented = true }
+                } else {
+                    EventSignButton(
+                        eyebrow: "You're out", title: "Back to the map",
+                        subtitle: "Tracking carries on while you're here", fillsTile: true
+                    ) { casual.isMapPresented = true }
+                }
             } else {
-                HoldSignButton(title: "Go", subtitle: "Hold to start", fillsTile: true) {
+                // The sand bar only at 6x3; 2x2 is the title and chevrons. The badge counts crew out.
+                HoldSignButton(
+                    title: "Go", subtitle: "Hold to start", fillsTile: true,
+                    showsBar: tile.span.h >= 3, compact: tile.span.w < 4,
+                    crewOut: casual.isAvailable ? casual.crewOut ?? 0 : 0
+                ) {
                     casual.isBeforeYouGoPresented = true
                 }
             }
@@ -549,7 +587,7 @@ struct ContentView: View {
         case .join:
             SignTile(
                 title: "Join", subtitle: tile.span.w >= 4 ? "Enter an invite code" : "Invite code",
-                spokenSubtitle: "Enter an invite code", icon: .enter
+                spokenSubtitle: "Enter an invite code", icon: .enter, size: signTileSize(tile.span)
             ) {
                 showJoinSheet = true
             }
@@ -557,12 +595,37 @@ struct ContentView: View {
         case .create:
             SignTile(
                 title: "Create", subtitle: tile.span.w >= 4 ? "Set up a new run for others" : "New run",
-                spokenSubtitle: "Set up a new run for others", icon: .plus
+                spokenSubtitle: "Set up a new run for others", icon: .plus, size: signTileSize(tile.span)
             ) {
                 showCreateSession = true
             }
             .disabled(isBusy)
         }
+    }
+
+    /// How much of Join or Create fits its tile: the icon alone at 1x1, a smaller sign at 2x2, the full one wider.
+    private func signTileSize(_ span: TileSpan) -> SignTile.Size {
+        span.w == 1 ? .iconOnly : span.w == 2 ? .small : .regular
+    }
+
+    /// The group sign's look with no groups in it, for edit mode: the orange sign, its ink bar and a line saying when
+    /// it shows.
+    private var groupSignSample: some View {
+        let colors = SignColors.current
+        return VStack(alignment: .leading, spacing: 4) {
+            colors.accentInk.frame(height: 6)
+            Text("YOUR GROUPS")
+                .font(SignFont.font(size: 11))
+                .tracking(1)
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+            Text("Shows here while you're in a group")
+                .font(SignFont.font(size: 12))
+                .padding(.horizontal, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(colors.accent)
+        .foregroundStyle(colors.accentInk)
     }
 
     /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place.
@@ -621,7 +684,7 @@ struct ContentView: View {
     }
 
     /// The copy of the dragged tile that follows the finger, and the dashed slot where it would land. Drawn over
-    /// the whole start screen so the scroll view doesn't clip it on the way between the zones.
+    /// the whole start screen so the scroll view doesn't clip it.
     @ViewBuilder
     private var tileDragOverlay: some View {
         if let drag = startTiles.drag {

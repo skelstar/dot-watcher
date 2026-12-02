@@ -30,9 +30,11 @@
 # cloud-managed ("Distribution Managed" on developer.apple.com): Apple holds its private key, so every run
 # reuses it. Don't revoke it. The archive itself signs for development (automatic signing allows nothing
 # else), and the runner's keychain starts empty, so each run makes a new "Created via API" Development
-# certificate. When archiving fails with "reached the maximum number of certificates", revoke those
-# Development certificates under Certificates on developer.apple.com (not the Distribution Managed one) and
-# run again. Forcing CODE_SIGN_IDENTITY="Apple Distribution" on the archive doesn't work: with automatic
+# certificate. Apple caps how many an account can have, so the step before the archive revokes the earlier
+# runs' ones (.github/scripts/revoke-ci-dev-certs.rb); their private keys went with their runners anyway. If
+# archiving still fails with "reached the maximum number of certificates", read that step's log, then revoke
+# those Development certificates by hand under Certificates on developer.apple.com (not the Distribution
+# Managed one) and run again. Forcing CODE_SIGN_IDENTITY="Apple Distribution" on the archive doesn't work: with automatic
 # signing it fails with "conflicting provisioning settings".
 #
 # Repository secrets:
@@ -149,6 +151,17 @@ jobs:
           printf 'LINZ_API_KEY = %s\n' "$LINZ_API_KEY" > ios/DotWatcher/Config/Secrets.xcconfig
           [[ -n "$ASC_KEY_P8" ]] || { echo "::error::ASC_KEY_P8 is not set"; exit 1; }
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+
+      # Clears the earlier runs' "Created via API" Development certificates so the account never fills up
+      # (see the note at the top). Personal and Distribution certificates are left alone. A failure here only
+      # warns: the archive then fails with the usual "maximum number of certificates" if the account is full.
+      - name: Revoke earlier runs' Development certificates
+        continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: ruby .github/scripts/revoke-ci-dev-certs.rb
 
       - name: Archive
         env:

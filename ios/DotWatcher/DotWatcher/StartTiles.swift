@@ -1,8 +1,9 @@
 import SwiftUI
+import UIKit
 
 // The start screen's tiles: a 6-wide grid of squares (.ai/plans/whats-new.md; mock-up .ai/mockups/start-tiles.html),
 // the small tiles' views, and edit mode on a tile. Which tiles exist, their sizes and the saved layout are in
-// `TileLibrary.swift`. The What's new tile comes later.
+// `TileLibrary.swift`.
 
 /// Where a tile sits on the grid, in squares: column `x` (0 to 5) and row `y` from the top, `w` across and `h` down.
 struct TileSpan: Equatable {
@@ -123,9 +124,9 @@ struct StartTileGrid: Layout {
     }
 }
 
-/// A small tile (Help, Account, Settings) on a slightly darker cream than Join and Create, with no frame. At 1x1
-/// it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the corner with the
-/// label and `line` along the bottom.
+/// A small tile (What's new, Help, Account, Settings) on a slightly darker cream than Join and Create, with no
+/// frame. At 1x1 it is an icon only, so its spoken label is the only text; at 2x2 (`large`) the icon sits in the
+/// corner with the label and `line` along the bottom.
 struct IconTile<Icon: View>: View {
     let label: String
     var line: String? = nil
@@ -172,6 +173,20 @@ struct IconTile<Icon: View>: View {
     }
 }
 
+/// One square of the grid, drawn dashed behind the tiles in edit mode so the room the tiles have is visible. Not
+/// touchable and not read out.
+struct TileGridSlot: View {
+    var body: some View {
+        let ink = SignColors.current.altFg
+        Rectangle()
+            .fill(ink.opacity(0.04))
+            .overlay(Rectangle().strokeBorder(ink.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it (the
 /// copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
 /// view), and the selected tile gets an orange frame and a round handle that steps through its sizes. Outside edit
@@ -179,6 +194,8 @@ struct IconTile<Icon: View>: View {
 struct EditableTile: ViewModifier {
     let tile: ShownTile
     let model: StartTilesModel
+    /// Testers (signed in, "tile-edit") on any tile but Go: holding it starts edit mode with it selected.
+    var canHoldToEdit = false
 
     func body(content: Content) -> some View {
         if model.isEditing {
@@ -227,25 +244,49 @@ struct EditableTile: ViewModifier {
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { model.selected = isSelected ? nil : tile.kind }
                 .accessibilityAction(named: "Change size") { model.cycleSize(of: tile.kind) }
+        } else if canHoldToEdit {
+            // Simultaneous, so a tap still reaches the tile's button and a moving finger still scrolls. Once the
+            // hold fires, edit mode swaps this branch for the one above, which drops the button mid-touch, so
+            // lifting the finger doesn't also open the tile.
+            content
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.5)
+                        .onEnded { _ in
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            model.startEditing()
+                            model.selected = tile.kind
+                        }
+                )
+                .accessibilityAction(named: "Edit start screen") {
+                    model.startEditing()
+                    model.selected = tile.kind
+                }
         } else {
             content
         }
     }
 }
 
-/// A count on a tile's corner: a number only, the Go colours (navy, sand number) with a ring of the screen's
-/// colour so it stands off the tile it overlaps. The tile reads the count out itself, so the badge is hidden.
+/// A count on a tile's corner: a number only, with a ring of the screen's colour so it stands off the tile it
+/// overlaps. Counts of people out use the Go colours (navy, sand number); news (new crew, invites) uses the accent,
+/// with the accent dot's ink so a pale server palette still reads. The tile reads the count out itself, so the
+/// badge is hidden.
 struct TileBadge: View {
+    enum Style {
+        case go, accent
+    }
+
     let count: Int
+    var style: Style = .go
 
     var body: some View {
         let colors = SignColors.current
         Text("\(count)")
             .font(.app(size: 11, weight: .bold))
-            .foregroundStyle(colors.goFg)
+            .foregroundStyle(style == .go ? colors.goFg : colors.accentDotInk)
             .padding(.horizontal, 5)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Capsule().fill(colors.goBg))
+            .background(Capsule().fill(style == .go ? colors.goBg : colors.accent))
             .padding(2)
             .background(Capsule().fill(colors.screen ?? Color(.systemBackground)))
             .accessibilityHidden(true)

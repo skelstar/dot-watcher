@@ -14,6 +14,24 @@ enum DemoMode {
         case editing
         /// Two runs nearby (one needs a code), two of the crew out, one new crew member.
         case nearby
+        /// Crew at 2x2 beside the small tiles: two out, one new member and two invites waiting (both badges).
+        case crewSmall
+        /// Crew at 4x2, the same crew news.
+        case crewWide
+        /// Go at 2x2 beside Create, two of the crew out (the badge inside Go).
+        case goSmall
+        /// Go at 4x2, no sand bar, two of the crew out.
+        case goWide
+    }
+
+    /// The crew scenes' news: whether a scene shows new members and waiting invites on the Crew tile.
+    static func hasCrewNews(_ scene: Scene) -> Bool {
+        scene == .crewSmall || scene == .crewWide
+    }
+
+    /// Whether a scene has two of the crew out (the badges on Go and Crew).
+    static func hasCrewOut(_ scene: Scene) -> Bool {
+        scene == .nearby || hasCrewNews(scene) || scene == .goSmall || scene == .goWide
     }
 
     /// The scene asked for at launch, or nil for a normal launch.
@@ -40,15 +58,40 @@ enum DemoMode {
     ]
 
     static var editedLayout: TileLayout {
-        func tile(_ kind: TileKind, _ zone: TileZone, _ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PlacedTile {
-            PlacedTile(kind: kind, zone: zone, span: TileSpan(x: x, y: y, w: w, h: h))
+        func tile(_ kind: TileKind, _ x: Int, _ y: Int, _ w: Int, _ h: Int) -> PlacedTile {
+            PlacedTile(kind: kind, span: TileSpan(x: x, y: y, w: w, h: h))
         }
         return TileLayout(checking: [
-            tile(.wordmark, .top, 0, 0, 4, 1), tile(.account, .top, 4, 0, 1, 1), tile(.help, .top, 5, 0, 1, 1),
-            tile(.settings, .top, 0, 1, 1, 1), tile(.crew, .top, 0, 2, 6, 1),
-            tile(.join, .bottom, 0, 0, 3, 2), tile(.create, .bottom, 3, 0, 3, 2), tile(.go, .bottom, 0, 2, 6, 3),
-            tile(.event, .bottom, 0, 5, 6, 2),
+            tile(.wordmark, 0, 0, 4, 1), tile(.account, 4, 0, 1, 1), tile(.help, 5, 0, 1, 1),
+            tile(.settings, 0, 1, 1, 1), tile(.crew, 0, 2, 6, 1),
+            tile(.join, 0, 3, 3, 2), tile(.create, 3, 3, 3, 2), tile(.group, 0, 5, 6, 2), tile(.go, 0, 7, 6, 3),
+            tile(.event, 0, 10, 6, 2),
         ])
+    }
+
+    /// The starting layout with Crew at `w`x2 at the start of the small tiles' row; the rest pack around it.
+    static func crewLayout(w: Int) -> TileLayout {
+        var layout = TileLayout.starting
+        layout.cycleSize(of: .crew)
+        if w == 4 { layout.cycleSize(of: .crew) }
+        layout.move(.crew, to: TileSpan(x: 0, y: 1, w: w, h: 2))
+        return layout
+    }
+
+    /// The starting layout with Go at `w`x2 in its starting spot's top-left corner, the tiles under it placed by
+    /// hand (tiles don't slide up): at 2x2, Create beside Go and Join under it; at 4x2, Join and Create under. The
+    /// event slot sits under Go; with nothing nearby its rows close up, and so do the group sign's.
+    static func goLayout(w: Int) -> TileLayout {
+        let y = TileLibrary.spec(.go).start.y
+        let placed: [TileKind: TileSpan] = w == 2
+            ? [.go: TileSpan(x: 0, y: y, w: 2, h: 2), .create: TileSpan(x: 3, y: y, w: 3, h: 2),
+               .event: TileSpan(x: 0, y: y + 2, w: 6, h: 2), .join: TileSpan(x: 0, y: y + 4, w: 3, h: 2)]
+            : [.go: TileSpan(x: 0, y: y, w: 4, h: 2), .event: TileSpan(x: 0, y: y + 2, w: 6, h: 2),
+               .join: TileSpan(x: 0, y: y + 4, w: 3, h: 2), .create: TileSpan(x: 3, y: y + 4, w: 3, h: 2)]
+        return TileLayout(checking: TileLayout.starting.tiles.map { tile in
+            guard let span = placed[tile.kind] else { return tile }
+            return PlacedTile(kind: tile.kind, span: span)
+        })
     }
 }
 #endif

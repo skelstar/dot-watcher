@@ -40,7 +40,8 @@ private let signTitleMinimumSize: CGFloat = 24
 /// The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
 /// chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
 enum SignIcon {
-    case chevrons, enter, plus
+    /// `back`: a return arrow, for "Back to the map" when Go's tile is too small for the words (2x2).
+    case chevrons, enter, plus, back
 
     /// Stroke width in the drawing's own units; the drawings are 56 units tall.
     fileprivate static let stroke: CGFloat = 6.5
@@ -70,6 +71,16 @@ enum SignIcon {
         case .plus:
             line(CGPoint(x: 28, y: s), CGPoint(x: 28, y: 56 - s))
             line(CGPoint(x: s, y: 28), CGPoint(x: 56 - s, y: 28))
+        case .back:
+            // An arrowhead pointing left, its shaft running right and curving round and back under itself.
+            line(CGPoint(x: 15, y: 8), CGPoint(x: s, y: 19.75), CGPoint(x: 15, y: 31.5))
+            path.move(to: CGPoint(x: s, y: 19.75))
+            path.addLine(to: CGPoint(x: 36, y: 19.75))
+            path.addArc(
+                center: CGPoint(x: 36, y: 36.25), radius: 16.5,
+                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false
+            )
+            path.addLine(to: CGPoint(x: 18, y: 52.75))
         }
         return path
     }
@@ -162,15 +173,17 @@ private struct SignContent: View {
 private struct FittedSignTitle: View {
     let title: String
     let size: CGFloat
+    /// The smallest it shrinks to; small tiles (Join and Create at 2x2) go below the usual minimum.
+    var minimum: CGFloat = signTitleMinimumSize
 
     private var sizes: [CGFloat] {
-        size <= signTitleMinimumSize ? [size] : Array(stride(from: size, through: signTitleMinimumSize, by: -2))
+        size <= minimum ? [size] : Array(stride(from: size, through: minimum, by: -2))
     }
 
     private func line(_ size: CGFloat) -> some View {
         Text(title.lowercased())
             .font(SignFont.font(size: size))
-            .tracking(size == signTitleMinimumSize ? -0.02 * SignFont.uiFont(size: size).pointSize : 0)
+            .tracking(size == minimum ? -0.02 * SignFont.uiFont(size: size).pointSize : 0)
             .lineLimit(1)
     }
 
@@ -217,40 +230,52 @@ private struct ArrowNudge: ViewModifier {
 /// Create share a row. The icon sits in the top corner and the title and a short line run along the bottom, so
 /// both fit half the screen's width. Fills whatever size the grid gives it.
 struct SignTile: View {
+    /// How much of the sign fits its tile: the icon alone (1x1), everything smaller (2x2), or the full sign (3x2
+    /// and wider).
+    enum Size {
+        case iconOnly, small, regular
+    }
+
     let title: String
     /// The short line under the title ("Invite code"); half the width has no room for the longer one.
     let subtitle: String
     /// What VoiceOver reads after the title, the longer line ("Enter an invite code").
     let spokenSubtitle: String
     let icon: SignIcon
+    var size: Size = .regular
     let action: () -> Void
 
-    private static let iconHeight: CGFloat = 22
+    private var iconHeight: CGFloat { size == .small ? 18 : 22 }
 
     var body: some View {
         let colors = SignColors.current
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                SignGlyph(icon: icon)
-                    .stroke(style: StrokeStyle(
-                        lineWidth: Self.iconHeight * SignIcon.stroke / icon.box.height,
-                        lineCap: .round, lineJoin: .round
-                    ))
-                    .frame(width: Self.iconHeight * icon.box.width / icon.box.height, height: Self.iconHeight)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .accessibilityHidden(true)
-                Spacer(minLength: 6)
-                VStack(alignment: .leading, spacing: signLineSpacing) {
-                    FittedSignTitle(title: title, size: 26)
-                    Text(subtitle)
-                        .font(SignFont.font(size: signSubtitleSize))
-                        .lineLimit(1)
+            Group {
+                if size == .iconOnly {
+                    glyph
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        glyph
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        Spacer(minLength: size == .small ? 4 : 6)
+                        VStack(alignment: .leading, spacing: signLineSpacing) {
+                            FittedSignTitle(
+                                title: title, size: size == .small ? 20 : 26,
+                                minimum: size == .small ? 14 : signTitleMinimumSize
+                            )
+                            Text(subtitle)
+                                .font(SignFont.font(size: size == .small ? 11 : signSubtitleSize))
+                                .lineLimit(1)
+                                .minimumScaleFactor(size == .small ? 0.7 : 1)
+                        }
+                    }
+                    .padding(.horizontal, size == .small ? 10 : 14)
+                    .padding(.vertical, size == .small ? 8 : 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
             }
             .foregroundStyle(colors.altFg)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(colors.altBg)
             .overlay(Rectangle().strokeBorder(colors.altFg, lineWidth: signFrameWidth))
             .contentShape(Rectangle())
@@ -259,6 +284,16 @@ struct SignTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(spokenSubtitle)")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var glyph: some View {
+        SignGlyph(icon: icon)
+            .stroke(style: StrokeStyle(
+                lineWidth: iconHeight * SignIcon.stroke / icon.box.height,
+                lineCap: .round, lineJoin: .round
+            ))
+            .frame(width: iconHeight * icon.box.width / icon.box.height, height: iconHeight)
+            .accessibilityHidden(true)
     }
 }
 
@@ -272,19 +307,47 @@ struct HoldSignButton: View {
     var eyebrow: String? = nil
     /// On the start screen's grid: fill the tile (6x3) instead of standing at its own 162pt minimum.
     var fillsTile = false
+    /// The sand bar across the top. The Go tile has it only at 6x3.
+    var showsBar = true
+    /// The 2x2 Go tile: the title and chevrons only, smaller. The subtitle is still spoken.
+    var compact = false
+    /// How many of your crew are out: the group icon and the count, white on the Go colour, in the tile's top
+    /// corner (under the bar). 0 hides it.
+    var crewOut = 0
     let onComplete: () -> Void
     @State private var progress: CGFloat = 0
 
     var body: some View {
         let colors = SignColors.current
         VStack(spacing: 0) {
-            colors.goBar.frame(height: signBarHeight * 1.5)
-            SignContent(
-                eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 44, icon: .chevrons,
-                ink: colors.goFg, nudging: progress == 0
-            )
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            if showsBar { colors.goBar.frame(height: signBarHeight * 1.5) }
+            Group {
+                if compact {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        FittedSignTitle(title: title, size: 28)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        SignGlyph(icon: .chevrons)
+                            .stroke(style: StrokeStyle(
+                                lineWidth: 25 * SignIcon.stroke / SignIcon.chevrons.box.height,
+                                lineCap: .round, lineJoin: .round
+                            ))
+                            .frame(width: 25 * SignIcon.chevrons.box.width / SignIcon.chevrons.box.height, height: 25)
+                            .modifier(ArrowNudge(active: progress == 0))
+                            .padding(.bottom, 6)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(colors.goFg)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                } else {
+                    SignContent(
+                        eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 44, icon: .chevrons,
+                        ink: colors.goFg, nudging: progress == 0
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 18)
+                }
+            }
             .frame(
                 maxWidth: .infinity, minHeight: fillsTile ? nil : 162, maxHeight: fillsTile ? .infinity : nil,
                 alignment: .bottomLeading
@@ -296,13 +359,64 @@ struct HoldSignButton: View {
                         .frame(width: proxy.size.width * progress)
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if crewOut > 0 {
+                    HStack(spacing: 5) {
+                        Image(systemName: "person.2.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("\(crewOut)")
+                            .font(.app(size: 14, weight: .bold))
+                    }
+                    .foregroundStyle(colors.goCountInk)
+                    .padding(.top, 10)
+                    .padding(.trailing, 12)
+                    .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
             .holdToComplete(progress: $progress, onComplete: onComplete)
         }
+        // Go sits low on the start screen, where iOS holds a still finger back while it checks for the swipe
+        // home, so the fill started late unless the finger moved (the map's hold-to-stop pill had the same). While
+        // Go is on screen our touches there come first; going home takes a second swipe.
+        .defersSystemGestures(on: .bottom)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([eyebrow, title, subtitle].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityLabel(
+            ([eyebrow, title, subtitle] + [crewOut > 0 ? "\(crewOut) of your crew out" : nil])
+                .compactMap { $0 }.joined(separator: ". ")
+        )
         .accessibilityHint("Hold to start tracking")
         .accessibilityAction { onComplete() }
+    }
+}
+
+/// "Back to the map" when Go's tile is 2x2: the orange sign with its ink bar and only the return arrow, centred.
+/// The words are spoken.
+struct BackToMapIconTile: View {
+    let action: () -> Void
+
+    var body: some View {
+        let colors = SignColors.current
+        let size: CGFloat = 34
+        Button(action: action) {
+            VStack(spacing: 0) {
+                colors.accentInk.frame(height: signBarHeight)
+                SignGlyph(icon: .back)
+                    .stroke(style: StrokeStyle(
+                        lineWidth: size * SignIcon.stroke / SignIcon.back.box.height,
+                        lineCap: .round, lineJoin: .round
+                    ))
+                    .frame(width: size, height: size)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .foregroundStyle(colors.accentInk)
+            .background(colors.accent)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("You're out. Back to the map. Tracking carries on while you're here")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -331,6 +445,12 @@ struct OrganiserDot: View {
 }
 
 extension SignColors {
+    /// The crew-out count on Go: white where it stands out from Go's colour by at least 3:1 (WCAG's bar for large
+    /// or bold text), else Go's own ink, so a pale server palette still reads.
+    var goCountInk: Color {
+        Color.contrastRatio(.white, goBg) >= 3 ? .white : goFg
+    }
+
     /// The initials on the accent-coloured dot (the wordmark's and the Account tile's): white when it stands out
     /// from the accent by at least 3:1, WCAG's bar for large or bold text, else the palette's accent ink.
     var accentDotInk: Color {
