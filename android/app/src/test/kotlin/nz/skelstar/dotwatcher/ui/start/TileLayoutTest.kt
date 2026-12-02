@@ -93,4 +93,22 @@ class TileLayoutTest {
         assertEquals(TileSpan(2, 1, 1, 1), layout.spans[TileKind.Help])
         assertEquals(TileSpan(4, 0, 1, 1), layout.spans[TileKind.News])
     }
+
+    // Rows 100 apart, except that row 1 grew by 50.
+    private val grid = GridMetrics(step = 100f, gap = 8f, tops = listOf(0, 100, 250, 350))
+    private val tile = TileSpan(1, 0, 2, 1)
+
+    @Test fun `a drop lands on the nearest square`() {
+        assertEquals(tile, dropTarget(tile, 40f, 40f, grid))
+        assertEquals(TileSpan(2, 1, 2, 1), dropTarget(tile, 60f, 60f, grid))
+        assertEquals(TileSpan(1, 2, 2, 1), dropTarget(tile, 0f, 240f, grid))
+    }
+
+    @Test fun `a drop stays on the grid, at most two rows past the end`() {
+        assertEquals(TileSpan(4, 5, 2, 1), dropTarget(tile, 5000f, 5000f, grid))
+        assertEquals(TileSpan(0, 0, 2, 1), dropTarget(tile, -5000f, -5000f, grid))
+    }
+
+    @Test fun `a drop before the grid is drawn goes nowhere`() =
+        assertEquals(tile, dropTarget(tile, 500f, 500f, GridMetrics()))
 }

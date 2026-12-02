@@ -8,6 +8,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 
 private val TileGap = 8.dp
 
@@ -18,13 +19,25 @@ private val TileGap = 8.dp
  * a tile must fill its smallest height itself. Matches iOS's `StartTileGrid`.
  */
 @Composable
-fun StartTileGrid(tiles: List<ShownTile>, modifier: Modifier = Modifier, content: @Composable (ShownTile) -> Unit) {
+fun StartTileGrid(
+    tiles: List<ShownTile>,
+    modifier: Modifier = Modifier,
+    /** At least this many rows, for edit mode's spare ones. */
+    minRows: Int = 0,
+    onMetrics: (GridMetrics) -> Unit = {},
+    /** The tile drawn over the others, if any. */
+    raised: TileKind? = null,
+    content: @Composable (ShownTile) -> Unit,
+) {
     Layout(
         modifier = modifier,
         content = {
             tiles.forEach { tile ->
                 key(tile.kind, tile.index) {
-                    Box(Modifier.layoutId(tile.span), propagateMinConstraints = true) { content(tile) }
+                    Box(
+                        Modifier.layoutId(tile.span).zIndex(if (tile.kind == raised) 1f else 0f),
+                        propagateMinConstraints = true,
+                    ) { content(tile) }
                 }
             }
         },
@@ -43,7 +56,7 @@ fun StartTileGrid(tiles: List<ShownTile>, modifier: Modifier = Modifier, content
             )
         }
 
-        val rows = IntArray(placed.maxOfOrNull { (span, _) -> span.y + span.h } ?: 0) { cell }
+        val rows = IntArray(maxOf(minRows, placed.maxOfOrNull { (span, _) -> span.y + span.h } ?: 0)) { cell }
         // By last row, so a row that grows is settled before the tiles under it.
         placed.sortedBy { (span, _) -> span.y + span.h }.forEach { (span, placeable) ->
             val have = (span.y until span.y + span.h).sumOf { rows[it] } + gap * (span.h - 1)
@@ -53,6 +66,7 @@ fun StartTileGrid(tiles: List<ShownTile>, modifier: Modifier = Modifier, content
         for (row in 1 until rows.size) tops[row] = tops[row - 1] + rows[row - 1] + gap
         val height = if (rows.isEmpty()) 0 else tops.last() + rows.last()
 
+        onMetrics(GridMetrics((width + gap) / TILE_COLUMNS.toFloat(), gap.toFloat(), tops.toList()))
         layout(width, height) {
             placed.forEach { (span, placeable) -> placeable.placeRelative(left(span.x), tops[span.y]) }
         }

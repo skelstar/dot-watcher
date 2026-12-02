@@ -3,7 +3,7 @@ package nz.skelstar.dotwatcher.ui.start
 // The start screen's tiles as data, kept free of Compose so the rules can be unit tested. The readable copy is
 // .ai/plans/whats-new.md, "Tile library"; iOS's is TileLibrary.swift.
 
-/** Testers with this feature can edit the start screen (not on Android yet), and see the What's new tile. */
+/** Testers with this feature can edit the start screen, and see the What's new tile. */
 const val TILE_EDIT_FEATURE = "tile-edit"
 
 const val TILE_COLUMNS = 6

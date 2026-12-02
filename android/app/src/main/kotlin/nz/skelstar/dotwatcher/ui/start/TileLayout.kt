@@ -3,6 +3,8 @@ package nz.skelstar.dotwatcher.ui.start
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // Where the person put each tile, and how it is saved. No Compose or Android here, so the rules can be unit tested.
 
@@ -112,6 +114,28 @@ private fun settle(spans: Map<TileKind, TileSpan>, pinned: TileKind? = null): Ma
             placed[kind] = if (placed.values.any(span::overlaps)) firstFit(span, placed.values) else span
         }
     return placed
+}
+
+/** The grid as last drawn, in pixels: [step] from one column to the next, and the top of each row. Rows can be taller
+ *  than a square, so their tops aren't evenly spaced. */
+data class GridMetrics(val step: Float = 0f, val gap: Float = 0f, val tops: List<Int> = emptyList()) {
+    val cell: Float get() = step - gap
+
+    fun top(row: Int): Float {
+        if (row < tops.size) return tops[row].toFloat()
+        val last = tops.lastOrNull() ?: 0
+        return last + (row - (tops.size - 1).coerceAtLeast(0)) * step
+    }
+}
+
+/** Where a tile at [span], dragged by [dx] and [dy] pixels, would land: the square nearest its top left corner. */
+fun dropTarget(span: TileSpan, dx: Float, dy: Float, grid: GridMetrics): TileSpan {
+    if (grid.step <= 0f) return span
+    val x = (span.x + dx / grid.step).roundToInt()
+    val y = grid.top(span.y) + dy
+    // Two rows past the last one drawn is as far as a drop can reach.
+    val row = (0..grid.tops.size + 1).minBy { abs(grid.top(it) - y) }
+    return span.copy(x = x, y = row).onGrid()
 }
 
 /** The saved form: `{ "version": 2, "tiles": [{ "id", "x", "y", "w", "h" }] }`, the same as iOS's version 2. */
