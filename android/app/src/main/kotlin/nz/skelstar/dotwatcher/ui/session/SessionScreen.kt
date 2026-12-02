@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.SessionUiState
 import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.crew.CrewModel
+import nz.skelstar.dotwatcher.data.TileLayoutStore
 import nz.skelstar.dotwatcher.events.EventsModel
 import nz.skelstar.dotwatcher.ui.casual.BeforeYouGoSheet
 import nz.skelstar.dotwatcher.blocks.BlocksModel
@@ -88,7 +90,6 @@ import nz.skelstar.dotwatcher.ui.start.HelpSheet
 import nz.skelstar.dotwatcher.ui.start.IconTile
 import nz.skelstar.dotwatcher.ui.start.Sparkle
 import nz.skelstar.dotwatcher.ui.start.StartTileGrid
-import nz.skelstar.dotwatcher.ui.start.StartingLayout
 import nz.skelstar.dotwatcher.ui.start.TileKind
 import nz.skelstar.dotwatcher.ui.start.shownTiles
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
@@ -224,7 +225,10 @@ fun SessionScreen(
 
     // The nearby tiles: the runs people nearby can join, or the placeholder while there's no position to look near.
     val nearby = eventsState.joinable.ifEmpty { eventsState.events.take(1) }
-    val tiles = shownTiles(StartingLayout, eventCount = nearby.size, goIsShort = outOnGo) { kind ->
+    // Where the person put the tiles. Nothing changes it until edit mode comes (PR 4).
+    val context = LocalContext.current
+    val layout = remember { TileLayoutStore(context).load() }
+    val tiles = shownTiles(layout.spans, eventCount = nearby.size, goIsShort = outOnGo) { kind ->
         when (kind) {
             TileKind.News -> isTileTester
             // Hidden entirely until the server says it has crew (see CrewTile).
