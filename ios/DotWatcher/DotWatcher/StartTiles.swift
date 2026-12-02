@@ -257,8 +257,9 @@ struct TileBadge: View {
 }
 
 /// Whether the app is tracking (.ai/mockups/tile-library.html, Status). At 2x1 one centred word on rounded corners:
-/// "ready" in green on the small tiles' cream, or "tracking" in white on red. At 1x1 a dot in the same colours. While
-/// tracking the red pulses and glows into the gap round the tile; it holds still under Reduce Motion. Not a button.
+/// "ready" in green on the small tiles' cream, or "tracking" in white on red. At 1x1 a dot on that cream, green or red.
+/// While tracking the red (the tile at 2x1, the dot at 1x1) pulses and glows; it holds still under Reduce Motion. Not a
+/// button.
 struct StatusTile: View {
     let isTracking: Bool
     /// 1x1.
@@ -275,9 +276,10 @@ struct StatusTile: View {
         ZStack {
             background
             if isSmall {
-                Circle()
-                    .fill(isTracking ? .white : Self.green)
-                    .frame(width: 18, height: 18)
+                Group {
+                    if isTracking { pulsing(Circle()) } else { Circle().fill(Self.green) }
+                }
+                .frame(width: 18, height: 18)
             } else {
                 word
             }
@@ -291,20 +293,28 @@ struct StatusTile: View {
     @ViewBuilder
     private var background: some View {
         let colors = SignColors.current
-        if !isTracking {
+        if isTracking, !isSmall {
+            pulsing(shape)
+        } else {
             shape.fill(colors.altBg).overlay(shape.fill(colors.altFg.opacity(0.08)))
-        } else if reduceMotion {
-            lit(dim: false)
+        }
+    }
+
+    /// `shape` in the tracking red, pulsing and glowing.
+    @ViewBuilder
+    private func pulsing(_ shape: some Shape) -> some View {
+        if reduceMotion {
+            lit(shape, dim: false)
         } else {
             Color.clear.phaseAnimator([false, true]) { _, dim in
-                lit(dim: dim)
+                lit(shape, dim: dim)
             } animation: { _ in
                 .easeInOut(duration: 0.9)
             }
         }
     }
 
-    private func lit(dim: Bool) -> some View {
+    private func lit(_ shape: some Shape, dim: Bool) -> some View {
         shape
             .fill(dim ? Self.darkRed : Self.red)
             .shadow(color: Self.red.opacity(dim ? 0.2 : 0.75), radius: dim ? 1 : 6)

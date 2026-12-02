@@ -270,7 +270,7 @@ const TILES=[
   shows:"The wordmark and version, no background. Keeps its taps: the initials dot edits your name, ten taps on the version open developer options.",
   notes:["Lines up by position: left at x0, right against the right edge, centred at x1 (for a spot at the bottom of the screen).","Steps down a text size when it doesn't fit."]},
  {id:"status",name:"Status",x:4,y:0,sizes:[[1,1,"planned"],[2,1,"planned-start"]],
-  shows:"Whether the app is tracking. 2x1: the word alone, centred on rounded corners, \"ready\" in green on cream or \"tracking\" in white on red, glowing and pulsing. 1x1: a green dot on cream, or a white dot on red.",
+  shows:"Whether the app is tracking. 2x1: the word alone, centred on rounded corners, \"ready\" in green on cream or \"tracking\" in white on red, glowing and pulsing. 1x1: a dot on cream, green for ready or red and pulsing for tracking.",
   notes:["New, 3 December 2026; first builds on the branches status-tile-ios and status-tile-android. Starts beside the wordmark, filling the top row.","Takes \"tracking\" off Back to the map: Back says only \"back to the map\" (D's words: \"No status words\").","Decided 3 December: no dot and no time at 2x1; tracking is white on red with rounded corners, and ready is rounded to match. The pulse stays still under Reduce Motion.","Later, maybe (not planned): Paused while saving battery, Location off, Offline with points waiting, Weak GPS, the group's name while out with a group."]},
  {id:"news",name:"What's new",x:2,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: sparkle icon. 2x2: icon, \"What's new\", \"6 changes\" or \"Recent changes\". Count badge at both sizes.",
@@ -490,7 +490,7 @@ const BACK_HTML=`<div class="lab" id="back-lab">
 const SS={look:"round"};
 function statusTile(w,state,W,look="word"){
   const live=state==="tracking",word=live?"tracking":"ready";
-  const cls=`k-stat${w===1?" one":""}${live?" live":""}${live&&look!=="word"?" fill":""}${(!live||look==="round")&&w>1?" round":""}`;
+  const cls=`k-stat${w===1?" one":""}${live?" live":""}${live&&look!=="word"&&w>1?" fill":""}${(!live||look==="round")&&w>1?" round":""}`;
   if(w===1)return {cls,html:`<span class="sdot" title="${live?"Tracking":"Ready"}"></span>`};
   return {cls,html:`<div class="sw"><b style="font-size:${fit("tracking",W-24,18,11)}px">${word}</b></div>`};
 }
