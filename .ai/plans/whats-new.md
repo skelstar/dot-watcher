@@ -216,8 +216,7 @@ Rules that go with the table:
 
 ## Android
 
-- [ ] Same as iOS, in Compose, including the Account / Settings split. Layout saved in DataStore. Features read from login and `GET /me` (Android doesn't use
-      features since the gates were removed, so this needs adding back to the user model).
+- [ ] Same as iOS, in Compose, in four PRs: [`android-start-tiles.md`](android-start-tiles.md).
 
 ---
 

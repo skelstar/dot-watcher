@@ -20,14 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -62,7 +62,6 @@ import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.events.EventsModel
 import nz.skelstar.dotwatcher.ui.casual.BeforeYouGoSheet
-import nz.skelstar.dotwatcher.ui.casual.crewOutLine
 import nz.skelstar.dotwatcher.blocks.BlocksModel
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 import java.time.Duration
@@ -81,7 +80,16 @@ import nz.skelstar.dotwatcher.ui.landing.HoldSignButton
 import nz.skelstar.dotwatcher.ui.theme.AppliedSignColors
 import nz.skelstar.dotwatcher.ui.theme.PALETTE_FADE_MILLIS
 import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
-import nz.skelstar.dotwatcher.ui.landing.SignButton
+import nz.skelstar.dotwatcher.ui.landing.SignTile
+import nz.skelstar.dotwatcher.ui.start.AccountDot
+import nz.skelstar.dotwatcher.ui.start.HelpSheet
+import nz.skelstar.dotwatcher.ui.start.IconTile
+import nz.skelstar.dotwatcher.ui.start.Sparkle
+import nz.skelstar.dotwatcher.ui.start.StartTileGrid
+import nz.skelstar.dotwatcher.ui.start.StartingLayout
+import nz.skelstar.dotwatcher.ui.start.TileKind
+import nz.skelstar.dotwatcher.ui.start.shownTiles
+import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.landing.SignIcon
 import nz.skelstar.dotwatcher.nearby.ActiveSessionConflict
 import nz.skelstar.dotwatcher.nearby.NEARBY_MAX_TITLE_LENGTH
@@ -151,6 +159,8 @@ fun SessionScreen(
     hasPreciseLocation: Boolean,
     /** Where the person is now, for the Create dialog's map of the join area. */
     loadPreviewFix: (suspend () -> Fix?)? = null,
+    /** Testers (the "tile-edit" feature) see the What's new tile, which does nothing yet. */
+    isTileTester: Boolean = false,
 ) {
     var showJoinDialog by remember { mutableStateOf(false) }
     // Pull-to-refresh: the spinner shows until the nearby list has loaded.
@@ -182,6 +192,7 @@ fun SessionScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
 
@@ -209,145 +220,132 @@ fun SessionScreen(
         }
     }
 
-    // Header, crew and any error scroll; the three sign buttons stay pinned to the bottom where a
-    // thumb reaches them. Kept inside the system bars: with three-button navigation the bottom button
-    // would otherwise run under the nav bar (the map screens allow for the bars themselves).
-    Column(
+    // The nearby tiles: the runs people nearby can join, or the placeholder while there's no position to look near.
+    val nearby = eventsState.joinable.ifEmpty { eventsState.events.take(1) }
+    val tiles = shownTiles(StartingLayout, eventCount = nearby.size, goIsShort = outOnGo) { kind ->
+        when (kind) {
+            TileKind.News -> isTileTester
+            // Hidden entirely until the server says it has crew (see CrewRow).
+            TileKind.Crew -> crewState.isAvailable
+            // The groups the person is in (only with the "groups" feature): who sees them by name.
+            TileKind.Group -> groupsState.joined.isNotEmpty()
+            TileKind.Go -> outOnGo || casualState.isAvailable
+            // With groups, Create makes a group, which needs "create-groups". Read from the account's features
+            // (as the server last said) so it doesn't flash up before the groups list loads.
+            TileKind.Create -> groupsState.canCreate && groups.canCreate
+            else -> true
+        }
+    }
+
+    // Every tile on one grid in one scroll, floating to the top, with any error under them. Kept inside the system
+    // bars (the map screens allow for the bars themselves).
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                crew.refresh()
+                casual.refresh()
+                groups.refresh()
+                events.refreshNow()
+                refreshing = false
+            }
+        },
         modifier = Modifier
             .fillMaxSize()
             .background(animatedScreenColor())
             .safeDrawingPadding(),
     ) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                scope.launch {
-                    refreshing = true
-                    crew.refresh()
-                    casual.refresh()
-                    groups.refresh()
-                    events.refreshNow()
-                    refreshing = false
-                }
-            },
-            modifier = Modifier.weight(1f),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, top = 8.dp, end = 24.dp),
-            ) {
-                AppHeader(onAccountClick = { showAccount = true }, onSettingsClick = { showSettings = true })
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Hidden entirely until the server says it has crew (see CrewRow).
-                if (crewState.isAvailable) {
-                    CrewRow(state = crewState, onClick = { crewStage = CrewStage.List })
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                // Hidden until the server has casual for this account, and when there is no crew to be out.
-                if (casualState.isAvailable && crewState.members.isNotEmpty()) {
-                    crewOutLine(casualState.crewOut)?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                groupsState.error?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = it, color = MaterialTheme.colorScheme.error)
-                }
-
-                when (state) {
-                    is SessionUiState.Loading -> {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        CircularProgressIndicator()
-                    }
-                    is SessionUiState.Error -> {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = state.message,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    SessionUiState.Idle -> Unit
-                }
-            }
-        }
-
         Column(
-            modifier = Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // The groups the person is in (only with the "groups" feature), right above Go: who sees them by name.
-            if (groupsState.joined.isNotEmpty()) {
-                GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
-            }
-            if (outOnGo) {
-                EventSignButton(
-                    eyebrow = "You're out",
-                    title = "Back to the map",
-                    subtitle = "Tracking carries on while you're here",
-                    onClick = onBackToMap,
-                )
-            } else if (casualState.isAvailable) {
-                HoldSignButton(
-                    title = "Go",
-                    subtitle = "Hold to start",
-                    onComplete = { showBeforeYouGo = true },
-                )
-            }
-            // Only when the server has events for this account (the "events" feature): the runs people
-            // nearby can join, or the placeholder while there's no position to look near.
-            eventsState.joinable.forEach { event ->
-                EventSignButton(
-                    eyebrow = if (event.needsCode == true) "${event.eyebrow} · Code needed" else event.eyebrow,
-                    title = event.title,
-                    subtitle = event.subtitle,
-                    organiser = event.organiser,
-                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                    icon = SignIcon.Enter,
-                    onClick = {
-                        joinAttempted = false
-                        nearbyCandidate = event
-                    },
-                )
-            }
-            if (eventsState.joinable.isEmpty()) {
-                eventsState.events.firstOrNull()?.let { event ->
-                    EventSignButton(
-                        eyebrow = event.eyebrow,
-                        title = event.title,
-                        subtitle = event.subtitle,
-                        onClick = {},
+            StartTileGrid(tiles, Modifier.fillMaxWidth()) { tile ->
+                when (tile.kind) {
+                    TileKind.Wordmark -> Wordmark()
+                    TileKind.News -> IconTile("What's new", onClick = {}) { Sparkle(it) }
+                    TileKind.Help -> IconTile("Help", onClick = { showHelp = true }) { ink ->
+                        Text("?", color = ink, style = TextStyle(fontFamily = SignFontFamily, fontSize = 26.sp))
+                    }
+                    TileKind.Account -> IconTile("Account", onClick = { showAccount = true }) { ink ->
+                        if (account.displayName.isBlank()) {
+                            Icon(Icons.Outlined.Person, contentDescription = null, tint = ink)
+                        } else {
+                            AccountDot(account.displayName)
+                        }
+                    }
+                    // App preferences; the same sheet as the gear on the map rail.
+                    TileKind.Settings -> IconTile("Settings", onClick = { showSettings = true }) { ink ->
+                        Icon(Icons.Outlined.Settings, contentDescription = null, tint = ink)
+                    }
+                    TileKind.Crew -> CrewRow(state = crewState, onClick = { crewStage = CrewStage.List })
+                    TileKind.Group ->
+                        GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
+                    TileKind.Go -> if (outOnGo) {
+                        EventSignButton(
+                            eyebrow = "You're out",
+                            title = "Back to the map",
+                            subtitle = "Tracking carries on while you're here",
+                            onClick = onBackToMap,
+                        )
+                    } else {
+                        HoldSignButton(
+                            title = "Go",
+                            subtitle = "Hold to start",
+                            crewOut = if (casualState.isAvailable) casualState.crewOut ?: 0 else 0,
+                            onComplete = { showBeforeYouGo = true },
+                        )
+                    }
+                    TileKind.Event -> {
+                        val event = nearby[tile.index]
+                        val joinable = event.sessionId != null
+                        EventSignButton(
+                            eyebrow = if (event.needsCode == true) "${event.eyebrow} · Code needed" else event.eyebrow,
+                            title = event.title,
+                            subtitle = event.subtitle,
+                            organiser = event.organiser,
+                            // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+                            icon = if (joinable) SignIcon.Enter else SignIcon.Chevrons,
+                            onClick = {
+                                if (joinable) {
+                                    joinAttempted = false
+                                    nearbyCandidate = event
+                                }
+                            },
+                        )
+                    }
+                    TileKind.Join -> SignTile(
+                        title = "Join",
+                        subtitle = "Invite code",
+                        spokenSubtitle = "Enter an invite code",
+                        icon = SignIcon.Enter,
+                        enabled = state !is SessionUiState.Loading,
+                        onClick = { showJoinDialog = true },
+                    )
+                    TileKind.Create -> SignTile(
+                        title = "Create",
+                        subtitle = "New run",
+                        spokenSubtitle = "Set up a new run for others",
+                        icon = SignIcon.Plus,
+                        enabled = state !is SessionUiState.Loading,
+                        onClick = { showCreateDialog = true },
                     )
                 }
             }
-            SignButton(
-                title = "Join",
-                subtitle = "Enter an invite code",
-                icon = SignIcon.Enter,
-                enabled = state !is SessionUiState.Loading,
-                onClick = { showJoinDialog = true },
-            )
-            // With groups, Create makes a group, which needs "create-groups". Read from the account's features
-            // (as the server last said) so it doesn't flash up before the groups list loads.
-            if (groupsState.canCreate && groups.canCreate) {
-                SignButton(
-                    title = "Create",
-                    subtitle = "Set up a new run for others",
-                    icon = SignIcon.Plus,
-                    enabled = state !is SessionUiState.Loading,
-                    onClick = { showCreateDialog = true },
-                )
+
+            groupsState.error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
+            when (state) {
+                is SessionUiState.Loading -> CircularProgressIndicator()
+                is SessionUiState.Error -> Text(text = state.message, color = MaterialTheme.colorScheme.error)
+                SessionUiState.Idle -> Unit
             }
         }
     }
+
+    if (showHelp) HelpSheet(onDismiss = { showHelp = false })
 
     val openGroup = groupsState.joined.firstOrNull { it.sessionId == openGroupId }
     LaunchedEffect(openGroupId, openGroup == null) {
@@ -492,82 +490,42 @@ fun SessionScreen(
     }
 }
 
-private val HeaderIconSize = 34.dp
-private val HeaderButtonSize = 44.dp
-
-/** App wordmark + badge + version line, with account/settings/help icon buttons — matches the iOS header
- *  shown atop every no-session-screen state (media-files/Simulator Screenshot ... 16.19.49.png).
- *  The version line is [BuildConfig.VERSION_NAME] and the server palette's name (the release name), as on iOS;
- *  no build number or commit. */
+/** The wordmark and, under it, [BuildConfig.VERSION_NAME] with the server palette's name (the release name), as on
+ *  iOS; no build number or commit. No background. */
 @Composable
-private fun AppHeader(onAccountClick: () -> Unit, onSettingsClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "dot", style = MaterialTheme.typography.headlineLarge)
-                // The dot is the Go colour with the initials in the Sign background colour, when the server has a palette.
-                val palette = AppliedSignColors.palette
-                val dotColor by animateColorAsState(
-                    palette?.goBg ?: MaterialTheme.colorScheme.primary, tween(PALETTE_FADE_MILLIS), label = "dot",
-                )
-                val initialsColor by animateColorAsState(
-                    palette?.altBg ?: MaterialTheme.colorScheme.onPrimary, tween(PALETTE_FADE_MILLIS), label = "initials",
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .size(32.dp)
-                        .background(dotColor, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "DW",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = initialsColor,
-                    )
-                }
-                Text(text = "watchr", style = MaterialTheme.typography.headlineLarge)
-            }
-            Text(
-                // The version and the palette's name, which is the release name for now. No build number.
-                text = listOfNotNull("v${BuildConfig.VERSION_NAME}", AppliedSignColors.palette?.name).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun Wordmark() {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "dot", maxLines = 1, softWrap = false, style = MaterialTheme.typography.headlineLarge)
+            // The dot is the Go colour with the initials in the Sign background colour, when the server has a palette.
+            val palette = AppliedSignColors.palette
+            val dotColor by animateColorAsState(
+                palette?.goBg ?: MaterialTheme.colorScheme.primary, tween(PALETTE_FADE_MILLIS), label = "dot",
             )
+            val initialsColor by animateColorAsState(
+                palette?.altBg ?: MaterialTheme.colorScheme.onPrimary, tween(PALETTE_FADE_MILLIS), label = "initials",
+            )
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(32.dp)
+                    .background(dotColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "DW",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = initialsColor,
+                )
+            }
+            Text(text = "watchr", maxLines = 1, softWrap = false, style = MaterialTheme.typography.headlineLarge)
         }
-        // iOS draws these as ~28pt (.title) primary-colored glyphs. Material's circle glyphs only fill
-        // about 20/24 of their box, so the box must be ~34dp for the visible circle to be ~28dp.
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(onClick = onAccountClick, modifier = Modifier.size(HeaderButtonSize)) {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = "Account",
-                    modifier = Modifier.size(HeaderIconSize),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            // App preferences; the same sheet as the gear on the map rail.
-            IconButton(onClick = onSettingsClick, modifier = Modifier.size(HeaderButtonSize)) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Settings",
-                    modifier = Modifier.size(HeaderIconSize),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            IconButton(onClick = {}, modifier = Modifier.size(HeaderButtonSize)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                    contentDescription = "Help",
-                    modifier = Modifier.size(HeaderIconSize),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-        }
+        Text(
+            // The version and the palette's name, which is the release name for now. No build number.
+            text = listOfNotNull("v${BuildConfig.VERSION_NAME}", AppliedSignColors.palette?.name).joinToString(" · "),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

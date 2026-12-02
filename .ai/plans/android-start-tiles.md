@@ -1,0 +1,63 @@
+# Android start screen tiles
+
+Bring the iOS start screen tiles to Android in four PRs. Written 2026-12-02 so any chat can continue from here.
+
+## Read first
+- `.ai/plans/whats-new.md`, "Tile library": every tile, its starting spot and its sizes. This is the spec.
+- `.ai/mockups/tile-library.html`: a drawing of every size. Open it in a browser.
+- iOS code to copy, all in `ios/DotWatcher/DotWatcher/`: `TileLibrary.swift` (rules), `StartTiles.swift` (grid, small
+  tiles, edit mode), `LandingSigns.swift` (signs), `CrewViews.swift` (`CrewTile`), `ContentView.swift` (puts it together).
+- iOS PR #463 (nearby tiles fit their two rows) was still open on 2026-12-02. Follow it for the nearby tile's look.
+
+Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
+- `ui/start/`: the grid, the tile rules and the small tiles (new in PR 1)
+- `ui/session/SessionScreen.kt`: the start screen
+- `ui/landing/SignButton.kt`: Go, Join, Create and nearby signs
+- `ui/crew/CrewRow.kt`: crew; `ui/groups/GroupCards.kt`: group sign
+
+## Working rules
+- Branch from `staging`; PRs go into `staging`. No git worktrees. Commit only when the owner asks.
+- Don't change the Android version number by hand.
+- The Android SDK is not on the owner's Mac (gone since about 2026-11-24). CI (`android-gradle.yml`) builds the debug
+  app on each pull request. It does not run unit tests.
+
+## PRs
+
+### 1. Grid (branch `android-start-tiles`)
+- [x] One 6-wide grid with 8dp gaps, in one scroll, in the iOS starting layout (`StartTileGrid`).
+- [x] Tiles that aren't showing close up their rows; extra nearby runs push down what's under them (`shownTiles`, with
+      unit tests).
+- [x] Help, Account and Settings as 1x1 tiles, replacing the header icons. What's new for testers (`tile-edit`); it
+      does nothing yet.
+- [x] Help opens a help sheet (`res/raw/help.md`, adapted from iOS's `Help.md`).
+- [x] Go fills 6x3 and shows how many crew are out. Join and Create side by side at 3x2.
+- [x] The group sign is a tile above Go, shown only while you're in a group.
+- [ ] CI build passes.
+- [ ] Looked at on a phone: Go's hold inside the scroll, pull to refresh, large text, a narrow phone.
+
+### 2. Sizes
+- [ ] Small tiles at 2x2 (icon, title, line).
+- [ ] Go at 2x2, 4x2 and 6x2. The sand bar is only on 6x3.
+- [ ] "Back to the map" at 2x2: the return arrow only.
+- [ ] Crew in the small tiles' look at 6x1, 2x2 and 4x2, with both badges. PR 1 still uses the old grey row.
+- [ ] Join and Create at 1x1 (icon only) and 2x2 (smaller sign).
+- [ ] Nearby at 4x2 (no line under the title). At 6x2 it must fit two rows.
+
+### 3. Layout rules
+- [ ] Port the rest of `TileLibrary.swift`: sizes per tile, `settle`, `move`, `cycleSize`, checking a saved layout.
+- [ ] Save the layout on the phone as `{ id, x, y, w, h }`, format version 2 as on iOS. No old layouts to convert.
+- [ ] Unit tests for moving, resizing and loading a bad layout. Add a test step to `android-gradle.yml`.
+
+### 4. Edit mode (testers only, `tile-edit`)
+- [ ] Enter by holding any tile except Go, or from Settings ("Edit start screen").
+- [ ] Tap selects; a round handle steps through sizes; drag moves; Reset and Done in a bar.
+- [ ] Dashed grid squares behind the tiles, two spare rows at the bottom, solid backing behind faded tiles.
+- [ ] TalkBack actions for select and change size.
+
+## Things to know
+- Account features are already read: `repository.hasFeature("tile-edit")`. The note in `whats-new.md` saying they need
+  adding back is out of date.
+- Don't use intrinsic heights in the grid. The sign titles use `BoxWithConstraints`, which crashes when asked for one.
+  The grid measures each tile once, with its squares as the smallest height it may be.
+- So a tile must fill its smallest height: put the background on its outermost element and use `Arrangement` for
+  spacing. `weight` would squash the content.
