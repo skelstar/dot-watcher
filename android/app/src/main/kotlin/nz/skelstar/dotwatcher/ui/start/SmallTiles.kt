@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,36 +39,81 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nz.skelstar.dotwatcher.R
+import nz.skelstar.dotwatcher.ui.landing.FittedSignLine
 import nz.skelstar.dotwatcher.ui.landing.contrastRatio
+import nz.skelstar.dotwatcher.ui.theme.SignColors
 import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
+import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
 import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
 
-/** A 1x1 tile: an icon on a slightly darker cream than Join and Create, no frame. [label] is what TalkBack says. */
+/** The small tiles' colour: a shade darker than Join and Create, so it reads as a different kind of tile. */
+internal fun SignColors.smallTileBg(): Color = altFg.copy(alpha = 0.08f).compositeOver(altBg)
+
+/** A small tile: at 1x1 an icon only; [large] (2x2) puts the icon in the corner with [label] and [line] along the
+ *  bottom. No frame. TalkBack says [label]. */
 @Composable
-fun IconTile(label: String, onClick: () -> Unit, icon: @Composable (ink: Color) -> Unit) {
+fun IconTile(
+    label: String,
+    onClick: () -> Unit,
+    line: String = "",
+    large: Boolean = false,
+    icon: @Composable (ink: Color) -> Unit,
+) {
     val colors = animatedSignColors()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.altBg)
-            .background(colors.altFg.copy(alpha = 0.08f))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.clearAndSetSemantics { }) { icon(colors.altFg) }
+    val tile = Modifier
+        .fillMaxWidth()
+        .background(colors.smallTileBg())
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }
+    if (large) {
+        Column(tile.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.clearAndSetSemantics { }) { icon(colors.altFg) }
+            Column(Modifier.padding(top = 4.dp).clearAndSetSemantics { }) {
+                FittedSignLine(label, colors.altFg, size = 20, minimum = 12)
+                FittedSignLine(line, colors.altFg, size = 12, minimum = 8)
+            }
+        }
+    } else {
+        Box(tile, contentAlignment = Alignment.Center) {
+            Box(Modifier.clearAndSetSemantics { }) { icon(colors.altFg) }
+        }
     }
 }
 
-/** The account's initials on the palette's accent, white where that stands out by at least 3:1. */
+/** A count on a tile's corner, ringed in the screen's colour. The tile says the count itself, so this is silent. */
+@Composable
+fun TileBadge(count: Int, fill: Color, ink: Color) {
+    Box(
+        modifier = Modifier
+            .clearAndSetSemantics { }
+            .background(animatedScreenColor(), CircleShape)
+            .padding(2.dp)
+            .background(fill, CircleShape)
+            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "$count",
+            color = ink,
+            maxLines = 1,
+            style = TextStyle(fontFamily = UiFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+        )
+    }
+}
+
+/** Initials or a count on the accent: white where that stands out by at least 3:1, else the palette's accent ink. */
+internal fun SignColors.accentDotInk(): Color =
+    if (contrastRatio(Color.White, accent) >= 3f) Color.White else accentInk
+
+/** The account's initials on the palette's accent. */
 @Composable
 fun AccountDot(initials: String) {
     val colors = animatedSignColors()
-    val ink = if (contrastRatio(Color.White, colors.accent) >= 3f) Color.White else colors.accentInk
     Box(Modifier.size(38.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
         Text(
             text = initials.trim().take(2).uppercase(),
-            color = ink,
+            color = colors.accentDotInk(),
             maxLines = 1,
             style = TextStyle(fontFamily = UiFontFamily, fontSize = 13.sp, fontWeight = FontWeight.Bold),
         )

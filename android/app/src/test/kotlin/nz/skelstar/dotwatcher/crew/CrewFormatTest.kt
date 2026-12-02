@@ -106,4 +106,18 @@ class CrewFormatTest {
         assertFalse(isValidNickname("two\nlines"))
         assertFalse(isValidNickname("tab\there"))
     }
+
+    @Test fun `the crew tile's line`() {
+        assertEquals("Add people", crewTileLine(0, 0, wide = false))
+        assertEquals("2 of 5 out", crewTileLine(5, 2, wide = false))
+        assertEquals("1 of your crew is out", crewTileLine(5, 1, wide = true))
+        assertEquals("Nobody out right now", crewTileLine(5, 0, wide = true))
+        assertEquals("5 people", crewTileLine(5, 0, wide = false))
+        assertEquals("1 person", crewTileLine(1, null, wide = true))
+    }
+
+    @Test fun `what TalkBack says for the crew tile`() {
+        assertEquals("Your crew, add people that you know", crewTileLabel(0, 0, emptyList()))
+        assertEquals("Your crew, 5 people, 2 out, 1 invite waiting", crewTileLabel(5, 2, listOf("1 invite waiting")))
+    }
 }

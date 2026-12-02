@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect as GeometryRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -81,6 +82,9 @@ import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
 private val BarHeight = 12.dp
 private val FrameWidth = 2.dp
 
+/** How much of Join or Create fits its tile: the icon alone (1x1), everything smaller (2x2), or the full sign. */
+enum class SignTileSize { IconOnly, Small, Regular }
+
 /**
  * The cream, framed sign (Join, Create) on the start screen's grid: the icon in the top corner, the title and a short
  * line under it along the bottom. TalkBack reads [spokenSubtitle], the longer line. Matches iOS's `SignTile`.
@@ -94,47 +98,85 @@ fun SignTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    size: SignTileSize = SignTileSize.Regular,
 ) {
     val colors = animatedSignColors()
-    val base = LocalTextStyle.current
-    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
+    val small = size == SignTileSize.Small
+    val frame = modifier
+        .fillMaxWidth()
+        .background(colors.altBg)
+        .border(FrameWidth, colors.altFg, RectangleShape)
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    if (size == SignTileSize.IconOnly) {
+        Box(frame.semantics { contentDescription = "$title. $spokenSubtitle" }, contentAlignment = Alignment.Center) {
+            SignGlyph(icon, colors.altFg, 22.dp)
+        }
+        return
+    }
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.altBg)
-            .border(FrameWidth, colors.altFg, RectangleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = frame.padding(horizontal = if (small) 10.dp else 14.dp, vertical = if (small) 8.dp else 10.dp),
         // The grid gives the smallest height; SpaceBetween spreads the rest without squashing the text.
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Canvas(Modifier.align(Alignment.End).size(width = 22.dp * (icon.boxWidth / IconBoxHeight), height = 22.dp)) {
-            drawSignIcon(icon, colors.altFg, mirrored)
-        }
-        Column(Modifier.padding(top = 6.dp).clearAndSetSemantics { contentDescription = "$title. $spokenSubtitle" }) {
-            FittedSignTitle(
-                title = title,
-                color = colors.altFg,
-                style = base.merge(
-                    TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = 26.sp, lineHeight = 27.3.sp),
-                ),
+        SignGlyph(icon, colors.altFg, if (small) 18.dp else 22.dp, Modifier.align(Alignment.End))
+        Column(
+            Modifier
+                .padding(top = if (small) 4.dp else 6.dp)
+                .clearAndSetSemantics { contentDescription = "$title. $spokenSubtitle" },
+        ) {
+            FittedSignLine(
+                title.lowercase(), colors.altFg, size = if (small) 20 else 26,
+                minimum = if (small) 14 else SignTitleMinimumSize,
             )
-            Text(
-                text = subtitle,
-                color = colors.altFg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = base.merge(
-                    TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp),
-                ),
+            FittedSignLine(
+                subtitle, colors.altFg, size = if (small) 11 else 13, minimum = if (small) 7 else 13,
                 modifier = Modifier.padding(top = SubtitleGap),
             )
         }
     }
 }
 
+/** A sign's icon on its own, [height] tall. */
+@Composable
+private fun SignGlyph(icon: SignIcon, ink: Color, height: Dp, modifier: Modifier = Modifier) {
+    val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
+    Canvas(modifier.size(width = height * (icon.boxWidth / IconBoxHeight), height = height)) {
+        drawSignIcon(icon, ink, mirrored)
+    }
+}
+
+/** One line in the signs' font, shrunk from [size] towards [minimum] to fit, then cut with "…". */
+@Composable
+internal fun FittedSignLine(text: String, color: Color, size: Int, minimum: Int, modifier: Modifier = Modifier) {
+    val style = LocalTextStyle.current.merge(
+        TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = size.sp),
+    )
+    FittedSignTitle(text, color, style, modifier, minimum, shown = text, lineHeightScale = 1.25f)
+}
+
 /**
- * The Go sign, filling its tile (6x3), with a sand bar across the top. Held rather than tapped, as the round Go button
+ * "Back to the map" when Go's tile is 2x2: the orange sign with its bar and only the return arrow. TalkBack reads the
+ * words.
+ */
+@Composable
+fun BackToMapIconTile(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = animatedSignColors()
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.accent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "You're out. Back to the map. Tracking carries on while you're here" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(BarHeight).background(colors.accentInk))
+        SignGlyph(SignIcon.Back, colors.accentInk, 34.dp, Modifier.padding(top = BarHeight))
+    }
+}
+
+/**
+ * The Go sign, filling its tile, with a sand bar across the top when [showsBar] (6x3 only). [compact] (2x2) is the
+ * title and chevrons, smaller; TalkBack still reads [subtitle]. Held rather than tapped, as the round Go button
  * was: a lighter fill sweeps across while it is pressed and [onComplete] runs when full, so a pocket can't start
  * tracking. TalkBack gets a long-press action. [crewOut] is how many of your crew are out, as the group icon and a
  * number in the top corner; 0 hides it.
@@ -146,6 +188,8 @@ fun HoldSignButton(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
     crewOut: Int = 0,
+    showsBar: Boolean = true,
+    compact: Boolean = false,
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -172,23 +216,37 @@ fun HoldSignButton(
         propagateMinConstraints = true,
     ) {
         // The bar at the top and the sign along the bottom of whatever height the grid gives.
-        Column(verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.fillMaxWidth().height(GoBarHeight).background(colors.goBar))
-            SignContent(
-                title = title,
-                subtitle = subtitle,
-                titleSize = 44,
-                icon = SignIcon.Chevrons,
-                ink = colors.goFg,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-                nudging = !held,
-            )
+        Column(verticalArrangement = if (showsBar) Arrangement.SpaceBetween else Arrangement.Bottom) {
+            if (showsBar) Box(Modifier.fillMaxWidth().height(GoBarHeight).background(colors.goBar))
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FittedSignLine(title.lowercase(), colors.goFg, size = 28, minimum = 14, Modifier.weight(1f))
+                    SignGlyph(
+                        SignIcon.Chevrons, colors.goFg, 25.dp,
+                        if (!held && animationsEnabled()) Modifier.nudge() else Modifier,
+                    )
+                }
+            } else {
+                SignContent(
+                    title = title,
+                    subtitle = subtitle,
+                    titleSize = 44,
+                    icon = SignIcon.Chevrons,
+                    ink = colors.goFg,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+                    nudging = !held,
+                )
+            }
         }
         if (crewOut > 0) {
             // White where it stands out from Go's colour, else Go's own ink, so a pale palette still reads.
             val ink = if (contrastRatio(Color.White, colors.goBg) >= 3f) Color.White else colors.goFg
             Row(
-                modifier = Modifier.padding(top = GoBarHeight + 10.dp, end = 12.dp).clearAndSetSemantics { },
+                modifier = Modifier.padding(top = if (showsBar) GoBarHeight + 10.dp else 10.dp, end = 12.dp).clearAndSetSemantics { },
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.Top,
             ) {
@@ -226,13 +284,18 @@ fun EventSignButton(
     nudging: Boolean = false,
     /** The chevrons by default; [SignIcon.Enter] (the Join sign's arrow into a door) on a run or group to join. */
     icon: SignIcon = SignIcon.Chevrons,
+    /** False at 4x2: no line under the title, so it fits its two rows. TalkBack still reads [subtitle]. */
+    showsSubtitle: Boolean = true,
 ) {
     val colors = animatedSignColors()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.accent)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (!showsSubtitle) contentDescription = "$eyebrow. $title. $subtitle" },
+        // With the empty box at the end, this centres the sign under the bar.
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.fillMaxWidth().height(BarHeight).background(colors.accentInk))
         SignContent(
@@ -241,11 +304,15 @@ fun EventSignButton(
             titleSize = 28,
             icon = icon,
             ink = colors.accentInk,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                .then(if (showsSubtitle) Modifier else Modifier.clearAndSetSemantics { }),
             eyebrow = eyebrow,
             nudging = nudging,
             organiser = organiser?.let { name -> @Composable { OrganiserDot(name, colors) } },
+            showsSubtitle = showsSubtitle,
+            subtitleMaxLines = 1,
         )
+        Box(Modifier)
     }
 }
 
@@ -279,9 +346,10 @@ internal fun contrastRatio(a: Color, b: Color): Float {
 
 /**
  * The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
- * chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
+ * chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one, a return arrow for
+ * "Back to the map" at 2x2.
  */
-enum class SignIcon { Chevrons, Enter, Plus }
+enum class SignIcon { Chevrons, Enter, Plus, Back }
 
 /** The drawings are 56 units tall; chevrons are 40 wide, the others square. */
 private const val IconBoxHeight = 56f
@@ -319,6 +387,17 @@ private fun DrawScope.drawSignIcon(icon: SignIcon, color: Color, mirrored: Boole
                 line(28f, s, 28f, 56 - s)
                 line(s, 28f, 56 - s, 28f)
             }
+            SignIcon.Back -> {
+                // The arrowhead, then the shaft running right and curving round and back under itself.
+                line(15f, 8f, s, 19.75f, 15f, 31.5f)
+                val shaft = Path().apply {
+                    moveTo(s * unit, 19.75f * unit)
+                    lineTo(36f * unit, 19.75f * unit)
+                    arcTo(GeometryRect(19.5f * unit, 19.75f * unit, 52.5f * unit, 52.75f * unit), -90f, 180f, false)
+                    lineTo(18f * unit, 52.75f * unit)
+                }
+                drawPath(shaft, color, style = stroke)
+            }
         }
     }
 }
@@ -334,6 +413,8 @@ private fun SignContent(
     eyebrow: String? = null,
     nudging: Boolean = false,
     organiser: (@Composable () -> Unit)? = null,
+    showsSubtitle: Boolean = true,
+    subtitleMaxLines: Int = Int.MAX_VALUE,
 ) {
     val base = LocalTextStyle.current
     val eyebrowStyle = base.merge(
@@ -350,7 +431,7 @@ private fun SignContent(
     val subtitleStyle = base.merge(
         TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp),
     )
-    val placement = iconPlacement(icon.scale, eyebrow?.uppercase(), eyebrowStyle, title, titleStyle, subtitle, subtitleStyle)
+    val placement = iconPlacement(icon.scale, eyebrow?.uppercase(), eyebrowStyle, title, titleStyle, subtitle.takeIf { showsSubtitle }, subtitleStyle)
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
 
     Box(modifier = modifier, contentAlignment = Alignment.TopStart) {
@@ -358,7 +439,9 @@ private fun SignContent(
             Column(modifier = Modifier.weight(1f)) {
                 eyebrow?.let { Text(text = it.uppercase(), color = ink, style = eyebrowStyle) }
                 FittedSignTitle(title = title, color = ink, style = titleStyle)
-                if (organiser != null) {
+                if (!showsSubtitle) {
+                    Unit
+                } else if (organiser != null) {
                     Row(
                         modifier = Modifier
                             .padding(top = SubtitleGap)
@@ -374,6 +457,8 @@ private fun SignContent(
                         text = subtitle,
                         color = ink,
                         style = subtitleStyle,
+                        maxLines = subtitleMaxLines,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = SubtitleGap),
                     )
                 }
@@ -403,11 +488,15 @@ internal data class TitleStep(val size: Int, val tight: Boolean, val cut: Boolea
  * [fits] on one line. If none does, the smallest step, cut with "…". A title already at or below the minimum keeps
  * its size and is only cut. Go, Join and Create always fit at their own size.
  */
-internal fun chooseTitleStep(baseSize: Int, fits: (TitleStep) -> Boolean): TitleStep {
-    val steps = if (baseSize <= SignTitleMinimumSize) {
+internal fun chooseTitleStep(
+    baseSize: Int,
+    minimum: Int = SignTitleMinimumSize,
+    fits: (TitleStep) -> Boolean,
+): TitleStep {
+    val steps = if (baseSize <= minimum) {
         listOf(TitleStep(baseSize, tight = false))
     } else {
-        (baseSize downTo SignTitleMinimumSize step 2).map { TitleStep(it, tight = it == SignTitleMinimumSize) }
+        (baseSize downTo minimum step 2).map { TitleStep(it, tight = it == minimum) }
     }
     return steps.firstOrNull(fits) ?: steps.last().copy(cut = true)
 }
@@ -418,19 +507,26 @@ internal fun chooseTitleStep(baseSize: Int, fits: (TitleStep) -> Boolean): Title
  * TalkBack doesn't read it lowercased or cut.
  */
 @Composable
-private fun FittedSignTitle(title: String, color: Color, style: TextStyle) {
-    val shown = title.lowercase()
+private fun FittedSignTitle(
+    title: String,
+    color: Color,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    minimum: Int = SignTitleMinimumSize,
+    shown: String = title.lowercase(),
+    lineHeightScale: Float = 1.05f,
+) {
     val measurer = rememberTextMeasurer()
     val baseSize = style.fontSize.value.toInt()
     fun styleFor(step: TitleStep) = style.copy(
         fontSize = step.size.sp,
-        lineHeight = (step.size * 1.05f).sp,
+        lineHeight = (step.size * lineHeightScale).sp,
         letterSpacing = if (step.tight) (-0.02).em else style.letterSpacing,
     )
-    BoxWithConstraints(Modifier.clearAndSetSemantics { contentDescription = title }) {
+    BoxWithConstraints(modifier.clearAndSetSemantics { contentDescription = title }) {
         val room = constraints.maxWidth
-        val step = remember(shown, baseSize, room, style) {
-            chooseTitleStep(baseSize) { candidate ->
+        val step = remember(shown, baseSize, minimum, room, style) {
+            chooseTitleStep(baseSize, minimum) { candidate ->
                 measurer.measure(shown, styleFor(candidate), maxLines = 1, softWrap = false).size.width <= room
             }
         }
@@ -449,7 +545,7 @@ private class IconPlacement(val top: Dp, val height: Dp)
 
 /**
  * Where a sign's icon goes: [scale] of the height from the top of the title's capitals to the baseline
- * of the line under it, centred on that span. Measured from the text's own layout, from the top of the text.
+ * of the line under it (the title's own when there is none), centred on that span. Measured from the text's own layout, from the top of the text.
  */
 @Composable
 private fun iconPlacement(
@@ -458,7 +554,7 @@ private fun iconPlacement(
     eyebrowStyle: TextStyle,
     title: String,
     titleStyle: TextStyle,
-    subtitle: String,
+    subtitle: String?,
     subtitleStyle: TextStyle,
 ): IconPlacement {
     val measurer = rememberTextMeasurer()
@@ -468,7 +564,7 @@ private fun iconPlacement(
         with(density) {
             val titleTop = eyebrow?.let { measurer.measure(it, eyebrowStyle).size.height.toFloat() } ?: 0f
             val titleLayout = measurer.measure(title, titleStyle)
-            val subtitleLayout = measurer.measure(subtitle, subtitleStyle)
+            val subtitleLayout = subtitle?.let { measurer.measure(it, subtitleStyle, maxLines = 1) }
             val typeface = fontResolver.resolve(SignFontFamily, FontWeight.Normal).value as? Typeface
             val bounds = Rect()
             Paint().apply {
@@ -477,8 +573,12 @@ private fun iconPlacement(
             }.getTextBounds("H", 0, 1, bounds)
             val capHeight = -bounds.top.toFloat()
             val capTop = titleTop + titleLayout.firstBaseline - capHeight
-            val subtitleBaseline = titleTop + titleLayout.size.height + SubtitleGap.toPx() + subtitleLayout.firstBaseline
-            val span = subtitleBaseline - capTop
+            val lastBaseline = if (subtitleLayout == null) {
+                titleTop + titleLayout.firstBaseline
+            } else {
+                titleTop + titleLayout.size.height + SubtitleGap.toPx() + subtitleLayout.firstBaseline
+            }
+            val span = lastBaseline - capTop
             val height = span * scale
             IconPlacement(top = (capTop + (span - height) / 2).toDp(), height = height.toDp())
         }

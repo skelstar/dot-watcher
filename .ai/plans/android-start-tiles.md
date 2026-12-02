@@ -13,7 +13,7 @@ Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
 - `ui/start/`: the grid, the tile rules and the small tiles (new in PR 1)
 - `ui/session/SessionScreen.kt`: the start screen
 - `ui/landing/SignButton.kt`: Go, Join, Create and nearby signs
-- `ui/crew/CrewRow.kt`: crew; `ui/groups/GroupCards.kt`: group sign
+- `ui/crew/CrewTile.kt`: crew; `ui/groups/GroupCards.kt`: group sign
 
 ## Working rules
 - Branch from `staging`; PRs go into `staging`. No git worktrees. Commit only when the owner asks.
@@ -32,16 +32,18 @@ Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
 - [x] Help opens a help sheet (`res/raw/help.md`, adapted from iOS's `Help.md`).
 - [x] Go fills 6x3 and shows how many crew are out. Join and Create side by side at 3x2.
 - [x] The group sign is a tile above Go, shown only while you're in a group.
-- [ ] CI build passes.
+- [x] CI build passes (PR #464).
 - [ ] Looked at on a phone: Go's hold inside the scroll, pull to refresh, large text, a narrow phone.
 
-### 2. Sizes
-- [ ] Small tiles at 2x2 (icon, title, line).
-- [ ] Go at 2x2, 4x2 and 6x2. The sand bar is only on 6x3.
-- [ ] "Back to the map" at 2x2: the return arrow only.
-- [ ] Crew in the small tiles' look at 6x1, 2x2 and 4x2, with both badges. PR 1 still uses the old grey row.
-- [ ] Join and Create at 1x1 (icon only) and 2x2 (smaller sign).
-- [ ] Nearby at 4x2 (no line under the title). At 6x2 it must fit two rows.
+### 2. Sizes (branch `android-tile-sizes`, on top of PR 1)
+- [x] Small tiles at 2x2 (icon, title, line).
+- [x] Go at 2x2, 4x2 and 6x2. The sand bar is only on 6x3.
+- [x] "Back to the map" at 2x2: the return arrow only.
+- [x] Crew in the small tiles' look at 6x1, 2x2 and 4x2, with both badges.
+- [x] Join and Create at 1x1 (icon only) and 2x2 (smaller sign).
+- [x] Nearby at 4x2 (no line under the title). At 6x2 it must fit two rows.
+- [ ] CI build passes.
+- [ ] Looked at on a phone. Until PR 4, only the starting sizes can be seen: Crew 6x1 and nearby 6x2 are the changes.
 
 ### 3. Layout rules
 - [ ] Port the rest of `TileLibrary.swift`: sizes per tile, `settle`, `move`, `cycleSize`, checking a saved layout.
