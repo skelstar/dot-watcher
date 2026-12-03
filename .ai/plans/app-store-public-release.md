@@ -20,34 +20,40 @@ CI checks the builds and tests. Tick boxes as work lands: `- [ ]` → `- [x]`.
 6. Prepare the store page.
 7. Submit and release.
 
-Steps 1 to 4 can be separate PRs. Answer the **Before building** questions first.
+Steps 1 to 4 can be separate PRs.
 
-## Open questions
+## Decisions (Sean, 4 December 2026)
 
-### Before building
+1. Watchers can turn a trail on, separately for each runner.
+2. Session positions are kept for 7 days.
+3. Sean exports old races first, if needed.
+4. Admin replay stays.
+5. Only admins can download recordings.
+6. These open to everyone: `groups`, `create-groups`, `crew`, `casual`, `events`.
+7. Delete the checks and settings for those five from the code.
+8. Anyone can create a group, one at a time. The server already enforces one active session per organiser.
+9. Add a way to report someone.
 
-| # | Question | Suggestion |
-|---|---|---|
-| 1 | Should watchers see a trail behind each dot? | No trail in this release |
-| 2 | How long do we keep session positions? | 7 days, like Go runs |
-| 3 | Are any old races worth saving before we delete? | Export those first |
-| 4 | Does admin replay stay? | Yes, and the privacy policy says so |
-| 5 | Can signed-in session members still download recordings? | No, admin only |
-| 6 | Which blocks go? See step 3 | `groups`, `create-groups` and `tile-edit` |
-| 7 | Turn features on in settings, or delete the checks from the code? | Settings now, delete checks later |
-| 8 | Can anyone create a group? | Yes, with a limit per person |
-| 9 | Do we need a way to report someone? | Yes, an email link is enough for now |
+`events` means finding, joining and hosting runs near you. `tile-edit` was not listed, so it stays testers-only.
 
-### Before submitting
+Suggestions accepted the same day:
 
-| # | Question | Suggestion |
-|---|---|---|
-| 10 | Which version number? | 1.5.0, as this is a big change |
-| 11 | Does Android release at the same time? | Update its text too, release when ready |
-| 12 | Who takes the screenshots, and on which phone? | Sean, on a large iPhone |
-| 13 | How can Apple's reviewer try a group from another country? | A group with an invite code and a simulated runner |
-| 14 | Does the device name need a privacy label? | Stop sending it, or check Apple's definitions |
-| 15 | Release by hand or automatically after approval? | By hand |
+10. A trail goes back 30 minutes.
+11. Go watch links get no trails in this release.
+12. Reports go by email to the support address.
+13. `tile-edit` stays testers-only.
+14. Admin replay is for Go runs only. Admins can download Go runs. There is no group download for now; if one is
+    needed, stitch the members' Go runs together.
+15. The version is 1.5.0.
+16. Android gets the same text updates and releases when ready.
+17. Sean takes the screenshots on a large iPhone.
+18. Apple's reviewer gets a group with an invite code and a simulated runner.
+19. Keep sending the device name. Add it to the privacy policy, and check it against Apple's label definitions before
+    submitting.
+20. Release by hand after approval.
+21. The 7-day cleanup never deletes imported recordings. They lose web replay for now; admin export stays.
+
+There are no open questions.
 
 ## 1. Make the web live-only
 
@@ -57,26 +63,36 @@ buttons would not stop that.
 - [ ] Make the session map use only `/session-invites/{code}/locations`. Today `useSessionTimeline.ts` also loads
       `/recording` and `/recording/meta`.
 - [ ] Remove the replay controls and play button from `SessionMapPage.tsx`.
-- [ ] Remove the trace button, unless question 1 says otherwise.
+- [ ] Replace the all-runners trace button with a trail switch for each runner, off by default.
+- [ ] Add a server address for recent trail positions, limited to the last 30 minutes. The full recording is closed to
+      watchers, so the trail can't come from there. The server must enforce the limit, not just the web page.
 - [ ] Remove the two public recording addresses in `SessionsController.cs` (`/session-invites/{code}/recording` and
       `/recording/meta`). Do this after the map stops using them.
-- [ ] Limit `/sessions/{id}/recording` as question 5 decides.
+- [ ] Make `GET /sessions/{id}/recording` admin only. Members can use it today.
 - [ ] When a session has ended, stop sending positions and show "This session has ended".
-- [ ] Keep `ReplayControls.tsx` if admin replay stays. `AdminRunReplayPage.tsx` uses it.
+- [ ] Keep `ReplayControls.tsx` for admin replay. `AdminRunReplayPage.tsx` uses it.
+- [ ] Session replay goes away for admins too, as it plays on the public page. Leave the existing admin session export
+      alone.
+- [ ] Add a **Download** button for each Go run on the admin page. The server already has
+      `/admin/casual/runs/{runId}/recording`. Long runs can be cut short (`X-Truncated`), so fetch them in parts.
 - [ ] Update `scripts/download-session.sh`. It uses the recording addresses.
 - [ ] Mark `go-run-replay.md` as dropped.
 - [ ] Update the READMEs and `docs/api-reference.html`.
 
-**Done when:** a watcher sees live dots only, and the old recording addresses return 404.
+**Done when:** a watcher sees live dots and optional short trails, and the old recording addresses return 404.
 
 ## 2. Delete old session positions
 
 Go runs are deleted after 7 days by default. Session positions have no automatic deletion that we found. Finished
 groups are also deleted after 7 days, but only if they hold no positions and no route.
 
-- [ ] Export anything chosen in question 3. **Deletion cannot be undone.**
+To stitch a group run, download its members' Go runs within 7 days. After that the runs and the finished group's member
+list are gone.
+
+- [ ] Sean exports anything worth keeping. **Deletion cannot be undone.**
 - [ ] Add a cleanup to `CasualMaintenanceService.cs` for old session positions and routes.
-- [ ] Decide what happens to imported recordings, and leave the demo session alone.
+- [ ] Never delete imported recordings, or touch the demo session. Imported rows have no account
+      (`runner_user_id` is NULL), so the cleanup must skip those rows and keep their session and route. Test this.
 - [ ] Make sure a running session is never cleaned up.
 - [ ] Add server tests.
 
@@ -86,20 +102,25 @@ groups are also deleted after 7 days, but only if they hold no positions and no 
 
 | Block | What it does now | Plan |
 |---|---|---|
-| `crew`, `casual`, `events` | Server checks only the admin off switch | Keep the off switch |
-| `groups` | On for chosen accounts | On for everyone |
-| `create-groups` | On for chosen accounts | On for everyone |
-| `tile-edit` | On for testers | Question 6 |
+| `crew`, `casual`, `events` | Open to all, with an admin off switch | Delete the checks and off switches |
+| `groups`, `create-groups` | On for chosen accounts | On for everyone, delete the checks |
+| `tile-edit` | On for testers | Keep for testers |
 
-- [ ] Add the chosen names to the server's `Features:EnabledForAll` setting. No phone build is needed.
-- [ ] Turn on `groups` and `create-groups` **together**. With only `groups`, people lose Create.
-- [ ] Check whether the phones hide anything else by feature name.
-- [ ] Keep the admin off switches, so a broken feature can be turned off quickly.
-- [ ] Update `go-and-groups.md`, which says not to turn groups on for everyone yet.
+- [ ] **Server:** delete the checks for the five features, their off switches, and their use in
+      `Features:EnabledForAll`.
+- [ ] **Keep sending the five names** at sign-in and in `/me`. Phones already installed hide groups and Create
+      without them. Stop only when no old build is in use.
+- [ ] **iOS and Android:** delete the `groups` and `create-groups` checks. Review the crew, Go and nearby
+      availability checks too; some may also handle being signed out or having no connection.
+- [ ] **Admin page:** remove the five off switches and per-account boxes. Keep them for `tile-edit`.
+- [ ] **Tests:** update or delete the flag tests (`CreateGroupsFlagTests`, `FeatureSwitchTests` and others).
+- [ ] **Old plan:** update `go-and-groups.md`, which says not to turn groups on for everyone yet.
 - [ ] Test with a brand new account that has nothing granted.
 
-**One risk we accept:** people still on 1.4.2 could be seen by name by their group, without any groups screens to
-explain it. With almost no users, this is small. Turning groups on at release avoids most of it.
+**What we give up:** without the off switches, turning off a broken feature means changing and redeploying the server.
+
+**Old phones:** 1.4.2 came before groups. Someone on it could be seen by name by their group, with no groups screens
+to explain it. With almost no users, this risk is small. Deploy this step close to release.
 
 ## 4. Fix safety gaps in groups
 
@@ -108,10 +129,10 @@ Open groups put strangers together, so these matter for Apple and for users.
 - [ ] **Blocking on the Go map.** The server already hides blocked people from each other. But on iOS, the block
       action is only on the session map, so group members can't be blocked from the Go map. Add it there, and check
       Android.
-- [ ] **Reporting.** We found no report button. Add what question 9 decides.
+- [ ] **Reporting.** We found no report button. Add one that emails the support address.
 - [ ] **Closing a bad group.** Admin can delete a session. Check that this also removes a group's members cleanly.
 - [ ] **Clear wording.** Before joining, say that everyone in the group sees you by name, wherever you are.
-- [ ] **Limit group creation**, if question 8 says so.
+- [x] **One group per person.** Already enforced on the server.
 
 ## 5. Update the app, website and policy
 
@@ -119,10 +140,10 @@ Open groups put strangers together, so these matter for Apple and for users.
 - [ ] Say that group members see you by name, at any distance, while you are out on Go.
 - [ ] Say that finding nearby runs uses your location.
 - [ ] Say that "Find new crew" shows you to people within about 50 m who also have it on.
-- [ ] Say how long Go runs and session positions are kept, and that admins can replay them (if so).
+- [ ] Say how long Go runs and session positions are kept, and that admins can replay them.
 - [ ] Cover activity records, which are kept for 30 days by default.
-- [ ] Cover the device name, which is sent with requests, if it stays.
-- [ ] Remove replay for members and watchers.
+- [ ] Cover the device name and device ID, which are sent with requests and logged.
+- [ ] Remove replay for members and watchers, and explain the short trail.
 - [ ] Update the "Last updated" date.
 
 **Support page** (same file)
@@ -139,6 +160,8 @@ Open groups put strangers together, so these matter for Apple and for users.
 - [ ] Replace the start screen picture and any wording that promises replay.
 
 **Privacy labels**
+- [ ] Check whether `X-Device-Id` needs the Device ID label. It is not declared today. If it does, add it to
+      `PrivacyInfo.xcprivacy` and App Store Connect.
 - [ ] Compare the app's six declared data types with what it sends now. Update `PrivacyInfo.xcprivacy` and App Store
       Connect together if anything changes.
 
@@ -179,5 +202,5 @@ shots on a phone.
 - [ ] In App Store Connect, create the version, attach the build and submit.
 - [ ] After approval, release it. Check sign-up, Go and groups on the App Store copy.
 
-**If something goes wrong:** switch the feature off in admin. The store version can't be rolled back, so a broken app
-needs a new build.
+**If something goes wrong:** fix and redeploy the server. The store version can't be rolled back, so a broken app needs
+a new build.
