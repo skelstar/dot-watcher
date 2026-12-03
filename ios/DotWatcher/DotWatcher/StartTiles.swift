@@ -36,38 +36,22 @@ extension View {
     }
 }
 
-/// Lays its tiles out on 6 columns of squares with an 8pt gap. Each tile is offered the size of the squares it
-/// spans and should fill it (`maxWidth`/`maxHeight: .infinity`). Rows are at least square: when a tile's content
-/// needs more height than its squares give (a larger text size, the wordmark, or a sign a little taller than its
-/// squares), its bottom row grows and the rows under it move down rather than overlap. Only that tile gets the extra
-/// height; the rest of the row stays square. A view without `.tile(...)` isn't drawn.
+/// Lays its tiles out on 6 columns of squares with an 8pt gap. Every row is exactly one square tall and every tile is
+/// exactly the size of the squares it spans, whatever its content: the grid never grows to fit. A tile's content has
+/// to fit its squares (the Go sign and the wordmark step down to smaller versions when they don't) and is cut off at
+/// the tile's edge if it still doesn't. A view without `.tile(...)` isn't drawn.
 struct StartTileGrid: Layout {
     static let columns = 6
     static let gap: CGFloat = 8
 
-    private struct Rows {
-        let cell: CGFloat
-        let heights: [CGFloat]
+    /// The side of one square, for the grid's width.
+    private static func cell(width: CGFloat) -> CGFloat {
+        max(0, (width - gap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
 
-        var tops: [CGFloat] {
-            var top: CGFloat = 0
-            return heights.map { height in
-                defer { top += height + StartTileGrid.gap }
-                return top
-            }
-        }
-
-        var total: CGFloat {
-            heights.isEmpty ? 0 : heights.reduce(0, +) + StartTileGrid.gap * CGFloat(heights.count - 1)
-        }
-
-        func width(_ span: TileSpan) -> CGFloat {
-            cell * CGFloat(span.w) + StartTileGrid.gap * CGFloat(span.w - 1)
-        }
-
-        func height(_ span: TileSpan) -> CGFloat {
-            heights[span.y ..< span.y + span.h].reduce(0, +) + StartTileGrid.gap * CGFloat(span.h - 1)
-        }
+    /// The length of `count` squares and the gaps between them.
+    private static func length(_ count: Int, cell: CGFloat) -> CGFloat {
+        count == 0 ? 0 : cell * CGFloat(count) + gap * CGFloat(count - 1)
     }
 
     /// The tile's span, or nil when it has none or one that doesn't fit the grid.
@@ -77,48 +61,27 @@ struct StartTileGrid: Layout {
         return span
     }
 
-    private func spans(_ subviews: Subviews) -> [(LayoutSubview, TileSpan)] {
-        subviews.compactMap { subview in span(of: subview).map { (subview, $0) } }
-    }
-
-    private func rows(width: CGFloat, subviews: Subviews) -> Rows {
-        let cell = max(0, (width - Self.gap * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
-        let tiles = spans(subviews)
-        let count = tiles.map { $0.1.y + $0.1.h }.max() ?? 0
-        var heights = Array(repeating: cell, count: count)
-        // Top to bottom by each tile's last row, so a row that grows is settled before the tiles below it.
-        for (subview, span) in tiles.sorted(by: { $0.1.y + $0.1.h < $1.1.y + $1.1.h }) {
-            let current = Rows(cell: cell, heights: heights)
-            let needed = subview.sizeThatFits(ProposedViewSize(width: current.width(span), height: nil)).height
-            let have = current.height(span)
-            if needed > have { heights[span.y + span.h - 1] += needed - have }
-        }
-        return Rows(cell: cell, heights: heights)
-    }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
-        return CGSize(width: width, height: rows(width: width, subviews: subviews).total)
+        let rows = subviews.compactMap { span(of: $0) }.map { $0.y + $0.h }.max() ?? 0
+        return CGSize(width: width, height: Self.length(rows, cell: Self.cell(width: width)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rows = rows(width: bounds.width, subviews: subviews)
-        let tops = rows.tops
+        let cell = Self.cell(width: bounds.width)
         for subview in subviews {
             // Anything without a span that fits is put away at no size.
             guard let span = span(of: subview) else {
                 subview.place(at: bounds.origin, proposal: .zero)
                 continue
             }
-            // A tile is as tall as its squares. Only a tile whose content needs more gets the taller rows; the others
-            // in those rows keep their size, at the top, rather than stretching (a 1x1 beside the wordmark stays square).
-            let width = rows.width(span)
-            let squares = rows.cell * CGFloat(span.h) + Self.gap * CGFloat(span.h - 1)
-            let needed = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
             subview.place(
-                at: CGPoint(x: bounds.minX + CGFloat(span.x) * (rows.cell + Self.gap), y: bounds.minY + tops[span.y]),
+                at: CGPoint(
+                    x: bounds.minX + CGFloat(span.x) * (cell + Self.gap),
+                    y: bounds.minY + CGFloat(span.y) * (cell + Self.gap)
+                ),
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: width, height: needed > squares ? rows.height(span) : squares)
+                proposal: ProposedViewSize(width: Self.length(span.w, cell: cell), height: Self.length(span.h, cell: cell))
             )
         }
     }

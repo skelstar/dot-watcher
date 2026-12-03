@@ -327,7 +327,8 @@ struct ContentView: View {
     /// The wordmark and version. At its own size when the tile is wide enough; on a narrow phone or at a large text
     /// size, the next size down that fits. Its tile lines the whole block up (see `TileSpan.horizontalAlignment`).
     private func headerSection() -> some View {
-        ViewThatFits(in: .horizontal) {
+        // The first that fits its 4x1 tile both ways: the grid doesn't grow, so a larger text size steps down too.
+        ViewThatFits {
             wordmark(.largeTitle, dot: 38, tuck: 7)
             wordmark(.title, dot: 32, tuck: 6)
             wordmark(.title2, dot: 28, tuck: 4)
@@ -335,8 +336,7 @@ struct ContentView: View {
     }
 
     /// The version line sits under the right end of the lettering, pulled up by `tuck` into the space a descender
-    /// would use (no letter in "dot-watchr" has one), so the block is about as tall as a square and its row hardly
-    /// grows.
+    /// would use (no letter in "dot-watchr" has one), so the block fits in one square's height.
     private func wordmark(_ style: Font.TextStyle, dot: CGFloat, tuck: CGFloat) -> some View {
         VStack(alignment: .trailing, spacing: -tuck) {
             HStack(spacing: 2) {
@@ -439,6 +439,7 @@ struct ContentView: View {
         let shown = startTiles.layout.shown(
             isPresent: { isTilePresent($0) },
             eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
+            groupCount: startTiles.isEditing ? 1 : location.groupMemberships.count,
             goIsShort: !startTiles.isEditing && location.isCasualTracking
         )
         // In edit mode, every square a tile can use, behind the tiles: down to the last tile and two rows more, so
