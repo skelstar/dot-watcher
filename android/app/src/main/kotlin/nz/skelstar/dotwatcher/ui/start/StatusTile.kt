@@ -29,28 +29,33 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nz.skelstar.dotwatcher.ui.landing.animationsEnabled
+import nz.skelstar.dotwatcher.ui.theme.SignBoldFontFamily
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
 
 private val ReadyGreen = Color(0xFF2E9E5B)
+
+/** Behind "ready": about as dark as the small tiles' cream, and the same in every palette. */
+private val ReadyLightGreen = Color(0xFFCDEBD6)
 private val TrackingRed = Color(0xFFD0282F)
 private val TrackingDarkRed = Color(0xFFA81E25)
 
 /**
  * Whether the app is tracking, as on iOS (.ai/mockups/tile-library.html, Status). At 2x1 one centred word on rounded
- * corners: "ready" in green on the small tiles' cream, or "tracking" in white on red. At 1x1 ([isSmall]) a dot on that
- * cream, green or red. While tracking the red (the tile at 2x1, the dot at 1x1) pulses and glows, and holds still when
+ * corners: "ready" in bold green on light green, or "tracking" in white on red. At 1x1 ([isSmall]) a dot on the small
+ * tiles' cream, green or red. While tracking the red (the tile at 2x1, the dot at 1x1) pulses and glows, and holds still when
  * animations are off. Not a button.
  */
 @Composable
 fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
     val corner = if (isSmall) 0.dp else 8.dp
-    val cream = animatedSignColors().smallTileBg()
+    val background = if (isSmall) animatedSignColors().smallTileBg() else ReadyLightGreen
     // Read only while drawing, so the pulse doesn't recompose the tile.
     val dim: State<Float>? = if (isTracking && animationsEnabled()) {
         rememberInfiniteTransition(label = "status pulse").animateFloat(
@@ -69,7 +74,7 @@ fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
                 if (isTracking && !isSmall) {
                     drawTracking(corner, dim?.value ?: 0f)
                 } else {
-                    drawRoundRect(cream, cornerRadius = CornerRadius(corner.toPx()))
+                    drawRoundRect(background, cornerRadius = CornerRadius(corner.toPx()))
                 }
             }
             .clearAndSetSemantics { contentDescription = if (isTracking) "Status: tracking" else "Status: ready" },
@@ -97,7 +102,11 @@ private fun StatusWord(isTracking: Boolean, ink: Color) {
         Text(
             text = if (isTracking) "tracking" else "ready",
             color = ink,
-            style = style.copy(fontSize = style.fontSize * scale.coerceAtLeast(0.1f)),
+            style = style.copy(
+                fontFamily = if (isTracking) SignFontFamily else SignBoldFontFamily,
+                fontWeight = if (isTracking) style.fontWeight else FontWeight.Bold,
+                fontSize = style.fontSize * scale.coerceAtLeast(0.1f),
+            ),
             maxLines = 1,
             softWrap = false,
         )
