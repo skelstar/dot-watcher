@@ -8,7 +8,7 @@ const val TILE_EDIT_FEATURE = "tile-edit"
 
 const val TILE_COLUMNS = 6
 
-enum class TileKind { Wordmark, News, Help, Account, Settings, Crew, Group, Go, Event, Join, Create }
+enum class TileKind { Wordmark, Status, News, Help, Account, Settings, Crew, Group, Go, Event, Join, Create }
 
 /** Where a tile sits, in squares: column [x] and row [y] from the top left, [w] across and [h] down. */
 data class TileSpan(val x: Int, val y: Int, val w: Int, val h: Int) {
@@ -24,6 +24,7 @@ data class ShownTile(val kind: TileKind, val index: Int, val span: TileSpan)
 /** The starting layout, the same as iOS's. */
 val StartingLayout: Map<TileKind, TileSpan> = mapOf(
     TileKind.Wordmark to TileSpan(0, 0, 4, 1),
+    TileKind.Status to TileSpan(4, 0, 2, 1),
     TileKind.News to TileSpan(2, 1, 1, 1),
     TileKind.Help to TileSpan(3, 1, 1, 1),
     TileKind.Account to TileSpan(4, 1, 1, 1),

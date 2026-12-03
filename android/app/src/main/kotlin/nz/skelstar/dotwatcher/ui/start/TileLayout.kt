@@ -19,6 +19,7 @@ private val SignSizes = listOf(TileSize(1, 1), TileSize(2, 2), TileSize(3, 2), T
 val TileKind.sizes: List<TileSize>
     get() = when (this) {
         TileKind.Wordmark -> listOf(TileSize(4, 1))
+        TileKind.Status -> listOf(TileSize(2, 1), TileSize(1, 1))
         TileKind.News, TileKind.Help, TileKind.Account, TileKind.Settings -> SmallSizes
         // No 1x1: too small for a crew.
         TileKind.Crew -> listOf(TileSize(6, 1), TileSize(2, 2), TileSize(4, 2))
