@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -132,8 +133,8 @@ class TileEditor(private val store: TileLayoutStore) {
 
 /**
  * One tile on the grid. Outside edit mode it is left alone, except that holding it starts edit mode ([canHoldToEdit]:
- * testers, any tile but Go). In edit mode its own taps and holds are switched off: a tap selects it and a drag moves
- * it. [faded] is a tile that wouldn't be on the screen outside edit mode.
+ * testers, any tile but Go). In edit mode its own taps and holds are switched off: a tap selects it, and once selected a
+ * drag moves it. A drag on any other tile is left to the page, which scrolls. [faded] is a tile that wouldn't be on the screen outside edit mode.
  */
 @Composable
 fun EditableTile(
@@ -164,7 +165,12 @@ fun EditableTile(
                 editor.start(select = kind)
                 justStarted = true
             } else {
+                // Taken, so the tile's own button or hold never starts; scrolling only looks at the moves.
                 down.consume()
+                if (editor.selected != kind) {
+                    if (isTap(down)) editor.toggleSelected(kind)
+                    return@awaitEachGesture
+                }
             }
             try {
                 var moved = Offset.Zero
@@ -259,6 +265,20 @@ private suspend fun AwaitPointerEventScope.isHeld(down: PointerInputChange): Boo
     return endedEarly == null
 }
 
+/** True if the finger lifts without moving, or the page scrolling. Looks last (Final), after the page has had its turn,
+ *  and takes nothing, so the page can scroll. */
+private suspend fun AwaitPointerEventScope.isTap(down: PointerInputChange): Boolean {
+    var moved = Offset.Zero
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id } ?: return false
+        // The touch-down itself comes round again here, already taken.
+        if (change.changedToDownIgnoreConsumed()) continue
+        moved += change.positionChangeIgnoreConsumed()
+        if (change.isConsumed || moved.getDistance() > viewConfiguration.touchSlop) return false
+        if (!change.pressed) return true
+    }
+}
+
 /** The next event's change for [id], seen before the tile's own content; null once that finger is gone. */
 private suspend fun AwaitPointerEventScope.nextChange(id: PointerId): PointerInputChange? =
     awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == id }
@@ -325,7 +345,7 @@ fun TileEditBar(editor: TileEditor) {
             TextButton(onClick = editor::finish) { Text("Done") }
         }
         Text(
-            "Tap a tile to select it. Drag to move it.",
+            "Tap a tile, then drag it to move it.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 4.dp),
