@@ -87,18 +87,19 @@ private struct SignGlyph: Shape {
 }
 
 /// Where a sign's icon goes: `SignIcon.scale` of the height from the top of the title's capitals to the
-/// baseline of the line under it, centred on that span. Worked out from the fonts' metrics, from the top of the text.
+/// baseline of the line under it (or of the title, when there's no line under it), centred on that span. Worked out
+/// from the fonts' metrics, from the top of the text.
 private struct IconPlacement {
     let top: CGFloat
     let height: CGFloat
 
-    init(icon: SignIcon, hasEyebrow: Bool, titleSize: CGFloat) {
+    init(icon: SignIcon, hasEyebrow: Bool, titleSize: CGFloat, hasSubtitle: Bool = true) {
         let titleFont = SignFont.uiFont(size: titleSize)
         let subtitleFont = SignFont.uiFont(size: signSubtitleSize)
         let titleTop = hasEyebrow ? SignFont.uiFont(size: 11).lineHeight + signLineSpacing : 0
         let capTop = titleTop + titleFont.ascender - titleFont.capHeight
         let subtitleBaseline = titleTop + titleFont.lineHeight + signLineSpacing + subtitleFont.ascender
-        let span = subtitleBaseline - capTop
+        let span = (hasSubtitle ? subtitleBaseline : titleTop + titleFont.ascender) - capTop
         height = span * icon.scale
         top = capTop + (span - height) / 2
     }
@@ -118,9 +119,13 @@ private struct SignContent: View {
     var organiser: OrganiserDot?
     /// False leaves the subtitle line out (a tile too short for it); VoiceOver still reads it from the sign's label.
     var showsSubtitle = true
+    /// The most lines the subtitle may take, cut with "…" past that; nil lets it wrap.
+    var subtitleLineLimit: Int? = nil
 
     var body: some View {
-        let placement = IconPlacement(icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize)
+        let placement = IconPlacement(
+            icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize, hasSubtitle: showsSubtitle
+        )
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: signLineSpacing) {
                 if let eyebrow {
@@ -140,6 +145,7 @@ private struct SignContent: View {
                 } else {
                     Text(subtitle)
                         .font(SignFont.font(size: signSubtitleSize))
+                        .lineLimit(subtitleLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -587,8 +593,10 @@ struct EventSignButton: View {
     var nudging = false
     /// The chevrons by default; `.enter` (the Join sign's arrow into a door) on a nearby run or group to join.
     var icon: SignIcon = .chevrons
-    /// On the start screen's grid: fill the tile (6x2), the text centred in it.
+    /// On the start screen's grid: fill the tile (6x2), the text centred in it and the subtitle on one line.
     var fillsTile = false
+    /// False for the 4x2 nearby tile: the eyebrow, title and icon only. The subtitle is still spoken.
+    var showsSubtitle = true
     let action: () -> Void
 
     var body: some View {
@@ -601,13 +609,13 @@ struct EventSignButton: View {
                         // The grid never grows, so the sign fits its tile (a nearby run at 4x2):
                         // as it is, then with less padding, then without the subtitle, then the title alone.
                         ViewThatFits(in: .vertical) {
-                            content(colors, padding: 12)
-                            content(colors, padding: 8)
+                            content(colors, padding: 12, showsSubtitle: showsSubtitle)
+                            content(colors, padding: 8, showsSubtitle: showsSubtitle)
                             content(colors, padding: 8, showsSubtitle: false)
                             content(colors, padding: 8, showsEyebrow: false, showsSubtitle: false)
                         }
                     } else {
-                        content(colors, padding: 12)
+                        content(colors, padding: 12, showsSubtitle: showsSubtitle)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: fillsTile ? .infinity : nil)
@@ -627,7 +635,8 @@ struct EventSignButton: View {
         SignContent(
             eyebrow: showsEyebrow ? eyebrow : nil, title: title, subtitle: subtitle, titleSize: 28, icon: icon,
             ink: colors.accentInk, nudging: nudging,
-            organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }, showsSubtitle: showsSubtitle
+            organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }, showsSubtitle: showsSubtitle,
+            subtitleLineLimit: fillsTile ? 1 : nil
         )
         .padding(.horizontal, 16)
         .padding(.vertical, padding)
