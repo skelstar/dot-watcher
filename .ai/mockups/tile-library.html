@@ -179,6 +179,26 @@ td a:hover{text-decoration:underline}
 @media(prefers-reduced-motion:no-preference){.pulse{animation:pulse 2.4s ease-in-out infinite}}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .bk .mapfill .tag{position:absolute;left:8px;top:8px;background:var(--orange);color:var(--dark);padding:2px 6px;letter-spacing:1px;text-transform:uppercase;white-space:nowrap}
+/* Status tile: the small tiles' cream, a dot and one word */
+.k-stat{background:var(--small);flex-direction:row;align-items:center;justify-content:center;gap:10px;padding:0 12px;--c:#2e9e5b}
+.k-stat.one{justify-content:center;padding:0}
+.k-stat.live{--c:#e0393e}
+.k-stat .sw b{color:var(--c);font-weight:700}
+@media(prefers-reduced-motion:no-preference){.k-stat.live .sw b{animation:textglow 1.6s ease-in-out infinite}}
+@keyframes textglow{0%,100%{opacity:1;text-shadow:0 0 6px color-mix(in srgb,var(--c) 55%,transparent)}50%{opacity:.55;text-shadow:0 0 0 transparent}}
+.sdot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c)}
+.k-stat.one .sdot{width:18px;height:18px}
+.k-stat.live .sdot{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent)}
+@media(prefers-reduced-motion:no-preference){.k-stat.live .sdot{animation:glow 1.6s ease-out infinite}}
+@keyframes glow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 70%,transparent)}70%{box-shadow:0 0 0 9px color-mix(in srgb,var(--c) 0%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+.k-stat .sw{display:grid;gap:1px}
+/* White on red: the whole tile pulses, and glows into the gap round it. The word stays solid. */
+.k-stat.fill{--c:#fff;background:#d0282f;box-shadow:0 0 7px 1px rgb(208 40 47/.6)}
+.k-stat.round{border-radius:8px}
+.k-stat.live.fill .sw b,.k-stat.live.fill .sdot{animation:none;box-shadow:none}
+@media(prefers-reduced-motion:no-preference){.k-stat.fill{animation:tileglow 1.8s ease-in-out infinite}}
+@keyframes tileglow{0%,100%{background:#d0282f;box-shadow:0 0 8px 2px rgb(208 40 47/.75)}50%{background:#a81e25;box-shadow:0 0 1px 0 rgb(208 40 47/.2)}}
+.k-stat .sw b{font-family:var(--mono);line-height:1.1;white-space:nowrap}
 .fitnote{font:500 12px var(--ui);color:#6b7280;margin-top:4px}
 .fitnote.bad{color:#b3261e;font-weight:700}
 .vgrid2{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}
@@ -192,7 +212,7 @@ td a:hover{text-decoration:underline}
   </div>
   <div>
     <h1>Tile library</h1>
-    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 12 tiles, 30 sizes, and every one has a look in the iOS app.</p>
+    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 13 tiles and 32 sizes. All have a look in the iOS app except the new Status tile, which is in its first build.</p>
     <p class="src">From the plan's Tile library table (.ai/plans/whats-new.md) and TileLibrary.swift on start-tiles-go, 3 December 2026. The browser draws the looks, so they are close to the app's but not screenshots. The crew and run names are made up.</p>
   </div>
   <div>
@@ -249,6 +269,9 @@ const TILES=[
  {id:"wordmark",name:"Wordmark",x:0,y:0,sizes:[[4,1,"start"]],
   shows:"The wordmark and version, no background. Keeps its taps: the initials dot edits your name, ten taps on the version open developer options.",
   notes:["Lines up by position: left at x0, right against the right edge, centred at x1 (for a spot at the bottom of the screen).","Steps down a text size when it doesn't fit."]},
+ {id:"status",name:"Status",x:4,y:0,sizes:[[1,1,"planned"],[2,1,"planned-start"]],
+  shows:"Whether the app is tracking. 2x1: the word alone, centred on rounded corners, \"ready\" in green on cream or \"tracking\" in white on red, glowing and pulsing. 1x1: a dot on cream, green for ready or red and pulsing for tracking.",
+  notes:["New, 3 December 2026; first builds on the branches status-tile-ios and status-tile-android. Starts beside the wordmark, filling the top row.","Takes \"tracking\" off Back to the map: Back says only \"back to the map\" (D's words: \"No status words\").","Decided 3 December: no dot and no time at 2x1; tracking is white on red with rounded corners, and ready is rounded to match. The pulse stays still under Reduce Motion.","Later, maybe (not planned): Paused while saving battery, Location off, Offline with points waiting, Weak GPS, the group's name while out with a group."]},
  {id:"news",name:"What's new",x:2,y:1,sizes:[[1,1,"start"],[2,2,"built"]],
   shows:"1x1: sparkle icon. 2x2: icon, \"What's new\", \"6 changes\" or \"Recent changes\". Count badge at both sizes.",
   notes:["Built 1 December 2026, look only: tapping does nothing and the app shows no count yet, so its 2x2 line is \"Recent changes\". Only testers see it for now. The 6 drawn here is a sample.","Always shown. The count clears when the list is opened, until the next update with notes."]},
@@ -294,6 +317,7 @@ function inner(id,w,h){
   const badge=n=>n?`<span class="badge">${n}</span>`:"";
   switch(id){
     case "wordmark":return {cls:"wm",html:`<div class="w">d<span class="o">SK</span>t-watchr</div><div class="v">1.4.15</div>`};
+    case "status":return statusTile(w,"ready",W);
     case "news":return one?{cls:"k-small ovf",html:badge(6)+SPARKLE}:{cls:"k-small big ovf",html:badge(6)+sign("What's new","6 changes",SPARKLE,false)};
     case "help":{const q='<span class="q">?</span>';return one?{cls:"k-small",html:q}:{cls:"k-small big",html:sign("Help","How it works",q,false)};}
     case "account":{const d='<span class="dot">SK</span>';return one?{cls:"k-small",html:d}:{cls:"k-small big",html:sign("Account","Your account",d,false)};}
@@ -390,10 +414,10 @@ const signB=(pv,eb)=>({W})=>{const ts=BK.ts,a=Math.round(30*ts);return {cls:"o",
 const signC=(pv,big)=>({W})=>{const ts=BK.ts,a=Math.round(24*ts);return {cls:"n",pv,html:`<div class="bd"><div class="tx"><div class="t2" style="font-size:${fit(TIME,W-52-a,big*ts,14)}px">${TIME}</div><div class="s2" style="font-size:${13*ts}px">${T_BACK}</div></div>${ret(a)}</div>`};};
 // D's words, from the control: "out" = eyebrow "You're out"; "eb" = eyebrow "Tracking · 42:10"; "title" = title
 // "tracking" with "back to the map" under it.
-const signD=(pv,full)=>({W})=>{
-  const ts=BK.ts,p=Math.round(W*0.3),dw=BK.dw;
+const signD=(pv,full,words=BK.dw)=>({W})=>{
+  const ts=BK.ts,p=Math.round(W*0.3),dw=words;
   const title=dw==="title"?"tracking":T_BACK;
-  const eb=!full||dw==="title"?"":dw==="eb"?`Tracking · ${TIME}`:"You're out";
+  const eb=!full||dw==="title"||dw==="none"?"":dw==="eb"?`Tracking · ${TIME}`:"You're out";
   const sub=full&&dw==="title"?T_BACK:"";
   const live=w=>/^tracking/i.test(w)?' pulse':"";
   return {cls:"o",pv,html:`<div class="ib"></div><div class="bd"><div class="peek" style="width:${p}px">${PEEK}</div><div class="tx">${eb?`<div class="eb2${live(eb)}">${esc(eb)}</div>`:""}<div class="t2${live(title)}" style="font-size:${fit(title,W-p-28,26*ts,12)}px">${title}</div>${sub?`<div class="s2" style="font-size:${13*ts}px">${sub}</div>`:""}</div></div>`};
@@ -446,7 +470,7 @@ const BACK_HTML=`<div class="lab" id="back-lab">
   <div class="ctl">
     <div data-k="phone"><span>Phone</span><button data-v="375">iPhone SE, 375</button><button data-v="393">iPhone 16, 393</button><button data-v="430">Pro Max, 430</button></div>
     <div data-k="ts"><span>Text size</span><button data-v="1">Default</button><button data-v="1.18">Larger</button><button data-v="1.35">Largest</button></div>
-    <div data-k="dw"><span>D's words</span><button data-v="out">You're out</button><button data-v="eb">Tracking · time</button><button data-v="title">"tracking" title</button></div>
+    <div data-k="dw"><span>D's words</span><button data-v="out">You're out</button><button data-v="eb">Tracking · time</button><button data-v="title">"tracking" title</button><button data-v="none">No status words</button></div>
   </div>
   <p style="margin:0;font-size:14px;color:var(--muted)">Back always has Go's spot and size: it isn't its own tile, so nothing else moves when you go out or come back. A 6x3 Go is the one exception: Back is 6x2 and the rows under it close up while you're out.</p>
   <div class="vgrid2"></div>
@@ -458,6 +482,38 @@ const BACK_HTML=`<div class="lab" id="back-lab">
     <li>B and C put the 2x2's return arrow on every size. Is one icon for "back" across sizes worth it?</li>
     <li>D's map is a drawing, not your real route. Worth a live snapshot later, or keep it a symbol?</li>
     <li>Each look's shortest step is what larger text sizes get. Is "title only" acceptable there?</li>
+  </ul></div>
+</div>`;
+
+// ---------- Status tile ----------
+// 2x1 is the word alone, sized to fit the tile's width like a sign title; 1x1 is the dot alone.
+const SS={look:"round"};
+function statusTile(w,state,W,look="word"){
+  const live=state==="tracking",word=live?"tracking":"ready";
+  const cls=`k-stat${w===1?" one":""}${live?" live":""}${live&&look!=="word"&&w>1?" fill":""}${(!live||look==="round")&&w>1?" round":""}`;
+  if(w===1)return {cls,html:`<span class="sdot" title="${live?"Tracking":"Ready"}"></span>`};
+  return {cls,html:`<div class="sw"><b style="font-size:${fit("tracking",W-24,18,11)}px">${word}</b></div>`};
+}
+const STATUS_SIZES=[[1,1],[2,1]];
+function renderStatus(){
+  const lab=document.getElementById("status-lab");
+  if(!lab)return;
+  const strip=(w,h,cells)=>`<div class="grid6">${Array.from({length:6*h},(_,k)=>`<div class="slot" style="grid-column:${k%6+1};grid-row:${Math.floor(k/6)+1}"></div>`).join("")}${cells}</div>`;
+  const at=(r,x,y,w,h)=>`<div class="tile ${r.cls}" style="grid-column:${x+1}/span ${w};grid-row:${y+1}/span ${h}">${r.html}</div>`;
+  lab.querySelector(".sizes").innerHTML=[["Ready","ready","word"],["Tracking: red word","tracking","word"],["Tracking: white on red","tracking","fill"],["Tracking: white on red, rounded 2x1 (chosen)","tracking","round"]].map(([name,st,look])=>`<div class="card vcard"><div class="cap"><b>${name}</b><span class="chip planned">Not built</span></div><div class="screen strips">${STATUS_SIZES.map(([w,h])=>`<div><div class="lbl">${w}x${h}</div>${strip(w,h,at(statusTile(w,st,px(w),look),0,0,w,h))}</div>`).join("")}</div></div>`).join("");
+  // Together, at a 393pt phone's real sizes: the top row while out, and D's Back tile with no status words.
+  const cell=(393-32-40)/6,len=n=>cell*n+8*(n-1);
+  const wm=inner("wordmark",4,1),stt=statusTile(2,"tracking",len(2),SS.look),back=signD(12,true,"none")({W:len(6)});
+  const g=lab.querySelector(".together");
+  g.innerHTML=`<div class="wgrid" style="--wc:${cell}px">${Array.from({length:18},(_,k)=>`<div class="slot" style="grid-column:${k%6+1};grid-row:${Math.floor(k/6)+1}"></div>`).join("")}${at(wm,0,0,4,1)}${at(stt,4,0,2,1)}<div class="bk ${back.cls}" style="grid-column:1/span 6;grid-row:2/span 2;--pv:${back.pv}px">${back.html}</div></div>`;
+}
+const STATUS_HTML=`<div class="lab" id="status-lab">
+  <div class="sizes"></div>
+  <div class="ctl"><div data-k="look"><span>Tracking look, together</span><button data-v="word">Red word</button><button data-v="fill">White on red</button><button data-v="round">White on red, rounded</button></div></div>
+  <div class="card vcard"><div><h3>Together, while you're out</h3><p>The top row with Status beside the wordmark, and D's Back to the map under it saying only "back to the map". Drawn at a 393pt phone's sizes.</p></div><div class="screen wscreen together"></div></div>
+  <div><strong style="font-size:15px">To decide</strong><ul class="qs">
+    <li>Does tapping it do anything? While tracking it could open the map, like Back.</li>
+    <li>The green and red carry the meaning, and both are spoken. Is that clear enough for someone who can't tell red from green? The words differ, so it should be.</li>
   </ul></div>
 </div>`;
 
@@ -479,7 +535,15 @@ function card(t,[w,h,s]){
   const [cls,text]=label(s);
   return `<div class="card" data-s="${isBuilt(s)?"built":"planned"}"><div class="cap"><b>${w}x${h}</b><span class="chip ${cls}">${text}</span></div><div class="screen"><div class="grid6">${slots}${tileEl(t.id,x,0,w,h)}</div></div></div>`;
 }
-document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.id==="back"?"In Go's spot":`Starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:t.id==="back"?BACK_HTML:`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
+document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.id==="back"?"In Go's spot":`Starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:t.id==="back"?BACK_HTML:t.id==="status"?STATUS_HTML:`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
+
+document.querySelectorAll("#status-lab .ctl div").forEach(g=>{
+  const k=g.dataset.k,bs=[...g.querySelectorAll("button")];
+  const mark=()=>bs.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===SS[k])));
+  bs.forEach(b=>{b.type="button";b.addEventListener("click",()=>{SS[k]=b.dataset.v;mark();renderStatus();});});
+  mark();
+});
+renderStatus();
 
 // Back to the map workshop controls; measured again once the sign font has loaded.
 document.querySelectorAll("#back-lab .ctl div").forEach(g=>{

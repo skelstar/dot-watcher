@@ -255,3 +255,83 @@ struct TileBadge: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Whether the app is tracking (.ai/mockups/tile-library.html, Status). At 2x1 one centred word on rounded corners:
+/// "ready" in green on the small tiles' cream, or "tracking" in white on red. At 1x1 a dot on that cream, green or red.
+/// While tracking the red (the tile at 2x1, the dot at 1x1) pulses and glows; it holds still under Reduce Motion. Not a
+/// button.
+struct StatusTile: View {
+    let isTracking: Bool
+    /// 1x1.
+    var isSmall = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let green = Color(red: 46 / 255, green: 158 / 255, blue: 91 / 255)
+    private static let red = Color(red: 208 / 255, green: 40 / 255, blue: 47 / 255)
+    private static let darkRed = Color(red: 168 / 255, green: 30 / 255, blue: 37 / 255)
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isSmall ? 0 : 8) }
+
+    var body: some View {
+        ZStack {
+            background
+            if isSmall {
+                Group {
+                    if isTracking { pulsing(Circle()) } else { Circle().fill(Self.green) }
+                }
+                .frame(width: 18, height: 18)
+            } else {
+                word
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isTracking ? "Status: tracking" : "Status: ready")
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        let colors = SignColors.current
+        if isTracking, !isSmall {
+            pulsing(shape)
+        } else {
+            shape.fill(colors.altBg).overlay(shape.fill(colors.altFg.opacity(0.08)))
+        }
+    }
+
+    /// `shape` in the tracking red, pulsing and glowing.
+    @ViewBuilder
+    private func pulsing(_ shape: some Shape) -> some View {
+        if reduceMotion {
+            lit(shape, dim: false)
+        } else {
+            Color.clear.phaseAnimator([false, true]) { _, dim in
+                lit(shape, dim: dim)
+            } animation: { _ in
+                .easeInOut(duration: 0.9)
+            }
+        }
+    }
+
+    private func lit(_ shape: some Shape, dim: Bool) -> some View {
+        shape
+            .fill(dim ? Self.darkRed : Self.red)
+            .shadow(color: Self.red.opacity(dim ? 0.2 : 0.75), radius: dim ? 1 : 6)
+    }
+
+    /// Both words at the size "tracking" fits the tile at, so the lettering doesn't change size with the status.
+    private var word: some View {
+        GeometryReader { proxy in
+            let font = SignFont.uiFont(size: 18)
+            let longest = ("tracking" as NSString).size(withAttributes: [.font: font]).width
+            let scale = max(0.1, min(1, (proxy.size.width - 24) / longest, (proxy.size.height - 8) / font.lineHeight))
+            Text(isTracking ? "tracking" : "ready")
+                .font(Font(font.withSize(font.pointSize * scale)))
+                .foregroundStyle(isTracking ? .white : Self.green)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+}
