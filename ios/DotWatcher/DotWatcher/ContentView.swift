@@ -242,8 +242,8 @@ struct ContentView: View {
                 }
                 .padding()
             }
-            // In edit mode a drag on a tile moves the tile and holds the page still; a drag anywhere else scrolls, so
-            // tiles below the screen can be reached.
+            // In edit mode a drag on the selected tile moves it and holds the page still; a drag anywhere else, other
+            // tiles included, scrolls, so tiles below the screen can always be reached.
             .scrollDisabled(startTiles.drag != nil)
             .refreshable {
                 // Detached: `.refreshable` cancels its closure's Task once the pull gesture is released, which
@@ -675,7 +675,7 @@ struct ContentView: View {
                 Button("Done") { startTiles.finishEditing() }
                     .fontWeight(.semibold)
             }
-            Text("Tap a tile to select it. Drag to move it.")
+            Text("Tap a tile, then drag it to move it.")
                 .font(.app(.caption))
                 .foregroundStyle(.secondary)
         }

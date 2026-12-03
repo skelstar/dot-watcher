@@ -150,8 +150,8 @@ struct TileGridSlot: View {
     }
 }
 
-/// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it (the
-/// copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
+/// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it
+/// once it is selected (the copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
 /// view), and the selected tile gets an orange frame and a round handle that steps through its sizes. Outside edit
 /// mode the tile is left alone.
 struct EditableTile: ViewModifier {
@@ -186,7 +186,9 @@ struct EditableTile: ViewModifier {
                                             translation: value.translation
                                         )
                                     }
-                                    .onEnded { _ in model.dragEnded() }
+                                    .onEnded { _ in model.dragEnded() },
+                                // Only the selected tile moves; a drag on any other is left to the scroll view.
+                                including: isSelected ? .all : .subviews
                             )
                             .onChange(of: isDragging) { _, dragging in
                                 if !dragging { model.dragCancelled(tile) }
