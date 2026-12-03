@@ -112,6 +112,8 @@ import nz.skelstar.dotwatcher.ui.nearby.NearbyCreateSection
 import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
+import nz.skelstar.dotwatcher.ui.groups.GroupTile
+import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.network.SessionMembership
@@ -201,6 +203,7 @@ fun SessionScreen(
     // The group whose row on the group sign was tapped, showing its sheet; null when none is up. Held by id so the
     // sheet follows the live list and goes when the group ends or the person leaves it.
     var openGroupId by remember { mutableStateOf<String?>(null) }
+    var showGroupList by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -343,10 +346,17 @@ fun SessionScreen(
                                 span = span,
                                 onClick = { crewStage = CrewStage.List },
                             )
-                            TileKind.Group -> if (groupsState.joined.isEmpty()) {
+                            TileKind.Group -> if (span.w < 6 || span.h == 1) {
+                                GroupTile(
+                                    groups = groupsState.joined,
+                                    span = span,
+                                    onOpen = { openGroupId = it.sessionId },
+                                    onOpenList = { showGroupList = true },
+                                )
+                            } else if (groupsState.joined.isEmpty()) {
                                 GroupSignSample()
                             } else {
-                                GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
+                                GroupSign(groups = groupsState.joined, onOpen = { openGroupId = it.sessionId })
                             }
                             TileKind.Go -> if (outOnGo && !editing) {
                                 BackToMapTile(isSmall = span.w < 4, onClick = onBackToMap)
@@ -417,6 +427,18 @@ fun SessionScreen(
     }
 
     if (showHelp) HelpSheet(onDismiss = { showHelp = false })
+
+    if (showGroupList) {
+        GroupsOnMapSheet(
+            groups = groupsState.joined,
+            now = now,
+            onLeave = { groups.leave(it) },
+            onDismiss = { showGroupList = false },
+            error = groupsState.error,
+            isOut = outOnGo,
+            organiserActions = organiserActions,
+        )
+    }
 
     val openGroup = groupsState.joined.firstOrNull { it.sessionId == openGroupId }
     LaunchedEffect(openGroupId, openGroup == null) {
