@@ -36,6 +36,14 @@ h2{font:700 24px/1.15 var(--ui);letter-spacing:-.01em;margin:0}
 .k-grp .two{margin-top:auto;font-size:14px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .k-grp .grp{display:block;fill:currentColor;flex:none}
 .k-grp .grp .front{stroke:var(--orange);stroke-width:3.5;paint-order:stroke}
+.k-near{background:var(--orange);color:var(--dark);border-top:6px solid var(--dark);padding:0 12px;justify-content:center}
+.k-near.fold{border:0;border-top:6px solid var(--dark);font:inherit;font-family:var(--mono);text-align:left;cursor:pointer}
+.k-near.n2{padding:8px 10px;justify-content:flex-start}
+.k-near.fold .row{width:100%}
+.k-near .row{display:flex;align-items:center;gap:12px}
+.k-near .t{overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.k-sign .eb{overflow:hidden;text-overflow:ellipsis}
+.k-near .two{margin-top:auto;font-size:14px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .k-grp .gear{width:30px;height:30px;flex:none;fill:currentColor}
 .spacer{height:14px}
 /* Matrix */
@@ -219,7 +227,7 @@ td a:hover{text-decoration:underline}
   </div>
   <div>
     <h1>Tile library</h1>
-    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 13 tiles and 35 sizes. All have a look in the iOS app.</p>
+    <p class="lede">Every tile on the start screen and every size it may take. Each size is drawn at true scale on the 6-wide grid of a 340pt phone, with the starting size marked. 13 tiles and 37 sizes. All have a look in the iOS app.</p>
     <p class="src">From the plan's Tile library table (.ai/plans/whats-new.md) and TileLibrary.swift on start-tiles-go, 3 December 2026. The browser draws the looks, so they are close to the app's but not screenshots. The crew and run names are made up.</p>
   </div>
   <div>
@@ -303,12 +311,12 @@ const TILES=[
  {id:"back",name:"Back to the map",x:0,y:4,sizes:[[2,2,"built"],[4,2,"built"],[6,2,"built"]],
   shows:"Takes Go's place while you're out on Go. When Go is 6x3 it is one row shorter (6x2). At 2x2, only the return arrow. At 4x2 and 6x2 it's being workshopped: four options, drawn on fixed squares at the phone width and text size you pick.",
   notes:["Not its own entry in the saved layout: it uses Go's spot and size.","Decided 1 December 2026: at 2x2, the return arrow only. The words are still spoken.","Today's look needs more than two squares at 4x2, so since 3 December it steps down: less padding, then no subtitle, then the title alone."]},
- {id:"event",name:"Event",x:0,y:7,sizes:[[4,2,"built"],[6,2,"start"]],
+ {id:"event",name:"Event",x:0,y:7,sizes:[[2,2,"built"],[4,2,"built"],[6,1,"start"],[6,2,"built"]],
   shows:"4x2: eyebrow, title, chevrons. 6x2: adds the subtitle or \"Organised by\" and the dot. Covers nearby runs, the placeholder and \"Find runs near you\".",
-  notes:["Several nearby runs stack straight down at the same size, pushing the tiles under them down."]},
- {id:"join",name:"Join",x:0,y:9,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
+  notes:["6x1 and 2x2 built 3 December 2026; 6x1 is the starting size. One run: its name, and tapping opens the join sheet. Several, at every size: one tile with the count. Tapping it opens a 6x1 row for each run under it, pushing the tiles below down, and again closes them. Closed each time you come back.","A pin at 6x1 and 2x2, so it isn't mistaken for the group tile, which is orange too."]},
+ {id:"join",name:"Join",x:0,y:8,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
   shows:"1x1: enter icon. 2x2 and 3x2: icon in the corner, \"Join\", \"Invite code\". 4x2: \"Join\", \"Enter an invite code\".",notes:[]},
- {id:"create",name:"Create",x:3,y:9,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
+ {id:"create",name:"Create",x:3,y:8,sizes:[[1,1,"built"],[2,2,"built"],[3,2,"start"],[4,2,"built"]],
   shows:"As Join, with the plus icon and \"New run\" (2x2, 3x2) or \"Set up a new run for others\" (4x2).",
   notes:["Only shown when the account can create runs."]},
 ];
@@ -338,6 +346,7 @@ function inner(id,w,h){
     }
     case "back":if(w<4)return {cls:"k-sign",html:`<div class="body" style="justify-content:center">${RETURN}</div>`};return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">You're out</div><div class="t" style="font-size:${fit("Back to the map",W-24,22)}px">Back to the map</div>${w>=6?'<div class="s" style="font-size:11px">Tracking carries on while you\'re here</div>':""}</div></div>`};
     case "event":{
+      if(h===1||w===2)return nearTile(w,h,RUNS1);
       const title="Sunday long run";
       return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">Nearby · 2.3 km</div><div class="t" style="font-size:${fit(title,W-64,22)}px">${title}</div>${w>=6?'<div class="org"><i></i>Organised by Mia</div>':""}</div><span style="--cw:16px;--ch:22px">${CHEV}</span></div>`};
     }
@@ -515,6 +524,45 @@ const GROUP_HTML=()=>`<div class="lab">
   </ul></div>
 </div>`;
 
+// ---------- Nearby tile ----------
+// 4x2 and 6x2 are the sign in the app; several runs become a count at every size.
+const PIN='<svg class="icon" viewBox="0 0 56 56" style="width:24px;height:24px"><path d="M28 52.5 C14 38 9 30 9 22 A19 19 0 0 1 47 22 C47 30 42 38 28 52.5 Z"/><circle cx="28" cy="22" r="6.5"/></svg>';
+const RUN=[["Sunday long run","Near you · 1.2 km","Mia"],["Hill reps","Near you · 3.4 km · Code needed","Mo"],["Parkrun warm-up","Near you · 4.0 km","Ana"]];
+const RUNS1=RUN.slice(0,1);
+function nearTile(w,h,runs,open=false){
+  const n=runs.length,W=px(w),title=n===0?"Find runs near you":n===1?runs[0][0]:h===1?`${n} runs nearby`:`${n} nearby`;
+  // Down to open, up to close; with no runs it leads off, so sideways.
+  const chev=`<span style="flex:none;line-height:0;transform:rotate(${n>1?(open?-90:90):0}deg)"><svg class="icon" viewBox="0 0 22 56" style="width:8px;height:20px"><path d="M3.25 10 L18.25 28 L3.25 46"/></svg></span>`;
+  if(h===1)return {cls:"k-near",html:`<div class="row">${PIN}<div class="txt"><div class="t" style="font-size:${fit(title,W-100,18,12)}px">${esc(title)}</div></div>${n===1?ENTER:chev}</div>`};
+  return {cls:"k-near n2",html:`<div style="align-self:flex-end">${PIN.replace("width:24px;height:24px","width:28px;height:28px")}</div><div class="two">${esc(n===0?"Find runs":title)}</div>`};
+}
+function nearBig(w,run){
+  const W=px(w),[t,e,who,sub]=run||["Find runs near you","Nearby",null];
+  return {cls:"k-sign",html:`<div class="body"><div class="txt"><div class="eb">${esc(e.toUpperCase())}</div><div class="t" style="font-size:${fit(t,W-70,22,12)}px">${esc(t)}</div>${w>=6?(who?`<div class="org">Organised by ${esc(who)}</div>`:`<div class="s" style="font-size:11px">${sub||"Allow location to see them"}</div>`):""}</div>${sub?`<span style="flex:none;line-height:0;transform:rotate(90deg)"><svg class="icon" viewBox="0 0 22 56" style="width:8px;height:20px"><path d="M3.25 10 L18.25 28 L3.25 46"/></svg></span>`:run?ENTER:`<span style="--cw:16px;--ch:22px">${CHEV}</span>`}</div>`};
+}
+function nearCell(w,h,runs){
+  const big=w>=4&&h===2,n=runs.length,list=[big?(n>1?[`${n} runs`,"Nearby",null,"Tap to see them"]:runs[0]||null):0],rows=h;
+  const tiles=list.map((run,k)=>{const r=big?nearBig(w,run):nearTile(w,h,runs);return `<div class="tile ${r.cls}" style="grid-column:1/span ${w};grid-row:${k*h+1}/span ${h}">${r.html}</div>`;}).join("");
+  return `<div><div class="lbl">${w}x${h}${list.length>1?`, ${list.length} tiles`:""}</div><div class="grid6">${Array.from({length:6*rows},(_,k)=>`<div class="slot" style="grid-column:${k%6+1};grid-row:${Math.floor(k/6)+1}"></div>`).join("")}${tiles}</div></div>`;
+}
+// 6x1 with several runs: one row with the count. Tapping it opens a row for each run under it, and again closes them.
+function nearFold(runs,open,live){
+  const at=(r,y,h,w=6,x=0)=>`<div class="tile ${r.cls}" style="grid-column:${x+1}/span ${w};grid-row:${y+1}/span ${h}">${r.html}</div>`;
+  const head=nearTile(6,1,runs,open),n=open?runs.length:0;
+  const top=live?`<button type="button" class="tile k-near fold" aria-expanded="${open}" style="grid-column:1/span 6;grid-row:1">${head.html}</button>`:at(head,0,1);
+  return `<div class="grid6">${top}${runs.slice(0,n).map((run,k)=>at(nearTile(6,1,[run]),k+1,1)).join("")}${at(inner("join",3,2),n+1,2,3,0)}${at(inner("create",3,2),n+1,2,3,3)}</div>`;
+}
+const FOLD={open:false};
+const renderFold=focus=>{const el=document.getElementById("near-live");el.innerHTML=nearFold(RUN,FOLD.open,true);const b=el.querySelector("button");b.addEventListener("click",()=>{FOLD.open=!FOLD.open;renderFold(true);});if(focus)b.focus({preventScroll:true});};
+const nearCard=(title,about,runs)=>`<div class="card vcard"><div style="max-width:306px"><h3>${title}</h3><p>${about}</p></div><div class="screen strips">${[[6,2],[6,1],[4,2],[2,2]].map(([w,h])=>nearCell(w,h,runs)).join("")}</div></div>`;
+const NEAR_HTML=()=>`<div class="lab">
+  <div class="sizes">${nearCard("One run nearby","Tapping opens the join sheet.",RUNS1)}${nearCard("Three runs nearby","One tile at every size. Tapping opens 6x1 rows under it (shown in the next card).",RUN)}<div class="card vcard"><div style="max-width:306px"><h3>Three runs nearby, at 6x1</h3><p>Tap the row to open it: a row for each run, and the tiles below move down. Tap again to close it. Join and Create are here to show the move.</p></div><div class="screen strips"><div><div class="lbl">Closed</div>${nearFold(RUN,false,false)}</div><div><div class="lbl">Open</div>${nearFold(RUN,true,false)}</div><div><div class="lbl">Try it: tap the row</div><div id="near-live"></div></div></div></div>${nearCard("Location not allowed","On iPhone only. Tapping asks for location.",[])}</div>
+  <div><strong style="font-size:15px">To decide</strong><ul class="qs">
+    <li>The small sizes leave out the distance, the organiser and "code needed". The join sheet shows them. Is any of them needed on the tile?</li>
+    <li>The group and nearby tiles are both orange. Is the pin enough to tell them apart?</li>
+  </ul></div>
+</div>`;
+
 // ---------- Status tile ----------
 // 2x1 is the word alone, sized to fit the tile's width like a sign title; 1x1 is the dot alone.
 const SS={look:"round"};
@@ -565,7 +613,7 @@ function card(t,[w,h,s]){
   const [cls,text]=label(s);
   return `<div class="card" data-s="${isBuilt(s)?"built":"planned"}"><div class="cap"><b>${w}x${h}</b><span class="chip ${cls}">${text}</span></div><div class="screen"><div class="grid6">${slots}${tileEl(t.id,x,0,w,h)}</div></div></div>`;
 }
-document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.id==="back"?"In Go's spot":`Starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:t.id==="back"?BACK_HTML:t.id==="status"?STATUS_HTML:t.id==="group"?GROUP_HTML():`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
+document.getElementById("tiles").innerHTML=TILES.map(t=>`<section class="tsec" id="${t.id}"><div><h2>${esc(t.name)}</h2><p class="meta">${t.id==="back"?"In Go's spot":`Starts at x${t.x} y${t.y}`}</p><p class="shows">${esc(t.shows)}</p>${t.notes.length?`<ul class="notes">${t.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}</div>${t.id==="crew"?LAB_HTML:t.id==="back"?BACK_HTML:t.id==="status"?STATUS_HTML:t.id==="group"?GROUP_HTML():t.id==="event"?NEAR_HTML():`<div class="sizes">${t.sizes.map(s=>card(t,s)).join("")}</div>`}</section>`).join("");
 
 document.querySelectorAll("#status-lab .ctl div").forEach(g=>{
   const k=g.dataset.k,bs=[...g.querySelectorAll("button")];
@@ -585,6 +633,8 @@ document.querySelectorAll("#back-lab .ctl div").forEach(g=>{
 });
 renderBack();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(renderBack);
+
+renderFold();
 
 // Crew workshop controls
 document.querySelectorAll("#crew-lab .ctl div").forEach(g=>{

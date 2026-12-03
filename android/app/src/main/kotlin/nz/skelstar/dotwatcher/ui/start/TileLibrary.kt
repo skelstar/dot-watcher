@@ -18,7 +18,7 @@ data class TileSpan(val x: Int, val y: Int, val w: Int, val h: Int) {
     fun covers(row: Int) = row >= y && row < y + h
 }
 
-/** A tile as drawn right now. [index] is which nearby run it is, 0 for every other tile. */
+/** A tile as drawn right now. [index] is 0, or for the event tile's rows, which nearby run, from 1. */
 data class ShownTile(val kind: TileKind, val index: Int, val span: TileSpan)
 
 /** The starting layout, the same as iOS's. */
@@ -32,21 +32,21 @@ val StartingLayout: Map<TileKind, TileSpan> = mapOf(
     TileKind.Crew to TileSpan(0, 2, 6, 1),
     TileKind.Group to TileSpan(0, 3, 6, 1),
     TileKind.Go to TileSpan(0, 4, 6, 3),
-    TileKind.Event to TileSpan(0, 7, 6, 2),
-    TileKind.Join to TileSpan(0, 9, 3, 2),
-    TileKind.Create to TileSpan(3, 9, 3, 2),
+    TileKind.Event to TileSpan(0, 7, 6, 1),
+    TileKind.Join to TileSpan(0, 8, 3, 2),
+    TileKind.Create to TileSpan(3, 8, 3, 2),
 )
 
 /**
- * What to draw from [layout]: the tiles [isPresent] says are here, with [eventCount] nearby runs stacked down from
- * the event tile's spot, pushing what's under them down. [goIsShort] makes a 6x3 Go one row shorter, for "Back to the
+ * What to draw from [layout]: the tiles [isPresent] says are here, with [nearbyRows] full-width rows
+ * straight under the event tile (one per nearby run, while it's open), pushing what's under them down. [goIsShort] makes a 6x3 Go one row shorter, for "Back to the
  * map". A 6x2 group sign is one row taller for each of [groupCount] after the first, so it stays on the grid; like
  * the extra nearby runs, it pushes what's under it down by whole rows. Rows left empty only because a tile is missing
  * or shorter close up.
  */
 fun shownTiles(
     layout: Map<TileKind, TileSpan>,
-    eventCount: Int,
+    nearbyRows: Int,
     goIsShort: Boolean,
     groupCount: Int = 1,
     isPresent: (TileKind) -> Boolean,
@@ -55,9 +55,13 @@ fun shownTiles(
     val others = mutableListOf<ShownTile>()
     layout.forEach { (kind, span) ->
         when {
-            kind == TileKind.Event ->
-                repeat(eventCount) { n -> fixed += ShownTile(kind, n, span.copy(y = span.y + n * span.h)) }
             !isPresent(kind) -> Unit
+            kind == TileKind.Event && nearbyRows > 0 -> {
+                fixed += ShownTile(kind, 0, span)
+                repeat(nearbyRows) { n ->
+                    fixed += ShownTile(kind, n + 1, TileSpan(0, span.y + span.h + n, TILE_COLUMNS, 1))
+                }
+            }
             kind == TileKind.Group && groupCount > 1 && span.w == 6 && span.h == 2 ->
                 fixed += ShownTile(kind, 0, span.copy(h = span.h + groupCount - 1))
             kind == TileKind.Go && goIsShort && span.h == 3 -> others += ShownTile(kind, 0, span.copy(h = 2))
