@@ -36,38 +36,22 @@ extension View {
     }
 }
 
-/// Lays its tiles out on 6 columns of squares with an 8pt gap. Each tile is offered the size of the squares it
-/// spans and should fill it (`maxWidth`/`maxHeight: .infinity`). Rows are at least square: when a tile's content
-/// needs more height than its squares give (a larger text size, the wordmark, or a sign a little taller than its
-/// squares), its bottom row grows and the rows under it move down rather than overlap. Only that tile gets the extra
-/// height; the rest of the row stays square. A view without `.tile(...)` isn't drawn.
+/// Lays its tiles out on 6 columns of squares with an 8pt gap. Every row is exactly one square tall and every tile is
+/// exactly the size of the squares it spans, whatever its content: the grid never grows to fit. A tile's content has
+/// to fit its squares (the Go sign and the wordmark step down to smaller versions when they don't) and is cut off at
+/// the tile's edge if it still doesn't. A view without `.tile(...)` isn't drawn.
 struct StartTileGrid: Layout {
     static let columns = 6
     static let gap: CGFloat = 8
 
-    private struct Rows {
-        let cell: CGFloat
-        let heights: [CGFloat]
+    /// The side of one square, for the grid's width.
+    private static func cell(width: CGFloat) -> CGFloat {
+        max(0, (width - gap * CGFloat(columns - 1)) / CGFloat(columns))
+    }
 
-        var tops: [CGFloat] {
-            var top: CGFloat = 0
-            return heights.map { height in
-                defer { top += height + StartTileGrid.gap }
-                return top
-            }
-        }
-
-        var total: CGFloat {
-            heights.isEmpty ? 0 : heights.reduce(0, +) + StartTileGrid.gap * CGFloat(heights.count - 1)
-        }
-
-        func width(_ span: TileSpan) -> CGFloat {
-            cell * CGFloat(span.w) + StartTileGrid.gap * CGFloat(span.w - 1)
-        }
-
-        func height(_ span: TileSpan) -> CGFloat {
-            heights[span.y ..< span.y + span.h].reduce(0, +) + StartTileGrid.gap * CGFloat(span.h - 1)
-        }
+    /// The length of `count` squares and the gaps between them.
+    private static func length(_ count: Int, cell: CGFloat) -> CGFloat {
+        count == 0 ? 0 : cell * CGFloat(count) + gap * CGFloat(count - 1)
     }
 
     /// The tile's span, or nil when it has none or one that doesn't fit the grid.
@@ -77,48 +61,27 @@ struct StartTileGrid: Layout {
         return span
     }
 
-    private func spans(_ subviews: Subviews) -> [(LayoutSubview, TileSpan)] {
-        subviews.compactMap { subview in span(of: subview).map { (subview, $0) } }
-    }
-
-    private func rows(width: CGFloat, subviews: Subviews) -> Rows {
-        let cell = max(0, (width - Self.gap * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
-        let tiles = spans(subviews)
-        let count = tiles.map { $0.1.y + $0.1.h }.max() ?? 0
-        var heights = Array(repeating: cell, count: count)
-        // Top to bottom by each tile's last row, so a row that grows is settled before the tiles below it.
-        for (subview, span) in tiles.sorted(by: { $0.1.y + $0.1.h < $1.1.y + $1.1.h }) {
-            let current = Rows(cell: cell, heights: heights)
-            let needed = subview.sizeThatFits(ProposedViewSize(width: current.width(span), height: nil)).height
-            let have = current.height(span)
-            if needed > have { heights[span.y + span.h - 1] += needed - have }
-        }
-        return Rows(cell: cell, heights: heights)
-    }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
-        return CGSize(width: width, height: rows(width: width, subviews: subviews).total)
+        let rows = subviews.compactMap { span(of: $0) }.map { $0.y + $0.h }.max() ?? 0
+        return CGSize(width: width, height: Self.length(rows, cell: Self.cell(width: width)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rows = rows(width: bounds.width, subviews: subviews)
-        let tops = rows.tops
+        let cell = Self.cell(width: bounds.width)
         for subview in subviews {
             // Anything without a span that fits is put away at no size.
             guard let span = span(of: subview) else {
                 subview.place(at: bounds.origin, proposal: .zero)
                 continue
             }
-            // A tile is as tall as its squares. Only a tile whose content needs more gets the taller rows; the others
-            // in those rows keep their size, at the top, rather than stretching (a 1x1 beside the wordmark stays square).
-            let width = rows.width(span)
-            let squares = rows.cell * CGFloat(span.h) + Self.gap * CGFloat(span.h - 1)
-            let needed = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
             subview.place(
-                at: CGPoint(x: bounds.minX + CGFloat(span.x) * (rows.cell + Self.gap), y: bounds.minY + tops[span.y]),
+                at: CGPoint(
+                    x: bounds.minX + CGFloat(span.x) * (cell + Self.gap),
+                    y: bounds.minY + CGFloat(span.y) * (cell + Self.gap)
+                ),
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: width, height: needed > squares ? rows.height(span) : squares)
+                proposal: ProposedViewSize(width: Self.length(span.w, cell: cell), height: Self.length(span.h, cell: cell))
             )
         }
     }
@@ -290,5 +253,92 @@ struct TileBadge: View {
             .padding(2)
             .background(Capsule().fill(colors.screen ?? Color(.systemBackground)))
             .accessibilityHidden(true)
+    }
+}
+
+/// Whether the app is tracking (.ai/mockups/tile-library.html, Status). At 2x1 one centred word on rounded corners:
+/// "ready" in bold green on light green, or "tracking" in white on red. At 1x1 a dot on the small tiles' cream, green
+/// or red.
+/// While tracking the red (the tile at 2x1, the dot at 1x1) pulses and glows; it holds still under Reduce Motion. Not a
+/// button.
+struct StatusTile: View {
+    let isTracking: Bool
+    /// 1x1.
+    var isSmall = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let green = Color(red: 46 / 255, green: 158 / 255, blue: 91 / 255)
+    /// Behind "ready": about as dark as the small tiles' cream (relative luminance 0.77).
+    private static let lightGreen = Color(red: 205 / 255, green: 235 / 255, blue: 214 / 255)
+    private static let red = Color(red: 208 / 255, green: 40 / 255, blue: 47 / 255)
+    private static let darkRed = Color(red: 168 / 255, green: 30 / 255, blue: 37 / 255)
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: isSmall ? 0 : 8) }
+
+    var body: some View {
+        ZStack {
+            background
+            if isSmall {
+                Group {
+                    if isTracking { pulsing(Circle()) } else { Circle().fill(Self.green) }
+                }
+                .frame(width: 18, height: 18)
+            } else {
+                word
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isTracking ? "Status: tracking" : "Status: ready")
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        let colors = SignColors.current
+        if isTracking, !isSmall {
+            pulsing(shape)
+        } else if !isSmall {
+            shape.fill(Self.lightGreen)
+        } else {
+            shape.fill(colors.altBg).overlay(shape.fill(colors.altFg.opacity(0.08)))
+        }
+    }
+
+    /// `shape` in the tracking red, pulsing and glowing.
+    @ViewBuilder
+    private func pulsing(_ shape: some Shape) -> some View {
+        if reduceMotion {
+            lit(shape, dim: false)
+        } else {
+            Color.clear.phaseAnimator([false, true]) { _, dim in
+                lit(shape, dim: dim)
+            } animation: { _ in
+                .easeInOut(duration: 0.9)
+            }
+        }
+    }
+
+    private func lit(_ shape: some Shape, dim: Bool) -> some View {
+        shape
+            .fill(dim ? Self.darkRed : Self.red)
+            .shadow(color: Self.red.opacity(dim ? 0.2 : 0.75), radius: dim ? 1 : 6)
+    }
+
+    /// Both words at the size "tracking" fits the tile at, so the lettering doesn't change size with the status.
+    private var word: some View {
+        GeometryReader { proxy in
+            let font = SignFont.uiFont(size: 18)
+            let longest = ("tracking" as NSString).size(withAttributes: [.font: font]).width
+            let scale = max(0.1, min(1, (proxy.size.width - 24) / longest, (proxy.size.height - 8) / font.lineHeight))
+            // The bold has the same character width, so it fits wherever the regular does.
+            let shown = isTracking ? font : SignFont.uiFont(size: 18, bold: true)
+            Text(isTracking ? "tracking" : "ready")
+                .font(Font(shown.withSize(shown.pointSize * scale)))
+                .foregroundStyle(isTracking ? .white : Self.green)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
     }
 }

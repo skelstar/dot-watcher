@@ -12,7 +12,8 @@ enum SignPalette {
     static let ink = Color(red: 0x1F / 255, green: 0x2A / 255, blue: 0x3D / 255)
 }
 
-/// Space Mono Regular (OFL, ios/third_party): every sign's label, title and subtitle. Registered through
+/// Space Mono Regular (OFL, ios/third_party): every sign's label, title and subtitle; Bold is only for the Status
+/// tile's "ready". Registered through
 /// `UIAppFonts` in Info.plist. Monospaced, so a title's width depends only on how many characters it has
 /// (see `FittedSignTitle`). Falls back to the system monospaced font if the file can't be loaded. The rest of
 /// the app uses Red Hat Text (`AppFont`).
@@ -22,9 +23,11 @@ enum SignFont {
     }
 
     /// The same font as `font(size:)`, for reading its metrics and measuring text.
-    static func uiFont(size: CGFloat) -> UIFont {
-        guard let font = UIFont(name: "SpaceMono-Regular", size: size) else {
-            return UIFontMetrics.default.scaledFont(for: .monospacedSystemFont(ofSize: size, weight: .regular))
+    static func uiFont(size: CGFloat, bold: Bool = false) -> UIFont {
+        guard let font = UIFont(name: bold ? "SpaceMono-Bold" : "SpaceMono-Regular", size: size) else {
+            return UIFontMetrics.default.scaledFont(
+                for: .monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+            )
         }
         return UIFontMetrics.default.scaledFont(for: font)
     }
@@ -40,8 +43,7 @@ private let signTitleMinimumSize: CGFloat = 24
 /// The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
 /// chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
 enum SignIcon {
-    /// `back`: a return arrow, for "Back to the map" when Go's tile is too small for the words (2x2).
-    case chevrons, enter, plus, back
+    case chevrons, enter, plus
 
     /// Stroke width in the drawing's own units; the drawings are 56 units tall.
     fileprivate static let stroke: CGFloat = 6.5
@@ -71,16 +73,6 @@ enum SignIcon {
         case .plus:
             line(CGPoint(x: 28, y: s), CGPoint(x: 28, y: 56 - s))
             line(CGPoint(x: s, y: 28), CGPoint(x: 56 - s, y: 28))
-        case .back:
-            // An arrowhead pointing left, its shaft running right and curving round and back under itself.
-            line(CGPoint(x: 15, y: 8), CGPoint(x: s, y: 19.75), CGPoint(x: 15, y: 31.5))
-            path.move(to: CGPoint(x: s, y: 19.75))
-            path.addLine(to: CGPoint(x: 36, y: 19.75))
-            path.addArc(
-                center: CGPoint(x: 36, y: 36.25), radius: 16.5,
-                startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false
-            )
-            path.addLine(to: CGPoint(x: 18, y: 52.75))
         }
         return path
     }
@@ -98,18 +90,19 @@ private struct SignGlyph: Shape {
 }
 
 /// Where a sign's icon goes: `SignIcon.scale` of the height from the top of the title's capitals to the
-/// baseline of the line under it, centred on that span. Worked out from the fonts' metrics, from the top of the text.
+/// baseline of the line under it (or of the title, when there's no line under it), centred on that span. Worked out
+/// from the fonts' metrics, from the top of the text.
 private struct IconPlacement {
     let top: CGFloat
     let height: CGFloat
 
-    init(icon: SignIcon, hasEyebrow: Bool, titleSize: CGFloat) {
+    init(icon: SignIcon, hasEyebrow: Bool, titleSize: CGFloat, hasSubtitle: Bool = true) {
         let titleFont = SignFont.uiFont(size: titleSize)
         let subtitleFont = SignFont.uiFont(size: signSubtitleSize)
         let titleTop = hasEyebrow ? SignFont.uiFont(size: 11).lineHeight + signLineSpacing : 0
         let capTop = titleTop + titleFont.ascender - titleFont.capHeight
         let subtitleBaseline = titleTop + titleFont.lineHeight + signLineSpacing + subtitleFont.ascender
-        let span = subtitleBaseline - capTop
+        let span = (hasSubtitle ? subtitleBaseline : titleTop + titleFont.ascender) - capTop
         height = span * icon.scale
         top = capTop + (span - height) / 2
     }
@@ -127,9 +120,15 @@ private struct SignContent: View {
     var nudging = false
     /// When set, the subtitle is "Organised by" and this dot instead of the `subtitle` text (nearby tiles).
     var organiser: OrganiserDot?
+    /// False leaves the subtitle line out (a tile too short for it); VoiceOver still reads it from the sign's label.
+    var showsSubtitle = true
+    /// The most lines the subtitle may take, cut with "…" past that; nil lets it wrap.
+    var subtitleLineLimit: Int? = nil
 
     var body: some View {
-        let placement = IconPlacement(icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize)
+        let placement = IconPlacement(
+            icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize, hasSubtitle: showsSubtitle
+        )
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: signLineSpacing) {
                 if let eyebrow {
@@ -138,7 +137,9 @@ private struct SignContent: View {
                         .tracking(1)
                 }
                 FittedSignTitle(title: title, size: titleSize)
-                if let organiser {
+                if !showsSubtitle {
+                    EmptyView()
+                } else if let organiser {
                     HStack(spacing: 6) {
                         Text("Organised by")
                             .font(SignFont.font(size: signSubtitleSize))
@@ -147,6 +148,7 @@ private struct SignContent: View {
                 } else {
                     Text(subtitle)
                         .font(SignFont.font(size: signSubtitleSize))
+                        .lineLimit(subtitleLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -323,29 +325,17 @@ struct HoldSignButton: View {
             if showsBar { colors.goBar.frame(height: signBarHeight * 1.5) }
             Group {
                 if compact {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        FittedSignTitle(title: title, size: 28)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        SignGlyph(icon: .chevrons)
-                            .stroke(style: StrokeStyle(
-                                lineWidth: 25 * SignIcon.stroke / SignIcon.chevrons.box.height,
-                                lineCap: .round, lineJoin: .round
-                            ))
-                            .frame(width: 25 * SignIcon.chevrons.box.width / SignIcon.chevrons.box.height, height: 25)
-                            .modifier(ArrowNudge(active: progress == 0))
-                            .padding(.bottom, 6)
-                            .accessibilityHidden(true)
+                    compactContent
+                } else if fillsTile {
+                    // The grid never grows, so the sign fits its tile: full, then with less padding top and bottom
+                    // (the 4x2 Go tile is a little short for the full one), then the compact title and chevrons.
+                    ViewThatFits(in: .vertical) {
+                        fullContent(verticalPadding: 18)
+                        fullContent(verticalPadding: 10)
+                        compactContent
                     }
-                    .foregroundStyle(colors.goFg)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
                 } else {
-                    SignContent(
-                        eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 44, icon: .chevrons,
-                        ink: colors.goFg, nudging: progress == 0
-                    )
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 18)
+                    fullContent(verticalPadding: 18)
                 }
             }
             .frame(
@@ -388,26 +378,64 @@ struct HoldSignButton: View {
         .accessibilityHint("Hold to start tracking")
         .accessibilityAction { onComplete() }
     }
+
+    /// The full sign: title, subtitle and chevrons.
+    private func fullContent(verticalPadding: CGFloat) -> some View {
+        SignContent(
+            eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 44, icon: .chevrons,
+            ink: SignColors.current.goFg, nudging: progress == 0
+        )
+        .padding(.horizontal, 20)
+        .padding(.vertical, verticalPadding)
+    }
+
+    /// The 2x2 tile's sign, and the 4x2 one's when even the tighter full sign doesn't fit: title and chevrons only.
+    private var compactContent: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            FittedSignTitle(title: title, size: 28)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            SignGlyph(icon: .chevrons)
+                .stroke(style: StrokeStyle(
+                    lineWidth: 25 * SignIcon.stroke / SignIcon.chevrons.box.height,
+                    lineCap: .round, lineJoin: .round
+                ))
+                .frame(width: 25 * SignIcon.chevrons.box.width / SignIcon.chevrons.box.height, height: 25)
+                .modifier(ArrowNudge(active: progress == 0))
+                .padding(.bottom, 6)
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(SignColors.current.goFg)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
 }
 
-/// "Back to the map" when Go's tile is 2x2: the orange sign with its ink bar and only the return arrow, centred.
-/// The words are spoken.
-struct BackToMapIconTile: View {
+/// "Back to the map", in Go's spot and size while out on a Go run: the orange sign with a drawn slice of map, not the
+/// real route (option D in .ai/mockups/tile-library.html). The Status tile says "tracking", so this doesn't. At 2x2 the
+/// map fills the tile, with Go's nudging chevrons in the corner and the words only spoken.
+struct BackToMapTile: View {
+    /// 2x2.
+    let isSmall: Bool
     let action: () -> Void
 
     var body: some View {
         let colors = SignColors.current
-        let size: CGFloat = 34
         Button(action: action) {
             VStack(spacing: 0) {
                 colors.accentInk.frame(height: signBarHeight)
-                SignGlyph(icon: .back)
-                    .stroke(style: StrokeStyle(
-                        lineWidth: size * SignIcon.stroke / SignIcon.back.box.height,
-                        lineCap: .round, lineJoin: .round
-                    ))
-                    .frame(width: size, height: size)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if isSmall {
+                    MapPeek()
+                        .overlay(alignment: .bottomTrailing) { chevrons }
+                } else {
+                    GeometryReader { proxy in
+                        HStack(spacing: 0) {
+                            MapPeek().frame(width: proxy.size.width * 0.3)
+                            words
+                                .padding(.horizontal, 12)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        }
+                    }
+                }
             }
             .foregroundStyle(colors.accentInk)
             .background(colors.accent)
@@ -418,6 +446,84 @@ struct BackToMapIconTile: View {
         .accessibilityLabel("You're out. Back to the map. Tracking carries on while you're here")
         .accessibilityAddTraits(.isButton)
     }
+
+    private var chevrons: some View {
+        SignGlyph(icon: .chevrons)
+            .stroke(style: StrokeStyle(
+                lineWidth: 25 * SignIcon.stroke / SignIcon.chevrons.box.height, lineCap: .round, lineJoin: .round
+            ))
+            .foregroundStyle(SignPalette.ink)
+            .frame(width: 25 * SignIcon.chevrons.box.width / SignIcon.chevrons.box.height, height: 25)
+            .modifier(ArrowNudge(active: true))
+            .padding(.trailing, 16)
+            .padding(.bottom, 12)
+    }
+
+    /// One line when it fits (6x2), else two (4x2), stepping down in size.
+    private var words: some View {
+        ViewThatFits {
+            line("back to the map", size: 26)
+            line("back to the map", size: 22)
+            line("back to\nthe map", size: 26)
+            line("back to\nthe map", size: 22)
+            line("back to\nthe map", size: 18)
+            line("back to\nthe map", size: 14)
+            Text("back to\nthe map")
+                .font(SignFont.font(size: 14))
+                .minimumScaleFactor(0.4)
+        }
+    }
+
+    private func line(_ text: String, size: CGFloat) -> some View {
+        Text(text)
+            .font(SignFont.font(size: size))
+            .multilineTextAlignment(.leading)
+            .fixedSize()
+    }
+}
+
+/// A drawn slice of map: streets, a dotted route and your dot. Fills its space, cropped like a photo. Its colours are
+/// fixed, so it reads as a map under any palette.
+private struct MapPeek: View {
+    var body: some View {
+        Canvas { context, size in
+            let side = max(size.width, size.height)
+            let unit = side / 100
+            // The drawing is 100 units square, centred.
+            context.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
+            context.scaleBy(x: unit, y: unit)
+            var streets = Path()
+            for y in [30.0, 74.0] {
+                streets.move(to: CGPoint(x: -10, y: y))
+                streets.addLine(to: CGPoint(x: 110, y: y))
+            }
+            for x in [34.0, 78.0] {
+                streets.move(to: CGPoint(x: x, y: -10))
+                streets.addLine(to: CGPoint(x: x, y: 110))
+            }
+            context.stroke(streets, with: .color(Self.street), lineWidth: 7)
+            var route = Path()
+            route.move(to: CGPoint(x: -6, y: 96))
+            route.addCurve(
+                to: CGPoint(x: 28, y: 80), control1: CGPoint(x: 10, y: 92), control2: CGPoint(x: 20, y: 86)
+            )
+            route.addCurve(
+                to: CGPoint(x: 46, y: 64), control1: CGPoint(x: 36, y: 74), control2: CGPoint(x: 40, y: 68)
+            )
+            context.stroke(
+                route, with: .color(SignPalette.ink), style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [1, 9])
+            )
+            let dot = Path(ellipseIn: CGRect(x: 37, y: 51, width: 22, height: 22))
+            context.fill(dot, with: .color(SignPalette.navy))
+            context.stroke(dot, with: .color(.white), lineWidth: 4)
+        }
+        .background(Self.land)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    private static let land = Color(red: 0xF6 / 255, green: 0xEF / 255, blue: 0xE2 / 255)
+    private static let street = Color(red: 0xE2 / 255, green: 0xD6 / 255, blue: 0xBF / 255)
 }
 
 /// The organiser of a nearby run, drawn small after "Organised by": a dot in the tile's ink with the initials in
@@ -490,8 +596,10 @@ struct EventSignButton: View {
     var nudging = false
     /// The chevrons by default; `.enter` (the Join sign's arrow into a door) on a nearby run or group to join.
     var icon: SignIcon = .chevrons
-    /// On the start screen's grid: fill the tile (6x2), the text centred in it.
+    /// On the start screen's grid: fill the tile (6x2), the text centred in it and the subtitle on one line.
     var fillsTile = false
+    /// False for the 4x2 nearby tile: the eyebrow, title and icon only. The subtitle is still spoken.
+    var showsSubtitle = true
     let action: () -> Void
 
     var body: some View {
@@ -499,13 +607,20 @@ struct EventSignButton: View {
         Button(action: action) {
             VStack(spacing: 0) {
                 colors.accentInk.frame(height: signBarHeight)
-                SignContent(
-                    eyebrow: eyebrow, title: title, subtitle: subtitle, titleSize: 28, icon: icon,
-                    ink: colors.accentInk, nudging: nudging,
-                    organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }
-                )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                Group {
+                    if fillsTile {
+                        // The grid never grows, so the sign fits its tile (a nearby run at 4x2):
+                        // as it is, then with less padding, then without the subtitle, then the title alone.
+                        ViewThatFits(in: .vertical) {
+                            content(colors, padding: 12, showsSubtitle: showsSubtitle)
+                            content(colors, padding: 8, showsSubtitle: showsSubtitle)
+                            content(colors, padding: 8, showsSubtitle: false)
+                            content(colors, padding: 8, showsEyebrow: false, showsSubtitle: false)
+                        }
+                    } else {
+                        content(colors, padding: 12, showsSubtitle: showsSubtitle)
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: fillsTile ? .infinity : nil)
             }
             .background(colors.accent)
@@ -515,6 +630,19 @@ struct EventSignButton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(eyebrow). \(title). \(subtitle)")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private func content(
+        _ colors: SignColors, padding: CGFloat, showsEyebrow: Bool = true, showsSubtitle: Bool = true
+    ) -> some View {
+        SignContent(
+            eyebrow: showsEyebrow ? eyebrow : nil, title: title, subtitle: subtitle, titleSize: 28, icon: icon,
+            ink: colors.accentInk, nudging: nudging,
+            organiser: organiser.map { OrganiserDot(name: $0, colors: colors) }, showsSubtitle: showsSubtitle,
+            subtitleLineLimit: fillsTile ? 1 : nil
+        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, padding)
     }
 }
 

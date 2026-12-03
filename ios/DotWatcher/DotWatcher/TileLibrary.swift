@@ -11,7 +11,7 @@ let tileEditFeature = "tile-edit"
 /// Every tile is on one grid, in one scroll (decided 2026-12-02; there used to be a top and a bottom zone, with the
 /// group sign between them).
 enum TileKind: String, CaseIterable {
-    case wordmark, news, help, account, settings, crew, group, go, event, join, create
+    case wordmark, status, news, help, account, settings, crew, group, go, event, join, create
 }
 
 struct TileSize: Equatable {
@@ -34,6 +34,11 @@ enum TileLibrary {
         let sign = [TileSize(w: 1, h: 1), TileSize(w: 2, h: 2), TileSize(w: 3, h: 2), TileSize(w: 4, h: 2)]
         switch kind {
         case .wordmark: return TileSpec(name: "Wordmark", start: span(0, 0, 4, 1), sizes: [TileSize(w: 4, h: 1)])
+        case .status:
+            // Beside the wordmark, filling the top row.
+            return TileSpec(
+                name: "Status", start: span(4, 0, 2, 1), sizes: [TileSize(w: 2, h: 1), TileSize(w: 1, h: 1)]
+            )
         case .news: return TileSpec(name: "What's new", start: span(2, 1, 1, 1), sizes: small)
         case .help: return TileSpec(name: "Help", start: span(3, 1, 1, 1), sizes: small)
         case .account: return TileSpec(name: "Account", start: span(4, 1, 1, 1), sizes: small)
@@ -46,7 +51,7 @@ enum TileLibrary {
             )
         case .group:
             // The group sign, only while you're in a group; while you aren't, its rows close up. One group fits two
-            // rows; more make its row grow.
+            // rows; each group after that adds a row (`TileLayout.shown`).
             return TileSpec(name: "Group sign", start: span(0, 3, 6, 2), sizes: [TileSize(w: 6, h: 2)])
         case .go:
             return TileSpec(
@@ -241,12 +246,20 @@ struct TileLayout: Equatable {
     /// event tile's spot (pushing what's under them down), Go one row shorter at 6x3 while "Back to the map" stands
     /// in for it. Rows left empty only because a tile is missing (or Go is shorter) close up while it's missing; the
     /// person's own gaps stay. That's also how the group sign comes and goes: the tiles under it move down while
-    /// you're in a group and back up when you aren't.
-    func shown(isPresent: (TileKind) -> Bool, eventCount: Int, goIsShort: Bool) -> [ShownTile] {
+    /// you're in a group and back up when you aren't. The group sign is one row taller for each group after the first
+    /// (`groupCount`), so it stays on the grid and the tiles under it move down by whole rows.
+    func shown(isPresent: (TileKind) -> Bool, eventCount: Int, groupCount: Int, goIsShort: Bool) -> [ShownTile] {
         var items: [ShownTile] = []
         var fixed: Set<Int> = []
         for tile in tiles {
             switch tile.kind {
+            case .group:
+                guard isPresent(.group) else { continue }
+                var span = tile.span
+                span.h += max(0, groupCount - 1)
+                // Taller than saved: like the extra event tiles, it pushes what's under it down.
+                if span.h > tile.span.h { fixed.insert(items.count) }
+                items.append(ShownTile(kind: .group, index: 0, span: span))
             case .event:
                 for n in 0..<eventCount {
                     var span = tile.span

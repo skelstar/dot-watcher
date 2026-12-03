@@ -124,7 +124,7 @@ struct CrewTile: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if !line.isEmpty {
-                    // One line, so the 6x1 tile only grows by a few points when there is news.
+                    // One line, so it still fits the 6x1 tile's one square of height when there is news.
                     Text(line)
                         .font(.app(size: 11, weight: summary.meta.isEmpty ? .bold : .regular))
                         .lineLimit(1)

@@ -327,7 +327,8 @@ struct ContentView: View {
     /// The wordmark and version. At its own size when the tile is wide enough; on a narrow phone or at a large text
     /// size, the next size down that fits. Its tile lines the whole block up (see `TileSpan.horizontalAlignment`).
     private func headerSection() -> some View {
-        ViewThatFits(in: .horizontal) {
+        // The first that fits its 4x1 tile both ways: the grid doesn't grow, so a larger text size steps down too.
+        ViewThatFits {
             wordmark(.largeTitle, dot: 38, tuck: 7)
             wordmark(.title, dot: 32, tuck: 6)
             wordmark(.title2, dot: 28, tuck: 4)
@@ -335,8 +336,7 @@ struct ContentView: View {
     }
 
     /// The version line sits under the right end of the lettering, pulled up by `tuck` into the space a descender
-    /// would use (no letter in "dot-watchr" has one), so the block is about as tall as a square and its row hardly
-    /// grows.
+    /// would use (no letter in "dot-watchr" has one), so the block fits in one square's height.
     private func wordmark(_ style: Font.TextStyle, dot: CGFloat, tuck: CGFloat) -> some View {
         VStack(alignment: .trailing, spacing: -tuck) {
             HStack(spacing: 2) {
@@ -439,6 +439,7 @@ struct ContentView: View {
         let shown = startTiles.layout.shown(
             isPresent: { isTilePresent($0) },
             eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
+            groupCount: startTiles.isEditing ? 1 : location.groupMemberships.count,
             goIsShort: !startTiles.isEditing && location.isCasualTracking
         )
         // In edit mode, every square a tile can use, behind the tiles: down to the last tile and two rows more, so
@@ -486,6 +487,8 @@ struct ContentView: View {
         case .group: return !location.groupMemberships.isEmpty
         // Testers only until the list behind it is built; the plan has it always shown after that.
         case .news: return canEditTiles
+        // Signed out there's nothing to be ready for.
+        case .status: return location.isAuthenticated || location.isTracking
         case .wordmark, .help, .account, .settings, .join: return true
         }
     }
@@ -502,6 +505,8 @@ struct ContentView: View {
                     maxWidth: .infinity, maxHeight: .infinity,
                     alignment: Alignment(horizontal: tile.span.horizontalAlignment, vertical: .top)
                 )
+        case .status:
+            StatusTile(isTracking: location.isTracking, isSmall: tile.span.w == 1)
         case .news:
             // Does nothing yet: the list of changes and its count come later (.ai/plans/whats-new.md). With no count,
             // the 2x2 line is "Recent changes" and there's no badge.
@@ -563,15 +568,7 @@ struct ContentView: View {
         case .go:
             if location.isCasualTracking, !startTiles.isEditing {
                 // Reached from the Go map's "‹ Home" (groups): tracking carries on.
-                // At 2x2 only the return arrow fits.
-                if tile.span.w < 4 {
-                    BackToMapIconTile { casual.isMapPresented = true }
-                } else {
-                    EventSignButton(
-                        eyebrow: "You're out", title: "Back to the map",
-                        subtitle: "Tracking carries on while you're here", fillsTile: true
-                    ) { casual.isMapPresented = true }
-                }
+                BackToMapTile(isSmall: tile.span.w < 4) { casual.isMapPresented = true }
             } else {
                 // The sand bar only at 6x3; 2x2 is the title and chevrons. The badge counts crew out.
                 HoldSignButton(
@@ -583,7 +580,7 @@ struct ContentView: View {
                 }
             }
         case .event:
-            nearbyTile(tile.index)
+            nearbyTile(tile.index, span: tile.span)
         case .join:
             SignTile(
                 title: "Join", subtitle: tile.span.w >= 4 ? "Enter an invite code" : "Invite code",
@@ -628,10 +625,12 @@ struct ContentView: View {
         .foregroundStyle(colors.accentInk)
     }
 
-    /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place.
+    /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place. At 4x2 it's the eyebrow,
+    /// title and icon only (the plan's Tile library).
     @ViewBuilder
-    private func nearbyTile(_ index: Int) -> some View {
+    private func nearbyTile(_ index: Int, span: TileSpan) -> some View {
         let signs = nearbySigns
+        let full = span.w >= 6
         if index < signs.count {
             switch signs[index] {
             case .joinable(let event):
@@ -639,25 +638,26 @@ struct ContentView: View {
                     eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
                     title: event.title, subtitle: event.subtitle, organiser: event.organiser,
                     // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                    icon: .enter, fillsTile: true
+                    icon: .enter, fillsTile: true, showsSubtitle: full
                 ) {
                     nearbyCandidate = event
                 }
             case .placeholder(let event):
                 EventSignButton(
-                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, fillsTile: true
+                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, fillsTile: true,
+                    showsSubtitle: full
                 ) {}
             case .askLocation:
                 EventSignButton(
                     eyebrow: "Nearby", title: "Find runs near you",
-                    subtitle: "Allow location to see who is starting close by",
-                    nudging: true, fillsTile: true
+                    subtitle: "Allow location to see them",
+                    nudging: true, fillsTile: true, showsSubtitle: full
                 ) { location.requestWhenInUseAuthorizationIfNeeded() }
             }
         } else {
             EventSignButton(
                 eyebrow: "Nearby", title: "A run near you",
-                subtitle: "Shows here when a run starts close by", fillsTile: true
+                subtitle: "Shows here when one is close", fillsTile: true, showsSubtitle: full
             ) {}
         }
     }

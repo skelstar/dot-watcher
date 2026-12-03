@@ -33,8 +33,9 @@ nothing below is verified locally. Nothing in this plan is built yet.
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
     with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
     so they share a row instead.
-- **Rows are at least square.** When a tile's content needs more height than its squares give (a larger text size,
-  or a sign a few points taller than its squares), its bottom row grows and the rows under it move down.
+- **Every tile is exactly its squares** (decided 2026-12-03). Rows are always one square tall and the grid never
+  grows to fit content, so every tile lines up with the grid. A look that doesn't fit steps down instead: the 4x2 Go
+  sign tightens its padding, then shows the compact title and chevrons; the wordmark takes a smaller size.
 - **One grid, one scroll.** Every tile, the group sign included, is on one 6-wide grid in one scroll, floating to
   the top; the spare height is left below, and a pull to refresh moves the whole screen. Tiles stay where they are
   put (see Editing the layout), and the gap between any two tiles is the grid's 8pt. (Decided 2026-12-02. First the
@@ -98,17 +99,18 @@ this table together.
 | Tile | Starting spot | Sizes | What it shows |
 |---|---|---|---|
 | Wordmark | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
+| Status | x4 y0 | 1x1, **2x1** | Whether the app is tracking; tapping does nothing. 2x1: one centred word on rounded (8pt) corners, "ready" in bold green on light green (#CDEBD6, about as dark as the cream) or "tracking" in white on red. 1x1: a dot on the small tiles' cream, green for ready or red for tracking. The red pulses and glows, still under Reduce Motion. Hidden while signed out. Decided 2026-12-03. |
 | What's new | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
 | Help | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". Opens the help sheet (iOS today; Android gets the same). |
 | Account | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
 | Settings | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
 | Crew | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
 | Go | x0 y5 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Crew out: the group icon and the count, white, top right, at every size. |
-| Back to the map | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign, "Back to the map". One row shorter than Go at 6x3 (6x2). At 2x2: the return arrow only, no words (decided 2026-12-01). Not its own entry in the saved layout. |
+| Back to the map | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign with a drawn slice of map (not the real route) and "back to the map", on two lines where one doesn't fit. One row shorter than Go at 6x3 (6x2). At 2x2: the map fills the tile, with Go's nudging chevrons in the corner and no words (decided 2026-12-03). Status says "tracking", so this doesn't. Not its own entry in the saved layout. |
 | Event | x0 y8 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
 | Join | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
 | Create | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
-| Group sign | x0 y3 | **6x2** | Today's group sign (the groups you're in, each opening its settings). Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. One group fits 6x2; more make its row grow. A tile since 2026-12-02. |
+| Group sign | x0 y3 | **6x2** | Today's group sign (the groups you're in, each opening its settings). Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. One group fits 6x2; each group after that adds a whole row (6x3 for two, and so on), and the tiles under it move down by whole rows (decided 2026-12-03). A tile since 2026-12-02. |
 
 Rules that go with the table:
 - **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew), Event (nothing
@@ -122,7 +124,7 @@ Rules that go with the table:
   unknown tiles are dropped, new tiles (from an update) go to their starting spot or the first free space, and a size
   that's no longer in the table goes back to the starting size. Version 1 had a `zone` per tile with each zone's rows
   from 0; it loads with the bottom zone's tiles under the top zone's, and the group sign gets new rows above Go.
-- **Rows are at least square**, as in Layout: a look that needs more height than its squares grows its bottom row.
+- **Every tile is exactly its squares**, as in Layout: a look that needs more height steps down, the grid doesn't grow.
 - **Small phones keep small squares.** On a 320pt-wide phone (iPhone SE) a 1x1 tile is about 41pt, a little under
   Apple's suggested 44pt tap target. Accepted (2026-11-30): the grid doesn't grow its squares to 44pt.
 
@@ -216,8 +218,7 @@ Rules that go with the table:
 
 ## Android
 
-- [ ] Same as iOS, in Compose, including the Account / Settings split. Layout saved in DataStore. Features read from login and `GET /me` (Android doesn't use
-      features since the gates were removed, so this needs adding back to the user model).
+- [ ] Same as iOS, in Compose, in four PRs: [`android-start-tiles.md`](android-start-tiles.md).
 
 ---
 
