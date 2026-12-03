@@ -28,6 +28,7 @@ struct ContentView: View {
     @State private var nearbyCandidate: NearbyEvent?
     /// The group whose row on the group sign was tapped, showing its sheet; nil when none is up.
     @State private var openGroup: SessionMembership?
+    @State private var showGroupList = false
     /// The id of the session that stopped a new one being created (409), while the person decides
     /// whether to end it; nil when no prompt is up.
     @State private var activeSessionConflict: String?
@@ -276,6 +277,11 @@ struct ContentView: View {
     /// The start screen's grid, with the sheets its tiles open. Inside the scroll, which pads the sides and bottom.
     private var noSessionSigns: some View {
         tileGrid
+        .sheet(isPresented: $showGroupList) {
+            GroupsOnMapSheet(location: location, isOut: location.isCasualTracking, now: now)
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
         .sheet(item: $openGroup) { group in
             GroupSheet(location: location, sessionId: group.sessionId, isOut: location.isCasualTracking, now: now)
                 .presentationDetents([.medium, .large])
@@ -382,7 +388,12 @@ struct ContentView: View {
     #if DEBUG
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
-        location.applyDemo(initials: "SK", features: ["crew", "casual", "events", tileEditFeature])
+        location.applyDemo(
+            initials: "SK",
+            features: ["crew", "casual", "events", tileEditFeature]
+                + (DemoMode.groups(scene).isEmpty ? [] : [groupsFeature, createGroupsFeature]),
+            memberships: DemoMode.groups(scene)
+        )
         let crewNews = DemoMode.hasCrewNews(scene)
         crew.applyDemo(
             DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
@@ -395,6 +406,10 @@ struct ContentView: View {
         case .crewWide: DemoMode.crewLayout(w: 4)
         case .goSmall: DemoMode.goLayout(w: 2)
         case .goWide: DemoMode.goLayout(w: 4)
+        case .groupSmall: DemoMode.groupLayout(w: 2, h: 2)
+        case .groupWide: DemoMode.groupLayout(w: 4, h: 2)
+        case .groupsSmall: DemoMode.groupLayout(w: 2, h: 2)
+        case .groupsTall: DemoMode.groupLayout(w: 6, h: 2)
         default: .starting
         }
         startTiles.applyDemo(
@@ -558,11 +573,16 @@ struct ContentView: View {
                     .background(CrewTile.tileBackground(SignColors.current))
             }
         case .group:
-            if location.groupMemberships.isEmpty {
+            if tile.span.w < 6 || tile.span.h == 1 {
+                GroupTile(
+                    groups: location.groupMemberships, span: tile.span,
+                    onOpen: { openGroup = $0 }, onOpenList: { showGroupList = true }
+                )
+            } else if location.groupMemberships.isEmpty {
                 // Edit mode only: somewhere to put the group sign before you're in a group.
                 groupSignSample
             } else {
-                GroupSign(groups: location.groupMemberships, now: now) { openGroup = $0 }
+                GroupSign(groups: location.groupMemberships) { openGroup = $0 }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(SignColors.current.accent)
             }

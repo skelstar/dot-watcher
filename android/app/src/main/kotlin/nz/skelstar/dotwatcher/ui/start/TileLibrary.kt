@@ -30,17 +30,17 @@ val StartingLayout: Map<TileKind, TileSpan> = mapOf(
     TileKind.Account to TileSpan(4, 1, 1, 1),
     TileKind.Settings to TileSpan(5, 1, 1, 1),
     TileKind.Crew to TileSpan(0, 2, 6, 1),
-    TileKind.Group to TileSpan(0, 3, 6, 2),
-    TileKind.Go to TileSpan(0, 5, 6, 3),
-    TileKind.Event to TileSpan(0, 8, 6, 2),
-    TileKind.Join to TileSpan(0, 10, 3, 2),
-    TileKind.Create to TileSpan(3, 10, 3, 2),
+    TileKind.Group to TileSpan(0, 3, 6, 1),
+    TileKind.Go to TileSpan(0, 4, 6, 3),
+    TileKind.Event to TileSpan(0, 7, 6, 2),
+    TileKind.Join to TileSpan(0, 9, 3, 2),
+    TileKind.Create to TileSpan(3, 9, 3, 2),
 )
 
 /**
  * What to draw from [layout]: the tiles [isPresent] says are here, with [eventCount] nearby runs stacked down from
  * the event tile's spot, pushing what's under them down. [goIsShort] makes a 6x3 Go one row shorter, for "Back to the
- * map". The group sign is one row taller for each of [groupCount] after the first, so it stays on the grid; like
+ * map". A 6x2 group sign is one row taller for each of [groupCount] after the first, so it stays on the grid; like
  * the extra nearby runs, it pushes what's under it down by whole rows. Rows left empty only because a tile is missing
  * or shorter close up.
  */
@@ -58,7 +58,7 @@ fun shownTiles(
             kind == TileKind.Event ->
                 repeat(eventCount) { n -> fixed += ShownTile(kind, n, span.copy(y = span.y + n * span.h)) }
             !isPresent(kind) -> Unit
-            kind == TileKind.Group && groupCount > 1 ->
+            kind == TileKind.Group && groupCount > 1 && span.w == 6 && span.h == 2 ->
                 fixed += ShownTile(kind, 0, span.copy(h = span.h + groupCount - 1))
             kind == TileKind.Go && goIsShort && span.h == 3 -> others += ShownTile(kind, 0, span.copy(h = 2))
             else -> others += ShownTile(kind, 0, span)

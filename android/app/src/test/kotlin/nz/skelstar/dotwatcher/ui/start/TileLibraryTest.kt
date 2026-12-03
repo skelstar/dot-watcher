@@ -32,20 +32,25 @@ class TileLibraryTest {
 
     @Test fun `more nearby runs push join and create down`() {
         val tiles = shown(events = 2)
-        assertEquals(8, tiles.y(TileKind.Event, 0))
-        assertEquals(10, tiles.y(TileKind.Event, 1))
-        assertEquals(12, tiles.y(TileKind.Join))
-        assertEquals(12, tiles.y(TileKind.Create))
+        assertEquals(7, tiles.y(TileKind.Event, 0))
+        assertEquals(9, tiles.y(TileKind.Event, 1))
+        assertEquals(11, tiles.y(TileKind.Join))
+        assertEquals(11, tiles.y(TileKind.Create))
     }
 
-    @Test fun `each group after the first makes the group sign a row taller and pushes go down`() {
-        val one = shown()
-        val three = shown(groups = 3)
+    @Test fun `each group after the first makes a 6x2 group sign a row taller and pushes go down`() {
+        // The starting layout with the group sign at 6x2, and everything under it a row lower.
+        val layout = StartingLayout.mapValues { (_, s) -> if (s.y >= 4) s.copy(y = s.y + 1) else s } +
+            (TileKind.Group to TileSpan(0, 3, 6, 2))
+        val one = shownTiles(layout, 0, false, 1) { true }
+        val three = shownTiles(layout, 0, false, 3) { true }
         assertEquals(2, one.first { it.kind == TileKind.Group }.span.h)
         assertEquals(4, three.first { it.kind == TileKind.Group }.span.h)
         assertEquals(one.y(TileKind.Go) + 2, three.y(TileKind.Go))
         assertEquals(one.y(TileKind.Join) + 2, three.y(TileKind.Join))
     }
+
+    @Test fun `a 6x1 group sign doesn't grow`() = assertEquals(shown(groups = 1), shown(groups = 3))
 
     @Test fun `a missing tile beside others closes nothing`() {
         assertEquals(2, shown(missing = setOf(TileKind.News)).y(TileKind.Crew))

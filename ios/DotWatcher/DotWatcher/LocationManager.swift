@@ -1810,7 +1810,8 @@ private final class LocationDelegate: NSObject, CLLocationManagerDelegate {
 extension LocationManager {
     /// Demo mode (`DemoMode`): counts as signed in, with these initials and features, but holds no token, so every
     /// request fails before it leaves the phone and nothing loads over the sample data on screen.
-    func applyDemo(initials: String, features: [String]) {
+    func applyDemo(initials: String, features: [String], memberships: [SessionMembership] = []) {
+        self.memberships = memberships
         runnerName = initials
         self.features = features
         isDemoSignedIn = true
