@@ -19,13 +19,18 @@ the iOS preview workflow by hand.
 
 A small "Full app" link is always there. "I have an account" is on the Join screen.
 
-## Proposed choices
+## Decisions
+
+The bib, watch code, guest lifetime and race creation choices were agreed by Sean on 3 December 2026.
 
 | Question | Choice |
 |---|---|
-| How is a runner identified? | Bib number, plus an optional name |
+| How is a runner identified? | Bib number (required), plus an optional name |
 | Is there an account? | Yes, a hidden guest account made when they tap Join |
 | How does the app find the race? | QR code first, typed code as backup |
+| Who can watch? | Anyone with the race's watch code, which is separate from its join code |
+| How long do guest accounts last? | 30 days after the race ends |
+| Who can make a race? | Admins only, for the first trial |
 | Does joining start tracking? | No. The runner taps Start |
 | What if they already have an account? | They join with it. No guest account is made |
 | Does this change the app for others? | No. The simple screen is only for guests |
@@ -42,6 +47,7 @@ A small "Full app" link is always there. "I have an account" is on the Join scre
 | Android links | Only `/crew/` links open the app | Add `/join/` |
 | QR codes | Both apps can draw them | Reading them inside the app |
 | Names on dots | Most places use two letters | Room for bib numbers |
+| Watching | The join code also lets anyone watch and replay | A separate watch-only code |
 | Race names | 4-8 characters, unless it is a nearby session (up to 30) | Longer race names |
 
 ## The work
@@ -69,7 +75,21 @@ A small "Full app" link is always there. "I have an account" is on the Join scre
 - [ ] Let the organiser free a bib, so a runner with a new phone can join again.
 - [ ] Send the bib as an extra field. Older apps ignore it.
 
-### 3. iPhone and Android: the simple screens
+### 3. Server and web: races and the watch code
+
+- [ ] Let an admin create a race. Other accounts can't during the first trial; check this on the server.
+- [ ] Mark races, so these rules leave ordinary sessions as they are.
+- [ ] Give each race a join code and a separate watch code.
+- [ ] Join code: shows the race details and lets people join. It can't be used for live positions or replay.
+- [ ] Watch code: lets people watch and replay. It can't be used to join.
+- [ ] Check every `/session-invites/{code}` route against these rules, including the recording and route ones.
+- [ ] Never send the join code to watchers. Guests may have the watch code, to share with family.
+- [ ] Use the watch code in a race's watch links, in both apps and on the web.
+- [ ] Remove the "watch live" link from a race's `/join` page, as it uses the join code.
+- [ ] Let an admin replace either code if it leaks.
+- [ ] Tests: each code is refused for the other's job; ordinary sessions work as before.
+
+### 4. iPhone and Android: the simple screens
 
 - [ ] First launch without a code: Scan, Enter code, or I have an account.
 - [ ] Race screen: race name, organiser, bib, name, who can see you, Join race.
@@ -80,27 +100,29 @@ A small "Full app" link is always there. "I have an account" is on the Join scre
 - [ ] After the race, offer "Keep using DotWatcher?" and Delete my data.
 - [ ] Show bibs of up to four digits on the dots and in the runner list.
 
-### 4. Links, scanning and poster
+### 5. Links, scanning and poster
 
 - [ ] iPhone: open the race screen from a link while signed out.
 - [ ] Android: claim `/join/` links.
 - [ ] Android: pass the code through the Play Store on a new install.
 - [ ] iPhone: scan inside the app after a new install, as the App Store can't pass the code through.
 - [ ] Web `/join` page: show the race name, and the right store button for each phone.
-- [ ] Admin page: printable poster with the QR code, short code and race name.
+- [ ] Admin page: printable poster with the join QR code, join code and race name. Leave the watch code off.
 
-### 5. Keep the account
+### 6. Keep or delete the account
 
 - [ ] Let a guest add an email and password. Keep the same account ID so the run stays theirs.
-- [ ] Delete unused guest accounts after a set time (question 3). Decide what happens to their runs first.
+- [ ] Delete guest accounts and their data 30 days after the race ends. If they joined several races, count from
+      the last one. Adding an email and password stops this.
+- [ ] Tell guests the deletion date on the Join screen and after the race.
 
 ## Order
 
-1. **Server guest accounts and bibs** (1 and 2), behind the switch.
-2. **Simple screens** on both phones (3), using a typed code.
-3. **Links, scanning and poster** (4).
+1. **Server: guest accounts, bibs, races and watch code** (1 to 3), behind the switch.
+2. **Simple screens** on both phones (4), using a typed code.
+3. **Links, scanning and poster** (5).
 4. **Try it at a small race** before turning it on for everyone.
-5. **Keep the account** (5).
+5. **Keep or delete the account** (6). Deletion must be live within 30 days of the trial race.
 
 Steps 1 and 2 are the smallest useful version.
 
@@ -111,7 +133,8 @@ Steps 1 and 2 are the smallest useful version.
 | App deleted or phone lost | The guest can't sign back in | Organiser frees the bib, runner joins again |
 | Location set to "while using" | Tracking may stop when the phone is locked | Explain it, then test on real phones |
 | Poor signal at the start | Runner can't join | Send the link the day before |
-| Race code shared publicly | Strangers can join or watch | Organiser can remove people. See question 2 |
+| Join code shared publicly | Strangers can join, but not watch by code | Admin removes them or replaces the code |
+| Watch code shared publicly | Strangers can follow every runner | Admin replaces the code |
 | Wrong bib typed | A runner takes someone else's bib | Organiser can free it |
 | Live token setting is short | Guests stop sending positions mid-race | Check it before launch |
 
@@ -120,14 +143,9 @@ Steps 1 and 2 are the smallest useful version.
 - On a new phone, with the app installed, someone can go from scan to joined in under 30 seconds.
 - No email or password is asked for.
 - A guest is tracked for a full hour with the phone locked, on iPhone and Android.
+- A race's join code can't be used to watch, and its watch code can't be used to join.
+- Only admins can create races.
+- Guest accounts are deleted 30 days after their last race ends.
 - A guest never appears on the public casual map.
 - Existing accounts and older app versions work as before.
 - A guest can delete their account and data.
-
-## Questions for Sean
-
-1. **Bib or name?** Suggested: bib required, name optional. The catch is that fun runs without bibs need another way.
-2. **Who can watch?** Today anyone with the code can join, watch and replay. Suggested: give races a separate
-   watch-only code. If not, the poster lets anyone who sees it follow every runner.
-3. **How long do guest accounts last?** Suggested: 30 days after the race ends.
-4. **Who can make a race?** Suggested: admins only for the first trial.
