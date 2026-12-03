@@ -159,6 +159,9 @@ struct EditableTile: ViewModifier {
     let model: StartTilesModel
     /// Testers (signed in, "tile-edit") on any tile but Go: holding it starts edit mode with it selected.
     var canHoldToEdit = false
+    /// True while a finger drags this tile. Unlike the drag's `onEnded`, it also goes false when the system cancels the
+    /// touch, so a tile can't be left stuck mid-drag.
+    @GestureState private var isDragging = false
 
     func body(content: Content) -> some View {
         if model.isEditing {
@@ -173,8 +176,10 @@ struct EditableTile: ViewModifier {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { model.selected = isSelected ? nil : tile.kind }
-                            .gesture(
+                            // High priority, and a shorter distance than the scroll view needs, so the tile's drag wins.
+                            .highPriorityGesture(
                                 DragGesture(minimumDistance: 6, coordinateSpace: .named(StartTilesModel.space))
+                                    .updating($isDragging) { _, state, _ in state = true }
                                     .onChanged { value in
                                         model.dragChanged(
                                             tile, frame: proxy.frame(in: .named(StartTilesModel.space)),
@@ -183,6 +188,9 @@ struct EditableTile: ViewModifier {
                                     }
                                     .onEnded { _ in model.dragEnded() }
                             )
+                            .onChange(of: isDragging) { _, dragging in
+                                if !dragging { model.dragCancelled(tile) }
+                            }
                     }
                 }
                 .overlay {
