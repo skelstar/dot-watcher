@@ -88,4 +88,11 @@ internal static class AuthTestHelpers
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         return request;
     }
+
+    /// <summary>GET with the test server's admin bearer token.</summary>
+    public static async Task<HttpResponseMessage> GetAsAdminAsync(HttpClient client, string uri)
+    {
+        using var request = WithUserToken(HttpMethod.Get, uri, "test-token");
+        return await client.SendAsync(request);
+    }
 }

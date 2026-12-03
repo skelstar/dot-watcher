@@ -89,22 +89,33 @@ export interface SessionTimelineState {
 }
 
 /**
- * Where a timeline's positions come from. A session's map uses its invite code
- * (inviteTimelineSource); the admin page replays a Go run through the admin endpoints instead.
+ * Where a timeline's positions come from. A session's map uses its invite code (inviteTimelineSource):
+ * live only for watchers, with the recording for a signed-in admin. The admin page replays a Go run
+ * through the admin endpoints instead.
  */
 export interface TimelineSource {
-  /** `${recordingBase}/recording` (NDJSON, windowed by since/until) and `/recording/meta` must exist. */
-  recordingBase: string
+  /** `${recordingBase}/recording` (NDJSON, windowed by since/until) and `/recording/meta` must exist.
+   *  Null for a live-only source: nothing is fetched from the past and there is no replay. */
+  recordingBase: string | null
   /** Polled for the latest positions while following live. Null for a replay-only source, which is
    *  then never treated as live: it rests at the start and the scrubber ends at the last position. */
   liveUrl: string | null
   headers: Record<string, string>
 }
 
-export function inviteTimelineSource(serverUrl: string, inviteCode: string | null): TimelineSource | null {
+/** `adminToken`: a checked admin token, which adds replay. Null for a watcher, who sees the session live only. */
+export function inviteTimelineSource(
+  serverUrl: string,
+  inviteCode: string | null,
+  adminToken: string | null,
+): TimelineSource | null {
   if (!inviteCode) return null
-  const recordingBase = `${serverUrl}/session-invites/${inviteCode}`
-  return { recordingBase, liveUrl: `${recordingBase}/locations`, headers: apiHeaders() }
+  const base = `${serverUrl}/session-invites/${inviteCode}`
+  return {
+    recordingBase: adminToken ? base : null,
+    liveUrl: `${base}/locations`,
+    headers: adminToken ? apiHeaders(adminToken, 'web-admin') : apiHeaders(),
+  }
 }
 
 export function useSessionTimeline(source: TimelineSource | null): SessionTimelineState {
@@ -173,7 +184,7 @@ export function useSessionTimeline(source: TimelineSource | null): SessionTimeli
     setPlaying(false)
     setError(null)
     setInvalidInvite(false)
-  }, [recordingBase])
+  }, [recordingBase, liveUrl])
 
   // Fetch scrubbable-range metadata once per session/invite so the scrubber can render a real
   // left bound before any position data has been fetched.
@@ -484,10 +495,11 @@ export function useSessionTimeline(source: TimelineSource | null): SessionTimeli
   // a recording from weeks ago is well past every real position. A still-live session skips this
   // and stays in follow mode instead, tracking the actual live position as it arrives.
   useEffect(() => {
-    if (!active || scrubTimeMs !== null || isLive || effectiveRunStartMs === null) return
+    // A live-only view has no past to rest on, so it always follows.
+    if (!active || !recordingBase || scrubTimeMs !== null || isLive || effectiveRunStartMs === null) return
     ensureCovered(effectiveRunStartMs)
     setScrubTimeMs(effectiveRunStartMs)
-  }, [active, scrubTimeMs, isLive, effectiveRunStartMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, recordingBase, scrubTimeMs, isLive, effectiveRunStartMs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flags runners whose device can't currently determine a heading — CoreLocation reports
   // heading as null when its course confidence is too low, which tends to coincide with the

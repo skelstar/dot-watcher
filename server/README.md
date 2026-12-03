@@ -536,7 +536,9 @@ Lists all session codes that have a recording on disk, ordered newest first. Thi
 
 Downloads the full NDJSON recording for a session. Each line is one `LocationUpdate` JSON object in the order it was received.
 
-**Auth:** User access token with session membership, or admin bearer token.
+**Auth:** Admin bearer token. The same goes for `GET /session-invites/{inviteCode}/recording` and `/recording/meta`.
+Watchers get `GET /session-invites/{inviteCode}/locations` (live) and `/trail` (the last 30 minutes), both empty once
+the session is over.
 
 Admin recording uploads use the same `LocationUpdate` validation as live posts. The URL session code overrides any session code inside each NDJSON row, and failed validation preserves the previous recording.
 
@@ -553,7 +555,6 @@ Admin recording uploads use the same `LocationUpdate` validation as live posts. 
 | ------ | ------- |
 | 200    | File download |
 | 401    | Missing or invalid token |
-| 403    | Authenticated user is not a session member |
 | 404    | No recording exists for this session code |
 
 ---
