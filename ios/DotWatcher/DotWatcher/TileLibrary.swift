@@ -399,6 +399,11 @@ final class StartTilesModel {
         TileLayoutStore.save(layout)
     }
 
+    /// The touch is over. Does nothing after `dragEnded`; otherwise the system took the touch away, so the tile stays.
+    func dragCancelled(_ tile: ShownTile) {
+        if drag?.tile.id == tile.id { drag = nil }
+    }
+
     private func pitch(_ grid: CGRect) -> (cell: CGFloat, step: CGFloat) {
         let gap = StartTileGrid.gap
         let cell = max(1, (grid.width - gap * CGFloat(StartTileGrid.columns - 1)) / CGFloat(StartTileGrid.columns))

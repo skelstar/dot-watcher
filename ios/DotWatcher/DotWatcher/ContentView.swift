@@ -242,8 +242,9 @@ struct ContentView: View {
                 }
                 .padding()
             }
-            // A drag in edit mode moves a tile, not the page.
-            .scrollDisabled(startTiles.isEditing)
+            // In edit mode a drag on a tile moves the tile and holds the page still; a drag anywhere else scrolls, so
+            // tiles below the screen can be reached.
+            .scrollDisabled(startTiles.drag != nil)
             .refreshable {
                 // Detached: `.refreshable` cancels its closure's Task once the pull gesture is released, which
                 // cut off every request after the first (see `sessionView`'s refresh).
