@@ -6,7 +6,9 @@ import org.junit.Test
 
 class TileLibraryTest {
     private fun shown(missing: Set<TileKind> = emptySet(), events: Int = 0, goIsShort: Boolean = false, groups: Int = 1) =
-        shownTiles(StartingLayout, events, goIsShort, groups) { it !in missing }
+        shownTiles(StartingLayout, if (events > 1) events else 0, goIsShort, groups) {
+            it !in missing && (it != TileKind.Event || events > 0)
+        }
 
     private fun List<ShownTile>.y(kind: TileKind, index: Int = 0) = first { it.kind == kind && it.index == index }.span.y
 
@@ -30,12 +32,19 @@ class TileLibraryTest {
         assertEquals(5, tiles.y(TileKind.Join))
     }
 
-    @Test fun `more nearby runs push join and create down`() {
+    @Test fun `open nearby runs get a row each and push join and create down`() {
         val tiles = shown(events = 2)
         assertEquals(7, tiles.y(TileKind.Event, 0))
-        assertEquals(9, tiles.y(TileKind.Event, 1))
-        assertEquals(11, tiles.y(TileKind.Join))
-        assertEquals(11, tiles.y(TileKind.Create))
+        assertEquals(TileSpan(0, 8, 6, 1), tiles.first { it.kind == TileKind.Event && it.index == 1 }.span)
+        assertEquals(9, tiles.y(TileKind.Event, 2))
+        assertEquals(10, tiles.y(TileKind.Join))
+        assertEquals(10, tiles.y(TileKind.Create))
+    }
+
+    @Test fun `a closed nearby tile is one tile`() {
+        val tiles = shown(events = 1)
+        assertEquals(1, tiles.count { it.kind == TileKind.Event })
+        assertEquals(8, tiles.y(TileKind.Join))
     }
 
     @Test fun `each group after the first makes a 6x2 group sign a row taller and pushes go down`() {

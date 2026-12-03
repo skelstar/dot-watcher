@@ -29,6 +29,8 @@ struct ContentView: View {
     /// The group whose row on the group sign was tapped, showing its sheet; nil when none is up.
     @State private var openGroup: SessionMembership?
     @State private var showGroupList = false
+    /// The nearby tile, with several runs: whether their rows are showing.
+    @State private var nearbyOpen = false
     /// The id of the session that stopped a new one being created (409), while the person decides
     /// whether to end it; nil when no prompt is up.
     @State private var activeSessionConflict: String?
@@ -399,12 +401,15 @@ struct ContentView: View {
             DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
         )
         casual.applyDemo(crewOut: DemoMode.hasCrewOut(scene) ? 2 : 0)
-        events.applyDemo(scene == .nearby ? DemoMode.nearbyRuns : [], available: scene == .nearby)
+        events.applyDemo(DemoMode.hasNearby(scene) ? DemoMode.nearbyRuns : [], available: DemoMode.hasNearby(scene))
         let layout: TileLayout = switch scene {
         case .edited: DemoMode.editedLayout
         case .crewSmall: DemoMode.crewLayout(w: 2)
         case .crewWide: DemoMode.crewLayout(w: 4)
         case .goSmall: DemoMode.goLayout(w: 2)
+        case .nearbySmall: DemoMode.nearbyLayout(w: 2)
+        case .nearbyWide: DemoMode.nearbyLayout(w: 4)
+        case .nearbyTall: DemoMode.nearbyLayout(w: 6)
         case .goWide: DemoMode.goLayout(w: 4)
         case .groupSmall: DemoMode.groupLayout(w: 2, h: 2)
         case .groupWide: DemoMode.groupLayout(w: 4, h: 2)
@@ -427,20 +432,19 @@ struct ContentView: View {
         location.isAuthenticated && location.features.contains(tileEditFeature)
     }
 
-    /// The nearby signs, in the order they stack under the event tile's spot: the runs people nearby can join, the
-    /// placeholder while there's no position to look near, then the ask to allow location.
+    /// What the nearby tile shows: the runs people nearby can join, else the ask to allow location, else the
+    /// placeholder while there's no position to look near.
     private enum NearbySign {
-        case joinable(NearbyEvent)
-        case placeholder(NearbyEvent)
+        case runs([NearbyEvent])
         case askLocation
+        case placeholder(NearbyEvent)
     }
 
-    private var nearbySigns: [NearbySign] {
+    private var nearbySign: NearbySign? {
         // Only when the server has events for this account (the "events" feature).
-        var signs = events.joinable.map(NearbySign.joinable)
-        if events.joinable.isEmpty, let event = events.events.first { signs.append(.placeholder(event)) }
-        if events.isAvailable, location.nearbyLocationState == .needsPermission { signs.append(.askLocation) }
-        return signs
+        if !events.joinable.isEmpty { return .runs(events.joinable) }
+        if events.isAvailable, location.nearbyLocationState == .needsPermission { return .askLocation }
+        return events.events.first.map(NearbySign.placeholder)
     }
 
     /// Which tiles are on the screen right now. In edit mode every tile is, so even one that is hidden today
@@ -454,7 +458,7 @@ struct ContentView: View {
     private var tileGrid: some View {
         let shown = startTiles.layout.shown(
             isPresent: { isTilePresent($0) },
-            eventCount: startTiles.isEditing ? 1 : nearbySigns.count,
+            nearbyRows: nearbyOpen && !startTiles.isEditing && events.joinable.count > 1 ? events.joinable.count : 0,
             groupCount: startTiles.isEditing ? 1 : location.groupMemberships.count,
             goIsShort: !startTiles.isEditing && location.isCasualTracking
         )
@@ -476,6 +480,13 @@ struct ContentView: View {
             }
         }
         .animation(.snappy, value: startTiles.layout)
+        .animation(.snappy, value: nearbyOpen)
+        // Closed again each time you come back.
+        .onDisappear { nearbyOpen = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { nearbyOpen = false }
+        }
+        .onChange(of: startTiles.isEditing) { nearbyOpen = false }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(StartTilesModel.space))
         } action: { frame in
@@ -498,7 +509,7 @@ struct ContentView: View {
         case .crew: return crew.isAvailable
         case .go: return casual.isAvailable || location.isCasualTracking
         case .create: return location.canCreate
-        case .event: return !nearbySigns.isEmpty
+        case .event: return nearbySign != nil
         // The groups the person is in (only with the "groups" feature): who sees them by name.
         case .group: return !location.groupMemberships.isEmpty
         // Testers only until the list behind it is built; the plan has it always shown after that.
@@ -646,40 +657,67 @@ struct ContentView: View {
         .foregroundStyle(colors.accentInk)
     }
 
-    /// The `index`th nearby sign, or in edit mode with nothing nearby, a sample to place. At 4x2 it's the eyebrow,
-    /// title and icon only (the plan's Tile library).
+    /// The nearby tile (`index` 0), or a run's row under it while it's open (from 1). One run: its name, to join.
+    /// Several: how many, and a tap opens and closes their rows. In edit mode with nothing nearby, a sample to place.
     @ViewBuilder
     private func nearbyTile(_ index: Int, span: TileSpan) -> some View {
-        let signs = nearbySigns
-        let full = span.w >= 6
-        if index < signs.count {
-            switch signs[index] {
-            case .joinable(let event):
-                EventSignButton(
-                    eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
-                    title: event.title, subtitle: event.subtitle, organiser: event.organiser,
-                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                    icon: .enter, fillsTile: true, showsSubtitle: full
-                ) {
-                    nearbyCandidate = event
-                }
-            case .placeholder(let event):
-                EventSignButton(
-                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, fillsTile: true,
-                    showsSubtitle: full
-                ) {}
+        if index > 0 {
+            if index <= events.joinable.count { nearbyRun(events.joinable[index - 1], span: span) }
+        } else {
+            switch nearbySign {
+            case .runs(let runs) where runs.count == 1:
+                nearbyRun(runs[0], span: span)
+            case .runs(let runs):
+                nearbyLook(
+                    eyebrow: "Nearby", title: "\(runs.count) runs nearby", short: "\(runs.count) nearby",
+                    big: "\(runs.count) runs",
+                    subtitle: nearbyOpen ? "Tap to hide them" : "Tap to see them",
+                    icon: nearbyOpen ? .up : .down, isOpen: nearbyOpen, span: span
+                ) { nearbyOpen.toggle() }
             case .askLocation:
-                EventSignButton(
-                    eyebrow: "Nearby", title: "Find runs near you",
-                    subtitle: "Allow location to see them",
-                    nudging: true, fillsTile: true, showsSubtitle: full
+                nearbyLook(
+                    eyebrow: "Nearby", title: "Find runs near you", short: "Find runs",
+                    subtitle: "Allow location to see them", icon: .right, nudging: true, span: span
                 ) { location.requestWhenInUseAuthorizationIfNeeded() }
+            case .placeholder(let event):
+                nearbyLook(
+                    eyebrow: event.eyebrow, title: event.title, subtitle: event.subtitle, icon: .right, span: span
+                ) {}
+            case nil:
+                nearbyLook(
+                    eyebrow: "Nearby", title: "A run near you", subtitle: "Shows here when one is close",
+                    icon: .right, span: span
+                ) {}
             }
+        }
+    }
+
+    private func nearbyRun(_ event: NearbyEvent, span: TileSpan) -> some View {
+        nearbyLook(
+            eyebrow: event.needsCode == true ? "\(event.eyebrow) · Code needed" : event.eyebrow,
+            // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+            title: event.title, subtitle: event.subtitle, organiser: event.organiser, icon: .enter, span: span
+        ) { nearbyCandidate = event }
+    }
+
+    /// The small look at 6x1 and 2x2 (`short` is the 2x2's title), else the sign (`big` is its title), with the line under the title only
+    /// at full width (the plan's Tile library).
+    @ViewBuilder
+    private func nearbyLook(
+        eyebrow: String, title: String, short: String? = nil, big: String? = nil, subtitle: String, organiser: String? = nil,
+        icon: SignIcon, nudging: Bool = false, isOpen: Bool? = nil, span: TileSpan, action: @escaping () -> Void
+    ) -> some View {
+        if span.h == 1 || span.w < 4 {
+            NearbyTile(
+                title: span.h == 1 ? title : short ?? title, spokenLabel: "\(eyebrow). \(title). \(subtitle)",
+                icon: icon, isRow: span.h == 1, isOpen: isOpen, action: action
+            )
         } else {
             EventSignButton(
-                eyebrow: "Nearby", title: "A run near you",
-                subtitle: "Shows here when one is close", fillsTile: true, showsSubtitle: full
-            ) {}
+                eyebrow: eyebrow, title: big ?? title, subtitle: subtitle, organiser: organiser, nudging: nudging,
+                icon: icon == .right ? .chevrons : icon, fillsTile: true, showsSubtitle: span.w >= 6, action: action
+            )
+            .accessibilityValue(isOpen.map { $0 ? "Open" : "Closed" } ?? "")
         }
     }
 

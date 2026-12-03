@@ -1,5 +1,9 @@
 package nz.skelstar.dotwatcher.ui.landing
 
+import androidx.compose.ui.geometry.Rect as PinTop
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.fillMaxSize
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -259,6 +263,65 @@ fun HoldSignButton(
 private val GoBarHeight = BarHeight * 1.5f
 
 /**
+ * The nearby tile at 6x1 and 2x2 (.ai/mockups/tile-library.html, Event), and each run's row while it's open: a pin, the
+ * title and, at 6x1, what a tap does. [isOpen] is null unless tapping opens and closes the runs. Matches iOS's
+ * `NearbyTile`.
+ */
+@Composable
+fun NearbyTile(
+    title: String,
+    spokenLabel: String,
+    icon: SignIcon,
+    isRow: Boolean,
+    onClick: () -> Unit,
+    isOpen: Boolean? = null,
+) {
+    val colors = animatedSignColors()
+    val ink = colors.accentInk
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.accent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .openState(isOpen)
+            .semantics { contentDescription = spokenLabel },
+    ) {
+        Box(Modifier.fillMaxWidth().height(BarHeight / 2).background(ink))
+        val content = Modifier.fillMaxSize().clearAndSetSemantics { }
+        if (isRow) {
+            Row(
+                modifier = content.padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SignGlyph(SignIcon.Pin, ink, 26.dp)
+                FittedSignLine(title, ink, size = 18, minimum = 12, Modifier.weight(1f))
+                SignGlyph(icon, ink, if (icon == SignIcon.Enter) 24.dp else 26.dp)
+            }
+        } else {
+            Column(content.padding(10.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    if (isOpen != null) SignGlyph(icon, ink, 22.dp)
+                    Spacer(Modifier.weight(1f))
+                    SignGlyph(SignIcon.Pin, ink, 30.dp)
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = title,
+                    style = TextStyle(fontFamily = SignFontFamily, color = ink, fontSize = 15.sp, lineHeight = 19.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Says "Open" or "Closed" after the tile's label; nothing when [isOpen] is null. */
+internal fun Modifier.openState(isOpen: Boolean?): Modifier =
+    if (isOpen == null) this else semantics { stateDescription = if (isOpen) "Open" else "Closed" }
+
+/**
  * A public event happening near the runner, shown under Go in orange with ink text and a ink bar so it
  * stands out from both the navy Go and the cream signs. No frame: it would make the sign look inset. [eyebrow] is the small caps line above the title
  * ("Happening near you . 2.3 km"). With an [organiser] (nearby runs) the line under the title is "Organised by"
@@ -349,7 +412,12 @@ internal fun contrastRatio(a: Color, b: Color): Float {
  * The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
  * chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
  */
-enum class SignIcon { Chevrons, Enter, Plus }
+enum class SignIcon {
+    Chevrons, Enter, Plus,
+
+    /** [Up] and [Down] open and close the nearby tile, [Right] leads off, [Pin] marks it. */
+    Up, Down, Right, Pin,
+}
 
 /** The drawings are 56 units tall; chevrons are 40 wide, the others square. */
 private const val IconBoxHeight = 56f
@@ -386,6 +454,19 @@ private fun DrawScope.drawSignIcon(icon: SignIcon, color: Color, mirrored: Boole
             SignIcon.Plus -> {
                 line(28f, s, 28f, 56 - s)
                 line(s, 28f, 56 - s, 28f)
+            }
+            SignIcon.Up -> line(10f, 37f, 28f, 19f, 46f, 37f)
+            SignIcon.Down -> line(10f, 19f, 28f, 37f, 46f, 19f)
+            SignIcon.Right -> line(19f, 10f, 37f, 28f, 19f, 46f)
+            SignIcon.Pin -> {
+                val pin = Path().apply {
+                    moveTo(28f * unit, 52.5f * unit)
+                    cubicTo(14f * unit, 38f * unit, 9f * unit, 30f * unit, 9f * unit, 22f * unit)
+                    arcTo(PinTop(9f * unit, 3f * unit, 47f * unit, 41f * unit), 180f, 180f, false)
+                    cubicTo(47f * unit, 30f * unit, 42f * unit, 38f * unit, 28f * unit, 52.5f * unit)
+                }
+                drawPath(pin, color, style = stroke)
+                drawCircle(color, radius = 6.5f * unit, center = Offset(28f * unit, 22f * unit), style = stroke)
             }
         }
     }

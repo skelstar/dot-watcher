@@ -25,7 +25,7 @@ val TileKind.sizes: List<TileSize>
         TileKind.Crew -> listOf(TileSize(6, 1), TileSize(2, 2), TileSize(4, 2))
         TileKind.Group -> listOf(TileSize(2, 2), TileSize(4, 2), TileSize(6, 1), TileSize(6, 2))
         TileKind.Go -> listOf(TileSize(2, 2), TileSize(4, 2), TileSize(6, 2), TileSize(6, 3))
-        TileKind.Event -> listOf(TileSize(4, 2), TileSize(6, 2))
+        TileKind.Event -> listOf(TileSize(2, 2), TileSize(4, 2), TileSize(6, 1), TileSize(6, 2))
         TileKind.Join, TileKind.Create -> SignSizes
     }
 

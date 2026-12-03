@@ -189,7 +189,7 @@ struct GroupTile: View {
         HStack(spacing: 12) {
             icon(20)
             line(18)
-            Image(systemName: isOne ? "gearshape.fill" : "chevron.right.2")
+            Image(systemName: isOne ? "gearshape.fill" : "chevron.right")
                 .font(.system(size: isOne ? 20 : 15, weight: .semibold))
         }
         .padding(.horizontal, 14)
