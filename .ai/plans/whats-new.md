@@ -78,7 +78,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
 - **The layout is saved on the phone only**, not on the account. It is lost on reinstall or a new phone; that is
   acceptable for a small, low-stakes setting. Syncing it to the account can come later if anyone asks.
 - **Interaction as in the mock-up.** Press and hold a tile (or tap Edit tiles) to enter edit mode and select it. A round
-  handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
+  handle cycles through the tile's allowed sizes. Drag the selected tile to move it (a drag anywhere else scrolls,
+  decided 2026-12-03); dashed slots show where tiles can go and the landing
   spot is highlighted. Tiles that are covered move to the first free space; nothing else moves, so gaps the person leaves stay
   (decided 2026-12-02: a tile in the top left and one in the bottom right stay there). Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
