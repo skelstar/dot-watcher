@@ -8,14 +8,30 @@ email or password, and the main screen shows only their race.
 Tick boxes as work lands. Build and test checks are left to CI (`AGENTS.md`). CI doesn't compile iOS on push, so run
 the iOS preview workflow by hand.
 
+## Why use it
+
+Main message: **Let your family follow your race. No account needed.**
+
+| Who | What they get |
+|---|---|
+| Family and friends | See where their runner is, live |
+| Organisers | See when each runner was last heard from |
+| Runners | Share one link, see other runners, watch the replay |
+
+Family following works with one runner. The organiser's view only helps if most runners join.
+This can't be a race's only safety system: phones lose signal and run out of battery.
+
+Mock-ups: https://claude.ai/artifact/28DP9jWDR3E4ZUwMCDNwa2 (private to Sean).
+
 ## What the runner does
 
 1. **Scan** the QR code on the race poster or in the organiser's email.
 2. **Get the app** from the web page that opens. If the app is installed, it opens straight away.
 3. **Check the race.** The app shows its name and organiser.
 4. **Enter a bib number**, and a name if they like. Tap **Join race**.
-5. **Tap Start** when ready. The app explains why it needs location, then the phone asks.
-6. **Run.** The screen shows the map and Stop.
+5. **Share with family**, if they like. This can be done before Start or while running.
+6. **Tap Start** when ready. The app explains why it needs location, then the phone asks.
+7. **Run.** The screen shows the map, Share with family and Stop.
 
 A small "Full app" link is always there. "I have an account" is on the Join screen.
 
@@ -93,7 +109,10 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 
 - [ ] First launch without a code: Scan, Enter code, or I have an account.
 - [ ] Race screen: race name, organiser, bib, name, who can see you, Join race.
-- [ ] Ready screen: race name, bib, Start.
+- [ ] Ready screen: race name, bib, Share with family, Start.
+- [ ] Running screen: map, when the last position was sent, Share with family, Stop.
+- [ ] Share with family sends the watch link, opened on that runner's bib. Say that it shows the whole race.
+- [ ] Before that runner starts, the link says "Not started yet".
 - [ ] Explain location before asking. If it's refused, show how to fix it.
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.
 - [ ] If the race has ended, say so and offer Enter another code.
@@ -106,8 +125,8 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 - [ ] Android: claim `/join/` links.
 - [ ] Android: pass the code through the Play Store on a new install.
 - [ ] iPhone: scan inside the app after a new install, as the App Store can't pass the code through.
-- [ ] Web `/join` page: show the race name, and the right store button for each phone.
-- [ ] Admin page: printable poster with the join QR code, join code and race name. Leave the watch code off.
+- [ ] Web `/join` page: show "Let your family follow your race", the race name, and the right store button for each phone.
+- [ ] Admin page: printable poster with the join QR code, join code, race name and the same message. Leave the watch code off.
 
 ### 6. Keep or delete the account
 
@@ -116,13 +135,24 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
       the last one. Adding an email and password stops this.
 - [ ] Tell guests the deletion date on the Join screen and after the race.
 
+### 7. Organiser screen (web)
+
+- [ ] Show it only to admins and the race's owner. Check this on the server.
+- [ ] List every bib with its state (Not started, Sharing or Stopped) and when it was last seen.
+- [ ] Put runners who are Sharing but not seen for 15 minutes at the top. Say "Not seen", never "Missing".
+- [ ] Find a bib. Tap it to see its last position on the map.
+- [ ] Remove a runner or free a bib.
+- [ ] Say that the list only covers people who joined in the app, and that a late update may just mean no signal.
+- [ ] Work on a phone and a laptop.
+
 ## Order
 
 1. **Server: guest accounts, bibs, races and watch code** (1 to 3), behind the switch.
 2. **Simple screens** on both phones (4), using a typed code.
 3. **Links, scanning and poster** (5).
-4. **Try it at a small race** before turning it on for everyone.
-5. **Keep or delete the account** (6). Deletion must be live within 30 days of the trial race.
+4. **Organiser screen** (7), as the trial needs it.
+5. **Try it at a small race** before turning it on for everyone.
+6. **Keep or delete the account** (6). Deletion must be live within 30 days of the trial race.
 
 Steps 1 and 2 are the smallest useful version.
 
@@ -135,6 +165,7 @@ Steps 1 and 2 are the smallest useful version.
 | Poor signal at the start | Runner can't join | Send the link the day before |
 | Join code shared publicly | Strangers can join, but not watch by code | Admin removes them or replaces the code |
 | Watch code shared publicly | Strangers can follow every runner | Admin replaces the code |
+| Organiser trusts the list too much | A runner in trouble is missed, or a search starts for no reason | Show the warning; keep normal race checks |
 | Wrong bib typed | A runner takes someone else's bib | Organiser can free it |
 | Live token setting is short | Guests stop sending positions mid-race | Check it before launch |
 
@@ -144,6 +175,8 @@ Steps 1 and 2 are the smallest useful version.
 - No email or password is asked for.
 - A guest is tracked for a full hour with the phone locked, on iPhone and Android.
 - A race's join code can't be used to watch, and its watch code can't be used to join.
+- A runner can send their family a link that opens on their bib.
+- An organiser can see when each bib was last heard from, and other people can't open that screen.
 - Only admins can create races.
 - Guest accounts are deleted 30 days after their last race ends.
 - A guest never appears on the public casual map.
