@@ -39,26 +39,31 @@ val StartingLayout: Map<TileKind, TileSpan> = mapOf(
 /**
  * What to draw from [layout]: the tiles [isPresent] says are here, with [eventCount] nearby runs stacked down from
  * the event tile's spot, pushing what's under them down. [goIsShort] makes a 6x3 Go one row shorter, for "Back to the
- * map". Rows left empty only because a tile is missing or shorter close up.
+ * map". The group sign is one row taller for each of [groupCount] after the first, so it stays on the grid; like
+ * the extra nearby runs, it pushes what's under it down by whole rows. Rows left empty only because a tile is missing
+ * or shorter close up.
  */
 fun shownTiles(
     layout: Map<TileKind, TileSpan>,
     eventCount: Int,
     goIsShort: Boolean,
+    groupCount: Int = 1,
     isPresent: (TileKind) -> Boolean,
 ): List<ShownTile> {
-    val events = mutableListOf<ShownTile>()
+    val fixed = mutableListOf<ShownTile>()
     val others = mutableListOf<ShownTile>()
     layout.forEach { (kind, span) ->
         when {
             kind == TileKind.Event ->
-                repeat(eventCount) { n -> events += ShownTile(kind, n, span.copy(y = span.y + n * span.h)) }
+                repeat(eventCount) { n -> fixed += ShownTile(kind, n, span.copy(y = span.y + n * span.h)) }
             !isPresent(kind) -> Unit
+            kind == TileKind.Group && groupCount > 1 ->
+                fixed += ShownTile(kind, 0, span.copy(h = span.h + groupCount - 1))
             kind == TileKind.Go && goIsShort && span.h == 3 -> others += ShownTile(kind, 0, span.copy(h = 2))
             else -> others += ShownTile(kind, 0, span)
         }
     }
-    return closeRows(pushDown(others, events), layout.values)
+    return closeRows(pushDown(others, fixed), layout.values)
 }
 
 /** [fixed] stay where they are; each of [tiles] that covers one moves straight down until it doesn't. */

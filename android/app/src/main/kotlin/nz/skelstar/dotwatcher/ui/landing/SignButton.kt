@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import nz.skelstar.dotwatcher.ui.casual.holdToComplete
 import nz.skelstar.dotwatcher.ui.map.initialsFor
+import nz.skelstar.dotwatcher.ui.start.FirstThatFits
 import nz.skelstar.dotwatcher.ui.theme.SignColors
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
@@ -216,30 +217,42 @@ fun HoldSignButton(
         propagateMinConstraints = true,
     ) {
         // The bar at the top and the sign along the bottom of whatever height the grid gives.
+        val compactSign = @Composable {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FittedSignLine(title.lowercase(), colors.goFg, size = 28, minimum = 14, Modifier.weight(1f))
+                SignGlyph(
+                    SignIcon.Chevrons, colors.goFg, 25.dp,
+                    if (!held && animationsEnabled()) Modifier.nudge() else Modifier,
+                )
+            }
+        }
+        val fullSign = @Composable { verticalPadding: Dp ->
+            SignContent(
+                title = title,
+                subtitle = subtitle,
+                titleSize = 44,
+                icon = SignIcon.Chevrons,
+                ink = colors.goFg,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = verticalPadding),
+                nudging = !held,
+            )
+        }
         Column(verticalArrangement = if (showsBar) Arrangement.SpaceBetween else Arrangement.Bottom) {
             if (showsBar) Box(Modifier.fillMaxWidth().height(GoBarHeight).background(colors.goBar))
             if (compact) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FittedSignLine(title.lowercase(), colors.goFg, size = 28, minimum = 14, Modifier.weight(1f))
-                    SignGlyph(
-                        SignIcon.Chevrons, colors.goFg, 25.dp,
-                        if (!held && animationsEnabled()) Modifier.nudge() else Modifier,
-                    )
-                }
+                compactSign()
             } else {
-                SignContent(
-                    title = title,
-                    subtitle = subtitle,
-                    titleSize = 44,
-                    icon = SignIcon.Chevrons,
-                    ink = colors.goFg,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-                    nudging = !held,
-                )
+                // The grid never grows, so the sign fits its tile: full, then with less padding top and bottom (the
+                // 4x2 tile is a little short for the full one), then the compact title and chevrons.
+                FirstThatFits {
+                    fullSign(18.dp)
+                    fullSign(10.dp)
+                    compactSign()
+                }
             }
         }
         if (crewOut > 0) {
@@ -293,25 +306,34 @@ fun EventSignButton(
             .fillMaxWidth()
             .background(colors.accent)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { if (!showsSubtitle) contentDescription = "$eyebrow. $title. $subtitle" },
+            // The sign can step down and leave lines out, so TalkBack always reads the whole of it from here.
+            .semantics { contentDescription = "$eyebrow. $title. $subtitle" },
         // With the empty box at the end, this centres the sign under the bar.
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.fillMaxWidth().height(BarHeight).background(colors.accentInk))
-        SignContent(
-            title = title,
-            subtitle = subtitle,
-            titleSize = 28,
-            icon = icon,
-            ink = colors.accentInk,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                .then(if (showsSubtitle) Modifier else Modifier.clearAndSetSemantics { }),
-            eyebrow = eyebrow,
-            nudging = nudging,
-            organiser = organiser?.let { name -> @Composable { OrganiserDot(name, colors) } },
-            showsSubtitle = showsSubtitle,
-            subtitleMaxLines = 1,
-        )
+        val sign = @Composable { withEyebrow: Boolean, withSubtitle: Boolean ->
+            SignContent(
+                title = title,
+                subtitle = subtitle,
+                titleSize = 28,
+                icon = icon,
+                ink = colors.accentInk,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clearAndSetSemantics { },
+                eyebrow = if (withEyebrow) eyebrow else null,
+                nudging = nudging,
+                organiser = organiser?.let { name -> @Composable { OrganiserDot(name, colors) } },
+                showsSubtitle = withSubtitle,
+                subtitleMaxLines = 1,
+            )
+        }
+        // The grid never grows, so the sign fits its tile ("Back to the map" or a nearby run): as asked, then without
+        // the subtitle, then the title alone.
+        FirstThatFits(Modifier.weight(1f, fill = false)) {
+            sign(true, showsSubtitle)
+            sign(true, false)
+            sign(false, false)
+        }
         Box(Modifier)
     }
 }

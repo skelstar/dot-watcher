@@ -13,10 +13,10 @@ import androidx.compose.ui.zIndex
 private val TileGap = 8.dp
 
 /**
- * Lays [tiles] out on 6 columns of squares, 8dp apart. A tile is at least as tall as its squares; one that needs more
- * grows its bottom row and what's under it moves down, while the tiles beside it keep their size. Each tile is
- * measured once with its squares as its smallest height, never by intrinsic height, which the signs don't support:
- * a tile must fill its smallest height itself. Matches iOS's `StartTileGrid`.
+ * Lays [tiles] out on 6 columns of squares, 8dp apart. Every row is exactly one square tall and every tile is exactly
+ * the size of the squares it spans, whatever its content: the grid never grows to fit. A tile's content has to fit
+ * its squares (the Go sign and the wordmark step down to smaller looks with [FirstThatFits] when they don't). Matches
+ * iOS's `StartTileGrid`.
  */
 @Composable
 fun StartTileGrid(
@@ -51,22 +51,14 @@ fun StartTileGrid(
         val placed = measurables.map { measurable ->
             val span = measurable.layoutId as TileSpan
             val tileWidth = (left(span.x + span.w) - left(span.x) - gap).coerceAtLeast(0)
-            span to measurable.measure(
-                Constraints(minWidth = tileWidth, maxWidth = tileWidth, minHeight = squares(span.h)),
-            )
+            span to measurable.measure(Constraints.fixed(tileWidth, squares(span.h)))
         }
 
-        val rows = IntArray(maxOf(minRows, placed.maxOfOrNull { (span, _) -> span.y + span.h } ?: 0)) { cell }
-        // By last row, so a row that grows is settled before the tiles under it.
-        placed.sortedBy { (span, _) -> span.y + span.h }.forEach { (span, placeable) ->
-            val have = (span.y until span.y + span.h).sumOf { rows[it] } + gap * (span.h - 1)
-            if (placeable.height > have) rows[span.y + span.h - 1] += placeable.height - have
-        }
-        val tops = IntArray(rows.size)
-        for (row in 1 until rows.size) tops[row] = tops[row - 1] + rows[row - 1] + gap
-        val height = if (rows.isEmpty()) 0 else tops.last() + rows.last()
+        val rowCount = maxOf(minRows, placed.maxOfOrNull { (span, _) -> span.y + span.h } ?: 0)
+        val tops = List(rowCount) { row -> (cell + gap) * row }
+        val height = if (rowCount == 0) 0 else squares(rowCount)
 
-        onMetrics(GridMetrics((width + gap) / TILE_COLUMNS.toFloat(), gap.toFloat(), tops.toList()))
+        onMetrics(GridMetrics((width + gap) / TILE_COLUMNS.toFloat(), gap.toFloat(), tops))
         layout(width, height) {
             placed.forEach { (span, placeable) -> placeable.placeRelative(left(span.x), tops[span.y]) }
         }

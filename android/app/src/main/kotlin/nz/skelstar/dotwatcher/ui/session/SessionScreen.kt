@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -88,6 +89,7 @@ import nz.skelstar.dotwatcher.ui.landing.SignTile
 import nz.skelstar.dotwatcher.ui.landing.SignTileSize
 import nz.skelstar.dotwatcher.ui.start.AccountDot
 import nz.skelstar.dotwatcher.ui.start.EditableTile
+import nz.skelstar.dotwatcher.ui.start.FirstThatFits
 import nz.skelstar.dotwatcher.ui.start.GroupSignSample
 import nz.skelstar.dotwatcher.ui.start.HelpSheet
 import nz.skelstar.dotwatcher.ui.start.IconTile
@@ -259,6 +261,7 @@ fun SessionScreen(
         editor.layout.spans,
         eventCount = if (editing) 1 else nearby.size,
         goIsShort = outOnGo && !editing,
+        groupCount = if (editing) 1 else groupsState.joined.size,
     ) { editing || isHere(it) }
 
     // Every tile on one grid in one scroll, floating to the top, with any error under them. Kept inside the system
@@ -573,41 +576,46 @@ fun SessionScreen(
 }
 
 /** The wordmark and, under it, [BuildConfig.VERSION_NAME] with the server palette's name (the release name), as on
- *  iOS; no build number or commit. No background. */
+ *  iOS; no build number or commit. No background. The first size that fits its 4x1 tile: the grid doesn't grow, so
+ *  a narrow phone or a larger font size steps down. */
 @Composable
 private fun Wordmark() {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "dot", maxLines = 1, softWrap = false, style = MaterialTheme.typography.headlineLarge)
-            // The dot is the Go colour with the initials in the Sign background colour, when the server has a palette.
-            val palette = AppliedSignColors.palette
-            val dotColor by animateColorAsState(
-                palette?.goBg ?: MaterialTheme.colorScheme.primary, tween(PALETTE_FADE_MILLIS), label = "dot",
-            )
-            val initialsColor by animateColorAsState(
-                palette?.altBg ?: MaterialTheme.colorScheme.onPrimary, tween(PALETTE_FADE_MILLIS), label = "initials",
-            )
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .size(32.dp)
-                    .background(dotColor, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "DW",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = initialsColor,
-                )
+    // The dot is the Go colour with the initials in the Sign background colour, when the server has a palette.
+    val palette = AppliedSignColors.palette
+    val dotColor by animateColorAsState(
+        palette?.goBg ?: MaterialTheme.colorScheme.primary, tween(PALETTE_FADE_MILLIS), label = "dot",
+    )
+    val initialsColor by animateColorAsState(
+        palette?.altBg ?: MaterialTheme.colorScheme.onPrimary, tween(PALETTE_FADE_MILLIS), label = "initials",
+    )
+    val type = MaterialTheme.typography
+    val lettering = @Composable { style: TextStyle, dot: Dp ->
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = "dot", maxLines = 1, softWrap = false, style = style)
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .size(dot)
+                        .background(dotColor, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "DW", style = type.labelSmall, color = initialsColor)
+                }
+                Text(text = "watchr", maxLines = 1, softWrap = false, style = style)
             }
-            Text(text = "watchr", maxLines = 1, softWrap = false, style = MaterialTheme.typography.headlineLarge)
+            Text(
+                // The version and the palette's name, which is the release name for now. No build number.
+                text = listOfNotNull("v${BuildConfig.VERSION_NAME}", palette?.name).joinToString(" · "),
+                style = type.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Text(
-            // The version and the palette's name, which is the release name for now. No build number.
-            text = listOfNotNull("v${BuildConfig.VERSION_NAME}", AppliedSignColors.palette?.name).joinToString(" · "),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    }
+    FirstThatFits {
+        lettering(type.headlineLarge, 32.dp)
+        lettering(type.headlineMedium, 28.dp)
+        lettering(type.headlineSmall, 24.dp)
     }
 }
 
