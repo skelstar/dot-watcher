@@ -28,6 +28,12 @@ val SignFontFamily = FontFamily(
     Font(R.font.space_mono_regular, weight = FontWeight.Normal),
 )
 
+/** Space Mono Bold (OFL, the same licence file), only for the Status tile's "ready". Its own family, so no sign can turn
+ *  bold by accident. Its characters are exactly as wide as Regular's. */
+val SignBoldFontFamily = FontFamily(
+    Font(R.font.space_mono_bold, weight = FontWeight.Bold),
+)
+
 /** Red Hat Text (OFL, android/third_party): the app's text font everywhere except the signs. Four static weights;
  *  Compose uses the nearest one for any weight in between (ExtraBold draws as Bold). Set on every style of the
  *  app's Typography (ui/theme/Theme.kt), so screens pick it up without naming it. */
