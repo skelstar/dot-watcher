@@ -27,7 +27,7 @@ Steps 1 to 4 can be separate PRs.
 1. Watchers can turn a trail on, separately for each runner.
 2. Session positions are kept for 7 days.
 3. Sean exports old races first, if needed.
-4. Admin replay stays.
+4. Admin replay stays, for Go runs and sessions.
 5. Only admins can download recordings.
 6. These open to everyone: `groups`, `create-groups`, `crew`, `casual`, `events`.
 7. Delete the checks and settings for those five from the code.
@@ -42,7 +42,7 @@ Suggestions accepted the same day:
 11. Go watch links get no trails in this release.
 12. Reports go by email to the support address.
 13. `tile-edit` stays testers-only.
-14. Admin replay is for Go runs only. Admins can download Go runs. There is no group download for now; if one is
+14. Watchers see live dots only. Admins keep replay, including for imported recordings. Admins can download Go runs. There is no group download for now; if one is
     needed, stitch the members' Go runs together.
 15. The version is 1.5.0.
 16. Android gets the same text updates and releases when ready.
@@ -51,7 +51,7 @@ Suggestions accepted the same day:
 19. Keep sending the device name. Add it to the privacy policy, and check it against Apple's label definitions before
     submitting.
 20. Release by hand after approval.
-21. The 7-day cleanup never deletes imported recordings. They lose web replay for now; admin export stays.
+21. The 7-day cleanup never deletes imported recordings. Admins can still replay them.
 
 There are no open questions.
 
@@ -62,24 +62,24 @@ buttons would not stop that.
 
 - [ ] Make the session map use only `/session-invites/{code}/locations`. Today `useSessionTimeline.ts` also loads
       `/recording` and `/recording/meta`.
-- [ ] Remove the replay controls and play button from `SessionMapPage.tsx`.
+- [ ] Show the replay controls and play button in `SessionMapPage.tsx` only to a signed-in admin.
 - [ ] Replace the all-runners trace button with a trail switch for each runner, off by default.
 - [ ] Add a server address for recent trail positions, limited to the last 30 minutes. The full recording is closed to
       watchers, so the trail can't come from there. The server must enforce the limit, not just the web page.
-- [ ] Remove the two public recording addresses in `SessionsController.cs` (`/session-invites/{code}/recording` and
-      `/recording/meta`). Do this after the map stops using them.
+- [ ] Make `/session-invites/{code}/recording` and `/recording/meta` admin only. Do this with the map change, so the
+      watcher map never needs them.
 - [ ] Make `GET /sessions/{id}/recording` admin only. Members can use it today.
 - [ ] When a session has ended, stop sending positions and show "This session has ended".
 - [ ] Keep `ReplayControls.tsx` for admin replay. `AdminRunReplayPage.tsx` uses it.
-- [ ] Session replay goes away for admins too, as it plays on the public page. Leave the existing admin session export
-      alone.
+- [ ] Add a Replay link for each session on the admin page.
 - [ ] Add a **Download** button for each Go run on the admin page. The server already has
       `/admin/casual/runs/{runId}/recording`. Long runs can be cut short (`X-Truncated`), so fetch them in parts.
 - [ ] Update `scripts/download-session.sh`. It uses the recording addresses.
 - [ ] Mark `go-run-replay.md` as dropped.
 - [ ] Update the READMEs and `docs/api-reference.html`.
 
-**Done when:** a watcher sees live dots and optional short trails, and the old recording addresses return 404.
+**Done when:** a watcher sees live dots and optional short trails, and the recording addresses refuse
+anyone who isn't an admin.
 
 ## 2. Delete old session positions
 
