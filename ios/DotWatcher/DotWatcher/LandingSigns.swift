@@ -12,7 +12,8 @@ enum SignPalette {
     static let ink = Color(red: 0x1F / 255, green: 0x2A / 255, blue: 0x3D / 255)
 }
 
-/// Space Mono Regular (OFL, ios/third_party): every sign's label, title and subtitle. Registered through
+/// Space Mono Regular (OFL, ios/third_party): every sign's label, title and subtitle; Bold is only for the Status
+/// tile's "ready". Registered through
 /// `UIAppFonts` in Info.plist. Monospaced, so a title's width depends only on how many characters it has
 /// (see `FittedSignTitle`). Falls back to the system monospaced font if the file can't be loaded. The rest of
 /// the app uses Red Hat Text (`AppFont`).
@@ -22,9 +23,11 @@ enum SignFont {
     }
 
     /// The same font as `font(size:)`, for reading its metrics and measuring text.
-    static func uiFont(size: CGFloat) -> UIFont {
-        guard let font = UIFont(name: "SpaceMono-Regular", size: size) else {
-            return UIFontMetrics.default.scaledFont(for: .monospacedSystemFont(ofSize: size, weight: .regular))
+    static func uiFont(size: CGFloat, bold: Bool = false) -> UIFont {
+        guard let font = UIFont(name: bold ? "SpaceMono-Bold" : "SpaceMono-Regular", size: size) else {
+            return UIFontMetrics.default.scaledFont(
+                for: .monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+            )
         }
         return UIFontMetrics.default.scaledFont(for: font)
     }

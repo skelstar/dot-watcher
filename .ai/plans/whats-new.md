@@ -99,7 +99,7 @@ this table together.
 | Tile | Starting spot | Sizes | What it shows |
 |---|---|---|---|
 | Wordmark | x0 y0 | **4x1** | The wordmark and version, no background. Lines up left at x0, right against the right edge, centred between (x1, for the bottom of the screen). Steps down a text size when it doesn't fit. Keeps its taps (initials dot: edit name; version x10: developer options). |
-| Status | x4 y0 | 1x1, **2x1** | Whether the app is tracking; tapping does nothing. 2x1: one centred word on rounded (8pt) corners, "ready" in green on the small tiles' cream or "tracking" in white on red. 1x1: a dot on cream, green for ready or red for tracking. The red pulses and glows, still under Reduce Motion. Hidden while signed out. Decided 2026-12-03. |
+| Status | x4 y0 | 1x1, **2x1** | Whether the app is tracking; tapping does nothing. 2x1: one centred word on rounded (8pt) corners, "ready" in bold green on light green (#CDEBD6, about as dark as the cream) or "tracking" in white on red. 1x1: a dot on the small tiles' cream, green for ready or red for tracking. The red pulses and glows, still under Reduce Motion. Hidden while signed out. Decided 2026-12-03. |
 | What's new | x2 y1 | **1x1**, 2x2 | 1x1: sparkle icon. 2x2: icon, "What's new", "6 changes" or "Recent changes". Count badge at both sizes. |
 | Help | x3 y1 | **1x1**, 2x2 | 1x1: "?". 2x2: "?", "Help", "How it works". Opens the help sheet (iOS today; Android gets the same). |
 | Account | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
