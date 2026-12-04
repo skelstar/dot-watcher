@@ -87,7 +87,7 @@ struct CreateSessionView: View {
                             }
                             .pickerStyle(.menu)
                         }
-                        Text("Pick the longest your event could run. Going over won't stop tracking, but replay will start later.")
+                        Text("Pick the longest your event could run. The group ends then, and its members stop seeing each other by name.")
                             .font(.app(.footnote))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
