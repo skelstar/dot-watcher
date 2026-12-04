@@ -1,6 +1,6 @@
 # Go run replay for everyone — Plan
 
-*DotWatcher — plan, November 2026. Status: drafted, not started.*
+*DotWatcher — plan, November 2026. Status: dropped, December 2026. Replay is for admins only; watchers see live only.*
 
 Goal: someone who has been out on a Go (casual) run can watch it back afterwards, with their crew's dots where the
 rules allow. They can also **export** a run so it can be watched later, by themselves or by someone they send it to,

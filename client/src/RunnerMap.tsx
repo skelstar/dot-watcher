@@ -37,6 +37,8 @@ interface Props {
    */
   mapRef: RefObject<MapLibreMap | null>
   data: RunnerMapData
+  /** Trail switches in the legend, one per runner; left out, the legend has none. */
+  trails?: { runners: Set<string>; toggle: (name: string) => void }
   /** Overlays specific to one kind of map (account button, replay controls, toasts). */
   children?: ReactNode
 }
@@ -48,7 +50,7 @@ const AUTO_3D_PITCH_DEG = 10
 const AUTO_FLAT_PITCH_DEG = 3
 
 /** The full-screen map with the runner dots, legend and map controls shared by every runner map. */
-export default function RunnerMap({ mapRef, data, children }: Props) {
+export default function RunnerMap({ mapRef, data, trails, children }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [mapStyleId, setMapStyleId] = useState<MapStyleId>(DEFAULT_MAP_STYLE_ID)
 
@@ -145,6 +147,8 @@ export default function RunnerMap({ mapRef, data, children }: Props) {
         runners={allRunners}
         onRunnerClick={followRunner}
         onFitAll={fitAll}
+        trailRunners={trails?.runners}
+        onToggleTrail={trails?.toggle}
         runnersWithGap={data.runnersWithGap}
         runnersSleeping={data.runnersSleeping}
         runnersWithGpsSignalLoss={data.runnersWithGpsSignalLoss}

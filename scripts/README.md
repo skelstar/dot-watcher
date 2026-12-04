@@ -2,10 +2,9 @@
 
 ## download-session.sh
 
-Downloads a session's data from a server (staging by default) using just its
-invite code, and saves it locally. No login/access token is needed — every
-`/session-invites/{code}/...` route is unauthenticated by design, since
-that's what lets a viewer open a shared link without an account.
+Downloads a session's data from a server (staging by default) using its invite
+code, and saves it locally. The recording and its metadata need the server's
+admin token: set `ADMIN_TOKEN` (default `dev-token`, for local dev).
 
 ### Usage
 
@@ -95,7 +94,8 @@ Defaults to `http://localhost:8080` and the local dev admin token
   delete it via `DELETE /me` with that user's token if you don't want it
   kept around.
 - The invite code is generated server-side at creation and printed at the
-  end, along with a `/code/{code}` replay URL.
+  end, along with a `/code/{code}` URL. Replay there needs an admin signed in
+  on `/admin` in the same tab.
 
 ## simulate-gps-track.ps1
 
@@ -194,7 +194,7 @@ Every position posted by the script is a normal, authenticated
 `POST /location` call — the server persists it to the database exactly like
 a real device would. That means once a run finishes (or even while it's
 still going), you can open the session in the app
-(`http://localhost:5174/SIMTEST`) and use the scrubber/timeline to replay
+(`http://localhost:5174/SIMTEST`) and, signed in on `/admin` in the same tab, use the scrubber/timeline to replay
 it, the same as any real recorded session.
 
 The catch: by default, the *next* time you run the script it clears that

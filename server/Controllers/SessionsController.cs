@@ -382,7 +382,10 @@ public class SessionsController(
     public IActionResult GetSessionInfoByInviteCode(string inviteCode)
     {
         var info = store.GetSessionInfoByInviteCode(inviteCode);
-        return info is null ? NotFound(new { error = "Invite not found." }) : Ok(info);
+        if (info is null || store.GetSessionIdByInviteCode(inviteCode) is not { } sessionId)
+            return NotFound(new { error = "Invite not found." });
+
+        return Ok(info with { Ended = store.IsSessionOver(sessionId, timeProvider.GetUtcNow()) });
     }
 
     /// <summary>Gets the latest live position per runner for a session, by invite code. No auth required.</summary>
@@ -395,15 +398,44 @@ public class SessionsController(
         if (sessionId is null)
             return NotFound(new { error = "Invite not found." });
 
+        // Watchers only see a session live, so one that is over has nothing to show.
+        if (store.IsSessionOver(sessionId, timeProvider.GetUtcNow()))
+            return Ok(Array.Empty<RunnerPosition[]>());
+
         return Ok(store.GetLatestPositions(sessionId));
     }
 
-    /// <summary>Downloads the session's recording as NDJSON (application/x-ndjson), by invite code. No auth required.</summary>
+    /// <summary>
+    /// The last 30 minutes of a live session's positions as NDJSON, by invite code, for the trails a watcher
+    /// can turn on. Empty once the session is over. No auth required, so the limit is fixed here.
+    /// </summary>
+    [HttpGet("/session-invites/{inviteCode}/trail")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetTrailByInviteCode(string inviteCode)
+    {
+        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
+        if (sessionId is null)
+            return NotFound(new { error = "Invite not found." });
+
+        var now = timeProvider.GetUtcNow();
+        if (store.IsSessionOver(sessionId, now))
+            return Content("", "application/x-ndjson");
+
+        var (ndjson, _) = store.GetRecordingWindowAsNdjson(sessionId, now - SessionStore.TrailLength, null);
+        return Content(ndjson, "application/x-ndjson");
+    }
+
+    /// <summary>Admin/ops: downloads the session's recording as NDJSON (application/x-ndjson), by invite code.</summary>
     [HttpGet("/session-invites/{inviteCode}/recording")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRecordingByInviteCode(string inviteCode, DateTimeOffset? since, DateTimeOffset? until)
     {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
         var sessionId = store.GetSessionIdByInviteCode(inviteCode);
         if (sessionId is null)
             return NotFound(new { error = "Invite not found." });
@@ -414,12 +446,16 @@ public class SessionsController(
         return RecordingResult(sessionId, since, until);
     }
 
-    /// <summary>Gets recording start/latest timestamps for a session, by invite code. No auth required.</summary>
+    /// <summary>Admin/ops: gets recording start/latest timestamps for a session, by invite code.</summary>
     [HttpGet("/session-invites/{inviteCode}/recording/meta")]
     [ProducesResponseType(typeof(RecordingMeta), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRecordingMetaByInviteCode(string inviteCode)
     {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
         var sessionId = store.GetSessionIdByInviteCode(inviteCode);
         if (sessionId is null)
             return NotFound(new { error = "Invite not found." });
@@ -553,30 +589,19 @@ public class SessionsController(
         return Ok(new { sessionId = sessionId });
     }
 
-    /// <summary>Downloads a session's recording as NDJSON (application/x-ndjson). Accepts either the admin bearer token or a member's user token.</summary>
+    /// <summary>Admin/ops: downloads a session's recording as NDJSON (application/x-ndjson).</summary>
     [HttpGet("/sessions/{sessionId}/recording")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult DownloadRecording(string sessionId, DateTimeOffset? since, DateTimeOffset? until)
     {
         if (!auth.IsAuthorized(Request))
-        {
-            if (!userAuth.TryAuthenticate(Request, out var user))
-                return Unauthorized();
+            return Unauthorized();
 
-            if (string.IsNullOrWhiteSpace(sessionId))
-                return BadRequest(new { error = "Invalid session ID." });
-
-            if (!store.CanReadSession(sessionId, user.UserId))
-                return StatusCode(StatusCodes.Status403Forbidden);
-        }
-        else if (string.IsNullOrWhiteSpace(sessionId))
-        {
+        if (string.IsNullOrWhiteSpace(sessionId))
             return BadRequest(new { error = "Invalid session ID." });
-        }
 
         if (!store.HasRecording(sessionId))
             return NotFound();
