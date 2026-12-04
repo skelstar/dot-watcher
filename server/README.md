@@ -77,6 +77,7 @@
 | `AuthMaxTrackedAttempts` | `10000` | Maximum username/IP failed-login keys retained by the process-local limiter |
 | `ConnectionString` | *(required)* | Npgsql connection string for the shared Postgres database — see [Local Postgres](#local-postgres) |
 | `RecordingsPath` | `recordings` | Directory scanned on startup for legacy NDJSON recordings to import |
+| `Sessions:RetentionDays` | `7` | Days after a session is over before its positions and route are deleted. Imported recordings are never deleted |
 | `MinimumApiVersion` | `1` | Minimum `X-Api-Version` a client must send. See [Client compatibility](#client-compatibility-x-api-version) |
 
 The server requires two separate secrets:
@@ -706,7 +707,7 @@ JwtSigningKey=your-long-random-jwt-signing-key
 ## Notes
 
 - `tests/DotWatcher.Server.Tests/ContractTests.cs` locks the exact JSON field names of client-facing requests/responses by reading and writing raw JSON, not the shared C# record types. The rest of the test suite round-trips through those shared types, so a renamed property recompiles cleanly on both sides and passes silently — it only breaks real clients that hardcode the field name as a string. This file exists specifically to catch that.
-- Restarting the server clears live session state (in-memory), but recordings in Postgres survive. After a restart, admin-authenticated `GET /sessions` calls will still list past sessions and their recordings will still be downloadable.
+- Restarting the server clears live session state (in-memory), but recordings in Postgres survive. They are deleted later, `Sessions:RetentionDays` after the session is over (imported recordings are kept). After a restart, admin-authenticated `GET /sessions` calls will still list past sessions and their recordings will still be downloadable.
 - The `timestamp` field in a `POST /location` request should be the **GPS capture time**, not the time the request was sent. Phone apps record the timestamp when the position fix is taken; the POST may be delayed or retried. Storing the capture time means the viewer always reflects where runners actually were at a given moment.
 - Full position history is stored in Postgres per runner per session, as an ISO-8601 `TEXT` column rather than native `timestamptz` (a deliberate scope-limiting choice made when `SessionStore` was ported off SQLite, which had no native datetime type — safe today because every write normalizes to UTC first, but a tracked follow-up, not a neutral default). The `GET /locations/{sessionCode}` endpoint returns only each runner's latest live position.
 - **This build has no SQLite fallback** — `SessionStore` requires `ConnectionString` to point at a reachable Postgres instance to start at all. Staging and Production were cut over to one shared Postgres instance on 2026-07-22 (see [`.ai/plans/shared-database-cutover.md`](../.ai/plans/shared-database-cutover.md) for the full rollout history) — both environments' `dot-watcher-server-secrets` now include `ConnectionString`, wired into each Deployment's pod spec as an explicit `secretKeyRef` env var (this had to be added manually via `kubectl patch`; `server/.deploy.yaml` doesn't express it yet — see the plan doc's follow-up note before doing a from-scratch redeploy).

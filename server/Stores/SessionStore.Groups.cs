@@ -123,8 +123,8 @@ public partial class SessionStore
     /// <summary>
     /// Deletes groups that have been over for longer than <paramref name="retention"/>, with their members:
     /// over means ended (archived) or past their end time, whichever came first. Sessions with recorded
-    /// positions or a route are kept, so an older session-tracked run keeps its replay; groups never have
-    /// either (members track on Go). The casual and demo sessions are never touched. Returns how many went.
+    /// positions or a route are kept: <see cref="PurgeSessionData"/> clears those first, so what's left is an
+    /// imported recording. The casual and demo sessions are never touched. Returns how many went.
     /// Safe to run from both servers at once.
     /// </summary>
     public int PurgeFinishedGroups(DateTimeOffset now, TimeSpan retention)
