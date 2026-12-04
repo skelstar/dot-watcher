@@ -12,15 +12,9 @@ import nz.skelstar.dotwatcher.nearby.NEARBY_DEFAULT_RADIUS_METRES
 import nz.skelstar.dotwatcher.nearby.EntryCodeActions
 import nz.skelstar.dotwatcher.network.SessionMembership
 
-// Groups (see .ai/plans/go-and-groups.md, step 2): for accounts with the "groups" feature, joining a nearby
-// session no longer starts tracking in it. You join, stay on the start screen, and press Go as usual; everyone
+// Groups (see .ai/plans/go-and-groups.md, step 2): joining a nearby session doesn't start tracking
+// in it. You join, stay on the start screen, and press Go as usual; everyone
 // in the group then sees you by name on the Go map (the server does that, step 1). Until then nobody does.
-
-/** The server's name for the feature. */
-const val GROUPS_FEATURE = "groups"
-
-/** Who may organise a group: with groups, creating a session makes a group, and that needs this too. */
-const val CREATE_GROUPS_FEATURE = "create-groups"
 
 /** The small line at the top of the start screen's group sign: "GROUP", or how many. Matches iOS's
  *  `groupSignHeader`. */
@@ -73,13 +67,8 @@ class GroupAreaActions(
 )
 
 data class GroupsUiState(
-    /** True when the account has the "groups" feature; everything else here is empty without it. */
-    val isAvailable: Boolean = false,
     /** The groups the person is in, newest first, as the server lists them. */
     val joined: List<SessionMembership> = emptyList(),
-    /** Whether the start screen offers Create. With groups it makes a group, which needs "create-groups" too
-     *  (the server refuses otherwise); without groups anyone can create a session, as before. */
-    val canCreate: Boolean = true,
     /** Words for the person when leaving went wrong; null otherwise. */
     val error: String? = null,
 )
@@ -92,27 +81,15 @@ class GroupsModel(
     private val _state = MutableStateFlow(GroupsUiState())
     val state: StateFlow<GroupsUiState> = _state
 
-    /** Whether this account has groups, from what the server last said. Cheap: no network. */
-    val isAvailable: Boolean get() = repository.hasFeature(GROUPS_FEATURE)
-
-    /** Whether this account may create a group (see [GroupsUiState.canCreate]). Cheap: no network. */
-    val canCreate: Boolean get() = !isAvailable || repository.hasFeature(CREATE_GROUPS_FEATURE)
-
     fun refresh() {
         scope.launch { refreshNow() }
     }
 
     /** Reloads the list. A network failure keeps what is already shown. */
     suspend fun refreshNow() {
-        if (!isAvailable) {
-            _state.value = GroupsUiState()
-            return
-        }
         val response = runCatching { repository.getMySessions() }.getOrNull()
         if (response?.isSuccessful == true) {
-            _state.update { it.copy(isAvailable = true, canCreate = canCreate, joined = response.body().orEmpty()) }
-        } else {
-            _state.update { it.copy(isAvailable = true, canCreate = canCreate) }
+            _state.update { it.copy(joined = response.body().orEmpty()) }
         }
     }
 

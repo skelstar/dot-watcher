@@ -32,7 +32,7 @@ commits again. Keep doing that for future stacks.
 **Trying it (after #411 is deployed):**
 
 1. Admin → Users tab: **Groups** shows under the kill switches (On) and as a chip per account. Tap **Groups** on a
-   couple of test accounts only. **Don't** add `groups` to `Features:EnabledForAll` until the new phone builds are out.
+   couple of test accounts only. **Superseded, December 2026:** groups are on for every account, with no grant or switch.
    Without a grant nothing changes for anyone; older builds are unaffected (additive fields, API version unchanged,
    one nullable column).
 2. Build the phones from the tops of their stacks, **pointed at prod**:

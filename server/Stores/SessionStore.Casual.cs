@@ -423,21 +423,18 @@ public partial class SessionStore
     /// built from the viewer's own post, so they see themselves without waiting for the snapshot.
     /// Nearby dots are only returned to someone who is out themselves, and are centred on where the
     /// server last placed them, never on a position the caller supplies: otherwise any opted-in
-    /// account could scan the map for strangers. <paramref name="includeCrew"/> is false for accounts
-    /// without the crew feature, who then see everyone else as a non-crew dot.
+    /// account could scan the map for strangers.
     /// <paramref name="viewerVisibleToCrew"/> is the viewer's own "My crew": off, they don't see
-    /// their crew (as they aren't seen by them). <paramref name="includeGroups"/> (the "groups" feature,
-    /// see .ai/plans/go-and-groups.md) also names people the viewer shares an active named session with,
+    /// their crew (as they aren't seen by them). Groups (see .ai/plans/go-and-groups.md)
+    /// also name people the viewer shares an active named session with,
     /// at any distance, whatever either side's "My crew" says (same block rule). Crew keep their crew label.
     /// </summary>
     public CasualLiveResponse GetCasualLive(
         string viewerId,
         bool viewerVisibleToNonCrew,
         bool viewerVisibleToCrew,
-        bool includeCrew,
         CasualLiveEntry? self,
-        DateTimeOffset now,
-        bool includeGroups = false)
+        DateTimeOffset now)
     {
         var entries = GetCasualSnapshot(now).ToList();
         if (self is not null)
@@ -452,10 +449,9 @@ public partial class SessionStore
 
         using var conn = Connect();
         var crewLabels = new Dictionary<string, string>();
-        if (includeCrew)
-            foreach (var member in GetCrewOverview(conn, viewerId).Crew)
-                crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
-        var groupLabels = includeGroups ? GetGroupMemberLabels(conn, viewerId, now) : null;
+        foreach (var member in GetCrewOverview(conn, viewerId).Crew)
+            crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
+        var groupLabels = GetGroupMemberLabels(conn, viewerId, now);
 
         var live = CasualVisibility.ForViewer(
             viewerId,
@@ -469,7 +465,7 @@ public partial class SessionStore
             GetCasualRouteTimes(conn, entries.Select(e => e.RunId).OfType<string>().ToList()),
             groupLabels);
 
-        if (includeGroups && viewerPosition is { } here)
+        if (viewerPosition is { } here)
             live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };
         return live;
     }

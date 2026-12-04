@@ -117,22 +117,6 @@ public class CodedGroupAreasTests
         Assert.Empty(live.GroupAreas ?? []);
     }
 
-    [Fact]
-    public async Task WithoutTheGroupsFeature_TheAreaIsNotSent()
-    {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [Features.Crew, Features.Casual, Features.Events] };
-        using var client = factory.CreateClient();
-        var kiri = await AuthTestHelpers.RegisterWithResponseAsync(client, "kiri", "KI");
-        var sam = await AuthTestHelpers.RegisterWithResponseAsync(client, "sam", "SA");
-        await SetFeaturesAsync(client, kiri.User.UserId, [Features.Groups, Features.CreateGroups]);
-        await CreateNearbyAsync(client, kiri.AccessToken, entryCode: "K7Q4");
-        await GoAsync(client, sam.AccessToken, NearLatitude);
-
-        var live = await GetLiveAsync(client, sam.AccessToken);
-
-        Assert.Null(live.GroupAreas);
-    }
-
     // ---- helpers ---------------------------------------------------------------------------------
 
     private static async Task<SessionMembership> CreateNearbyAsync(HttpClient client, string token, string? entryCode, int radius = 100)
@@ -173,16 +157,6 @@ public class CodedGroupAreasTests
         var response = await SendAsync(client, HttpMethod.Get, "/casual/live", accessToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<CasualLiveResponse>())!;
-    }
-
-    private static async Task SetFeaturesAsync(HttpClient client, string userId, string[] features)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"/admin/users/{userId}/features")
-        {
-            Content = JsonContent.Create(new { features }),
-        };
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "test-token");
-        Assert.True((await client.SendAsync(request)).IsSuccessStatusCode);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(

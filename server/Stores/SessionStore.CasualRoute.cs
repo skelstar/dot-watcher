@@ -73,9 +73,9 @@ public partial class SessionStore
     /// route is never reachable by someone who couldn't see the dot.
     /// </summary>
     public string? GetCasualRouteForViewer(
-        string viewerId, string runId, CasualAccount account, bool includeCrew, DateTimeOffset now, bool includeGroups = false)
+        string viewerId, string runId, CasualAccount account, DateTimeOffset now)
     {
-        var live = GetCasualLive(viewerId, account.VisibleToNonCrew, account.VisibleToCrew, includeCrew, self: null, now, includeGroups);
+        var live = GetCasualLive(viewerId, account.VisibleToNonCrew, account.VisibleToCrew, self: null, now);
         return live.Routes?.Any(r => r.RunId == runId) == true ? GetCasualRouteGpx(runId) : null;
     }
 

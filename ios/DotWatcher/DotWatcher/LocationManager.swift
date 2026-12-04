@@ -186,18 +186,13 @@ final class LocationManager {
     private(set) var isTracking = false
     private(set) var currentUser: AppUser?
     private(set) var memberships: [SessionMembership] = []
-    /// What the account can use (e.g. "groups"), as the server last said at sign-in or `GET /me`. Kept across
+    /// What the account can use (e.g. "tile-edit"), as the server last said at sign-in or `GET /me`. Kept across
     /// launches so the start screen is right before the first refresh.
     private(set) var features: [String] = UserDefaults.standard.stringArray(forKey: "features") ?? [] {
         didSet { UserDefaults.standard.set(features, forKey: "features") }
     }
-    /// The "groups" feature (see .ai/plans/go-and-groups.md): joining a nearby session only changes who sees you.
-    var hasGroups: Bool { features.contains(groupsFeature) }
-    /// Whether the start screen offers Create. With groups it makes a group, which needs "create-groups" too
-    /// (the server refuses otherwise); without groups, anyone can create a session as before.
-    var canCreate: Bool { !hasGroups || features.contains(createGroupsFeature) }
-    /// The groups the person is in, newest first; empty without the feature.
-    var groupMemberships: [SessionMembership] { hasGroups ? memberships : [] }
+    /// The groups the person is in, newest first.
+    var groupMemberships: [SessionMembership] { memberships }
     /// The active session's GPX route (track points), empty when it has none. Kept in sync by `loadRoute()`.
     private(set) var routeCoordinates: [CLLocationCoordinate2D] = []
     var hasRoute: Bool { !routeCoordinates.isEmpty }
@@ -563,13 +558,8 @@ final class LocationManager {
             if !sessionId.isEmpty && activeMembership == nil {
                 sessionId = ""
             }
-            // With groups a membership is a group joined ahead of Go, not a session to track in, so nothing is
-            // picked: the session map must not come up for it.
-            if sessionId.isEmpty, !hasGroups {
-                if let first = memberships.first {
-                    selectSession(first)
-                }
-            }
+            // A membership is a group joined ahead of Go, not a session to track in, so nothing is picked: the
+            // session map must not come up for it.
         } catch DotWatcherAPIError.badResponse(401, _) {
             await signOut(status: "Sign in required")
         } catch {
@@ -639,7 +629,7 @@ final class LocationManager {
             body["nearby"] = true
             body["nearbyRadiusMeters"] = nearby.radiusMeters
             body.merge(Self.positionBody(nearby.fix)) { _, new in new }
-            if let entryCode, hasGroups { body["entryCode"] = entryCode }
+            if let entryCode { body["entryCode"] = entryCode }
         }
         let membership: SessionMembership = try await send(path: "/sessions", method: "POST", body: body)
         ownedSessionIds.insert(membership.sessionId)
@@ -648,9 +638,7 @@ final class LocationManager {
             nearbyMeetingPoints[membership.sessionId] = nearby.fix.coordinate
         }
         upsertMembership(membership)
-        // With groups a created session is a group: nothing is selected, so no session map or tracking in it.
-        if hasGroups { return }
-        selectSession(membership)
+        // A created session is a group: nothing is selected, so no session map or tracking in it.
     }
 
     // MARK: - Nearby join (server: SessionsController, EventsController; plan: .ai/plans/nearby-join.md)
@@ -700,7 +688,7 @@ final class LocationManager {
     /// Joins a session from the nearby list. The server re-checks the position; a refusal of any kind
     /// comes back as the same 404, except a missing or wrong `entryCode` (403, see `NearbyJoinSheet`).
     ///
-    /// With groups, the session is only remembered as a group: it isn't selected, so nothing starts tracking in
+    /// The session is only remembered as a group: it isn't selected, so nothing starts tracking in
     /// it and the session map doesn't come up. The group sees the person once they're out on Go.
     func joinNearby(sessionId targetId: String, fix: CLLocation, displayName: String?, entryCode: String? = nil) async throws {
         let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -710,12 +698,6 @@ final class LocationManager {
         let membership: SessionMembership = try await send(
             path: "/nearby/sessions/\(targetId)/join", method: "POST", body: body)
         upsertMembership(membership)
-        if hasGroups { return }
-        selectSession(membership)
-        if let joinParticipants = membership.participants {
-            participants = Array(Set(joinParticipants.map(\.displayName))).sorted()
-            for runner in joinParticipants { participantUserIds[runner.displayName] = runner.userId }
-        }
     }
 
     /// The organiser's Ping: a fresh fix becomes the session's join location. `radiusMeters` and `enabled`
@@ -808,13 +790,7 @@ final class LocationManager {
                 "role": "runner",
             ])
         upsertMembership(membership)
-        // With groups an invite join is a group join, as from a nearby tile.
-        if hasGroups { return }
-        selectSession(membership)
-        if let joinParticipants = membership.participants {
-            participants = Array(Set(joinParticipants.map(\.displayName))).sorted()
-            for runner in joinParticipants { participantUserIds[runner.displayName] = runner.userId }
-        }
+        // An invite join is a group join, as from a nearby tile: nothing starts tracking.
     }
 
     func selectSession(_ membership: SessionMembership) {

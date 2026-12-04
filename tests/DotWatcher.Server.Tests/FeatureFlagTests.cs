@@ -5,7 +5,7 @@ using Xunit;
 
 namespace DotWatcher.Server.Tests;
 
-// Per-account feature grants: stored and reported, no longer gating crew, casual or events.
+// Features every account has, and per-account grants on top: stored and reported.
 public class FeatureFlagTests
 {
     [Fact]
@@ -58,17 +58,32 @@ public class FeatureFlagTests
         using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
-        Assert.Empty(alice.User.Features!);
-        await SetFeaturesAsync(client, alice.User.UserId, new[] { "crew" });
+        // Sent to everyone, for phones that hide groups and Create without them.
+        string[] everyone = ["casual", "create-groups", "crew", "events", "groups"];
+        Assert.Equal(everyone, alice.User.Features);
+        await SetFeaturesAsync(client, alice.User.UserId, new[] { "tile-edit" });
 
         var login = await client.PostAsJsonAsync("/auth/login", new { username = "alice", password = "correct-horse-password" });
         var loggedIn = (await login.Content.ReadFromJsonAsync<AuthResponse>())!;
         var me = (await (await GetAsync(client, "/me", alice.AccessToken)).Content.ReadFromJsonAsync<AuthenticatedUser>())!;
 
-        Assert.Equal(new[] { "crew" }, loggedIn.User.Features);
-        Assert.Equal(new[] { "crew" }, me.Features);
+        Assert.Equal([.. everyone, "tile-edit"], loggedIn.User.Features!);
+        Assert.Equal([.. everyone, "tile-edit"], me.Features!);
         Assert.Equal(alice.User.UserId, me.UserId);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnAccountWithNothingGranted_CanCreateAGroupAndUseEverything()
+    {
+        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var client = factory.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+
+        foreach (var path in new[] { "/me/crew", "/casual/live", "/me/events/nearby" })
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(client, path, alice.AccessToken)).StatusCode);
+        var created = await AuthTestHelpers.CreateSessionRawAsync(client, alice.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
     }
 
     [Fact]
