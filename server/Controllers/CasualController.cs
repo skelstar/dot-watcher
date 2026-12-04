@@ -10,7 +10,6 @@ namespace DotWatcher.Server.Controllers;
 public class CasualController(
     SessionStore store,
     UserTokenAuth userAuth,
-    FeatureFlags features,
     TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>
@@ -73,10 +72,8 @@ public class CasualController(
             user.UserId,
             account.VisibleToNonCrew,
             account.VisibleToCrew,
-            features.IsOn(Features.Crew),
             self: null,
-            timeProvider.GetUtcNow(),
-            includeGroups: features.IsOnFor(user.UserId, Features.Groups)));
+            timeProvider.GetUtcNow()));
     }
 
     /// <summary>
@@ -169,8 +166,7 @@ public class CasualController(
             return denied;
 
         var gpx = store.GetCasualRouteForViewer(
-            user.UserId, runId, store.GetCasualAccount(user.UserId), features.IsOn(Features.Crew), timeProvider.GetUtcNow(),
-            includeGroups: features.IsOnFor(user.UserId, Features.Groups));
+            user.UserId, runId, store.GetCasualAccount(user.UserId), timeProvider.GetUtcNow());
         return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
     }
 
@@ -221,13 +217,7 @@ public class CasualController(
         return Ok(SettingsFor(user.UserId));
     }
 
-    // 401 when not signed in. 404 (not 403) when an admin has switched casual off, so the endpoints
-    // look absent to a build that doesn't know about them - same rule as crew.
-    private IActionResult? Gate(out AuthenticatedUser user)
-    {
-        if (!userAuth.TryAuthenticate(Request, out user))
-            return Unauthorized();
-
-        return features.IsOn(Features.Casual) ? null : NotFound();
-    }
+    // 401 when not signed in.
+    private IActionResult? Gate(out AuthenticatedUser user) =>
+        userAuth.TryAuthenticate(Request, out user) ? null : Unauthorized();
 }

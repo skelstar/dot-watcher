@@ -828,10 +828,8 @@ public partial class SessionStore(string connectionString) : IDisposable
     /// or blocked with its organiser, and the caller is inside its radius (see
     /// <see cref="NearbyJoin.IsWithinRadius"/>). The exact distance stays server-side.
     /// </summary>
-    /// <para><paramref name="includeCoded"/> is whether the caller can enter an entry code (the "groups"
-    /// feature); without it, sessions that ask for one are left out, since the caller couldn't join.</para>
     public IReadOnlyList<NearbySessionMatch> FindNearbySessions(
-        string userId, double latitude, double longitude, double? accuracy, DateTimeOffset now, bool includeCoded = false)
+        string userId, double latitude, double longitude, double? accuracy, DateTimeOffset now)
     {
         // A cheap latitude band so we don't measure every nearby session on earth: the largest radius
         // (500 m) plus the forgiven accuracy (2 x 50 m) is about 0.0054 degrees of latitude.
@@ -847,7 +845,6 @@ public partial class SessionStore(string connectionString) : IDisposable
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.nearby
               AND s.archived_at IS NULL
-              AND (@includeCoded OR s.entry_code IS NULL)
               AND s.anchor_lat BETWEEN @minLat AND @maxLat
               AND NOT EXISTS (
                   SELECT 1 FROM session_members me
@@ -860,7 +857,6 @@ public partial class SessionStore(string connectionString) : IDisposable
               )
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
-        cmd.Parameters.AddWithValue("@includeCoded", includeCoded);
         cmd.Parameters.AddWithValue("@minLat", latitude - LatitudeBand);
         cmd.Parameters.AddWithValue("@maxLat", latitude + LatitudeBand);
 

@@ -87,7 +87,6 @@ struct ContentView: View {
                     }
                     Task {
                         await location.loadSessions()
-                        await leaveStaleSessions()
                     }
                     fetchPalette()
                 } else {
@@ -101,7 +100,7 @@ struct ContentView: View {
                 if newPhase == .active {
                     location.startConnectivityPolling()
                     // Groups change on other phones (an organiser ends one); pick that up on coming back.
-                    if location.hasGroups { Task { await location.loadSessions() } }
+                    Task { await location.loadSessions() }
                     // Use the palette the last fetch saved, then fetch the server's and fade it in if it changed.
                     PaletteStore.apply()
                     fetchPalette()
@@ -137,7 +136,6 @@ struct ContentView: View {
                     maxLengthHours: $noSessionCreateLengthHours,
                     nearby: $noSessionNearbyDraft,
                     nearbyAvailable: events.isAvailable,
-                    groupsAvailable: location.hasGroups,
                     locationState: location.nearbyLocationState,
                     onAllowLocation: { location.requestWhenInUseAuthorizationIfNeeded() },
                     loadPreviewFix: { await location.currentFix() },
@@ -170,7 +168,6 @@ struct ContentView: View {
                 }
                 Task {
                     await location.loadSessions()
-                    await leaveStaleSessions()
                 }
                 resolvePendingLink()
             }
@@ -293,7 +290,7 @@ struct ContentView: View {
             NearbyJoinSheet(
                 event: event, location: location,
                 onJoined: { afterNearbyJoin() },
-                onJoinAndGo: location.hasGroups && !location.isCasualTracking && casual.isAvailable
+                onJoinAndGo: !location.isCasualTracking && casual.isAvailable
                     ? { goAfterJoin() } : nil
             )
                 .presentationDetents([.medium, .large])
@@ -392,8 +389,7 @@ struct ContentView: View {
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(
             initials: "SK",
-            features: ["crew", "casual", "events", tileEditFeature]
-                + (DemoMode.groups(scene).isEmpty ? [] : [groupsFeature, createGroupsFeature]),
+            features: [tileEditFeature],
             memberships: DemoMode.groups(scene)
         )
         let crewNews = DemoMode.hasCrewNews(scene)
@@ -441,14 +437,13 @@ struct ContentView: View {
     }
 
     private var nearbySign: NearbySign? {
-        // Only when the server has events for this account (the "events" feature).
         if !events.joinable.isEmpty { return .runs(events.joinable) }
         if events.isAvailable, location.nearbyLocationState == .needsPermission { return .askLocation }
         return events.events.first.map(NearbySign.placeholder)
     }
 
     /// Which tiles are on the screen right now. In edit mode every tile is, so even one that is hidden today
-    /// (Create without "create-groups", no crew, nothing nearby) can be put somewhere; those are drawn faded.
+    /// (no crew, nothing nearby) can be put somewhere; those are drawn faded.
     private func isTilePresent(_ kind: TileKind) -> Bool {
         startTiles.isEditing || isTilePresentOutsideEditing(kind)
     }
@@ -508,15 +503,14 @@ struct ContentView: View {
         switch kind {
         case .crew: return crew.isAvailable
         case .go: return casual.isAvailable || location.isCasualTracking
-        case .create: return location.canCreate
         case .event: return nearbySign != nil
-        // The groups the person is in (only with the "groups" feature): who sees them by name.
+        // The groups the person is in: who sees them by name.
         case .group: return !location.groupMemberships.isEmpty
         // Testers only until the list behind it is built; the plan has it always shown after that.
         case .news: return canEditTiles
         // Signed out there's nothing to be ready for.
         case .status: return location.isAuthenticated || location.isTracking
-        case .wordmark, .help, .account, .settings, .join: return true
+        case .wordmark, .help, .account, .settings, .join, .create: return true
         }
     }
 
@@ -782,21 +776,6 @@ struct ContentView: View {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
-    // MARK: - Stale sessions
-
-    /// A session doesn't carry over a relaunch or a sign-in: tracking never resumes by itself, so any session
-    /// the server still lists is left over from an earlier run. Leave it, so the others stop seeing someone who
-    /// isn't sharing any more, and the person rejoins with the invite code. Skipped while tracking, or while the
-    /// share dialog is up, which means a session was only just joined.
-    private func leaveStaleSessions() async {
-        // With groups a membership is a group joined ahead of Go, which waits for it: keep it.
-        guard !location.hasGroups else { return }
-        for membership in location.memberships {
-            guard !location.isTracking, !showShareConsent else { return }
-            try? await location.leaveSession(sessionId: membership.sessionId)
-        }
-    }
-
     // MARK: - No Session Actions
 
     private func noSessionCreateSession() async {
@@ -870,14 +849,9 @@ struct ContentView: View {
         showJoinSheet = true
     }
 
-    /// After joining (a nearby tile or an invite code) or creating. With groups nothing starts: someone already out goes back to the Go map
-    /// (where the group now sees them), anyone else stays here with the "You're in" card. Without groups, ask
-    /// how long to share for, as before.
+    /// After joining (a nearby tile or an invite code) or creating. Nothing starts: someone already out goes back to the Go map
+    /// (where the group now sees them), anyone else stays here with the "You're in" card.
     private func afterNearbyJoin() {
-        guard location.hasGroups else {
-            offerSharingAfterJoin()
-            return
-        }
         Task { await events.refresh() }
         if location.isCasualTracking { casual.isMapPresented = true }
     }
@@ -890,12 +864,6 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(400))
             casual.isBeforeYouGoPresented = true
         }
-    }
-
-    /// Just joined or created: ask how long to share for straight away, so confirming starts tracking and the
-    /// map opens. Declining leaves the session and comes back to this screen.
-    private func offerSharingAfterJoin() {
-        showShareConsent = true
     }
 }
 

@@ -9,7 +9,6 @@ public class SessionsController(
     BearerTokenAuth auth,
     UserTokenAuth userAuth,
     RouteUploadTokenAuth routeUploadAuth,
-    FeatureFlags features,
     NearbyLimiter nearbyLimiter,
     TimeProvider timeProvider,
     ILogger<SessionsController> logger) : ControllerBase
@@ -64,18 +63,11 @@ public class SessionsController(
 
         request ??= new CreateSessionRequest();
 
-        // For a "groups" account a new session is a group, and organising one needs "create-groups".
-        if (features.IsOnFor(user.UserId, Features.Groups) && !features.IsOnFor(user.UserId, Features.CreateGroups))
-            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Creating groups isn't available for your account." });
-
         var wantsNearby = request.Nearby == true;
         NearbySettings? nearby = null;
 
         if (wantsNearby)
         {
-            if (!features.IsOn(Features.Events))
-                return BadRequest(new { error = "Nearby join isn't available right now." });
-
             if (NearbyJoin.NormalizeTitle(request.SessionName) is null)
                 return BadRequest(new { error = $"A nearby session needs a title of 1-{NearbyJoin.MaxTitleLength} characters." });
 
@@ -107,9 +99,6 @@ public class SessionsController(
         string? entryCode = null;
         if (request.EntryCode is not null)
         {
-            if (!features.IsOnFor(user.UserId, Features.Groups))
-                return BadRequest(new { error = "Entry codes aren't available right now." });
-
             if (nearby is null)
                 return BadRequest(new { error = "An entry code needs a session people nearby can join." });
 
@@ -129,7 +118,6 @@ public class SessionsController(
 
     /// <summary>
     /// Owner only. The group's entry code (see .ai/plans/go-and-groups.md), or null when it has none.
-    /// 404 without the "groups" feature, so the endpoint looks absent.
     /// </summary>
     [HttpGet("/sessions/{sessionId}/entry-code")]
     [ProducesResponseType(typeof(EntryCodeStatus), StatusCodes.Status200OK)]
@@ -140,9 +128,6 @@ public class SessionsController(
     {
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
-
-        if (!features.IsOnFor(user.UserId, Features.Groups))
-            return NotFound();
 
         var (outcome, code) = store.GetEntryCode(sessionId, user.UserId);
         return outcome == EntryCodeOutcome.Ok ? Ok(new EntryCodeStatus(code)) : StatusCode(StatusCodes.Status403Forbidden);
@@ -163,9 +148,6 @@ public class SessionsController(
     {
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
-
-        if (!features.IsOnFor(user.UserId, Features.Groups))
-            return NotFound();
 
         string? code = null;
         if (request?.EntryCode is not null)
@@ -197,9 +179,6 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        if (!features.IsOn(Features.Events))
-            return NotFound();
-
         return store.EndSession(sessionId, user.UserId) ? NoContent() : StatusCode(StatusCodes.Status403Forbidden);
     }
 
@@ -218,9 +197,6 @@ public class SessionsController(
     {
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
-
-        if (!features.IsOn(Features.Events))
-            return NotFound();
 
         request ??= new UpdateNearbyRequest();
 
@@ -329,9 +305,6 @@ public class SessionsController(
     {
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
-
-        if (!features.IsOn(Features.Events))
-            return NotFound();
 
         if (!nearbyLimiter.TryAcceptJoin(user.UserId))
             return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many attempts. Try again later." });

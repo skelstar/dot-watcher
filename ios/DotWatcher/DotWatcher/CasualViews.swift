@@ -110,7 +110,7 @@ struct BeforeYouGoSheet: View {
     var casual: CasualStore
     let me: String
     let crew: [CrewMember]
-    /// The groups the person is in (only with the "groups" feature): shown as the yellow circle and a line each.
+    /// The groups the person is in: shown as the yellow circle and a line each.
     var groups: [SessionMembership] = []
     @State private var duration = CasualStore.defaultDuration
     let onGo: (TimeInterval) -> Void
@@ -841,7 +841,7 @@ struct ExtendSheet: View {
 
 /// What the Go map adds for groups: "‹ Home" (to the start screen with tracking carrying on, to join a group
 /// while out), the group chip under the timer, and the "Your groups" sheet. A modifier of its own so the map's
-/// long chain of sheets stays within the type-checker's budget. Nothing shows without the "groups" feature.
+/// long chain of sheets stays within the type-checker's budget.
 private struct GoMapGroups: ViewModifier {
     var location: LocationManager
     var casual: CasualStore
@@ -849,7 +849,7 @@ private struct GoMapGroups: ViewModifier {
     @Binding var now: Date
 
     func body(content: Content) -> some View {
-        if location.hasGroups {
+        Group {
             content
                 .overlay(alignment: .topLeading) {
                     GoMapGroupBar(
@@ -875,8 +875,6 @@ private struct GoMapGroups: ViewModifier {
                         try? await Task.sleep(for: .seconds(60))
                     }
                 }
-        } else {
-            content
         }
     }
 }

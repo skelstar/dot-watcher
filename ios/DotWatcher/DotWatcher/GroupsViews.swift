@@ -1,14 +1,9 @@
 import SwiftUI
 
 // Groups (see .ai/plans/go-and-groups.md, step 2; mock-ups .ai/mockups/go-and-groups-join.html and
-// go-and-groups-before-go.html). For accounts with the "groups" feature, joining a nearby session no longer
-// starts tracking in it: you join (before Go, or while out), and everyone in the group sees you by name on the
-// Go map while you're out (the server does that). Everything here is gated on `LocationManager.hasGroups`.
-
-/// The server's name for the feature.
-let groupsFeature = "groups"
-/// Who may organise a group: with "groups", creating a session makes a group, and that needs this too.
-let createGroupsFeature = "create-groups"
+// go-and-groups-before-go.html). Joining a nearby session doesn't
+// start tracking in it: you join (before Go, or while out), and everyone in the group sees you by name on the
+// Go map while you're out (the server does that).
 
 /// The small line at the top of the start screen's group sign: "GROUP", or how many.
 func groupSignHeader(count: Int) -> String {

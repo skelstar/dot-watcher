@@ -82,10 +82,9 @@ type MemberStatsState = AdminMemberStats[] | 'loading' | { error: string }
 // session (deleting it would delete the session; the server refuses too).
 const PROTECTED_USERNAMES = new Set(['dw-demo', 'dw-casual'])
 
-// Global kill switches (server: GET/PUT /admin/features). A feature is on unless switched off here;
-// off makes its endpoints return 404 for every account.
+// Features an account can be granted (server: GET/PUT /admin/features).
 type FeatureSwitch = { feature: string; enabled: boolean }
-const FEATURE_LABELS: Record<string, string> = { crew: 'Crew', casual: 'Casual tracking', events: 'Events', groups: 'Groups', 'create-groups': 'Create groups', 'tile-edit': 'Tile editing' }
+const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing' }
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
@@ -674,7 +673,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       {tab === 'users' && token && (
         <>
           <h2 style={subheadingNoMargin}>Features</h2>
-          <p style={featuresNote}>Kill switches. Switching a feature off hides it for every account until you switch it back on.</p>
+          <p style={featuresNote}>Features still being tested. Everything else is on for every account.</p>
           <p style={featuresNote}>
             Switched on here doesn't give it to anyone: an account also needs the feature granted, in the Features
             column below (or listed in the server's <code>Features:EnabledForAll</code> config, which isn't shown here).

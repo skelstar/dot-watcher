@@ -133,7 +133,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Public events near the signed-in account: the runs people nearby can join. */
     val events = EventsModel(repository, viewModelScope, nearbyFix::current)
 
-    /** The groups the account is in, for accounts with the "groups" feature (see .ai/plans/go-and-groups.md). */
+    /** The groups the account is in (see .ai/plans/go-and-groups.md). */
     val groups = GroupsModel(repository, viewModelScope)
 
     /** Whether the Create dialog can place a nearby run: location allowed, and precise. */
@@ -216,19 +216,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 choice = shareChoices.read(),
                 now = Instant.now(),
                 canResumeSharing = hasLocationPermissionsForSharing(),
-                // A group is joined ahead of Go and waits for it, so it must survive a relaunch.
-                keepMemberships = groups.isAvailable,
             )
-            if (decision is RestoreDecision.LeaveStale) {
-                // A session doesn't carry over a relaunch: leave it, so the others stop seeing someone who
-                // isn't sharing, and start from the create/join screen.
-                shareChoices.clear()
-                decision.memberships.forEach { runCatching { repository.leaveSession(it.sessionId) } }
-                if (_destination.value == Destination.Restoring) _destination.value = Destination.Session
-                return@launch
-            }
             _destination.value = when (decision) {
-                RestoreDecision.CreateOrJoin, is RestoreDecision.LeaveStale -> Destination.Session
+                RestoreDecision.CreateOrJoin -> Destination.Session
                 is RestoreDecision.Map -> Destination.Map(decision.membership)
                 is RestoreDecision.ResumeSharing -> {
                     // They already chose how long to share and it hasn't run out: carry on, don't ask.
@@ -419,7 +409,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val name = if (draft != null) draft.trimmedTitle else sessionName?.ifBlank { null }
-            val entryCode = draft?.entryCodeToSend?.takeIf { groups.isAvailable }
+            val entryCode = draft?.entryCodeToSend
             val result = runCatching {
                 repository.createSession(name, displayName = repository.displayName, nearby = nearbyCreate, entryCode = entryCode)
             }
@@ -439,7 +429,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val created = nearbyCreate
-            _sessionState.value = handleSessionResult(result, asGroup = groups.isAvailable) { membership ->
+            _sessionState.value = handleSessionResult(result) { membership ->
                 if (created != null) {
                     setNearbyStatus(membership.sessionId, NearbyStatus(nearby = true, radiusMeters = created.radiusMeters))
                     _nearbyMeetingPoints.update { it + (membership.sessionId to created.fix) }
@@ -474,9 +464,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * Joins a run from the nearby list. The server re-checks the position, and every refusal is the same 404,
      * except a missing or wrong [entryCode] (a 403 the sheet shows next to the code field).
      *
-     * With groups, joining doesn't start tracking in the session: the person stays on the start screen and
-     * the group sees them by name once they press Go. Without groups, it goes on to the consent screen as
-     * before.
+     * Joining doesn't start tracking in the session: the person stays on the start screen and the group sees
+     * them by name once they press Go.
      */
     fun joinNearby(sessionId: String, entryCode: String? = null) {
         viewModelScope.launch {
@@ -488,7 +477,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launch
             }
-            val asGroup = groups.isAvailable
             val result = runCatching {
                 repository.joinNearbySession(sessionId, fix, displayName = repository.displayName, entryCode = entryCode)
             }
@@ -505,7 +493,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         else -> SessionUiState.Error(error?.error ?: "That code doesn't match. Check with the organiser.")
                     }
                 }
-                else -> if (asGroup && response?.isSuccessful == true) {
+                else -> if (response?.isSuccessful == true) {
                     groups.refreshNow()
                     events.refresh()
                     // Joined while out: straight back to the Go map, where the group now sees them.
@@ -655,18 +643,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
             val result = runCatching { repository.joinSession(inviteCode, displayName = repository.displayName) }
-            _sessionState.value = handleSessionResult(result, asGroup = groups.isAvailable)
+            _sessionState.value = handleSessionResult(result)
         }
     }
 
     /**
-     * After creating or joining a session. Without groups it goes on to "share your location?" and tracking in
-     * the session. With groups ([asGroup]) the session is a group: nothing starts, the person stays on the start
+     * After creating or joining a session, which is a group: nothing starts, the person stays on the start
      * screen (or goes back to the Go map if out), and the group's card there carries on from it.
      */
     private fun handleSessionResult(
         result: Result<Response<SessionMembership>>,
-        asGroup: Boolean = false,
         onSuccess: (SessionMembership) -> Unit = {},
     ): SessionUiState {
         val response = result.getOrElse {
@@ -675,13 +661,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val membership = response.body()
         return if (response.isSuccessful && membership != null) {
             onSuccess(membership)
-            if (asGroup) {
-                groups.refresh()
-                events.refresh()
-                if (isOutCasually) _destination.value = Destination.Casual
-            } else {
-                _destination.value = Destination.Consent(membership)
-            }
+            groups.refresh()
+            events.refresh()
+            if (isOutCasually) _destination.value = Destination.Casual
             SessionUiState.Idle
         } else {
             SessionUiState.Error(response.errorMessageOrStatus())

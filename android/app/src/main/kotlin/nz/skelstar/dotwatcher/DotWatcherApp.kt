@@ -140,8 +140,8 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     appearance = appearance,
                     onAppearanceChange = viewModel::setAppearance,
                     onStop = viewModel::stopCasual,
-                    groups = viewModel.groups.takeIf { it.isAvailable },
-                    onHome = if (viewModel.groups.isAvailable) viewModel::showStartScreen else null,
+                    groups = viewModel.groups,
+                    onHome = viewModel::showStartScreen,
                     organiserActions = viewModel::organiserActions,
                 )
 
@@ -196,14 +196,10 @@ private fun SessionMapDestination(membership: SessionMembership, asking: Boolean
             setJoinLocation = { radius -> viewModel.pingJoinLocation(membership.sessionId, radius) },
             stopShowing = { viewModel.stopShowingNearby(membership.sessionId) },
             endSession = { viewModel.endSession(membership) },
-            entryCode = if (viewModel.groups.isAvailable) {
-                EntryCodeActions(
-                    load = { viewModel.loadEntryCode(membership.sessionId) },
-                    change = { code -> viewModel.changeEntryCode(membership.sessionId, code) },
-                )
-            } else {
-                null
-            },
+            entryCode = EntryCodeActions(
+                load = { viewModel.loadEntryCode(membership.sessionId) },
+                change = { code -> viewModel.changeEntryCode(membership.sessionId, code) },
+            ),
         )
     }
 

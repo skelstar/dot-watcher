@@ -258,13 +258,10 @@ fun SessionScreen(
             TileKind.News -> isTileTester
             // Hidden entirely until the server says it has crew (see CrewTile).
             TileKind.Crew -> crewState.isAvailable
-            // The groups the person is in (only with the "groups" feature): who sees them by name.
+            // The groups the person is in: who sees them by name.
             TileKind.Group -> groupsState.joined.isNotEmpty()
             TileKind.Go -> outOnGo || casualState.isAvailable
             TileKind.Event -> nearby.isNotEmpty()
-            // With groups, Create makes a group, which needs "create-groups". Read from the account's features
-            // (as the server last said) so it doesn't flash up before the groups list loads.
-            TileKind.Create -> groupsState.canCreate && groups.canCreate
             else -> true
         }
     }
@@ -525,9 +522,8 @@ fun SessionScreen(
                 }
             },
             onDismiss = { nearbyCandidate = null },
-            asGroup = groupsState.isAvailable,
             // Only before Go: someone already out just joins, and goes back to the map.
-            onJoinAndGo = if (groupsState.isAvailable && !outOnGo && casualState.isAvailable) {
+            onJoinAndGo = if (!outOnGo && casualState.isAvailable) {
                 { entryCode ->
                     event.sessionId?.let {
                         joinAttempted = true
@@ -575,7 +571,6 @@ fun SessionScreen(
             enabled = state !is SessionUiState.Loading,
             nearbyAvailable = eventsState.isAvailable,
             hasPreciseLocation = hasPreciseLocation,
-            groupsAvailable = groupsState.isAvailable,
             onCreate = { sessionName, nearby ->
                 showCreateDialog = false
                 onCreateSession(sessionName, nearby)
@@ -757,7 +752,6 @@ private fun CreateSessionDialog(
     enabled: Boolean,
     nearbyAvailable: Boolean,
     hasPreciseLocation: Boolean,
-    groupsAvailable: Boolean,
     onCreate: (sessionName: String?, nearby: NearbyDraft?) -> Unit,
     onCancel: () -> Unit,
     loadPreviewFix: (suspend () -> Fix?)? = null,
@@ -816,7 +810,6 @@ private fun CreateSessionDialog(
                     draft = nearby,
                     onChange = { nearby = it },
                     hasPreciseLocation = hasPreciseLocation,
-                    groupsAvailable = groupsAvailable,
                     loadPreviewFix = loadPreviewFix,
                 )
             }
