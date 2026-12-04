@@ -410,7 +410,6 @@ public class SessionsController(
     /// can turn on. Empty once the session is over. No auth required, so the limit is fixed here.
     /// </summary>
     [HttpGet("/session-invites/{inviteCode}/trail")]
-    [Produces("application/x-ndjson")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetTrailByInviteCode(string inviteCode)
