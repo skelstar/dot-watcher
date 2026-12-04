@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -66,7 +65,7 @@ import nz.skelstar.dotwatcher.ui.map.JoinRangePreview
  * while joining and shows what went wrong; on success the app moves on and the sheet goes with its screen
  * (or, for a group, the start screen closes it once the group shows as joined).
  *
- * [asGroup] is the "groups" feature (see .ai/plans/go-and-groups.md): joining only changes who sees you, and
+ * Joining a group (see .ai/plans/go-and-groups.md) only changes who sees you, and
  * nothing happens until you press Go. When the run asks for an entry code ([NearbyEvent.needsCode]) the sheet
  * has a field for it and [onJoin] gets what was typed.
  */
@@ -77,11 +76,10 @@ fun NearbyJoinSheet(
     state: SessionUiState,
     onJoin: (entryCode: String?) -> Unit,
     onDismiss: () -> Unit,
-    asGroup: Boolean = false,
-    /** "Join and Go now": joins, then starts Go. Null hides it (not a group, or already out). */
+    /** "Join and Go now": joins, then starts Go. Null hides it (already out). */
     onJoinAndGo: ((entryCode: String?) -> Unit)? = null,
 ) {
-    val needsCode = asGroup && event.needsCode == true
+    val needsCode = event.needsCode == true
     var code by remember { mutableStateOf("") }
     val trimmedCode = code.trim()
     ModalBottomSheet(
@@ -105,25 +103,16 @@ fun NearbyJoinSheet(
                 Text(text = event.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
-            if (asGroup) {
-                InfoRow(
-                    Icons.Default.Group,
-                    "Everyone in this group sees you by name on their map, wherever they are, while you're out.",
-                )
-                InfoRow(
-                    Icons.Default.Flag,
-                    "Not out yet? Join now and the group waits. Nobody sees you until you press Go.",
-                )
-                InfoRow(Icons.Default.Schedule, "Until the group ends. You can leave any time.")
-                InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
-            } else {
-                InfoRow(Icons.Default.Group, "Everyone in the run sees your name and live location.")
-                InfoRow(
-                    Icons.Default.Schedule,
-                    "Only while you're sharing. You choose how long, and you can leave any time.",
-                )
-                InfoRow(Icons.Default.Replay, "A replay of the run is kept afterwards.")
-            }
+            InfoRow(
+                Icons.Default.Group,
+                "Everyone in this group sees you by name on their map, wherever they are, while you're out.",
+            )
+            InfoRow(
+                Icons.Default.Flag,
+                "Not out yet? Join now and the group waits. Nobody sees you until you press Go.",
+            )
+            InfoRow(Icons.Default.Schedule, "Until the group ends. You can leave any time.")
+            InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
 
             if (needsCode) {
                 OutlinedTextField(
@@ -147,13 +136,7 @@ fun NearbyJoinSheet(
                 enabled = state !is SessionUiState.Loading && (!needsCode || isValidEntryCode(trimmedCode)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    when {
-                        state is SessionUiState.Loading -> "Joining…"
-                        asGroup -> "Join group"
-                        else -> "Join this run"
-                    }
-                )
+                Text(if (state is SessionUiState.Loading) "Joining…" else "Join group")
             }
             onJoinAndGo?.let { joinAndGo ->
                 OutlinedButton(
@@ -192,8 +175,6 @@ fun NearbyCreateSection(
     draft: NearbyDraft,
     onChange: (NearbyDraft) -> Unit,
     hasPreciseLocation: Boolean,
-    /** The "groups" feature: offers "Ask for a code to join". */
-    groupsAvailable: Boolean = false,
     /** Where the organiser is now, for the map of the join area; null shows no map. */
     loadPreviewFix: (suspend () -> Fix?)? = null,
 ) {
@@ -239,35 +220,33 @@ fun NearbyCreateSection(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            if (groupsAvailable) {
-                Row(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = "Ask for a code to join", modifier = Modifier.weight(1f))
+                Switch(checked = draft.askForCode, onCheckedChange = { onChange(draft.copy(askForCode = it)) })
+            }
+            if (draft.askForCode) {
+                OutlinedTextField(
+                    value = draft.entryCode,
+                    onValueChange = { onChange(draft.copy(entryCode = cleanEntryCode(it))) },
+                    label = { Text("Entry code") },
+                    supportingText = {
+                        Text("Give it to entrants. People nearby still see the run, but can't join without it.")
+                    },
+                    singleLine = true,
+                    isError = draft.entryCode.isNotEmpty() && !draft.isEntryCodeValid,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "Ask for a code to join", modifier = Modifier.weight(1f))
-                    Switch(checked = draft.askForCode, onCheckedChange = { onChange(draft.copy(askForCode = it)) })
-                }
-                if (draft.askForCode) {
-                    OutlinedTextField(
-                        value = draft.entryCode,
-                        onValueChange = { onChange(draft.copy(entryCode = cleanEntryCode(it))) },
-                        label = { Text("Entry code") },
-                        supportingText = {
-                            Text("Give it to entrants. People nearby still see the run, but can't join without it.")
-                        },
-                        singleLine = true,
-                        isError = draft.entryCode.isNotEmpty() && !draft.isEntryCodeValid,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Text(
-                        text = "Off: anyone nearby can join with one tap.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                )
+            } else {
+                Text(
+                    text = "Off: anyone nearby can join with one tap.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -374,7 +353,7 @@ fun NearbyOrganiserSheet(organiser: NearbyOrganiser, onDismiss: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text("End this session?") },
-            text = { Text("This ends it for everyone. Replay stays available.") },
+            text = { Text("This ends it for everyone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
@@ -473,7 +452,7 @@ fun ActiveSessionDialog(onEndAndCreate: () -> Unit, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("You already have an active session") },
         text = {
-            Text("Only one session can run at a time. Ending it removes everyone from it. Its replay stays available.")
+            Text("Only one session can run at a time. Ending it removes everyone from it.")
         },
         confirmButton = { TextButton(onClick = onEndAndCreate) { Text("End it and create this one") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

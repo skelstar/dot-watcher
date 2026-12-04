@@ -5,7 +5,7 @@ import nz.skelstar.dotwatcher.network.NearbyStatus
 
 // Nearby join: an organiser lets people near them find and join a session with no invite code. The server side
 // is SessionsController / EventsController; the plan is .ai/plans/nearby-join.md. Everything here is reached
-// only by accounts with the "events" feature.
+// once the server has answered with the runs nearby.
 
 /** The ranges an organiser can choose, in metres. The server accepts exactly these. */
 val NEARBY_RADIUS_OPTIONS = listOf(50, 100, 250, 500)

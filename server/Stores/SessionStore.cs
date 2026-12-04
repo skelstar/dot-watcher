@@ -828,10 +828,8 @@ public partial class SessionStore(string connectionString) : IDisposable
     /// or blocked with its organiser, and the caller is inside its radius (see
     /// <see cref="NearbyJoin.IsWithinRadius"/>). The exact distance stays server-side.
     /// </summary>
-    /// <para><paramref name="includeCoded"/> is whether the caller can enter an entry code (the "groups"
-    /// feature); without it, sessions that ask for one are left out, since the caller couldn't join.</para>
     public IReadOnlyList<NearbySessionMatch> FindNearbySessions(
-        string userId, double latitude, double longitude, double? accuracy, DateTimeOffset now, bool includeCoded = false)
+        string userId, double latitude, double longitude, double? accuracy, DateTimeOffset now)
     {
         // A cheap latitude band so we don't measure every nearby session on earth: the largest radius
         // (500 m) plus the forgiven accuracy (2 x 50 m) is about 0.0054 degrees of latitude.
@@ -847,7 +845,6 @@ public partial class SessionStore(string connectionString) : IDisposable
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.nearby
               AND s.archived_at IS NULL
-              AND (@includeCoded OR s.entry_code IS NULL)
               AND s.anchor_lat BETWEEN @minLat AND @maxLat
               AND NOT EXISTS (
                   SELECT 1 FROM session_members me
@@ -860,7 +857,6 @@ public partial class SessionStore(string connectionString) : IDisposable
               )
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
-        cmd.Parameters.AddWithValue("@includeCoded", includeCoded);
         cmd.Parameters.AddWithValue("@minLat", latitude - LatitudeBand);
         cmd.Parameters.AddWithValue("@maxLat", latitude + LatitudeBand);
 
@@ -1895,6 +1891,45 @@ public partial class SessionStore(string connectionString) : IDisposable
             byUserId.TryAdd(userId, position);
 
         return byUserId.Values.Select(p => new[] { p }).ToList();
+    }
+
+    /// <summary>How far back the trail a watcher can turn on goes.</summary>
+    public static readonly TimeSpan TrailLength = TimeSpan.FromMinutes(30);
+
+    // Going past a session's end time doesn't stop anyone tracking, so it only counts as over once nobody
+    // has been heard from for this long.
+    private static readonly TimeSpan OverAfterQuiet = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// Whether watchers should stop seeing a session: it was ended (archived), or it is past its end time and
+    /// nobody has sent a position for a while. Never true for the demo session.
+    /// </summary>
+    public bool IsSessionOver(string sessionId, DateTimeOffset now)
+    {
+        if (IsDemoSession(sessionId))
+            return false;
+
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT s.created_at, s.max_length_hours, s.archived_at,
+                   (SELECT MAX(l.timestamp) FROM location_updates l WHERE l.session_id = s.id)
+            FROM app_sessions s
+            WHERE s.id = @sessionId
+            """;
+        cmd.Parameters.AddWithValue("@sessionId", sessionId);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            return false;
+
+        if (!reader.IsDBNull(2))
+            return true;
+
+        int? maxLengthHours = reader.IsDBNull(1) ? null : reader.GetInt16(1);
+        if (IsGroupActive(DateTimeOffset.Parse(reader.GetString(0)), maxLengthHours, now))
+            return false;
+
+        return reader.IsDBNull(3) || DateTimeOffset.Parse(reader.GetString(3)) < now - OverAfterQuiet;
     }
 
     private Dictionary<string, RunnerPosition> LoadLatestPositionsByRunner(string sessionId)

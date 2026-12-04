@@ -1,5 +1,13 @@
 package nz.skelstar.dotwatcher.ui.groups
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import nz.skelstar.dotwatcher.ui.landing.FittedSignLine
+import nz.skelstar.dotwatcher.ui.start.TileSpan
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -83,7 +91,6 @@ import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
 @Composable
 fun GroupSign(
     groups: List<SessionMembership>,
-    now: Instant,
     onOpen: (SessionMembership) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -130,12 +137,84 @@ fun GroupSign(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = groupSignLine(group, groupTime(group.endsAt, now)),
+                        text = groupSignLine(group, null),
                         style = text.copy(fontSize = 12.sp),
                     )
                 }
                 // About the size of the Join and Create icons; no frame, since the whole row is the button.
                 Icon(Icons.Filled.Settings, contentDescription = null, tint = ink, modifier = Modifier.size(36.dp))
+            }
+        }
+    }
+}
+
+/**
+ * The group sign at 6x1, 4x2 and 2x2 ([span]; .ai/mockups/tile-library.html, Group sign): the one group's name, or how
+ * many there are. One group opens its sheet, several open the list. With no groups it's edit mode's sample. Matches
+ * iOS's `GroupTile`.
+ */
+@Composable
+fun GroupTile(
+    groups: List<SessionMembership>,
+    span: TileSpan,
+    onOpen: (SessionMembership) -> Unit,
+    onOpenList: () -> Unit,
+) {
+    val colors = animatedSignColors()
+    val ink = colors.accentInk
+    val only = groups.singleOrNull()
+    val title = only?.sessionName ?: if (groups.isEmpty()) "Your groups" else "${groups.size} groups"
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.accent)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (only != null) "Open the group's settings" else "Open the list of your groups",
+            ) { if (only != null) onOpen(only) else onOpenList() }
+            .semantics { contentDescription = if (only != null) "Group. $title" else "You're in $title" },
+    ) {
+        Box(Modifier.fillMaxWidth().height(6.dp).background(ink))
+        val content = Modifier.fillMaxSize().clearAndSetSemantics { }
+        when {
+            span.h == 1 -> Row(
+                modifier = content.padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Group, contentDescription = null, tint = ink, modifier = Modifier.size(26.dp))
+                FittedSignLine(title, ink, size = 18, minimum = 12, Modifier.weight(1f))
+                Icon(
+                    if (only != null) Icons.Filled.Settings else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null, tint = ink, modifier = Modifier.size(24.dp),
+                )
+            }
+            span.w < 4 -> Column(content.padding(10.dp)) {
+                Icon(
+                    Icons.Filled.Group, contentDescription = null, tint = ink,
+                    modifier = Modifier.align(Alignment.End).size(30.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = title,
+                    style = TextStyle(fontFamily = SignFontFamily, color = ink, fontSize = 15.sp, lineHeight = 19.sp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            else -> Row(
+                modifier = content.padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FittedSignLine(if (only != null) "GROUP" else "YOUR GROUPS", ink, size = 11, minimum = 7)
+                    FittedSignLine(title, ink, size = 20, minimum = 14)
+                }
+                Icon(
+                    if (only != null) Icons.Filled.Settings else Icons.Filled.Group,
+                    contentDescription = null, tint = ink, modifier = Modifier.size(36.dp),
+                )
             }
         }
     }
@@ -463,7 +542,8 @@ private fun MapPill(onClick: () -> Unit, contentDescription: String, content: @C
     }
 }
 
-/** The groups the person is in, from the Go map: each with its end time and Leave. */
+/** The groups the person is in, from the Go map and the start screen's group tile: each with its end time, and Leave or,
+ *  for one they organise, the organiser's controls. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupsOnMapSheet(
@@ -472,6 +552,7 @@ fun GroupsOnMapSheet(
     onLeave: (sessionId: String) -> Unit,
     onDismiss: () -> Unit,
     error: String? = null,
+    isOut: Boolean = true,
     /** The organiser's controls for groups the person organised; null shows Leave on every card. */
     organiserActions: ((SessionMembership) -> GroupOrganiserActions)? = null,
 ) {
@@ -497,7 +578,7 @@ fun GroupsOnMapSheet(
             groups.forEach { group ->
                 GroupInCard(
                     group = group,
-                    isOut = true,
+                    isOut = isOut,
                     time = groupTime(group.endsAt, now),
                     onLeave = { onLeave(group.sessionId) },
                     organiser = organiserActions?.takeIf { group.isOwner }?.invoke(group),

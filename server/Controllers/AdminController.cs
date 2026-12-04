@@ -17,7 +17,7 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
         return Ok(store.GetAllUsers());
     }
 
-    /// <summary>Admin/ops: replaces the features granted to an account (e.g. "crew"). An empty list revokes all.</summary>
+    /// <summary>Admin/ops: replaces the features granted to an account (e.g. "tile-edit"). An empty list revokes all.</summary>
     [HttpPut("/admin/users/{userId}/features")]
     [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -38,8 +38,6 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
         if (!store.SetUserFeatures(userId, granted))
             return NotFound();
 
-        // IsOnFor caches grants for a short while; this account's must take effect now.
-        features.ForgetUser(userId);
         return Ok(granted);
     }
 
@@ -177,7 +175,7 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
         return palette.Unassign(appVersion) ? NoContent() : NotFound();
     }
 
-    /// <summary>Admin/ops: the global kill switch for each feature. A feature is on unless switched off here.</summary>
+    /// <summary>Admin/ops: the features an account can be granted, each with its global switch.</summary>
     [HttpGet("/admin/features")]
     [ProducesResponseType(typeof(IReadOnlyList<FeatureSwitch>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -190,7 +188,7 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
         return Ok(Features.All.Select(f => new FeatureSwitch(f, !off.Contains(f))).ToList());
     }
 
-    /// <summary>Admin/ops: switches a feature on or off for every account. Off makes its endpoints look absent (404).</summary>
+    /// <summary>Admin/ops: switches a feature on or off for every account.</summary>
     [HttpPut("/admin/features/{feature}")]
     [ProducesResponseType(typeof(FeatureSwitch), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

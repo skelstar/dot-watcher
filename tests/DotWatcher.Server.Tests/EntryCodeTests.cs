@@ -66,18 +66,6 @@ public class EntryCodeTests
     }
 
     [Fact]
-    public async Task Create_WithACode_IsRefused_WithoutTheGroupsFeature()
-    {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
-        using var client = factory.CreateClient();
-        var organiser = await AuthTestHelpers.RegisterAsync(client, "kiri", "KI");
-
-        var response = await CreateNearbyRawAsync(client, organiser, entryCode: "K7Q4");
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
     public async Task Create_WithACode_NeedsNearbyAndAValidCode()
     {
         using var factory = GroupsFactory();
@@ -89,20 +77,6 @@ public class EntryCodeTests
 
         var tooShort = await CreateNearbyRawAsync(client, organiser, entryCode: "K7");
         Assert.Equal(HttpStatusCode.BadRequest, tooShort.StatusCode);
-    }
-
-    [Fact]
-    public async Task EntryCodeEndpoints_LookAbsent_WithoutTheGroupsFeature()
-    {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
-        using var client = factory.CreateClient();
-        var organiser = await AuthTestHelpers.RegisterAsync(client, "kiri", "KI");
-        var session = await CreateNearbyAsync(client, organiser);
-
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await SendAsync(client, HttpMethod.Get, $"/sessions/{session.SessionId}/entry-code", organiser)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound,
-            (await SendAsync(client, HttpMethod.Put, $"/sessions/{session.SessionId}/entry-code", organiser, new { entryCode = "K7Q4" })).StatusCode);
     }
 
     [Fact]
@@ -173,26 +147,6 @@ public class EntryCodeTests
         var item = Assert.Single((await ListAsync(client, joiner)).EnumerateArray());
 
         Assert.True(item.GetProperty("needsCode").GetBoolean());
-    }
-
-    [Fact]
-    public async Task List_LeavesOutCodedSessions_ForAccountsWithoutGroups_AndKeepsTheirShape()
-    {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
-        using var client = factory.CreateClient();
-        var organiser = await AuthTestHelpers.RegisterWithResponseAsync(client, "kiri", "KI");
-        await GrantGroupsAsync(client, organiser.User.UserId);
-        var coded = await CreateNearbyAsync(client, organiser.AccessToken, entryCode: "K7Q4", title: "Hunua 50k");
-        var otherOrganiser = await AuthTestHelpers.RegisterAsync(client, "sean", "SE");
-        var open = await CreateNearbyAsync(client, otherOrganiser, title: "Saturday long run");
-        var joiner = await AuthTestHelpers.RegisterAsync(client, "bob", "BO");
-
-        var items = (await ListAsync(client, joiner)).EnumerateArray().ToList();
-
-        var item = Assert.Single(items);
-        Assert.Equal(open.SessionId, item.GetProperty("sessionId").GetString());
-        Assert.False(item.TryGetProperty("needsCode", out _));
-        Assert.DoesNotContain(items, i => i.GetProperty("sessionId").GetString() == coded.SessionId);
     }
 
     // ---- joining -----------------------------------------------------------------------------------
@@ -298,17 +252,6 @@ public class EntryCodeTests
         var mine = await SendAsync(client, HttpMethod.Get, "/me/sessions", token);
         var sessions = await mine.Content.ReadFromJsonAsync<List<SessionMembership>>() ?? [];
         return sessions.Any(s => s.SessionId == sessionId);
-    }
-
-    private static async Task GrantGroupsAsync(HttpClient client, string userId)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"/admin/users/{userId}/features")
-        {
-            // The organiser creates a group after this, which a "groups" account needs "create-groups" for.
-            Content = JsonContent.Create(new { features = new[] { "groups", "create-groups" } }),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "test-token");
-        Assert.True((await client.SendAsync(request)).IsSuccessStatusCode);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(

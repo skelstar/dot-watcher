@@ -82,10 +82,9 @@ type MemberStatsState = AdminMemberStats[] | 'loading' | { error: string }
 // session (deleting it would delete the session; the server refuses too).
 const PROTECTED_USERNAMES = new Set(['dw-demo', 'dw-casual'])
 
-// Global kill switches (server: GET/PUT /admin/features). A feature is on unless switched off here;
-// off makes its endpoints return 404 for every account.
+// Features an account can be granted (server: GET/PUT /admin/features).
 type FeatureSwitch = { feature: string; enabled: boolean }
-const FEATURE_LABELS: Record<string, string> = { crew: 'Crew', casual: 'Casual tracking', events: 'Events', groups: 'Groups', 'create-groups': 'Create groups', 'tile-edit': 'Tile editing' }
+const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing' }
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
@@ -425,6 +424,40 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
     }
   }
 
+  // A Go run's positions. One response holds at most 20,000 rows (X-Truncated), so a longer run is fetched in
+  // parts, each starting at the last row of the one before.
+  async function handleDownloadGoRun(runId: string, displayName: string) {
+    setError(null)
+    try {
+      const lines = new Set<string>()
+      let since: string | null = null
+      for (;;) {
+        const query: string = since ? `?since=${encodeURIComponent(since)}` : ''
+        const r: Response = await fetch(`${serverUrl}/admin/casual/runs/${encodeURIComponent(runId)}/recording${query}`, {
+          headers: apiHeaders(token, 'web-admin'),
+        })
+        if (!r.ok) {
+          setError(`Failed to download run (HTTP ${r.status}).`)
+          return
+        }
+        const part = (await r.text()).split('\n').filter(Boolean)
+        const before = lines.size
+        part.forEach(line => lines.add(line))
+        if (r.headers.get('X-Truncated') !== 'true' || lines.size === before) break
+        since = (JSON.parse(part[part.length - 1]) as { timestamp: string }).timestamp
+      }
+      const blob = new Blob([[...lines].join('\n')], { type: 'application/x-ndjson' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `go-${displayName.replace(/[^\w-]+/g, '_')}-${runId.slice(0, 8)}.ndjson`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('Network error.')
+    }
+  }
+
   // The replay view of the recording (latest run only, run-gap trimmed), unlike Export records'
   // raw dump of every row; comparing the two shows what the replay is leaving out.
   async function handleDownloadReplay(sessionId: string, inviteCode: string) {
@@ -674,7 +707,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       {tab === 'users' && token && (
         <>
           <h2 style={subheadingNoMargin}>Features</h2>
-          <p style={featuresNote}>Kill switches. Switching a feature off hides it for every account until you switch it back on.</p>
+          <p style={featuresNote}>Features still being tested. Everything else is on for every account.</p>
           <p style={featuresNote}>
             Switched on here doesn't give it to anyone: an account also needs the feature granted, in the Features
             column below (or listed in the server's <code>Features:EnabledForAll</code> config, which isn't shown here).
@@ -938,6 +971,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                                   >
                                     {exportingRecordsId === session.sessionId ? '…' : 'Export records'}
                                   </button>
+                                  {/* Same tab: the admin token lives in this tab's sessionStorage, and replay needs it. */}
+                                  {hasRecording && <a href={`/code/${session.inviteCode}`} style={replayLink}>▶ Replay</a>}
                                   {hasRecording && (
                                     <button
                                       style={exportBtn}
@@ -1071,7 +1106,14 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                     <td style={td}>
                       {/* Same tab: the admin token lives in this tab's sessionStorage. */}
                       {run.positionCount > 0
-                        ? <a href={`/admin/go/${run.runId}`} style={replayLink}>▶ Replay</a>
+                        ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <a href={`/admin/go/${run.runId}`} style={replayLink}>▶ Replay</a>
+                            <button style={exportBtn} onClick={() => void handleDownloadGoRun(run.runId, run.displayName)}>
+                              Download
+                            </button>
+                          </span>
+                        )
                         : '—'}
                     </td>
                   </tr>

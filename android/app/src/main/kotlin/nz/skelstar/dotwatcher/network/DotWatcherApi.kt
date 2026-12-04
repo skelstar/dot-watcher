@@ -279,6 +279,9 @@ data class CasualPosition(
     /** Shown because they share a group with you, not because they're crew: drawn faint. Absent (false)
      *  from older servers and for crew. */
     val inGroup: Boolean = false,
+    /** The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
+     *  from older servers. */
+    val userId: String? = null,
 )
 
 /** Someone who is not in your crew: a position and nothing else, so there is no name or id to show. */
@@ -729,7 +732,7 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<NearbyStatus>
 
-    /** Owner only: ends the session for everyone. Replay stays. */
+    /** Owner only: ends the session for everyone. */
     @POST("sessions/{sessionId}/end")
     suspend fun endSession(
         @Path("sessionId") sessionId: String,

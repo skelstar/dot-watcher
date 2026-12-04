@@ -150,8 +150,8 @@ struct TileGridSlot: View {
     }
 }
 
-/// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it (the
-/// copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
+/// Edit mode on one tile: the tile stops working (no taps, no hold on Go), a tap selects it, a drag moves it
+/// once it is selected (the copy that follows the finger is drawn by the start screen, above everything, so it isn't clipped by the scroll
 /// view), and the selected tile gets an orange frame and a round handle that steps through its sizes. Outside edit
 /// mode the tile is left alone.
 struct EditableTile: ViewModifier {
@@ -159,6 +159,9 @@ struct EditableTile: ViewModifier {
     let model: StartTilesModel
     /// Testers (signed in, "tile-edit") on any tile but Go: holding it starts edit mode with it selected.
     var canHoldToEdit = false
+    /// True while a finger drags this tile. Unlike the drag's `onEnded`, it also goes false when the system cancels the
+    /// touch, so a tile can't be left stuck mid-drag.
+    @GestureState private var isDragging = false
 
     func body(content: Content) -> some View {
         if model.isEditing {
@@ -173,16 +176,23 @@ struct EditableTile: ViewModifier {
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { model.selected = isSelected ? nil : tile.kind }
-                            .gesture(
+                            // High priority, and a shorter distance than the scroll view needs, so the tile's drag wins.
+                            .highPriorityGesture(
                                 DragGesture(minimumDistance: 6, coordinateSpace: .named(StartTilesModel.space))
+                                    .updating($isDragging) { _, state, _ in state = true }
                                     .onChanged { value in
                                         model.dragChanged(
                                             tile, frame: proxy.frame(in: .named(StartTilesModel.space)),
                                             translation: value.translation
                                         )
                                     }
-                                    .onEnded { _ in model.dragEnded() }
+                                    .onEnded { _ in model.dragEnded() },
+                                // Only the selected tile moves; a drag on any other is left to the scroll view.
+                                including: isSelected ? .all : .subviews
                             )
+                            .onChange(of: isDragging) { _, dragging in
+                                if !dragging { model.dragCancelled(tile) }
+                            }
                     }
                 }
                 .overlay {

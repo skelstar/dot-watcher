@@ -290,23 +290,16 @@ fun LiveMapScreen(
     }
 
     blockCandidate?.let { name ->
-        val inCrew = runnerIds[name]?.let { id -> crewState.members.any { it.userId == id } } == true
-        AlertDialog(
-            onDismissRequest = { blockCandidate = null },
-            title = { Text("Block $name?") },
-            text = {
-                Text(
-                    "They'll be removed from this session and won't be able to join any of your sessions again." +
-                        if (inCrew) " They'll also be removed from your crew." else ""
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    blockCandidate = null
-                    blockParticipant(name)
-                }) { Text("Block", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { blockCandidate = null }) { Text("Cancel") } },
+        val userId = runnerIds[name]
+        val inCrew = userId?.let { id -> crewState.members.any { it.userId == id } } == true
+        BlockOrReportDialog(
+            name = name,
+            userId = userId,
+            place = "the session \"${membership.sessionName}\" (${membership.inviteCode})",
+            blockMessage = "They'll be removed from this session and won't be able to join any of your sessions again." +
+                if (inCrew) " They'll also be removed from your crew." else "",
+            onBlock = { blockParticipant(name) },
+            onDismiss = { blockCandidate = null },
         )
     }
 

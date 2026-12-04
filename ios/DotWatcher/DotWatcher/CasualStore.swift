@@ -40,6 +40,9 @@ struct CasualPosition: Decodable {
     /// Shown because the person shares a group with you, not because they're crew: drawn faint. Absent
     /// (false) from older servers and for crew.
     let inGroup: Bool?
+    /// The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
+    /// from older servers.
+    let userId: String?
 }
 
 /// Someone who is not in your crew: a position and nothing else, so there is no name or id to show.

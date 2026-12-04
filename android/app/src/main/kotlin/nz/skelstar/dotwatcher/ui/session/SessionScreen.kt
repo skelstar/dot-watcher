@@ -53,11 +53,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.ui.start.TileSpan
+import nz.skelstar.dotwatcher.ui.landing.openState
+import nz.skelstar.dotwatcher.ui.landing.NearbyTile
 import nz.skelstar.dotwatcher.AccountInfo
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.SessionUiState
@@ -112,6 +116,8 @@ import nz.skelstar.dotwatcher.ui.nearby.NearbyCreateSection
 import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
+import nz.skelstar.dotwatcher.ui.groups.GroupTile
+import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.network.SessionMembership
@@ -201,6 +207,7 @@ fun SessionScreen(
     // The group whose row on the group sign was tapped, showing its sheet; null when none is up. Held by id so the
     // sheet follows the live list and goes when the group ends or the person leaves it.
     var openGroupId by remember { mutableStateOf<String?>(null) }
+    var showGroupList by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -232,8 +239,11 @@ fun SessionScreen(
         }
     }
 
-    // The nearby tiles: the runs people nearby can join, or the placeholder while there's no position to look near.
+    // The nearby tile: the runs people nearby can join, or the placeholder while there's no position to look near.
     val nearby = eventsState.joinable.ifEmpty { eventsState.events.take(1) }
+    // With several runs, whether their rows are showing. Closed again each time you come back.
+    var nearbyOpen by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) { onStopOrDispose { nearbyOpen = false } }
     // Where the person put the tiles, and edit mode (testers only).
     val context = LocalContext.current
     val editor = remember { TileEditor(TileLayoutStore(context)) }
@@ -241,26 +251,24 @@ fun SessionScreen(
     // Taken off "tile-edit", the controls go; the layout stays.
     LaunchedEffect(isTileTester) { if (!isTileTester) editor.finish() }
     BackHandler(enabled = editing) { editor.finish() }
+    LaunchedEffect(editing) { nearbyOpen = false }
     val isHere: (TileKind) -> Boolean = { kind ->
         when (kind) {
             // Does nothing yet, so testers only.
             TileKind.News -> isTileTester
             // Hidden entirely until the server says it has crew (see CrewTile).
             TileKind.Crew -> crewState.isAvailable
-            // The groups the person is in (only with the "groups" feature): who sees them by name.
+            // The groups the person is in: who sees them by name.
             TileKind.Group -> groupsState.joined.isNotEmpty()
             TileKind.Go -> outOnGo || casualState.isAvailable
             TileKind.Event -> nearby.isNotEmpty()
-            // With groups, Create makes a group, which needs "create-groups". Read from the account's features
-            // (as the server last said) so it doesn't flash up before the groups list loads.
-            TileKind.Create -> groupsState.canCreate && groups.canCreate
             else -> true
         }
     }
     // In edit mode every tile is here, so even one that is hidden today can be put somewhere.
     val tiles = shownTiles(
         editor.layout.spans,
-        eventCount = if (editing) 1 else nearby.size,
+        nearbyRows = if (nearbyOpen && !editing && nearby.size > 1) nearby.size else 0,
         goIsShort = outOnGo && !editing,
         groupCount = if (editing) 1 else groupsState.joined.size,
     ) { editing || isHere(it) }
@@ -343,10 +351,17 @@ fun SessionScreen(
                                 span = span,
                                 onClick = { crewStage = CrewStage.List },
                             )
-                            TileKind.Group -> if (groupsState.joined.isEmpty()) {
+                            TileKind.Group -> if (span.w < 6 || span.h == 1) {
+                                GroupTile(
+                                    groups = groupsState.joined,
+                                    span = span,
+                                    onOpen = { openGroupId = it.sessionId },
+                                    onOpenList = { showGroupList = true },
+                                )
+                            } else if (groupsState.joined.isEmpty()) {
                                 GroupSignSample()
                             } else {
-                                GroupSign(groups = groupsState.joined, now = now, onOpen = { openGroupId = it.sessionId })
+                                GroupSign(groups = groupsState.joined, onOpen = { openGroupId = it.sessionId })
                             }
                             TileKind.Go -> if (outOnGo && !editing) {
                                 BackToMapTile(isSmall = span.w < 4, onClick = onBackToMap)
@@ -360,30 +375,17 @@ fun SessionScreen(
                                     onComplete = { showBeforeYouGo = true },
                                 )
                             }
-                            TileKind.Event -> {
-                                val event = nearby.getOrNull(tile.index)
-                                val joinable = event?.sessionId != null
-                                EventSignButton(
-                                    // With nothing nearby, a sample to place in edit mode.
-                                    eyebrow = when {
-                                        event == null -> "Nearby"
-                                        event.needsCode == true -> "${event.eyebrow} · Code needed"
-                                        else -> event.eyebrow
-                                    },
-                                    title = event?.title ?: "A run near you",
-                                    subtitle = event?.subtitle ?: "Shows here when one is close",
-                                    organiser = event?.organiser,
-                                    // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
-                                    icon = if (joinable) SignIcon.Enter else SignIcon.Chevrons,
-                                    showsSubtitle = fullWidth,
-                                    onClick = {
-                                        if (joinable) {
-                                            joinAttempted = false
-                                            nearbyCandidate = event
-                                        }
-                                    },
-                                )
-                            }
+                            TileKind.Event -> NearbyTileContent(
+                                // A run's row while the tile is open, or the tile itself.
+                                runs = if (tile.index > 0) listOfNotNull(nearby.getOrNull(tile.index - 1)) else nearby,
+                                span = span,
+                                isOpen = nearbyOpen,
+                                onToggle = { nearbyOpen = !nearbyOpen },
+                                onJoin = {
+                                    joinAttempted = false
+                                    nearbyCandidate = it
+                                },
+                            )
                             TileKind.Join -> SignTile(
                                 title = "Join",
                                 subtitle = if (span.w >= 4) "Enter an invite code" else "Invite code",
@@ -417,6 +419,18 @@ fun SessionScreen(
     }
 
     if (showHelp) HelpSheet(onDismiss = { showHelp = false })
+
+    if (showGroupList) {
+        GroupsOnMapSheet(
+            groups = groupsState.joined,
+            now = now,
+            onLeave = { groups.leave(it) },
+            onDismiss = { showGroupList = false },
+            error = groupsState.error,
+            isOut = outOnGo,
+            organiserActions = organiserActions,
+        )
+    }
 
     val openGroup = groupsState.joined.firstOrNull { it.sessionId == openGroupId }
     LaunchedEffect(openGroupId, openGroup == null) {
@@ -508,9 +522,8 @@ fun SessionScreen(
                 }
             },
             onDismiss = { nearbyCandidate = null },
-            asGroup = groupsState.isAvailable,
             // Only before Go: someone already out just joins, and goes back to the map.
-            onJoinAndGo = if (groupsState.isAvailable && !outOnGo && casualState.isAvailable) {
+            onJoinAndGo = if (!outOnGo && casualState.isAvailable) {
                 { entryCode ->
                     event.sessionId?.let {
                         joinAttempted = true
@@ -558,7 +571,6 @@ fun SessionScreen(
             enabled = state !is SessionUiState.Loading,
             nearbyAvailable = eventsState.isAvailable,
             hasPreciseLocation = hasPreciseLocation,
-            groupsAvailable = groupsState.isAvailable,
             onCreate = { sessionName, nearby ->
                 showCreateDialog = false
                 onCreateSession(sessionName, nearby)
@@ -568,6 +580,59 @@ fun SessionScreen(
         )
     }
 }
+
+/** The nearby tile at [span]. One run: its name, to join. Several: how many, and a tap opens and closes their rows.
+ *  With nothing nearby, edit mode's sample to place. Matches iOS's `nearbyTile`. */
+@Composable
+private fun NearbyTileContent(
+    runs: List<NearbyEvent>,
+    span: TileSpan,
+    isOpen: Boolean,
+    onToggle: () -> Unit,
+    onJoin: (NearbyEvent) -> Unit,
+) {
+    val run = runs.singleOrNull()
+    val joinable = run?.sessionId != null
+    val folds = runs.size > 1
+    val eyebrow = when {
+        run == null -> "Nearby"
+        run.needsCode == true -> "${run.eyebrow} · Code needed"
+        else -> run.eyebrow
+    }
+    val title = run?.title ?: if (folds) "${runs.size} runs nearby" else "A run near you"
+    val subtitle = run?.subtitle ?: when {
+        !folds -> "Shows here when one is close"
+        isOpen -> "Tap to hide them"
+        else -> "Tap to see them"
+    }
+    val onClick: () -> Unit = {
+        if (folds) onToggle() else if (run != null && joinable) onJoin(run)
+    }
+    if (span.h == 1 || span.w < 4) {
+        NearbyTile(
+            title = if (folds && span.h > 1) "${runs.size} nearby" else title,
+            spokenLabel = "$eyebrow. $title. $subtitle",
+            icon = if (folds) foldIcon(isOpen) else if (joinable) SignIcon.Enter else SignIcon.Right,
+            isRow = span.h == 1,
+            onClick = onClick,
+            isOpen = isOpen.takeIf { folds },
+        )
+    } else {
+        EventSignButton(
+            eyebrow = eyebrow,
+            title = if (folds) "${runs.size} runs" else title,
+            subtitle = subtitle,
+            organiser = run?.organiser,
+            // Joining, so the Join sign's arrow into a door, still (only Go's chevrons bounce).
+            icon = if (folds) foldIcon(isOpen) else if (joinable) SignIcon.Enter else SignIcon.Chevrons,
+            showsSubtitle = span.w >= 6,
+            onClick = onClick,
+            modifier = Modifier.openState(isOpen.takeIf { folds }),
+        )
+    }
+}
+
+private fun foldIcon(isOpen: Boolean) = if (isOpen) SignIcon.Up else SignIcon.Down
 
 /** The wordmark and, under it, [BuildConfig.VERSION_NAME] with the server palette's name (the release name), as on
  *  iOS; no build number or commit. No background. The first size that fits its 4x1 tile: the grid doesn't grow, so
@@ -655,6 +720,15 @@ private fun JoinSessionDialog(
                 onValueChange = { inviteCode = it },
                 length = 6,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            // Joining makes you a group member: say who sees you before you do it, as on iOS.
+            Text(
+                text = "Everyone in the group sees you by name on their map, wherever they are, while you're out. " +
+                    "Nobody sees you until you press Go.",
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(modifier = Modifier.height(20.dp))
             Button(
                 onClick = { onJoin(inviteCode) },
@@ -687,7 +761,6 @@ private fun CreateSessionDialog(
     enabled: Boolean,
     nearbyAvailable: Boolean,
     hasPreciseLocation: Boolean,
-    groupsAvailable: Boolean,
     onCreate: (sessionName: String?, nearby: NearbyDraft?) -> Unit,
     onCancel: () -> Unit,
     loadPreviewFix: (suspend () -> Fix?)? = null,
@@ -746,7 +819,6 @@ private fun CreateSessionDialog(
                     draft = nearby,
                     onChange = { nearby = it },
                     hasPreciseLocation = hasPreciseLocation,
-                    groupsAvailable = groupsAvailable,
                     loadPreviewFix = loadPreviewFix,
                 )
             }

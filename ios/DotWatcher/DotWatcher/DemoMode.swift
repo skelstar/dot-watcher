@@ -14,6 +14,8 @@ enum DemoMode {
         case editing
         /// Two runs nearby (one needs a code), two of the crew out, one new crew member.
         case nearby
+        /// The same runs nearby, the nearby tile at 2x2, 4x2 and 6x2.
+        case nearbySmall, nearbyWide, nearbyTall
         /// Crew at 2x2 beside the small tiles: two out, one new member and two invites waiting (both badges).
         case crewSmall
         /// Crew at 4x2, the same crew news.
@@ -22,11 +24,34 @@ enum DemoMode {
         case goSmall
         /// Go at 4x2, no sand bar, two of the crew out.
         case goWide
+        /// In one group: the group tile at its starting 6x1, at 2x2 and at 4x2.
+        case groupRow, groupSmall, groupWide
+        /// In three groups: 6x1, 2x2, and 6x2 grown to four rows.
+        case groupsRow, groupsSmall, groupsTall
+    }
+
+    /// The groups a scene is in.
+    static func groups(_ scene: Scene) -> [SessionMembership] {
+        let names: [String] = switch scene {
+        case .groupRow, .groupSmall, .groupWide: ["Sunday crew"]
+        case .groupsRow, .groupsSmall, .groupsTall: ["Sunday crew", "Hutt River relay with a long name", "Trail mates"]
+        default: []
+        }
+        return names.enumerated().map { index, name in
+            SessionMembership(
+                sessionId: "demo-group-\(index)", sessionName: name, inviteCode: "DEMO\(index)", role: "runner",
+                displayName: "SK", ownerDisplayName: "Ana", participants: nil, isOwner: index == 0
+            )
+        }
     }
 
     /// The crew scenes' news: whether a scene shows new members and waiting invites on the Crew tile.
     static func hasCrewNews(_ scene: Scene) -> Bool {
         scene == .crewSmall || scene == .crewWide
+    }
+
+    static func hasNearby(_ scene: Scene) -> Bool {
+        [.nearby, .nearbySmall, .nearbyWide, .nearbyTall].contains(scene)
     }
 
     /// Whether a scene has two of the crew out (the badges on Go and Crew).
@@ -75,6 +100,21 @@ enum DemoMode {
         layout.cycleSize(of: .crew)
         if w == 4 { layout.cycleSize(of: .crew) }
         layout.move(.crew, to: TileSpan(x: 0, y: 1, w: w, h: 2))
+        return layout
+    }
+
+    /// The starting layout with the group tile at this size in its starting spot; what it covers moves.
+    static func groupLayout(w: Int, h: Int) -> TileLayout {
+        var layout = TileLayout.starting
+        let start = TileLibrary.spec(.group).start
+        layout.move(.group, to: TileSpan(x: 0, y: start.y, w: w, h: h))
+        return layout
+    }
+
+    /// The starting layout with the nearby tile at `w`x2 in its starting spot; what it covers moves.
+    static func nearbyLayout(w: Int) -> TileLayout {
+        var layout = TileLayout.starting
+        layout.move(.event, to: TileSpan(x: 0, y: TileLibrary.spec(.event).start.y, w: w, h: 2))
         return layout
     }
 

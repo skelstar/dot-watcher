@@ -182,10 +182,12 @@ function makeSatelliteImage(): { image: { width: number; height: number; data: U
 // Plots every given position as a dot coloured by its self-reported isUltraConstrained flag, so
 // you can see after a run where the phone was on cellular vs satellite, plus a red X where a
 // satellite read probably failed (see findMissedSatelliteReads). Pass null to hide it. Doesn't move the
-// viewport — the runner markers already follow/fit, and this re-runs on every playhead tick.
+// viewport — the runner markers already follow/fit, and this re-runs on every playhead tick. Dots are blue,
+// or each runner's own colour with `colourFor` (a stable function), for telling several trails apart.
 export function useSignalTrailLayer(
   mapRef: RefObject<MapLibreMap | null>,
   positions: RunnerPosition[] | null,
+  colourFor?: (runnerName: string) => string,
 ) {
   // Bumped whenever the map's loaded tiles (and so its track geometry) may have changed.
   const [tracksVersion, setTracksVersion] = useState(0)
@@ -205,7 +207,11 @@ export function useSignalTrailLayer(
         features: [
           ...(positions ?? []).map((p): GeoJSON.Feature<GeoJSON.Point> => ({
             type: 'Feature',
-            properties: { kind: p.isUltraConstrained === true ? 'satellite' : 'normal', timestamp: p.timestamp },
+            properties: {
+              kind: p.isUltraConstrained === true ? 'satellite' : 'normal',
+              timestamp: p.timestamp,
+              colour: colourFor ? colourFor(p.runnerName) : '#2563eb',
+            },
             geometry: { type: 'Point', coordinates: [p.longitude, p.latitude] },
           })),
           ...missed.map((m): GeoJSON.Feature<GeoJSON.Point> => ({
@@ -237,7 +243,7 @@ export function useSignalTrailLayer(
         filter: ['==', ['get', 'kind'], 'normal'],
         paint: {
           'circle-radius': 5,
-          'circle-color': '#2563eb',
+          'circle-color': ['get', 'colour'],
           'circle-stroke-color': '#fff',
           'circle-stroke-width': 1.5,
         },
@@ -270,5 +276,5 @@ export function useSignalTrailLayer(
       map.off('moveend', reroute)
       map.off('idle', reroute)
     }
-  }, [mapRef, positions, missed])
+  }, [mapRef, positions, missed, colourFor])
 }

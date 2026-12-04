@@ -43,7 +43,8 @@ private let signTitleMinimumSize: CGFloat = 24
 /// The line icon on the right of a sign. All are drawn with the same stroke so they read as a set:
 /// chevrons to head off (Go, events), an arrow going in to join a run, a plus to make a new one.
 enum SignIcon {
-    case chevrons, enter, plus
+    /// `up` and `down` open and close the nearby tile, `right` leads off, `pin` marks it.
+    case chevrons, enter, plus, up, down, right, pin
 
     /// Stroke width in the drawing's own units; the drawings are 56 units tall.
     fileprivate static let stroke: CGFloat = 6.5
@@ -73,6 +74,21 @@ enum SignIcon {
         case .plus:
             line(CGPoint(x: 28, y: s), CGPoint(x: 28, y: 56 - s))
             line(CGPoint(x: s, y: 28), CGPoint(x: 56 - s, y: 28))
+        case .up:
+            line(CGPoint(x: 10, y: 37), CGPoint(x: 28, y: 19), CGPoint(x: 46, y: 37))
+        case .down:
+            line(CGPoint(x: 10, y: 19), CGPoint(x: 28, y: 37), CGPoint(x: 46, y: 19))
+        case .right:
+            line(CGPoint(x: 19, y: 10), CGPoint(x: 37, y: 28), CGPoint(x: 19, y: 46))
+        case .pin:
+            path.move(to: CGPoint(x: 28, y: 52.5))
+            path.addCurve(to: CGPoint(x: 9, y: 22), control1: CGPoint(x: 14, y: 38), control2: CGPoint(x: 9, y: 30))
+            path.addArc(
+                center: CGPoint(x: 28, y: 22), radius: 19, startAngle: .degrees(180), endAngle: .degrees(360),
+                clockwise: false
+            )
+            path.addCurve(to: CGPoint(x: 28, y: 52.5), control1: CGPoint(x: 47, y: 30), control2: CGPoint(x: 42, y: 38))
+            path.addEllipse(in: CGRect(x: 21.5, y: 15.5, width: 13, height: 13))
         }
         return path
     }
@@ -646,6 +662,75 @@ struct EventSignButton: View {
     }
 }
 
+/// The nearby tile at 6x1 and 2x2 (.ai/mockups/tile-library.html, Event), and each run's row while it's open: a pin,
+/// the title and, at 6x1, what a tap does. `isOpen` is nil unless tapping opens and closes the runs.
+struct NearbyTile: View {
+    let title: String
+    let spokenLabel: String
+    let icon: SignIcon
+    let isRow: Bool
+    var isOpen: Bool? = nil
+    let action: () -> Void
+
+    var body: some View {
+        let colors = SignColors.current
+        Button(action: action) {
+            VStack(spacing: 0) {
+                colors.accentInk.frame(height: 6)
+                Group {
+                    if isRow { row } else { square }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+            .background(colors.accent)
+            .foregroundStyle(colors.accentInk)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityValue(isOpen.map { $0 ? "Open" : "Closed" } ?? "")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            glyph(.pin, 26)
+            Text(title)
+                .font(SignFont.font(size: 18))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            glyph(icon, icon == .enter ? 24 : 26)
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private var square: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if isOpen != nil { glyph(icon, 22) }
+                Spacer(minLength: 0)
+                glyph(.pin, 30)
+            }
+            Spacer(minLength: 0)
+            Text(title)
+                .font(SignFont.font(size: 16))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(10)
+    }
+
+    private func glyph(_ icon: SignIcon, _ height: CGFloat) -> some View {
+        SignGlyph(icon: icon)
+            .stroke(style: StrokeStyle(
+                lineWidth: height * SignIcon.stroke / icon.box.height, lineCap: .round, lineJoin: .round
+            ))
+            .frame(width: height * icon.box.width / icon.box.height, height: height)
+    }
+}
+
 /// The invite-code entry that used to be the inline "Have an invite code?" card: paste or type the six
 /// characters, then join. Opened from the Join sign.
 struct JoinCodeSheet: View {
@@ -664,6 +749,12 @@ struct JoinCodeSheet: View {
                 Label("Paste", systemImage: "doc.on.clipboard")
             }
             CodeBoxField(text: $code, length: 6, autoFocus: true)
+            // Joining makes you a group member: say who sees you before you do it.
+            Text("Everyone in the group sees you by name on their map, wherever they are, while you're out. Nobody sees you until you press Go.")
+                .font(.app(.footnote))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Button("Join Session") {
                 onJoin()
                 dismiss()

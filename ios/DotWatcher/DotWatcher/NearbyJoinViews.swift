@@ -4,7 +4,7 @@ import UIKit
 
 // Nearby join: an organiser lets people near them find and join a session with no invite code. The server
 // side is SessionsController / EventsController; the plan is .ai/plans/nearby-join.md. Everything here is
-// reached only by accounts with the "events" feature.
+// reached once the server has answered with the runs nearby.
 
 /// The ranges an organiser can choose, in metres. The server accepts exactly these.
 enum NearbyRadius {
@@ -91,8 +91,6 @@ struct NearbyCreateSection: View {
     @Binding var draft: NearbyCreateDraft
     let locationState: NearbyLocationState
     let onAllowLocation: () -> Void
-    /// The "groups" feature: offers "Ask for a code to join".
-    var groupsAvailable = false
     /// Where the organiser is now, for the range preview; nil shows no map.
     var loadPreviewFix: (() async -> CLLocation?)? = nil
     @State private var previewFix: CLLocation?
@@ -128,7 +126,7 @@ struct NearbyCreateSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 locationNote
-                if groupsAvailable { entryCodeChoice }
+                entryCodeChoice
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -228,7 +226,7 @@ struct NearbyRangePreview: View {
 /// What tapping a nearby run shows: who will see you, and when. Not a choice between runner and viewer:
 /// watching without sharing is the shared watch link.
 ///
-/// With groups (`location.hasGroups`) joining only changes who sees you, and nothing happens until you press Go.
+/// Joining only changes who sees you, and nothing happens until you press Go.
 /// When the run asks for an entry code (`NearbyEvent.needsCode`) the sheet has a field for it.
 struct NearbyJoinSheet: View {
     let event: NearbyEvent
@@ -241,8 +239,7 @@ struct NearbyJoinSheet: View {
     @State private var errorText: String?
     @State private var code = ""
 
-    private var asGroup: Bool { location.hasGroups }
-    private var needsCode: Bool { asGroup && event.needsCode == true }
+    private var needsCode: Bool { event.needsCode == true }
     private var canJoin: Bool { !isBusy && !location.isOffline && (!needsCode || EntryCode.isValid(code)) }
 
     var body: some View {
@@ -263,16 +260,10 @@ struct NearbyJoinSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                if asGroup {
-                    infoRow("person.2", "Everyone in this group sees you by name on their map, wherever they are, while you're out.")
-                    infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
-                    infoRow("clock", groupUntilText)
-                    infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
-                } else {
-                    infoRow("person.2", "Everyone in the run sees your name and live location.")
-                    infoRow("clock", "Only while you're tracking. You choose how long, and you can leave any time.")
-                    infoRow("arrow.counterclockwise", "A replay of the run is kept afterwards.")
-                }
+                infoRow("person.2", "Everyone in this group sees you by name on their map, wherever they are, while you're out.")
+                infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
+                infoRow("clock", groupUntilText)
+                infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
             }
 
             if needsCode {
@@ -301,13 +292,13 @@ struct NearbyJoinSheet: View {
             Button {
                 Task { await join(thenGo: false) }
             } label: {
-                Text(isBusy ? "Joining…" : (asGroup ? "Join group" : "Join this run"))
+                Text(isBusy ? "Joining…" : "Join group")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!canJoin)
 
-            if asGroup, onJoinAndGo != nil {
+            if onJoinAndGo != nil {
                 Button {
                     Task { await join(thenGo: true) }
                 } label: {
@@ -361,7 +352,7 @@ struct NearbyJoinSheet: View {
             } else {
                 onJoined()
             }
-        } catch DotWatcherAPIError.badResponse(403, let message) where asGroup {
+        } catch DotWatcherAPIError.badResponse(403, let message) {
             // The only 403 this call gives is a missing or wrong entry code.
             errorText = code.isEmpty
                 ? "Enter the code the organiser gave you."
@@ -425,7 +416,7 @@ struct NearbyOrganiserControls: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This ends it for everyone. Replay stays available.")
+                Text("This ends it for everyone.")
             }
     }
 }
@@ -500,10 +491,8 @@ struct NearbySettingsSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if location.hasGroups {
-                Divider()
-                EntryCodeSection(location: location, sessionId: sessionId)
-            }
+            Divider()
+            EntryCodeSection(location: location, sessionId: sessionId)
 
             Divider()
 

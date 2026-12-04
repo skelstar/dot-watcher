@@ -21,7 +21,7 @@ public record NearbyEvent(
     string? Organiser = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     bool? NeedsCode = null,
-    // ISO-8601 UTC time the group ends. Like NeedsCode, only sent to accounts with "groups".
+    // ISO-8601 UTC time the group ends.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string? EndsAt = null
 );

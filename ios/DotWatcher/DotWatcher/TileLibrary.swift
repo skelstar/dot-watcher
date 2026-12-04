@@ -50,21 +50,24 @@ enum TileLibrary {
                 sizes: [TileSize(w: 6, h: 1), TileSize(w: 2, h: 2), TileSize(w: 4, h: 2)]
             )
         case .group:
-            // The group sign, only while you're in a group; while you aren't, its rows close up. One group fits two
-            // rows; each group after that adds a row (`TileLayout.shown`).
-            return TileSpec(name: "Group sign", start: span(0, 3, 6, 2), sizes: [TileSize(w: 6, h: 2)])
+            // The group sign, only while you're in a group; while you aren't, its rows close up. At 6x2 one group fits,
+            // and each group after that adds a row (`TileLayout.shown`); the other sizes don't grow.
+            return TileSpec(
+                name: "Group sign", start: span(0, 3, 6, 1),
+                sizes: [TileSize(w: 2, h: 2), TileSize(w: 4, h: 2), TileSize(w: 6, h: 1), TileSize(w: 6, h: 2)]
+            )
         case .go:
             return TileSpec(
-                name: "Go", start: span(0, 5, 6, 3),
+                name: "Go", start: span(0, 4, 6, 3),
                 sizes: [TileSize(w: 2, h: 2), TileSize(w: 4, h: 2), TileSize(w: 6, h: 2), TileSize(w: 6, h: 3)]
             )
         case .event:
             return TileSpec(
-                name: "Nearby runs", start: span(0, 8, 6, 2),
-                sizes: [TileSize(w: 4, h: 2), TileSize(w: 6, h: 2)]
+                name: "Nearby runs", start: span(0, 7, 6, 1),
+                sizes: [TileSize(w: 2, h: 2), TileSize(w: 4, h: 2), TileSize(w: 6, h: 1), TileSize(w: 6, h: 2)]
             )
-        case .join: return TileSpec(name: "Join", start: span(0, 10, 3, 2), sizes: sign)
-        case .create: return TileSpec(name: "Create", start: span(3, 10, 3, 2), sizes: sign)
+        case .join: return TileSpec(name: "Join", start: span(0, 8, 3, 2), sizes: sign)
+        case .create: return TileSpec(name: "Create", start: span(3, 8, 3, 2), sizes: sign)
         }
     }
 }
@@ -161,10 +164,10 @@ struct PlacedTile: Equatable, Spanned {
     var span: TileSpan
 }
 
-/// A tile as drawn right now: present ones only, with one per nearby run for the event tile.
+/// A tile as drawn right now: present ones only, with the event tile's rows while it's open.
 struct ShownTile: Identifiable, Equatable, Spanned {
     let kind: TileKind
-    /// 0, or which nearby run for the event tile.
+    /// 0, or for the event tile's rows, which nearby run, from 1.
     let index: Int
     var span: TileSpan
     var id: String { "\(kind.rawValue)-\(index)" }
@@ -242,13 +245,13 @@ struct TileLayout: Equatable {
         tiles = TilePacking.settle(tiles, pinnedIndex: pinnedIndex)
     }
 
-    /// What to draw: the tiles that are present, `eventCount` event tiles stacked straight down from the
-    /// event tile's spot (pushing what's under them down), Go one row shorter at 6x3 while "Back to the map" stands
+    /// What to draw: the tiles that are present, `nearbyRows` full-width rows straight under the
+    /// event tile (one per nearby run, while it's open; they push what's under them down), Go one row shorter at 6x3 while "Back to the map" stands
     /// in for it. Rows left empty only because a tile is missing (or Go is shorter) close up while it's missing; the
     /// person's own gaps stay. That's also how the group sign comes and goes: the tiles under it move down while
-    /// you're in a group and back up when you aren't. The group sign is one row taller for each group after the first
+    /// you're in a group and back up when you aren't. A 6x2 group sign is one row taller for each group after the first
     /// (`groupCount`), so it stays on the grid and the tiles under it move down by whole rows.
-    func shown(isPresent: (TileKind) -> Bool, eventCount: Int, groupCount: Int, goIsShort: Bool) -> [ShownTile] {
+    func shown(isPresent: (TileKind) -> Bool, nearbyRows: Int, groupCount: Int, goIsShort: Bool) -> [ShownTile] {
         var items: [ShownTile] = []
         var fixed: Set<Int> = []
         for tile in tiles {
@@ -256,16 +259,18 @@ struct TileLayout: Equatable {
             case .group:
                 guard isPresent(.group) else { continue }
                 var span = tile.span
-                span.h += max(0, groupCount - 1)
+                if span.w == 6, span.h == 2 { span.h += max(0, groupCount - 1) }
                 // Taller than saved: like the extra event tiles, it pushes what's under it down.
                 if span.h > tile.span.h { fixed.insert(items.count) }
                 items.append(ShownTile(kind: .group, index: 0, span: span))
             case .event:
-                for n in 0..<eventCount {
-                    var span = tile.span
-                    span.y += n * span.h
+                guard isPresent(.event) else { continue }
+                if nearbyRows > 0 { fixed.insert(items.count) }
+                items.append(ShownTile(kind: .event, index: 0, span: tile.span))
+                for n in 0..<nearbyRows {
                     fixed.insert(items.count)
-                    items.append(ShownTile(kind: .event, index: n, span: span))
+                    let row = TileSpan(x: 0, y: tile.span.y + tile.span.h + n, w: StartTileGrid.columns, h: 1)
+                    items.append(ShownTile(kind: .event, index: n + 1, span: row))
                 }
             case .go:
                 guard isPresent(.go) else { continue }
@@ -397,6 +402,11 @@ final class StartTilesModel {
         guard let target = finished.target else { return }
         layout.move(finished.tile.kind, to: target.span)
         TileLayoutStore.save(layout)
+    }
+
+    /// The touch is over. Does nothing after `dragEnded`; otherwise the system took the touch away, so the tile stays.
+    func dragCancelled(_ tile: ShownTile) {
+        if drag?.tile.id == tile.id { drag = nil }
     }
 
     private func pitch(_ grid: CGRect) -> (cell: CGFloat, step: CGFloat) {

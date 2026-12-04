@@ -54,7 +54,8 @@ Android code is in `android/app/src/main/kotlin/nz/skelstar/dotwatcher/`:
 
 ### 4. Edit mode (testers only, `tile-edit`; branch `android-tile-edit`, on top of PR 3)
 - [x] Enter by holding any tile except Go, or from Settings ("Edit start screen"). Back, or Done, leaves.
-- [x] Tap selects; a round handle steps through sizes; drag moves; Reset and Done in a bar.
+- [x] Tap selects; a round handle steps through sizes; a drag moves the selected tile, and scrolls anywhere else
+      (decided 2026-12-03); Reset and Done in a bar.
 - [x] Dashed grid squares behind the tiles, two spare rows at the bottom, solid backing behind faded tiles.
 - [x] TalkBack actions for select and change size. Moving has no TalkBack action yet (nor on iOS).
 - [ ] CI build and tests pass.

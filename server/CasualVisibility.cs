@@ -20,6 +20,8 @@ namespace DotWatcher.Server;
 /// <see cref="StartFuzzMeters"/> of where their own run began (unless they turned
 /// <see cref="CasualLiveEntry.HideStartArea"/> off).</item>
 /// <item>Blocked people never appear.</item>
+/// <item>Named dots other than the viewer's own carry <see cref="RunnerPosition.UserId"/>, so the viewer can block
+/// or report them from the Go map.</item>
 /// </list>
 /// </summary>
 public static class CasualVisibility
@@ -139,6 +141,7 @@ public static class CasualVisibility
             IsSelf = isSelf,
             DisplayName = entry.Position.RunnerName,
             InGroup = inGroup,
+            UserId = isSelf ? null : entry.UserId,
         };
 }
 

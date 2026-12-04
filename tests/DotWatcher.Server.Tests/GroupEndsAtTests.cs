@@ -56,22 +56,17 @@ public class GroupEndsAtTests
     }
 
     [Fact]
-    public async Task NearbyList_SendsEndsAt_OnlyToGroupsAccounts()
+    public async Task NearbyList_SendsEndsAt()
     {
         using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "kiri", "KI");
-        var withGroups = await AuthTestHelpers.RegisterWithResponseAsync(client, "aroha", "AK");
-        await GrantGroupsAsync(client, withGroups.User.UserId);
-        var without = await AuthTestHelpers.RegisterAsync(client, "bob", "BO");
+        var joiner = await AuthTestHelpers.RegisterAsync(client, "aroha", "AK");
         var session = await CreateNearbyAsync(client, organiser, maxLengthHours: 6);
 
-        var item = Assert.Single((await ListAsync(client, withGroups.AccessToken)).EnumerateArray());
+        var item = Assert.Single((await ListAsync(client, joiner)).EnumerateArray());
         var endsAt = DateTimeOffset.Parse(item.GetProperty("endsAt").GetString()!);
         Assert.Equal(DateTimeOffset.Parse(session.CreatedAt!).AddHours(6), endsAt);
-
-        var plain = Assert.Single((await ListAsync(client, without)).EnumerateArray());
-        Assert.False(plain.TryGetProperty("endsAt", out _));
     }
 
     // ---- helpers -----------------------------------------------------------------------------------
@@ -105,16 +100,6 @@ public class GroupEndsAtTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return json.RootElement.Clone();
-    }
-
-    private static async Task GrantGroupsAsync(HttpClient client, string userId)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Put, $"/admin/users/{userId}/features")
-        {
-            Content = JsonContent.Create(new { features = new[] { "groups" } }),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "test-token");
-        Assert.True((await client.SendAsync(request)).IsSuccessStatusCode);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(

@@ -28,7 +28,7 @@ nothing below is verified locally. Nothing in this plan is built yet.
     Account, Settings. These replace the account, gear and help icons in the header;
   - Crew as a 6x1 strip (today's crew row). Its status lines ("1 new person joined", "2 invites waiting") share one
     line under the title, and its corner badge is how many of the crew are out;
-  - straight under them (no gap; changed 2026-12-02, was pinned to the bottom): the group sign at 6x2 while you're
+  - straight under them (no gap; changed 2026-12-02, was pinned to the bottom): the group sign at 6x1 while you're
     in a group (a tile since 2026-12-02, [`group-sign.md`](group-sign.md)), Go at 6x3 (or
     "Back to the map" at 6x2 while out), any Event tiles at 6x2, then Join and Create side by side at 3x2 each,
     with short subtitles ("Invite code", "New run"). Join and Create are about 89pt tall today, between 6x1 and 6x2,
@@ -78,7 +78,8 @@ nothing below is verified locally. Nothing in this plan is built yet.
 - **The layout is saved on the phone only**, not on the account. It is lost on reinstall or a new phone; that is
   acceptable for a small, low-stakes setting. Syncing it to the account can come later if anyone asks.
 - **Interaction as in the mock-up.** Press and hold a tile (or tap Edit tiles) to enter edit mode and select it. A round
-  handle cycles through the tile's allowed sizes. Drag to move; dashed slots show where tiles can go and the landing
+  handle cycles through the tile's allowed sizes. Drag the selected tile to move it (a drag anywhere else scrolls,
+  decided 2026-12-03); dashed slots show where tiles can go and the landing
   spot is highlighted. Tiles that are covered move to the first free space; nothing else moves, so gaps the person leaves stay
   (decided 2026-12-02: a tile in the top left and one in the bottom right stay there). Done (or a tap
   on empty space) finishes. Reset puts the starting layout (today's look) back.
@@ -105,21 +106,21 @@ this table together.
 | Account | x4 y1 | **1x1**, 2x2 | 1x1: initials dot (person icon signed out). 2x2: the same, "Account", and "Your account" signed in or "Sign in" signed out. |
 | Settings | x5 y1 | **1x1**, 2x2 | 1x1: gear. 2x2: gear, "Settings", "This phone". |
 | Crew | x0 y2 | 2x2, 4x2, **6x1** | The small tiles' look at every size (cream, no frame, navy text, square corners), like Help; decided 2026-12-01, replacing today's system-grey rounded card. No 1x1: too small for a crew. 2x2: up to 3 faces, "Crew", "2 of 5 out". 4x2: up to 5 faces, "Crew", "2 of your crew are out". 6x1: today's row (4 faces, +N, "Your crew", chevron), with new people and waiting invites on one line under the title. Badge at every size: how many of the crew are out (decided 2026-11-30). A second badge, in the accent, beside it at every size: new people plus waiting invites (decided 2026-12-01; below 6x1 it is the only sign of that news, which is written out in full in the crew sheet). |
-| Go | x0 y5 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Crew out: the group icon and the count, white, top right, at every size. |
+| Go | x0 y4 | 2x2, 4x2, 6x2, **6x3** | 2x2: "go" and chevrons. 4x2 and up: "go", "Hold to start", chevrons; only 6x3 has the sand bar. Hold to start at every size, the title the same size from 4x2 up. Crew out: the group icon and the count, white, top right, at every size. |
 | Back to the map | Go's spot | Go's sizes | Takes Go's place while out on Go: the orange sign with a drawn slice of map (not the real route) and "back to the map", on two lines where one doesn't fit. One row shorter than Go at 6x3 (6x2). At 2x2: the map fills the tile, with Go's nudging chevrons in the corner and no words (decided 2026-12-03). Status says "tracking", so this doesn't. Not its own entry in the saved layout. |
-| Event | x0 y8 | 4x2, **6x2** | 4x2: eyebrow, title, chevrons. 6x2: eyebrow, title, subtitle or "Organised by" and the dot, chevrons. Covers nearby runs, the placeholder, and "Find runs near you". |
+| Event | x0 y7 | 2x2, 4x2, **6x1**, 6x2 | One nearby run: 6x1 is a pin, its title and the join arrow; 2x2 a pin and its title; 4x2 eyebrow, title and icon; 6x2 adds the subtitle or "Organised by" and the dot. Tapping joins. Several runs, at every size: one tile with the count ("3 runs nearby") and a single chevron; tapping opens a 6x1 row for each run under it and again closes them, and it is closed each time you come back (decided 2026-12-03). Also covers the placeholder and "Find runs near you". |
 | Join | x0, under the last event | 1x1, 2x2, **3x2**, 4x2 | 1x1: enter icon. 2x2 and 3x2: icon in the corner, "join", "Invite code". 4x2: "join", "Enter an invite code". |
 | Create | x3, beside Join | 1x1, 2x2, **3x2**, 4x2 | As Join, with the plus icon, "New run" (2x2, 3x2) or "Set up a new run for others" (4x2). Only when the account can create. |
-| Group sign | x0 y3 | **6x2** | Today's group sign (the groups you're in, each opening its settings). Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. One group fits 6x2; each group after that adds a whole row (6x3 for two, and so on), and the tiles under it move down by whole rows (decided 2026-12-03). A tile since 2026-12-02. |
+| Group sign | x0 y3 | 2x2, 4x2, **6x1**, 6x2 | Only while you're in a group; while you aren't, its rows close up and the tiles under it move up. 6x1: group icon, the group's name, gear. 4x2: "group", its name, gear. 2x2: group icon, its name on two lines. In several groups these say how many ("3 groups") and open the list of your groups, where you leave one or change one you organise; one group opens its own sheet. 6x2: every group on its own row with whose it is; each group after the first adds a whole row. No size shows the time left (decided 2026-12-03); the sheets do. |
 
 Rules that go with the table:
 - **Tiles that come and go keep their spot.** Go (no casual), Create (can't create), Crew (no crew), Event (nothing
   nearby) and the group sign (not in a group) don't leave an empty band when missing: a row left empty only because of them closes up, and the tiles
   under it move up, while they're missing. The saved layout doesn't change, so when they come back everything is
   where the person put it. Holes beside other tiles, and rows the person left empty, stay.
-- **Events share one slot.** The saved layout has one Event entry; when several runs are nearby, the extra tiles stack
-  straight under it at the same size, pushing the tiles below down. Runs change all the time, so saving a spot per run
-  wouldn't mean anything.
+- **Events share one slot.** The saved layout has one Event entry. Several runs nearby are one tile that opens rows
+  under it, pushing the tiles below down while it's open. Runs change all the time, so saving a spot per run wouldn't
+  mean anything.
 - **What's saved:** one entry per tile, `{ id, x, y, w, h }`, with a version number for the format (2). On load,
   unknown tiles are dropped, new tiles (from an update) go to their starting spot or the first free space, and a size
   that's no longer in the table goes back to the starting size. Version 1 had a `zone` per tile with each zone's rows

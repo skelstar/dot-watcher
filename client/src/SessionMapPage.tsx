@@ -13,6 +13,9 @@ import { useSignalTrailLayer } from './useSignalTrailLayer.ts'
 import { inviteTimelineSource, useSessionTimeline } from './useSessionTimeline.ts'
 import { parseGpxCoordinates } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
+import { useAdminReplayToken } from './useAdminReplayToken.ts'
+import { useTrails } from './useTrails.ts'
+import { runnerColour } from './useRunnerMarkers.ts'
 import { useAuthSession } from './useAuthSession.ts'
 
 interface Props {
@@ -20,7 +23,13 @@ interface Props {
   inviteCode: string | null
 }
 
-/** The map for a session, reached by its invite code (/code/{code}): live, or replayed from the recording. */
+// How often to ask whether the session is over.
+const INFO_POLL_MS = 30_000
+
+/**
+ * The map for a session, reached by its invite code (/code/{code}). Watchers see it live only; an admin signed
+ * in on the admin page in this tab can also replay the recording.
+ */
 export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   const mapRef = useRef<MapLibreMap | null>(null)
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][] | null>(null)
@@ -30,20 +39,55 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   const authSession = useAuthSession()
   const [accountOpen, setAccountOpen] = useState(false)
 
-  const timeline = useSessionTimeline(inviteTimelineSource(serverUrl, inviteCode))
+  // Who created the session, for the "hasn't started yet" toast, and whether it is over — from the
+  // tokenless session-info endpoint, the same invite-code-only surface everything else here uses.
+  const [ownerDisplayName, setOwnerDisplayName] = useState<string | null>(null)
+  const [ended, setEnded] = useState(false)
+  useEffect(() => {
+    setOwnerDisplayName(null)
+    setEnded(false)
+    if (!inviteCode) return
+
+    let cancelled = false
+    function load() {
+      fetch(`${serverUrl}/session-invites/${inviteCode}`)
+        .then(res => (res.ok ? res.json() as Promise<{ ownerDisplayName: string; ended?: boolean }> : null))
+        .then(info => {
+          if (cancelled || !info) return
+          setOwnerDisplayName(info.ownerDisplayName)
+          setEnded(info.ended === true)
+        })
+        .catch(() => undefined)
+    }
+
+    load()
+    const id = setInterval(() => { if (!document.hidden) load() }, INFO_POLL_MS)
+    return () => { cancelled = true; clearInterval(id) }
+  }, [serverUrl, inviteCode])
+
+  const adminToken = useAdminReplayToken(serverUrl, inviteCode)
+  const isAdmin = adminToken !== null
+  const timeline = useSessionTimeline(inviteTimelineSource(serverUrl, inviteCode, adminToken))
 
   useRouteLayer(mapRef, routeCoordinates, timeline.runStartMs === null)
-  // Signal trace (toggle button, or ?trace in the URL to start with it on): plots every position
+  // Admin signal trace (toggle button, or ?trace in the URL to start with it on): plots every position
   // up to the playhead — a blue dot for a normal connection, the runner dot's satellite badge for
   // an ultra-constrained path, and a red X where a satellite read probably failed.
   const [showTrace, setShowTrace] = useState(() => new URLSearchParams(window.location.search).has('trace'))
   const tracePositions = useMemo(
-    () => showTrace
+    () => showTrace && isAdmin
       ? timeline.allPositions.filter(p => Date.parse(p.timestamp) <= timeline.virtualNowMs)
       : null,
-    [showTrace, timeline.allPositions, timeline.virtualNowMs],
+    [showTrace, isAdmin, timeline.allPositions, timeline.virtualNowMs],
   )
-  useSignalTrailLayer(mapRef, tracePositions)
+
+  // Watchers: a short trail for each runner they turn one on for.
+  const trails = useTrails(serverUrl, inviteCode, !isAdmin && !ended)
+  useSignalTrailLayer(
+    mapRef,
+    isAdmin ? tracePositions : trails.positions,
+    isAdmin ? undefined : runnerColour,
+  )
 
   const routeBase = inviteCode ? `${serverUrl}/session-invites/${inviteCode}` : null
 
@@ -65,28 +109,17 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
     return () => { cancelled = true }
   }, [routeBase])
 
-  // Who created the session, for the "hasn't started yet" toast — from the tokenless
-  // session-info endpoint, the same invite-code-only surface everything else here uses.
-  const [ownerDisplayName, setOwnerDisplayName] = useState<string | null>(null)
-  useEffect(() => {
-    setOwnerDisplayName(null)
-    if (!inviteCode) return
-
-    let cancelled = false
-    fetch(`${serverUrl}/session-invites/${inviteCode}`)
-      .then(res => (res.ok ? res.json() as Promise<{ ownerDisplayName: string }> : null))
-      .then(info => { if (!cancelled && info) setOwnerDisplayName(info.ownerDisplayName) })
-      .catch(() => undefined)
-    return () => { cancelled = true }
-  }, [serverUrl, inviteCode])
+  // Once it's over, a watcher's map empties: the dots already on it would otherwise stay.
+  const showEnded = ended && !isAdmin
+  const mapData = showEnded ? { ...timeline, positions: undefined } : timeline
 
   return (
-    <RunnerMap mapRef={mapRef} data={timeline}>
+    <RunnerMap mapRef={mapRef} data={mapData} trails={isAdmin ? undefined : trails}>
       <AccountButton displayName={authSession?.user.displayName ?? null} onClick={() => setAccountOpen(true)} />
-      {inviteCode && !timeline.invalidInvite && (
+      {isAdmin && inviteCode && !timeline.invalidInvite && (
         <TraceToggle on={showTrace} onToggle={() => setShowTrace(v => !v)} />
       )}
-      {!timeline.invalidInvite && timeline.runStartMs !== null && inviteCode && (
+      {isAdmin && !timeline.invalidInvite && timeline.runStartMs !== null && inviteCode && (
         <>
           <ReplayControls timeline={timeline} />
           {/* "following" alone would hide this on a finished session's very first load: scrubTimeMs
@@ -97,7 +130,10 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
           )}
         </>
       )}
-      {!timeline.invalidInvite && !timeline.error && timeline.runStartMs === null && inviteCode && (
+      {showEnded && !timeline.invalidInvite && (
+        <div style={notStartedToast}>This session has ended.</div>
+      )}
+      {!showEnded && !timeline.invalidInvite && !timeline.error && timeline.runStartMs === null && inviteCode && (
         <div style={notStartedToast}>
           {ownerDisplayName && (
             <div style={notStartedToastLine}>

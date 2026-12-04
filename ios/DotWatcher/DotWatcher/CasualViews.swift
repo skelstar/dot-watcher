@@ -110,7 +110,7 @@ struct BeforeYouGoSheet: View {
     var casual: CasualStore
     let me: String
     let crew: [CrewMember]
-    /// The groups the person is in (only with the "groups" feature): shown as the yellow circle and a line each.
+    /// The groups the person is in: shown as the yellow circle and a line each.
     var groups: [SessionMembership] = []
     @State private var duration = CasualStore.defaultDuration
     let onGo: (TimeInterval) -> Void
@@ -561,6 +561,8 @@ struct CasualMapScreen: View {
     @State private var showWhoCanSeeMe = false
     @State private var showShare = false
     @State private var showPeople = false
+    /// Who a touch and hold on a dot picked, showing the block or report choice; nil when none is up.
+    @State private var blockCandidate: BlockOrReportTarget?
     /// Groups (see .ai/plans/go-and-groups.md): the "Your groups" sheet, and the clock for the chip's time left.
     @State private var showGroups = false
     @State private var now = Date()
@@ -662,10 +664,27 @@ struct CasualMapScreen: View {
                 onSelect: { person in
                     showPeople = false
                     map.follow(person.id)
+                },
+                onBlock: { person in
+                    showPeople = false
+                    blockCandidate = target(for: person.id)
                 }
             )
             .presentationDetents([.medium, .large])
         }
+        .blockOrReportDialog(
+            target: $blockCandidate,
+            place: "the Go map",
+            blockMessage: { _ in
+                "You won't see each other on the map again. They'll be removed from any group you share, and from your crew."
+            },
+            block: { person, userId in
+                try await location.blockUser(userId: userId, displayName: person.name)
+                // The server also ends any crew link and shared group, so reload both.
+                await crew.refresh()
+                await casual.loadLive()
+            }
+        )
         // The crew sheet lives here, not on `ContentView`, because the map is a full-screen cover. A
         // crew link opened during a run lands here too (`CrewStore` sets the same flag).
         .sheet(isPresented: $crew.isFlowPresented) {
@@ -707,7 +726,12 @@ struct CasualMapScreen: View {
             .map { MapPerson(id: $0.runnerName, dotLabel: $0.displayName, isFaint: $0.inGroup == true) }
     }
 
-    /// The same dot chip as the session map, without its block.
+    /// Someone on the map by name, with their account if the server sent it.
+    private func target(for name: String) -> BlockOrReportTarget {
+        BlockOrReportTarget(name: name, userId: casual.people.first { $0.runnerName == name && $0.isSelf != true }?.userId)
+    }
+
+    /// The same dot chip as the session map: tap to follow, hold to block or report.
     private var peopleChip: some View {
         MapPeopleChip(
             people: people,
@@ -715,6 +739,7 @@ struct CasualMapScreen: View {
             pins: pins,
             controller: map,
             countLabel: "You and " + (people.count == 2 ? "1 crew member" : "\(people.count - 1) crew") + " out",
+            onHold: { blockCandidate = target(for: $0.id) },
             onShowAll: { showPeople = true }
         )
     }
@@ -841,7 +866,7 @@ struct ExtendSheet: View {
 
 /// What the Go map adds for groups: "‹ Home" (to the start screen with tracking carrying on, to join a group
 /// while out), the group chip under the timer, and the "Your groups" sheet. A modifier of its own so the map's
-/// long chain of sheets stays within the type-checker's budget. Nothing shows without the "groups" feature.
+/// long chain of sheets stays within the type-checker's budget.
 private struct GoMapGroups: ViewModifier {
     var location: LocationManager
     var casual: CasualStore
@@ -849,7 +874,7 @@ private struct GoMapGroups: ViewModifier {
     @Binding var now: Date
 
     func body(content: Content) -> some View {
-        if location.hasGroups {
+        Group {
             content
                 .overlay(alignment: .topLeading) {
                     GoMapGroupBar(
@@ -875,8 +900,6 @@ private struct GoMapGroups: ViewModifier {
                         try? await Task.sleep(for: .seconds(60))
                     }
                 }
-        } else {
-            content
         }
     }
 }

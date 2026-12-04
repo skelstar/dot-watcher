@@ -1,14 +1,9 @@
 import SwiftUI
 
 // Groups (see .ai/plans/go-and-groups.md, step 2; mock-ups .ai/mockups/go-and-groups-join.html and
-// go-and-groups-before-go.html). For accounts with the "groups" feature, joining a nearby session no longer
-// starts tracking in it: you join (before Go, or while out), and everyone in the group sees you by name on the
-// Go map while you're out (the server does that). Everything here is gated on `LocationManager.hasGroups`.
-
-/// The server's name for the feature.
-let groupsFeature = "groups"
-/// Who may organise a group: with "groups", creating a session makes a group, and that needs this too.
-let createGroupsFeature = "create-groups"
+// go-and-groups-before-go.html). Joining a nearby session doesn't
+// start tracking in it: you join (before Go, or while out), and everyone in the group sees you by name on the
+// Go map while you're out (the server does that).
 
 /// The small line at the top of the start screen's group sign: "GROUP", or how many.
 func groupSignHeader(count: Int) -> String {
@@ -16,12 +11,10 @@ func groupSignHeader(count: Int) -> String {
 }
 
 /// The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
-/// server doesn't name the organiser), and how long is left when the server says.
-func groupSignLine(group: SessionMembership, now: Date) -> String {
+/// server doesn't name the organiser). How long is left is in the group's sheet.
+func groupSignLine(group: SessionMembership) -> String {
     let organiser = group.ownerDisplayName?.trimmingCharacters(in: .whitespaces) ?? ""
-    let whose = group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
-    guard let time = GroupTime(endsAtISO: group.endsAt, now: now) else { return whose }
-    return "\(whose) · \(time.left)"
+    return group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
 }
 
 /// When a group ends, for "until it ends, …": the clock time if that's today, else the day too ("Sun 18:00").
@@ -92,7 +85,6 @@ struct GroupTime: Equatable {
 /// holds what the big group cards used to: the organiser's controls, or Leave.
 struct GroupSign: View {
     let groups: [SessionMembership]
-    let now: Date
     let onOpen: (SessionMembership) -> Void
 
     var body: some View {
@@ -117,7 +109,7 @@ struct GroupSign: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(group.sessionName). \(groupSignLine(group: group, now: now))")
+                .accessibilityLabel("\(group.sessionName). \(groupSignLine(group: group))")
                 .accessibilityHint("Opens the group's settings")
                 .accessibilityAddTraits(.isButton)
             }
@@ -135,7 +127,7 @@ struct GroupSign: View {
                     .font(SignFont.font(size: 20))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text(groupSignLine(group: group, now: now))
+                Text(groupSignLine(group: group))
                     .font(SignFont.font(size: 12))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,6 +141,94 @@ struct GroupSign: View {
         .padding(.trailing, 14)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+    }
+}
+
+/// The group sign at 6x1, 4x2 and 2x2 (.ai/mockups/tile-library.html, Group sign): the one group's name, or how many
+/// there are. One group opens its sheet, several open the list. With no groups it's edit mode's sample.
+struct GroupTile: View {
+    let groups: [SessionMembership]
+    let span: TileSpan
+    let onOpen: (SessionMembership) -> Void
+    let onOpenList: () -> Void
+
+    private var isOne: Bool { groups.count == 1 }
+    private var title: String {
+        groups.isEmpty ? "Your groups" : isOne ? groups[0].sessionName : "\(groups.count) groups"
+    }
+
+    var body: some View {
+        let colors = SignColors.current
+        Button {
+            if isOne { onOpen(groups[0]) } else { onOpenList() }
+        } label: {
+            VStack(spacing: 0) {
+                colors.accentInk.frame(height: 6)
+                Group {
+                    if span.h == 1 { row } else if span.w < 4 { square } else { wide }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+            .background(colors.accent)
+            .foregroundStyle(colors.accentInk)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isOne ? "Group. \(title)" : "You're in \(title)")
+        .accessibilityHint(isOne ? "Opens the group's settings" : "Opens the list of your groups")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            icon(20)
+            line(18)
+            Image(systemName: isOne ? "gearshape.fill" : "chevron.right")
+                .font(.system(size: isOne ? 20 : 15, weight: .semibold))
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private var wide: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(isOne ? "GROUP" : "YOUR GROUPS")
+                    .font(SignFont.font(size: 11))
+                    .tracking(1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                line(20)
+            }
+            if isOne { Image(systemName: "gearshape.fill").font(.system(size: 30)) } else { icon(30) }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var square: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            icon(26)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            Spacer(minLength: 0)
+            Text(title)
+                .font(SignFont.font(size: 16))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(10)
+    }
+
+    private func line(_ size: CGFloat) -> some View {
+        Text(title)
+            .font(SignFont.font(size: size))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func icon(_ size: CGFloat) -> some View {
+        Image(systemName: "person.2.fill").font(.system(size: size))
     }
 }
 
@@ -492,9 +572,11 @@ struct GoMapGroupBar: View {
     }
 }
 
-/// The groups the person is in, from the Go map: each with its end time and Leave.
+/// The groups the person is in, from the Go map and the start screen's group tile: each with its end time, and Leave
+/// or, for one they organise, the organiser's controls.
 struct GroupsOnMapSheet: View {
     var location: LocationManager
+    var isOut = true
     let now: Date
     @Environment(\.dismiss) private var dismiss
     @State private var errorText: String?
@@ -510,7 +592,7 @@ struct GroupsOnMapSheet: View {
                     Text("You're not in any groups now.")
                 }
                 ForEach(location.groupMemberships) { group in
-                    GroupInCard(group: group, isOut: true, now: now, onLeave: {
+                    GroupInCard(group: group, isOut: isOut, now: now, onLeave: {
                         Task { await leave(group.sessionId) }
                     }, organiser: location)
                 }

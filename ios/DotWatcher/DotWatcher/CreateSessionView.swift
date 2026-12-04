@@ -11,11 +11,9 @@ struct CreateSessionView: View {
 
     @Binding var sessionCode: String
     @Binding var maxLengthHours: Int
-    /// The nearby-join choices; only offered when `nearbyAvailable` (the account has the events feature).
+    /// The nearby-join choices; only offered when `nearbyAvailable`.
     @Binding var nearby: NearbyCreateDraft
     let nearbyAvailable: Bool
-    /// The "groups" feature: the nearby section offers "Ask for a code to join".
-    var groupsAvailable = false
     let locationState: NearbyLocationState
     let onAllowLocation: () -> Void
     /// Where the organiser is now, for the nearby range preview map.
@@ -30,7 +28,7 @@ struct CreateSessionView: View {
     private var canCreate: Bool {
         if isBusy || isOffline { return false }
         if nearbyIsOn {
-            return !nearby.trimmedTitle.isEmpty && locationState == .ready && (!groupsAvailable || nearby.isEntryCodeValid)
+            return !nearby.trimmedTitle.isEmpty && locationState == .ready && nearby.isEntryCodeValid
         }
         return sessionCode.count >= 4
     }
@@ -89,7 +87,7 @@ struct CreateSessionView: View {
                             }
                             .pickerStyle(.menu)
                         }
-                        Text("Pick the longest your event could run. Going over won't stop tracking, but replay will start later.")
+                        Text("Pick the longest your event could run. The group ends then, and its members stop seeing each other by name.")
                             .font(.app(.footnote))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)
@@ -100,7 +98,7 @@ struct CreateSessionView: View {
                     if nearbyAvailable {
                         NearbyCreateSection(
                             draft: $nearby, locationState: locationState, onAllowLocation: onAllowLocation,
-                            groupsAvailable: groupsAvailable, loadPreviewFix: loadPreviewFix)
+                            loadPreviewFix: loadPreviewFix)
                     }
 
                     Button("Create Session") {
