@@ -1,12 +1,12 @@
 # New group sheet: Plan
 
-*DotWatcher, 4 December 2026. Status: mock-up only, nothing built.*
+*DotWatcher, 4 December 2026. Status: decided, nothing built.*
 
 **Goal:** replace "Create a New Session" with a simple "New group" sheet.
 
 - **Mock-up:** [`create-group-sheet.html`](../mockups/create-group-sheet.html). Open it in a browser.
-- **Needs first:** `app-store-open-features` (groups on for everyone). This plan's branch starts from it.
-- **Part of:** the App Store release, plan `app-store-public-release.md` on its own branch.
+- **Needs first:** groups on for everyone (PR #489, merged).
+- **Part of:** the App Store release, plan `app-store-public-release.md`.
 
 ## Why
 
@@ -79,15 +79,13 @@ Older phones keep working. New phones need this server, or long names are refuse
 - [ ] Use large text and VoiceOver or TalkBack.
 - [ ] Share the invite, and join from another phone.
 
-## Questions
+## Decisions (Sean, 4 December 2026)
 
-The mock-up uses these suggestions.
+All six follow the mock-up. There are no open questions.
 
-| # | Question | Suggestion |
-|---|---|---|
-| 1 | Are normal names OK for every group? | Yes, up to 30 characters |
-| 2 | Should nearby start on or off? | Off, so being public is a choice |
-| 3 | Is 12 hours the right default? | Yes, and add 3 and 6 hours |
-| 4 | Do Android at the same time? | Yes |
-| 5 | Show "Group created" after creating? | Yes, so the code is easy to share |
-| 6 | Should watchers get a link from that screen too? | Not yet. The group page doesn't show Go runs, so a link would be empty |
+1. Normal names are OK for every group, up to 30 characters.
+2. "Let people nearby join" starts off, so being public is a choice.
+3. 12 hours stays the default, and 3 and 6 hours are added.
+4. Android gets the new sheet at the same time.
+5. "Group created" shows after creating, with the invite code and a Share button.
+6. No watcher link on that screen yet. The group's web page doesn't show people on Go, so the link would be empty.
