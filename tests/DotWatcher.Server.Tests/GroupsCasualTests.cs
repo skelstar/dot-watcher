@@ -103,6 +103,44 @@ public class GroupsCasualTests
     }
 
     [Fact]
+    public async Task GroupMembers_CarryTheirUserId_SoTheyCanBeBlocked_AndTheViewerDoesNot()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (alice, bob, _) = await GroupOfTwoAsync(client);
+        await GoAsync(client, bob.AccessToken, FarLatitude);
+        await GoAsync(client, alice.AccessToken, HereLatitude);
+
+        var positions = (await GetLiveAsync(client, alice.AccessToken)).Positions.Select(p => p[0]).ToList();
+
+        Assert.Equal(bob.User.UserId, Assert.Single(positions, p => p.RunnerName == "Bobby").UserId);
+        Assert.Null(Assert.Single(positions, p => p.IsSelf).UserId);
+    }
+
+    [Fact]
+    public async Task GroupDeletedByAnAdmin_NoLongerNamesItsMembers()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (alice, bob, session) = await GroupOfTwoAsync(client);
+        await GoAsync(client, alice.AccessToken, HereLatitude);
+        await GoAsync(client, bob.AccessToken, FarLatitude);
+        Assert.Contains("Bobby", (await GetLiveAsync(client, alice.AccessToken)).Participants);
+
+        using (var delete = new HttpRequestMessage(HttpMethod.Delete, $"/admin/sessions/{session.SessionId}"))
+        {
+            delete.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "test-token");
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(delete)).StatusCode);
+        }
+
+        Assert.DoesNotContain("Bobby", (await GetLiveAsync(client, alice.AccessToken)).Participants);
+        Assert.DoesNotContain("Ali", (await GetLiveAsync(client, bob.AccessToken)).Participants);
+        var memberships = await SendAsync(client, HttpMethod.Get, "/me/sessions", bob.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, memberships.StatusCode);
+        Assert.DoesNotContain(session.SessionId, await memberships.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task BlockedMember_IsNeverNamed()
     {
         using var factory = GroupsFactory();

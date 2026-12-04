@@ -749,6 +749,12 @@ struct JoinCodeSheet: View {
                 Label("Paste", systemImage: "doc.on.clipboard")
             }
             CodeBoxField(text: $code, length: 6, autoFocus: true)
+            // Joining makes you a group member: say who sees you before you do it.
+            Text("Everyone in the group sees you by name on their map, wherever they are, while you're out. Nobody sees you until you press Go.")
+                .font(.app(.footnote))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Button("Join Session") {
                 onJoin()
                 dismiss()

@@ -165,9 +165,9 @@ internal fun MapPeopleChip(
                         .combinedClickable(
                             enabled = true,
                             onClick = { if (age != null) onFollow(name) },
-                            // Hold a dot to block that person, as on iOS; never yourself.
+                            // Hold a dot to block or report that person, as on iOS; never yourself.
                             onLongClick = if (name != me && onBlock != null) ({ onBlock(name) }) else null,
-                            onLongClickLabel = if (onBlock != null) "Block" else null,
+                            onLongClickLabel = if (onBlock != null) "Block or report" else null,
                         )
                         .semantics { contentDescription = if (name == me) "You" else name }
                 },
@@ -198,7 +198,7 @@ internal fun MapPeopleSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     labels: Map<String, String> = emptyMap(),
-    /** Asks to block someone; offered on everyone but you. Null on the Go map, which has no block. */
+    /** Asks to block or report someone; offered on everyone but you. */
     onBlock: ((String) -> Unit)? = null,
     faint: Set<String> = emptySet(),
 ) {
@@ -233,7 +233,7 @@ internal fun MapPeopleSheet(
                     if (followed == name) Text("Following", style = MaterialTheme.typography.labelMedium)
                     if (name != me && onBlock != null) {
                         TextButton(onClick = { onBlock(name) }) {
-                            Text("Block", color = MaterialTheme.colorScheme.error)
+                            Text("Block or report", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

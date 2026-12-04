@@ -561,6 +561,8 @@ struct CasualMapScreen: View {
     @State private var showWhoCanSeeMe = false
     @State private var showShare = false
     @State private var showPeople = false
+    /// Who a touch and hold on a dot picked, showing the block or report choice; nil when none is up.
+    @State private var blockCandidate: BlockOrReportTarget?
     /// Groups (see .ai/plans/go-and-groups.md): the "Your groups" sheet, and the clock for the chip's time left.
     @State private var showGroups = false
     @State private var now = Date()
@@ -662,10 +664,27 @@ struct CasualMapScreen: View {
                 onSelect: { person in
                     showPeople = false
                     map.follow(person.id)
+                },
+                onBlock: { person in
+                    showPeople = false
+                    blockCandidate = target(for: person.id)
                 }
             )
             .presentationDetents([.medium, .large])
         }
+        .blockOrReportDialog(
+            target: $blockCandidate,
+            place: "the Go map",
+            blockMessage: { _ in
+                "You won't see each other on the map again. They'll be removed from any group you share, and from your crew."
+            },
+            block: { person, userId in
+                try await location.blockUser(userId: userId, displayName: person.name)
+                // The server also ends any crew link and shared group, so reload both.
+                await crew.refresh()
+                await casual.loadLive()
+            }
+        )
         // The crew sheet lives here, not on `ContentView`, because the map is a full-screen cover. A
         // crew link opened during a run lands here too (`CrewStore` sets the same flag).
         .sheet(isPresented: $crew.isFlowPresented) {
@@ -707,7 +726,12 @@ struct CasualMapScreen: View {
             .map { MapPerson(id: $0.runnerName, dotLabel: $0.displayName, isFaint: $0.inGroup == true) }
     }
 
-    /// The same dot chip as the session map, without its block.
+    /// Someone on the map by name, with their account if the server sent it.
+    private func target(for name: String) -> BlockOrReportTarget {
+        BlockOrReportTarget(name: name, userId: casual.people.first { $0.runnerName == name && $0.isSelf != true }?.userId)
+    }
+
+    /// The same dot chip as the session map: tap to follow, hold to block or report.
     private var peopleChip: some View {
         MapPeopleChip(
             people: people,
@@ -715,6 +739,7 @@ struct CasualMapScreen: View {
             pins: pins,
             controller: map,
             countLabel: "You and " + (people.count == 2 ? "1 crew member" : "\(people.count - 1) crew") + " out",
+            onHold: { blockCandidate = target(for: $0.id) },
             onShowAll: { showPeople = true }
         )
     }
