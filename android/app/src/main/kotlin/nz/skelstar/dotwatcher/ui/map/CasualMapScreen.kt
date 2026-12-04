@@ -85,6 +85,11 @@ fun CasualMapScreen(
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
     var locked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var inGroup by remember { mutableStateOf<Set<String>>(emptySet()) }
+    /** The accounts behind named dots other than your own, by name, for block and report. */
+    var userIds by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    /** Who a hold on a dot picked, showing the block or report choice. */
+    var blockCandidate by remember { mutableStateOf<String?>(null) }
+    var blockError by remember { mutableStateOf<String?>(null) }
     var nearby by remember { mutableStateOf<List<NearbyDot>>(emptyList()) }
     var groupAreas by remember { mutableStateOf<List<JoinRange>>(emptyList()) }
     var showPeople by remember { mutableStateOf(false) }
@@ -140,6 +145,7 @@ fun CasualMapScreen(
         }
         locked = everyone.filter { it.inSession }.map { it.runnerName }.toSet()
         inGroup = everyone.filter { it.inGroup }.map { it.runnerName }.toSet()
+        userIds = everyone.filter { !it.isSelf }.mapNotNull { p -> p.userId?.let { p.runnerName to it } }.toMap()
         nearby = live.nearby
         groupAreas = live.groupAreas.orEmpty().map { JoinRange(it.latitude, it.longitude, it.radiusMeters) }
 
@@ -298,8 +304,42 @@ fun CasualMapScreen(
                 fitAll = false
             },
             onDismiss = { showPeople = false },
+            onBlock = { name ->
+                showPeople = false
+                blockCandidate = name
+            },
         )
     }
+
+    blockCandidate?.let { name ->
+        BlockOrReportDialog(
+            name = name,
+            userId = userIds[name],
+            place = "the Go map",
+            blockMessage = "You won't see each other on the map again. They'll be removed from any group you share, and from your crew.",
+            onBlock = { userId ->
+                scope.launch {
+                    val result = runCatching { repository.blockUser(userId) }
+                    val response = result.getOrNull()
+                    when {
+                        response?.isSuccessful == true -> {
+                            // Gone from the map at once; the server also ends any crew link and shared group.
+                            positions = positions.filterNot { it.runnerName == name }
+                            userIds = userIds - name
+                            crew.refresh()
+                            groups?.refresh()
+                            loadLive()
+                        }
+                        response != null -> blockError = response.errorMessageOrStatus()
+                        else -> blockError = result.exceptionOrNull()?.networkMessage() ?: "Network error."
+                    }
+                }
+            },
+            onDismiss = { blockCandidate = null },
+        )
+    }
+
+    blockError?.let { message -> BlockErrorDialog(message, onDismiss = { blockError = null }) }
 
     if (showWhoCanSeeMe) {
         WhoCanSeeMeSheet(
@@ -426,6 +466,7 @@ fun CasualMapScreen(
                 faint = inGroup,
                 onFollow = ::toggleFollow,
                 onShowAll = { showPeople = true },
+                onBlock = { blockCandidate = it },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()

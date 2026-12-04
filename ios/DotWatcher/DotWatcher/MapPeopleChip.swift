@@ -32,7 +32,7 @@ struct MapPeopleChip: View {
     var controller: TrackingMapController
     /// What the overlapped chip says to VoiceOver, e.g. "5 people in this session".
     let countLabel: String
-    /// Touch and hold on someone else's dot (the session map's block); nil for none.
+    /// Touch and hold on someone else's dot (block or report); nil for none.
     var onHold: ((MapPerson) -> Void)? = nil
     let onShowAll: () -> Void
 
@@ -115,7 +115,7 @@ struct MapPeopleSheet: View {
     /// Seconds since the person's last position, or nil if they have none.
     let status: (MapPerson) -> TimeInterval?
     let onSelect: (MapPerson) -> Void
-    /// Offered on a touch and hold of someone else (the session map); nil for none.
+    /// Block or report, offered on a touch and hold of someone else; nil for none.
     var onBlock: ((MapPerson) -> Void)? = nil
 
     var body: some View {
@@ -157,7 +157,7 @@ struct MapPeopleSheet: View {
                         .contextMenu {
                             if person.id != me, let onBlock {
                                 Button(role: .destructive) { onBlock(person) } label: {
-                                    Label("Block \(person.id)", systemImage: "hand.raised")
+                                    Label("Block or report \(person.id)", systemImage: "hand.raised")
                                 }
                             }
                         }

@@ -720,6 +720,15 @@ private fun JoinSessionDialog(
                 onValueChange = { inviteCode = it },
                 length = 6,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            // Joining makes you a group member: say who sees you before you do it, as on iOS.
+            Text(
+                text = "Everyone in the group sees you by name on their map, wherever they are, while you're out. " +
+                    "Nobody sees you until you press Go.",
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(modifier = Modifier.height(20.dp))
             Button(
                 onClick = { onJoin(inviteCode) },

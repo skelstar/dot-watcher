@@ -11,9 +11,8 @@ struct SessionMapScreen: View {
     @State private var map = TrackingMapController()
     @State private var showParticipants = false
     @State private var isUploadingRoute = false
-    /// Who a touch-and-hold just targeted, showing the block confirmation; nil when none is up.
-    @State private var blockCandidate: String?
-    @State private var blockError: String?
+    /// Who a touch-and-hold just targeted, showing the block or report choice; nil when none is up.
+    @State private var blockCandidate: BlockOrReportTarget?
     @State private var showNearbySettings = false
     @State private var showEndSession = false
     /// A short confirmation (or error) from the join-location button, cleared after a moment.
@@ -90,37 +89,25 @@ struct SessionMapScreen: View {
                 },
                 onBlock: { person in
                     showParticipants = false
-                    blockCandidate = person.id
+                    blockCandidate = target(for: person.id)
                 }
             )
             .presentationDetents([.medium, .large])
         }
-        .confirmationDialog(
-            blockCandidate ?? "",
-            isPresented: Binding(get: { blockCandidate != nil }, set: { if !$0 { blockCandidate = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let name = blockCandidate {
-                Button("Block \(name)", role: .destructive) {
-                    Task { await blockParticipant(name: name) }
-                }
-                Button("Cancel", role: .cancel) {}
+        .blockOrReportDialog(
+            target: $blockCandidate,
+            place: sessionPlace,
+            blockMessage: { person in
+                let inCrew = person.userId.map { id in crew.members.contains { $0.userId == id } } ?? false
+                return "They'll be removed from this session and won't be able to join any of your sessions again."
+                    + (inCrew ? " They'll also be removed from your crew." : "")
+            },
+            block: { person, userId in
+                try await location.blockUser(userId: userId, displayName: person.name)
+                // The server also ends any crew link with them, so reload rather than show a stale crew.
+                await crew.refresh()
             }
-        } message: {
-            let inCrew = blockCandidate
-                .flatMap { location.participantUserIds[$0] }
-                .map { id in crew.members.contains { $0.userId == id } } ?? false
-            Text("They'll be removed from this session and won't be able to join any of your sessions again."
-                + (inCrew ? " They'll also be removed from your crew." : ""))
-        }
-        .alert("Couldn't block user", isPresented: Binding(
-            get: { blockError != nil },
-            set: { if !$0 { blockError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            if let blockError { Text(blockError) }
-        }
+        )
     }
 
     // MARK: Map inputs
@@ -238,18 +225,17 @@ struct SessionMapScreen: View {
         }
     }
 
-    private func blockParticipant(name: String) async {
-        guard let userId = location.participantUserIds[name] else {
-            blockError = "Couldn't find that participant. Try refreshing and blocking again."
-            return
+    /// Someone in the session, with their account if the session list has loaded it.
+    private func target(for name: String) -> BlockOrReportTarget {
+        BlockOrReportTarget(name: name, userId: location.participantUserIds[name])
+    }
+
+    /// The session, for a report: its name and invite code.
+    private var sessionPlace: String {
+        guard let session = location.memberships.first(where: { $0.sessionId == location.sessionId }) else {
+            return "a session"
         }
-        do {
-            try await location.blockUser(userId: userId, displayName: name)
-            // The server also ends any crew link with them, so reload rather than show a stale crew.
-            await crew.refresh()
-        } catch {
-            blockError = error.localizedDescription
-        }
+        return "the session \"\(session.sessionName)\" (\(session.inviteCode))"
     }
 
     /// You first, then everyone else in the session: members from the session list plus anyone who has a
@@ -273,7 +259,7 @@ struct SessionMapScreen: View {
             pins: pins,
             controller: map,
             countLabel: "\(sessionPeople.count) people in this session",
-            onHold: { blockCandidate = $0.id },
+            onHold: { blockCandidate = target(for: $0.id) },
             onShowAll: { showParticipants = true }
         )
     }
