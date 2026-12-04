@@ -416,7 +416,7 @@ struct NearbyOrganiserControls: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This ends it for everyone. Replay stays available.")
+                Text("This ends it for everyone.")
             }
     }
 }

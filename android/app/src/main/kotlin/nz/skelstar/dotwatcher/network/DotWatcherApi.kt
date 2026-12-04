@@ -732,7 +732,7 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<NearbyStatus>
 
-    /** Owner only: ends the session for everyone. Replay stays. */
+    /** Owner only: ends the session for everyone. */
     @POST("sessions/{sessionId}/end")
     suspend fun endSession(
         @Path("sessionId") sessionId: String,

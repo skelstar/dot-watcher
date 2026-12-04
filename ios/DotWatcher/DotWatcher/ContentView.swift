@@ -306,7 +306,7 @@ struct ContentView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Only one session can run at a time. Ending it removes everyone from it. Its replay stays available.")
+            Text("Only one session can run at a time. Ending it removes everyone from it.")
         }
     }
 

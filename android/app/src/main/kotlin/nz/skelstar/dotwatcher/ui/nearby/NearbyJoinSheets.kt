@@ -353,7 +353,7 @@ fun NearbyOrganiserSheet(organiser: NearbyOrganiser, onDismiss: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text("End this session?") },
-            text = { Text("This ends it for everyone. Replay stays available.") },
+            text = { Text("This ends it for everyone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
@@ -452,7 +452,7 @@ fun ActiveSessionDialog(onEndAndCreate: () -> Unit, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("You already have an active session") },
         text = {
-            Text("Only one session can run at a time. Ending it removes everyone from it. Its replay stays available.")
+            Text("Only one session can run at a time. Ending it removes everyone from it.")
         },
         confirmButton = { TextButton(onClick = onEndAndCreate) { Text("End it and create this one") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
