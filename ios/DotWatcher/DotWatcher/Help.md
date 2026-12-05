@@ -40,7 +40,7 @@ A run near you works as a group.
 
 **See your groups** — the start screen shows the groups you're in and when each ends. On the Go map, tap the group chip under the timer to see them all. A group ends at the time shown, and you can **Leave group** at any time. Your crew can still see you.
 
-**Watching on the web** — anyone with a group's invite code can watch its members live on a web map, without an account. They see live dots, and can turn on a trail of the last 30 minutes for each person. Nothing shows after the group ends.
+**Watching on the web** — anyone with a group's invite code can open its web map, without an account. It shows members tracking in the group, but not people out on Go: to let someone watch your run, send them a link (see **Share a link**). Watchers can turn on a trail of the last 30 minutes for each person. Nothing shows after the group ends.
 
 **Ask for a code (organisers)** — when you create a run with **Let people nearby join**, turn on **Ask for a code to join** and choose 4 to 8 letters or numbers. Give the code to entrants. To change or remove it later, hold the join-location button on the map. People already in stay in.
 
