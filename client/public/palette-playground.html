@@ -88,6 +88,16 @@
   .sign .org-dot { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-ink); color: var(--org-ink, var(--alt-bg)); font: 600 9px/1 -apple-system, system-ui, sans-serif; letter-spacing: -0.02em; }
   .sign.event .t em { display: block; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2px; }
 
+  /* imported (Coolors) swatches */
+  .sw { display: flex; gap: 6px; }
+  .sw:empty { display: none; }
+  .sw button { all: unset; box-sizing: border-box; flex: 1; min-width: 0; height: 48px; border-radius: 6px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; font: 11px ui-monospace, Menlo, monospace; }
+  .sw button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+  a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+  #tokens.picking .tok { cursor: copy; border-radius: 6px; }
+  #tokens.picking .tok * { pointer-events: none; }
+  #tokens.picking .tok:hover { background: rgba(127,127,127,.15); }
+
   /* saved snapshots */
   .snaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
   .snap { position: relative; border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; background: var(--screen); }
@@ -191,6 +201,21 @@
         </div>
       </div>
 
+      <div class="panel" id="coolors">
+        <h3>From Coolors</h3>
+        <p class="hint" style="margin:0 0 8px">Paste a <a href="https://coolors.co/generate" target="_blank" rel="noopener">coolors.co</a> link (or a few hex codes). Each colour is given a role so the text stays readable; <b>Shuffle roles</b> tries another arrangement of the same colours. To place one by hand, click a swatch, then the colour rows it should go to (click the swatch again or press Esc to stop). Importing turns off the three "derive" options under Actions so they don't overwrite the imported colours.</p>
+        <div class="row" style="align-items:center">
+          <input type="text" class="field" id="coolors-in" placeholder="https://coolors.co/f2545b-a93f55-19323c-f3f7f0-8c5e58" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px;margin:0">
+          <button class="btn primary" id="coolors-go">Import</button>
+        </div>
+        <p class="hint" id="coolors-msg"></p>
+        <div class="sw" id="coolors-sw"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="coolors-shuffle" disabled>Shuffle roles</button>
+          <a class="btn" id="coolors-open" href="https://coolors.co/generate" target="_blank" rel="noopener">Open in Coolors</a>
+        </div>
+      </div>
+
       <div class="panel" id="tokens">
         <h3>Colours</h3>
       </div>
@@ -287,7 +312,7 @@
   var tokensEl = document.getElementById('tokens');
   var rows = {};
   TOKENS.forEach(function (t) {
-    var row = document.createElement('div'); row.className = 'tok';
+    var row = document.createElement('div'); row.className = 'tok'; row.dataset.k = t[0];
     row.innerHTML = '<input type="color" aria-label="' + t[1] + '"><label>' + t[1] + (t[2] ? '<small>' + t[2] + '</small>' : '') + '</label><input type="text" maxlength="7" spellcheck="false" aria-label="' + t[1] + ' hex"><span class="ratio none"></span><button class="lock" aria-pressed="false" title="Lock: keep this colour when using Random">🔓</button>';
     tokensEl.appendChild(row);
     var color = row.children[0], hex = row.children[2], lock = row.children[4];
@@ -367,7 +392,7 @@
       } else r.className = 'ratio none';
     });
     root.style.setProperty('--org-ink', orgInk(state));
-    writeHash(); writeOut();
+    writeHash(); writeOut(); updateCoolorsLink();
   }
 
   // The initials on the organiser dot of a nearby tile. The dot is the tile's ink (accentInk); the initials are the
@@ -448,6 +473,167 @@
     KEYS.forEach(function (k) { if (!locked[k]) state[k] = next[k]; });
     render();
   });
+
+  // ---- From Coolors: import a coolors.co link (or any list of hex codes), give the colours roles, shuffle them.
+  // Roles are picked as three readable text-on-background pairs (Go, event sign, Invite / Create), a screen light
+  // enough for the black wordmark, and a Go bar. Arrangements are scored on contrast and on how many of the imported
+  // colours they use, then ordered so that each Shuffle changes the Go colour where it can.
+  var coolorsIn = document.getElementById('coolors-in');
+  var coolorsMsg = document.getElementById('coolors-msg');
+  var coolorsSw = document.getElementById('coolors-sw');
+  var shuffleBtn = document.getElementById('coolors-shuffle');
+  var coolorsOpen = document.getElementById('coolors-open');
+  var imported = [];      // hex strings with '#'
+  var arrangementsList = [];
+  var arrangementAt = -1;
+  var picked = null;      // a swatch's hex while placing by hand
+
+  function parseColours(text) {
+    var found = [], re = /(?:^|[^0-9a-f])#?([0-9a-f]{6})(?=$|[^0-9a-f])/gi, m;
+    while ((m = re.exec(text))) {
+      var h = '#' + m[1].toLowerCase();
+      if (found.indexOf(h) < 0) found.push(h);
+    }
+    return found.slice(0, 10);
+  }
+
+  function arrangements(cols) {
+    var n = cols.length, pairs = [];
+    for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (i !== j) pairs.push({ bg: i, fg: j, c: ratio(cols[i], cols[j]) });
+    pairs.sort(function (a, b) { return b.c - a.c; });
+    // 3:1 is allowed (contrast is advice here, and vivid colours often sit between 3 and 4.5); 4.5:1 scores more.
+    var good = pairs.filter(function (p) { return p.c >= 3; });
+    if (good.length < 6) good = pairs.slice(0, 8);   // a palette with little contrast: take the best there is
+    good = good.slice(0, 30);
+    function pairScore(p) { return Math.min(p.c, 7) + (p.c >= 4.5 ? 2 : 0); }
+    var chroma = cols.map(function (c) { return hexToOklch(c)[0]; });   // colourful fills make a livelier screen
+    // Screens: imported colours light enough for the black wordmark, or white.
+    var screens = [];
+    cols.forEach(function (c, i) { if (ratio(c, '#000000') >= 10) screens.push(i); });
+    screens.push(-1);
+    var out = [], seen = {};
+    good.forEach(function (go) { good.forEach(function (ac) {
+      if (ac.bg === go.bg) return;
+      good.forEach(function (al) {
+        if (al.bg === go.bg || al.bg === ac.bg) return;
+        var base = 1.5*pairScore(go) + pairScore(ac) + pairScore(al) + 20*(chroma[go.bg] + chroma[ac.bg]);
+        var used = [go.bg, go.fg, ac.bg, ac.fg, al.bg, al.fg];
+        // Go bar: a colour not used elsewhere that shows against the Go fill, else the event colour.
+        var bar = ac.bg, best = 0;
+        cols.forEach(function (c, k) {
+          if (used.indexOf(k) >= 0) return;
+          var r = ratio(c, cols[go.bg]);
+          if (r >= 1.4 && r > best) { best = r; bar = k; }
+        });
+        screens.forEach(function (s) {
+          if (s === go.bg || s === ac.bg) return;
+          var all = used.concat([bar, s]), distinct = 0;
+          for (var k = 0; k < n; k++) if (all.indexOf(k) >= 0) distinct++;
+          var a = {
+            goBg: cols[go.bg], goFg: cols[go.fg], goBar: cols[bar],
+            altBg: cols[al.bg], altFg: cols[al.fg],
+            accent: cols[ac.bg], accentInk: cols[ac.fg],
+            screen: s < 0 ? '#ffffff' : cols[s]
+          };
+          var key = ORDER.map(function (k) { return a[k]; }).join();
+          if (seen[key]) return;
+          seen[key] = 1;
+          a.score = base + 6*distinct/n + (s === al.bg ? -0.5 : 0);
+          out.push(a);
+        });
+      });
+    }); });
+    out.sort(function (a, b) { return b.score - a.score; });
+    out = out.slice(0, 80);
+    // Interleave by Go colour so successive shuffles look different.
+    var groups = [], byGo = {};
+    out.forEach(function (a) {
+      if (!byGo[a.goBg]) { byGo[a.goBg] = []; groups.push(byGo[a.goBg]); }
+      byGo[a.goBg].push(a);
+    });
+    var mixed = [];
+    for (var round = 0; mixed.length < out.length; round++)
+      groups.forEach(function (g) { if (g[round]) mixed.push(g[round]); });
+    return mixed;
+  }
+
+  function untickDerived() { deriveEl.checked = deriveGoFgEl.checked = deriveGoBarEl.checked = false; }
+  var DERIVE_FOR = { altBg: deriveEl, goFg: deriveGoFgEl, goBar: deriveGoBarEl };
+
+  function applyArrangement(i) {
+    if (!arrangementsList.length) return;
+    arrangementAt = i % arrangementsList.length;
+    var a = arrangementsList[arrangementAt];
+    untickDerived();
+    KEYS.forEach(function (k) { if (!locked[k]) state[k] = a[k]; });
+    render();
+    coolorsMsg.textContent = 'Arrangement ' + (arrangementAt + 1) + ' of ' + arrangementsList.length + '.';
+  }
+
+  function renderSwatches() {
+    coolorsSw.textContent = '';
+    imported.forEach(function (h) {
+      var b = document.createElement('button');
+      b.style.background = h;
+      b.style.color = ratio(h, '#000000') >= ratio(h, '#ffffff') ? '#000' : '#fff';
+      b.textContent = h.slice(1);
+      b.title = 'Place ' + h + ' by hand: click, then click a colour row';
+      b.setAttribute('aria-pressed', picked === h);
+      b.addEventListener('click', function () { setPicked(picked === h ? null : h); });
+      coolorsSw.appendChild(b);
+    });
+    shuffleBtn.disabled = arrangementsList.length < 2;
+  }
+
+  function setPicked(h) {
+    picked = h;
+    tokensEl.classList.toggle('picking', !!h);
+    renderSwatches();
+  }
+
+  function importColours(text, apply) {
+    var cols = parseColours(text);
+    if (cols.length < 3) {
+      coolorsMsg.textContent = 'Need at least 3 hex colours (found ' + cols.length + ').';
+      return;
+    }
+    imported = cols;
+    arrangementsList = arrangements(cols);
+    picked = null; tokensEl.classList.remove('picking');
+    try { localStorage.setItem('dw-coolors-import', cols.join('-')); } catch (e) {}
+    renderSwatches();
+    if (apply) applyArrangement(0);
+    else coolorsMsg.textContent = arrangementsList.length + ' arrangements. Shuffle roles to apply one.';
+  }
+
+  document.getElementById('coolors-go').addEventListener('click', function () { importColours(coolorsIn.value, true); });
+  coolorsIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') importColours(coolorsIn.value, true); });
+  shuffleBtn.addEventListener('click', function () { applyArrangement(arrangementAt + 1); });
+
+  tokensEl.addEventListener('click', function (e) {
+    if (!picked) return;
+    var row = e.target.closest('.tok');
+    if (!row) return;
+    e.preventDefault();
+    var k = row.dataset.k;
+    if (DERIVE_FOR[k]) DERIVE_FOR[k].checked = false;
+    state[k] = picked;
+    render();
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && picked) setPicked(null); });
+
+  function updateCoolorsLink() {
+    var cols = [];
+    ORDER.forEach(function (k) { var h = state[k].slice(1).toLowerCase(); if (cols.indexOf(h) < 0) cols.push(h); });
+    coolorsOpen.href = 'https://coolors.co/' + cols.join('-');
+    coolorsOpen.title = 'Open these colours in Coolors, generate there, then paste the link back here';
+  }
+
+  (function restoreImport() {
+    var saved = null;
+    try { saved = localStorage.getItem('dw-coolors-import'); } catch (e) {}
+    if (saved) { coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, ''); importColours(saved, false); }
+  })();
 
   // ---- snapshots (localStorage, best-effort)
   var snaps = [];
