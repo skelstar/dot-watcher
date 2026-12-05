@@ -66,7 +66,7 @@ export default function LandingPage() {
           <div style={stepList}>
             <FaqItem q="Is it only for iPhone?" a="You can use an iPhone today, and the Android app is in closed beta. Spectators can watch from any browser, no app needed." />
             <FaqItem q="Can I track without a group?" a="Yes — hold Go on the start screen to start casual tracking. Your crew can see you, and you can share a watch link with anyone else." />
-            <FaqItem q="Who can see where I am?" a="Your crew and the people in groups you've joined see you by name while you're out. Anyone with a group's invite code can watch its members live on the web, and anyone you give a watch link to can watch your run. People nearby see you as a dot with no name, only if you turn that on. You can stop sharing at any time." />
+            <FaqItem q="Who can see where I am?" a="Your crew and the people in groups you've joined see you by name while you're out. Anyone you give a watch link to can watch your run on the web. People nearby see you as a dot with no name, only if you turn that on. You can stop sharing at any time." />
             <FaqItem q="How accurate is the location?" a="It uses your phone's GPS, updated every 15 seconds. Like any GPS app, accuracy can vary with weather, buildings, or signal." />
             <FaqItem q="How many people can join a group?" a="Dot Watcher supports small groups comfortably today — great for a club outing or a race-day crew." />
             <FaqItem q="Who is this for?" a={<>
