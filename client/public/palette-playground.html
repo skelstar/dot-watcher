@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Landing page: button colour playground</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@700;800&family=Red+Hat+Text:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --go-bg: #6f1a07; --go-fg: #f7f3e3; --go-bar: #af9164;
@@ -52,41 +52,55 @@
   /* phone preview */
   .sticky { position: sticky; top: 16px; }
   .phone-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
-  .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 56px 16px 24px; min-height: 640px; display: flex; flex-direction: column; gap: 14px; position: relative; }
+  .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 48px 14px 22px; min-height: 640px; position: relative; }
   .phone::before { content: ""; position: absolute; top: 12px; left: 50%; width: 90px; height: 22px; margin-left: -45px; background: #111; border-radius: 12px; }
-  .brand { font: 700 28px/1.1 -apple-system, system-ui, sans-serif; color: #000; margin: 0; }
-  .brand .dot { display: inline-grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: var(--go-bg); color: var(--alt-bg); font-size: 13px; vertical-align: middle; margin: 0 2px; }
-  .brand small { display: block; font-size: 10px; font-weight: 400; color: #8a8a8e; margin-top: 4px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; }
-  .top svg { width: 28px; height: 28px; color: #000; }
-  .stack { display: flex; flex-direction: column; gap: 14px; flex: 1; justify-content: flex-end; }
-  .crew { display: flex; align-items: center; gap: 12px; background: #e5e5ea; border-radius: 14px; padding: 10px 16px; color: #000; margin-bottom: auto; }
-  .crew .faces { display: flex; }
-  .crew .faces i { width: 30px; height: 30px; border-radius: 50%; margin-left: -10px; border: 2px solid #e5e5ea; display: grid; place-items: center; font: 700 11px/1 system-ui; color: #fff; font-style: normal; }
-  .crew .faces i:first-child { margin-left: 0; }
-  .crew .more { font-size: 12px; font-weight: 700; color: #6c6c70; }
-  .crew .txt { flex: 1; }
-  .crew .txt b { display: block; font-size: 17px; font-weight: 600; }
-  .crew .txt span { font-size: 12px; color: #6c6c70; }
+  /* The start screen as the apps draw it: 6 columns of squares 8px apart, starting layout
+     (android ui/start/TileLibrary.kt, iOS TileLibrary.swift; .ai/mockups/tile-library.html). */
+  .screen { container-type: inline-size; }
+  .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: calc((100cqw - 40px) / 6); gap: 8px; }
+  .tile { position: relative; overflow: hidden; display: flex; min-width: 0; font-family: "Space Mono", ui-monospace, Menlo, monospace; --small: color-mix(in srgb, var(--alt-fg) 8%, var(--alt-bg)); }
+  .tile svg { display: block; flex: none; }
+  .wm { flex-direction: column; justify-content: center; font-family: "Red Hat Text", system-ui, sans-serif; color: #000; }
+  .wm .w { font: 700 27px/1 "Red Hat Text", system-ui, sans-serif; letter-spacing: -.5px; display: flex; align-items: center; white-space: nowrap; }
+  .adot { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--accent); color: var(--dot-ink, var(--accent-ink)); font: 700 11px/1 "Red Hat Text", system-ui, sans-serif; letter-spacing: 0; }
+  .wm .adot { width: 25px; height: 25px; margin: 0 1px; font-size: 10px; }
+  .brand small { display: block; font-size: 9px; color: #8a8a8e; text-align: right; padding-right: 30%; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat { background: #cdebd6; color: #2e9e5b; border-radius: 8px; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+  .small { background: var(--small); color: var(--alt-fg); align-items: center; justify-content: center; }
+  .small .adot { width: 70%; height: 70%; font-size: 11px; }
+  .crewt { background: var(--small); color: var(--alt-fg); align-items: center; gap: 10px; padding: 0 10px; }
+  .faces { display: flex; }
+  .faces i { width: 26px; height: 26px; border-radius: 50%; margin-left: -7px; border: 2px solid var(--small); display: grid; place-items: center; font: 700 9px/1 "Red Hat Text", system-ui, sans-serif; color: #fff; font-style: normal; }
+  .faces i:first-child { margin-left: 0; }
+  .faces i.more { background: var(--alt-fg); color: var(--alt-bg); }
+  .crewt b { flex: 1; font-weight: 400; font-size: 15px; white-space: nowrap; }
+  .crewt .chev { color: #8a8a8e; }
+  .sgn { background: var(--accent); color: var(--accent-ink); border-top: 6px solid var(--accent-ink); align-items: center; gap: 10px; padding: 0 10px 0 12px; }
+  .sgn .txt { flex: 1; min-width: 0; display: grid; }
+  .sgn em { font-style: normal; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+  .sgn b { font-weight: 400; font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sgn .odot { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent-ink); color: var(--org-ink, var(--alt-bg)); font: 700 7px/1 "Red Hat Text", system-ui, sans-serif; flex: none; }
+  .go { background: var(--go-bg); color: var(--go-fg); flex-direction: column; }
+  .go .bar { height: 12px; background: var(--go-bar); flex: none; }
+  .go .body { flex: 1; display: flex; align-items: flex-end; gap: 10px; padding: 10px 14px 14px 18px; }
+  .go .txt { flex: 1; }
+  .go b { display: block; font-weight: 400; font-size: 44px; line-height: 1; }
+  .go span { display: block; font-size: 12px; margin-top: 6px; }
+  .go .gb { position: absolute; top: 22px; right: 12px; display: flex; gap: 4px; align-items: center; color: var(--go-badge, var(--go-fg)); font: 700 13px/1 "Red Hat Text", system-ui, sans-serif; }
+  .alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-fg); flex-direction: column; justify-content: space-between; padding: 10px 12px 12px 14px; }
+  .alt svg { align-self: flex-end; }
+  .alt b { display: block; font-weight: 400; font-size: 26px; line-height: 1; }
+  .alt span { display: block; font-size: 11px; margin-top: 6px; white-space: nowrap; }
 
-  .sign { all: unset; box-sizing: border-box; display: flex; align-items: center; width: 100%; cursor: pointer; font-family: var(--font-sign); position: relative; padding: 14px 16px; border-radius: 0; }
-  .sign .t { flex: 1; min-width: 0; }
-  .sign .t b { display: block; font-weight: 800; font-size: 30px; line-height: 1.05; }
-  .sign .t span { display: block; font-weight: 700; font-size: 15px; line-height: 1.2; margin-top: 3px; }
-  .sign .arrow { flex: none; width: 30px; height: 30px; }
-  .sign:active { transform: translateY(1px); }
-  .sign.go { background: var(--go-bg); color: var(--go-fg); min-height: 120px; border-top: 12px solid var(--go-bar); align-items: flex-end; }
-  .sign.go .t b { font-size: 44px; }
-  .sign.go .t span { font-size: 17px; }
-  .sign.go .arrow { width: 36px; height: 36px; }
-  .sign.alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2px var(--alt-fg); }
-  .sign.alt .t b { font-size: 26px; }
-  .sign.event { background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 2px var(--accent-ink); border-top: 12px solid var(--accent-ink); padding: 12px 16px; }
-  .sign.event .t b { font-size: 28px; }
-  /* The organiser on a nearby tile: a dot in the tile's ink with the initials in the Join / Create background, like the wordmark dot. */
-  .sign.event .t span.org { display: flex; align-items: center; gap: 6px; }
-  .sign .org-dot { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-ink); color: var(--org-ink, var(--alt-bg)); font: 600 9px/1 -apple-system, system-ui, sans-serif; letter-spacing: -0.02em; }
-  .sign.event .t em { display: block; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2px; }
+  /* imported (Coolors) swatches */
+  .sw { display: flex; gap: 6px; }
+  .sw:empty { display: none; }
+  .sw button { all: unset; box-sizing: border-box; flex: 1; min-width: 0; height: 48px; border-radius: 6px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; font: 11px ui-monospace, Menlo, monospace; }
+  .sw button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+  a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+  #tokens.picking .tok { cursor: copy; border-radius: 6px; }
+  #tokens.picking .tok * { pointer-events: none; }
+  #tokens.picking .tok:hover { background: rgba(127,127,127,.15); }
 
   /* saved snapshots */
   .snaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
@@ -98,6 +112,7 @@
   .snap .x { position: absolute; top: 2px; right: 4px; border: 0; background: none; font-size: 16px; line-height: 1; cursor: pointer; color: #555; }
   .snap .cap { font-size: 11px; color: #555; margin-top: 4px; }
   .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .hint a { color: inherit; }
 
   /* copy format switch */
   .fmt { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -191,6 +206,21 @@
         </div>
       </div>
 
+      <div class="panel" id="coolors">
+        <h3>From Coolors</h3>
+        <p class="hint" style="margin:0 0 8px">Paste a <a href="https://coolors.co/generate" target="_blank" rel="noopener">coolors.co</a> link (or a few hex codes). Each colour is given a role so the text stays readable; <b>Shuffle roles</b> tries another arrangement of the same colours. To place one by hand, click a swatch, then the colour rows it should go to (click the swatch again or press Esc to stop). Importing turns off the three "derive" options under Actions so they don't overwrite the imported colours.</p>
+        <div class="row" style="align-items:center">
+          <input type="text" class="field" id="coolors-in" placeholder="https://coolors.co/f2545b-a93f55-19323c-f3f7f0-8c5e58" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px;margin:0">
+          <button class="btn primary" id="coolors-go">Import</button>
+        </div>
+        <p class="hint" id="coolors-msg"></p>
+        <div class="sw" id="coolors-sw"></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="coolors-shuffle" disabled>Shuffle roles</button>
+          <a class="btn" id="coolors-open" href="https://coolors.co/generate" target="_blank" rel="noopener">Open in Coolors</a>
+        </div>
+      </div>
+
       <div class="panel" id="tokens">
         <h3>Colours</h3>
       </div>
@@ -229,19 +259,31 @@
 
     <div class="sticky">
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
-        <symbol id="i-menu" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="17" cy="12" r="1.3" fill="currentColor"/></symbol>
+        <symbol id="i-chev" viewBox="0 0 24 24"><path d="M5 4l6 8-6 8M12 4l6 8-6 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-in" viewBox="0 0 24 24"><path d="M3 12h12M10 7l5 5-5 5M15 3h5v18h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 1.5C12.8 8 16 11.2 22.5 12 16 12.8 12.8 16 12 22.5 11.2 16 8 12.8 1.5 12 8 11.2 11.2 8 12 1.5z" fill="currentColor"/></symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.3 2.7-.8.6 2.8 2.8.6-.8 2.7 2.3 1.6-2.3 1.6.8 2.7-2.8.6-.6 2.8-2.7-.8L12 21.5l-1.6-2.3-2.7.8-.6-2.8-2.8-.6.8-2.7L2.5 12l2.3-1.6-.8-2.7 2.8-.6.6-2.8 2.7.8z" stroke-linejoin="round"/></g></symbol>
+        <symbol id="i-grp" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="8" cy="8" r="3.6"/><path d="M1.5 20c0-4 2.9-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><circle cx="16.5" cy="7.5" r="3.2"/><path d="M15.5 13.2c4 0 7 2.4 7 6.8h-6.4c0-2.6-.3-4.9-.6-6.8z"/></g></symbol>
       </svg>
       <div class="view-bar" id="view-bar" hidden><span id="view-text"></span><button class="btn" id="view-close">Back to editor</button></div>
       <div class="phone">
-        <div class="top"><div class="brand">d<span class="dot">SK</span>t-watchr<small>v1.4.6 · Navy and orange</small></div><svg viewBox="0 0 24 24" aria-label="Menu"><use href="#i-menu"/></svg></div>
-        <div class="stack">
-          <div class="crew"><div class="faces"><i style="background:#34c759">AB</i><i style="background:#ff9500">JT</i><i style="background:#af52de">MR</i></div><span class="more">+2</span><div class="txt"><b>Your crew</b><span>5 people</span></div></div>
-          <button class="sign go"><div class="t"><b>Go</b><span>Start tracking your run</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign event"><div class="t"><em>Happening near you · 2.3 km</em><b>Rogaine event</b><span>Sat 9am · Hunua Ranges · 14 joined</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign event"><div class="t"><em>Happening near you · 150 m</em><b>Sunday long run</b><span class="org">Organised by <i class="org-dot" aria-label="SK">SK</i></span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign alt"><div class="t"><b>Invite code</b><span>Join a run you've been invited to</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign alt"><div class="t"><b>Create</b><span>Set up a new run for others</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
+        <div class="screen">
+          <div class="grid6">
+            <div class="tile wm brand" style="grid-area:1/1/2/5"><div class="w">d<span class="adot">SK</span>t-watchr</div><small>v1.5.0 · Navy and orange</small></div>
+            <div class="tile stat" style="grid-area:1/5/2/7">ready</div>
+            <div class="tile small" style="grid-area:2/3"><svg width="22" height="22"><use href="#i-spark"/></svg></div>
+            <div class="tile small" style="grid-area:2/4;font-size:24px">?</div>
+            <div class="tile small" style="grid-area:2/5"><span class="adot">SK</span></div>
+            <div class="tile small" style="grid-area:2/6"><svg width="24" height="24"><use href="#i-gear"/></svg></div>
+            <div class="tile crewt" style="grid-area:3/1/4/7"><div class="faces"><i style="background:#2e7d32">PP</i><i style="background:#e91e8c">AD</i><i style="background:#6d4c41">CM</i><i class="more">+2</i></div><b>Your crew</b><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+            <div class="tile sgn" style="grid-area:4/1/5/7"><svg width="24" height="24"><use href="#i-grp"/></svg><div class="txt"><em>Your group · 3 out</em><b>trail crew</b></div><svg width="22" height="22"><use href="#i-chev"/></svg></div>
+            <div class="tile go" style="grid-area:5/1/8/7"><div class="bar"></div><span class="gb"><svg width="16" height="16"><use href="#i-grp"/></svg>2</span><div class="body"><div class="txt"><b>go</b><span>Hold to start</span></div><svg width="34" height="34"><use href="#i-chev"/></svg></div></div>
+            <div class="tile sgn" style="grid-area:8/1/9/7"><div class="txt"><em>Near you · 1.2 km</em><b>sunday long run</b></div><span class="odot">AD</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
+            <div class="tile sgn" style="grid-area:9/1/10/7"><div class="txt"><em>Near you · 3.4 km · code needed</em><b>hill reps</b></div><span class="odot">MB</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
+            <div class="tile alt" style="grid-area:10/1/12/4"><svg width="22" height="22"><use href="#i-in"/></svg><div><b>join</b><span>Invite code</span></div></div>
+            <div class="tile alt" style="grid-area:10/4/12/7"><svg width="22" height="22"><use href="#i-plus"/></svg><div><b>create</b><span>New run</span></div></div>
+          </div>
         </div>
       </div>
       <div class="phone-actions"><button class="btn primary" id="random">Random palette</button><button class="btn" id="to-save">Save</button></div>
@@ -287,7 +329,7 @@
   var tokensEl = document.getElementById('tokens');
   var rows = {};
   TOKENS.forEach(function (t) {
-    var row = document.createElement('div'); row.className = 'tok';
+    var row = document.createElement('div'); row.className = 'tok'; row.dataset.k = t[0];
     row.innerHTML = '<input type="color" aria-label="' + t[1] + '"><label>' + t[1] + (t[2] ? '<small>' + t[2] + '</small>' : '') + '</label><input type="text" maxlength="7" spellcheck="false" aria-label="' + t[1] + ' hex"><span class="ratio none"></span><button class="lock" aria-pressed="false" title="Lock: keep this colour when using Random">🔓</button>';
     tokensEl.appendChild(row);
     var color = row.children[0], hex = row.children[2], lock = row.children[4];
@@ -366,8 +408,8 @@
         r.title = 'Contrast against ' + t[4];
       } else r.className = 'ratio none';
     });
-    root.style.setProperty('--org-ink', orgInk(state));
-    writeHash(); writeOut();
+    var pv = phoneVars(state); Object.keys(pv).forEach(function (k) { root.style.setProperty(k, pv[k]); });
+    writeHash(); writeOut(); updateCoolorsLink();
   }
 
   // The initials on the organiser dot of a nearby tile. The dot is the tile's ink (accentInk); the initials are the
@@ -375,6 +417,15 @@
   // editor already checks against accentInk. The apps use the same rule.
   function orgInk(p) {
     return ratio(p.altBg, p.accentInk) >= 4.5 ? p.altBg : p.accent; // 4.5:1, the bar for small text
+  }
+  // Colours the apps pick by contrast: initials on the accent (account and wordmark dots) and the Go tile's group
+  // count are white where white stands out by 3:1, else the palette's own ink (SmallTiles.kt accentDotInk, SignButton.kt).
+  function phoneVars(p) {
+    return {
+      '--org-ink': orgInk(p),
+      '--dot-ink': ratio('#ffffff', p.accent) >= 3 ? '#ffffff' : p.accentInk,
+      '--go-badge': ratio('#ffffff', p.goBg) >= 3 ? '#ffffff' : p.goFg
+    };
   }
 
   // ---- URL hash
@@ -448,6 +499,167 @@
     KEYS.forEach(function (k) { if (!locked[k]) state[k] = next[k]; });
     render();
   });
+
+  // ---- From Coolors: import a coolors.co link (or any list of hex codes), give the colours roles, shuffle them.
+  // Roles are picked as three readable text-on-background pairs (Go, event sign, Invite / Create), a screen light
+  // enough for the black wordmark, and a Go bar. Arrangements are scored on contrast and on how many of the imported
+  // colours they use, then ordered so that each Shuffle changes the Go colour where it can.
+  var coolorsIn = document.getElementById('coolors-in');
+  var coolorsMsg = document.getElementById('coolors-msg');
+  var coolorsSw = document.getElementById('coolors-sw');
+  var shuffleBtn = document.getElementById('coolors-shuffle');
+  var coolorsOpen = document.getElementById('coolors-open');
+  var imported = [];      // hex strings with '#'
+  var arrangementsList = [];
+  var arrangementAt = -1;
+  var picked = null;      // a swatch's hex while placing by hand
+
+  function parseColours(text) {
+    var found = [], re = /(?:^|[^0-9a-f])#?([0-9a-f]{6})(?=$|[^0-9a-f])/gi, m;
+    while ((m = re.exec(text))) {
+      var h = '#' + m[1].toLowerCase();
+      if (found.indexOf(h) < 0) found.push(h);
+    }
+    return found.slice(0, 10);
+  }
+
+  function arrangements(cols) {
+    var n = cols.length, pairs = [];
+    for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (i !== j) pairs.push({ bg: i, fg: j, c: ratio(cols[i], cols[j]) });
+    pairs.sort(function (a, b) { return b.c - a.c; });
+    // 3:1 is allowed (contrast is advice here, and vivid colours often sit between 3 and 4.5); 4.5:1 scores more.
+    var good = pairs.filter(function (p) { return p.c >= 3; });
+    if (good.length < 6) good = pairs.slice(0, 8);   // a palette with little contrast: take the best there is
+    good = good.slice(0, 30);
+    function pairScore(p) { return Math.min(p.c, 7) + (p.c >= 4.5 ? 2 : 0); }
+    var chroma = cols.map(function (c) { return hexToOklch(c)[0]; });   // colourful fills make a livelier screen
+    // Screens: imported colours light enough for the black wordmark, or white.
+    var screens = [];
+    cols.forEach(function (c, i) { if (ratio(c, '#000000') >= 10) screens.push(i); });
+    screens.push(-1);
+    var out = [], seen = {};
+    good.forEach(function (go) { good.forEach(function (ac) {
+      if (ac.bg === go.bg) return;
+      good.forEach(function (al) {
+        if (al.bg === go.bg || al.bg === ac.bg) return;
+        var base = 1.5*pairScore(go) + pairScore(ac) + pairScore(al) + 20*(chroma[go.bg] + chroma[ac.bg]);
+        var used = [go.bg, go.fg, ac.bg, ac.fg, al.bg, al.fg];
+        // Go bar: a colour not used elsewhere that shows against the Go fill, else the event colour.
+        var bar = ac.bg, best = 0;
+        cols.forEach(function (c, k) {
+          if (used.indexOf(k) >= 0) return;
+          var r = ratio(c, cols[go.bg]);
+          if (r >= 1.4 && r > best) { best = r; bar = k; }
+        });
+        screens.forEach(function (s) {
+          if (s === go.bg || s === ac.bg) return;
+          var all = used.concat([bar, s]), distinct = 0;
+          for (var k = 0; k < n; k++) if (all.indexOf(k) >= 0) distinct++;
+          var a = {
+            goBg: cols[go.bg], goFg: cols[go.fg], goBar: cols[bar],
+            altBg: cols[al.bg], altFg: cols[al.fg],
+            accent: cols[ac.bg], accentInk: cols[ac.fg],
+            screen: s < 0 ? '#ffffff' : cols[s]
+          };
+          var key = ORDER.map(function (k) { return a[k]; }).join();
+          if (seen[key]) return;
+          seen[key] = 1;
+          a.score = base + 6*distinct/n + (s === al.bg ? -0.5 : 0);
+          out.push(a);
+        });
+      });
+    }); });
+    out.sort(function (a, b) { return b.score - a.score; });
+    out = out.slice(0, 80);
+    // Interleave by Go colour so successive shuffles look different.
+    var groups = [], byGo = {};
+    out.forEach(function (a) {
+      if (!byGo[a.goBg]) { byGo[a.goBg] = []; groups.push(byGo[a.goBg]); }
+      byGo[a.goBg].push(a);
+    });
+    var mixed = [];
+    for (var round = 0; mixed.length < out.length; round++)
+      groups.forEach(function (g) { if (g[round]) mixed.push(g[round]); });
+    return mixed;
+  }
+
+  function untickDerived() { deriveEl.checked = deriveGoFgEl.checked = deriveGoBarEl.checked = false; }
+  var DERIVE_FOR = { altBg: deriveEl, goFg: deriveGoFgEl, goBar: deriveGoBarEl };
+
+  function applyArrangement(i) {
+    if (!arrangementsList.length) return;
+    arrangementAt = i % arrangementsList.length;
+    var a = arrangementsList[arrangementAt];
+    untickDerived();
+    KEYS.forEach(function (k) { if (!locked[k]) state[k] = a[k]; });
+    render();
+    coolorsMsg.textContent = 'Arrangement ' + (arrangementAt + 1) + ' of ' + arrangementsList.length + '.';
+  }
+
+  function renderSwatches() {
+    coolorsSw.textContent = '';
+    imported.forEach(function (h) {
+      var b = document.createElement('button');
+      b.style.background = h;
+      b.style.color = ratio(h, '#000000') >= ratio(h, '#ffffff') ? '#000' : '#fff';
+      b.textContent = h.slice(1);
+      b.title = 'Place ' + h + ' by hand: click, then click a colour row';
+      b.setAttribute('aria-pressed', picked === h);
+      b.addEventListener('click', function () { setPicked(picked === h ? null : h); });
+      coolorsSw.appendChild(b);
+    });
+    shuffleBtn.disabled = arrangementsList.length < 2;
+  }
+
+  function setPicked(h) {
+    picked = h;
+    tokensEl.classList.toggle('picking', !!h);
+    renderSwatches();
+  }
+
+  function importColours(text, apply) {
+    var cols = parseColours(text);
+    if (cols.length < 3) {
+      coolorsMsg.textContent = 'Need at least 3 hex colours (found ' + cols.length + ').';
+      return;
+    }
+    imported = cols;
+    arrangementsList = arrangements(cols);
+    picked = null; tokensEl.classList.remove('picking');
+    try { localStorage.setItem('dw-coolors-import', cols.join('-')); } catch (e) {}
+    renderSwatches();
+    if (apply) applyArrangement(0);
+    else coolorsMsg.textContent = arrangementsList.length + ' arrangements. Shuffle roles to apply one.';
+  }
+
+  document.getElementById('coolors-go').addEventListener('click', function () { importColours(coolorsIn.value, true); });
+  coolorsIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') importColours(coolorsIn.value, true); });
+  shuffleBtn.addEventListener('click', function () { applyArrangement(arrangementAt + 1); });
+
+  tokensEl.addEventListener('click', function (e) {
+    if (!picked) return;
+    var row = e.target.closest('.tok');
+    if (!row) return;
+    e.preventDefault();
+    var k = row.dataset.k;
+    if (DERIVE_FOR[k]) DERIVE_FOR[k].checked = false;
+    state[k] = picked;
+    render();
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && picked) setPicked(null); });
+
+  function updateCoolorsLink() {
+    var cols = [];
+    ORDER.forEach(function (k) { var h = state[k].slice(1).toLowerCase(); if (cols.indexOf(h) < 0) cols.push(h); });
+    coolorsOpen.href = 'https://coolors.co/' + cols.join('-');
+    coolorsOpen.title = 'Open these colours in Coolors, generate there, then paste the link back here';
+  }
+
+  (function restoreImport() {
+    var saved = null;
+    try { saved = localStorage.getItem('dw-coolors-import'); } catch (e) {}
+    if (saved) { coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, ''); importColours(saved, false); }
+  })();
 
   // ---- snapshots (localStorage, best-effort)
   var snaps = [];
@@ -669,9 +881,11 @@
       if (valid(p[t[0]] || '')) phone.style.setProperty(t[3], p[t[0]].toLowerCase());
       else phone.style.removeProperty(t[3]);
     });
-    if (valid(p.altBg || '') && valid(p.accentInk || '') && valid(p.accent || '')) phone.style.setProperty('--org-ink', orgInk(p));
-    else phone.style.removeProperty('--org-ink');
-    brandEl().textContent = 'v' + (version ? version + '.0' : '1.4.6') + ' · ' + (p.name || 'unnamed');
+    var pv = ['altBg', 'accent', 'accentInk', 'goBg', 'goFg'].every(function (k) { return valid(p[k] || ''); }) ? phoneVars(p) : {};
+    ['--org-ink', '--dot-ink', '--go-badge'].forEach(function (k) {
+      if (pv[k]) phone.style.setProperty(k, pv[k]); else phone.style.removeProperty(k);
+    });
+    brandEl().textContent = 'v' + (version ? version + '.0' : '1.5.0') + ' · ' + (p.name || 'unnamed');
     viewing = entry.id;
     var assigned = entry.assignedTo || [];
     document.getElementById('view-text').textContent = 'Viewing "' + (p.name || 'unnamed') + '"'
@@ -686,7 +900,7 @@
     viewing = null;
     var phone = phoneEl();
     TOKENS.forEach(function (t) { phone.style.removeProperty(t[3]); });
-    phone.style.removeProperty('--org-ink');
+    ['--org-ink', '--dot-ink', '--go-badge'].forEach(function (k) { phone.style.removeProperty(k); });
     if (brandDefault !== null) brandEl().textContent = brandDefault;
     document.getElementById('view-bar').hidden = true;
   }
