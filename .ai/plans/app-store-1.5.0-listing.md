@@ -44,7 +44,7 @@ YOUR CREW
 Add the people you run with: send a code, show a QR code, or find each other when you're standing together. While you're out, get an alert when someone in your crew heads out too.
 
 WATCHING FROM HOME
-Send family and friends a link to watch your run on a web map. No app or account needed. Anyone with a group's invite code can watch its members live.
+Send family and friends a link to watch your run on a web map. No app or account needed.
 
 YOU'RE IN CONTROL
 - "Who can see me": your crew, people nearby as a dot with no name, or nobody.

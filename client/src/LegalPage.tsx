@@ -4,7 +4,7 @@ interface Props {
   kind: LegalPageKind
 }
 
-const lastUpdated = '4 Dec 2026'
+const lastUpdated = '5 Dec 2026'
 const contactEmail = 'dotwatchr@skelstar.io'
 
 export default function LegalPage({ kind }: Props) {
@@ -77,7 +77,7 @@ const privacyPage = {
         'Your crew: by default your crew sees you by name, wherever you are, while you are out. You can turn this off in "Who can see me".',
         'Groups: everyone in a group you have joined sees you by name, wherever you are, while you are out. Leaving the group stops this. Anyone with a group\'s invite code can join it, and a group that its creator has opened to people nearby can be joined by anyone close to its join location, so the members may be people you do not know.',
         'People outside your crew and groups: they cannot see you unless you allow it. If you do, they see you only as an anonymous dot, only while they are out themselves and within 5 km of you, and by default not until you are 300 m from where your run began. You can turn off every setting so that nobody sees you.',
-        'Watching on the web: anyone with a group\'s or session\'s invite code can watch its members\' live positions on the web without an account, and can turn on a trail showing each person\'s last 30 minutes. They cannot see anything after the group or session has ended. Anyone you give a watch link to can see your run on the web until the run ends.',
+        'Watching on the web: anyone with a group\'s or session\'s invite code can watch, on the web and without an account, the live positions of members who are tracking in that session (not people out on Go), and can turn on a trail showing each person\'s last 30 minutes. They cannot see anything after the group or session has ended. Anyone you give a watch link to can see your run on the web until the run ends.',
         '"Find new crew": while you have it on, people within about 50 m who also have it on can see that you are nearby, by name, so you can add each other as crew.',
         'Groups near you: to show you groups and runs you can join, the app sends your location to the server. If you let people nearby join a group you created, its join location is shown on the map to people near it.',
         'Battery level is visible to the same people who can see your location. A route added to a session can be downloaded by anyone with that session\'s invite code. A route added to a run started with Go is visible to you, your crew, your groups, and anyone with a watch link, and is deleted when the run ends.',
@@ -132,7 +132,7 @@ const supportPage = {
     {
       heading: 'Who can see me?',
       paragraphs: [
-        'While you are out, your crew and everyone in your groups see you by name. Nobody else sees you unless you allow it. Tap "Who can see me" before or during a run to change this. Anyone with a group\'s invite code can also watch its members live on the web. The Privacy Policy has the full details.',
+        'While you are out, your crew and everyone in your groups see you by name. Nobody else sees you unless you allow it. Tap "Who can see me" before or during a run to change this. You can also send someone a link to watch your run on the web. The Privacy Policy has the full details.',
       ],
     },
     {
