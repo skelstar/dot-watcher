@@ -1,5 +1,8 @@
 package nz.skelstar.dotwatcher.ui.groups
 
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.Group
@@ -101,6 +104,7 @@ fun GroupSign(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.accent)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .padding(bottom = 6.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(6.dp).background(ink))
@@ -168,6 +172,7 @@ fun GroupTile(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.accent)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (only != null) "Open the group's settings" else "Open the list of your groups",

@@ -88,6 +88,7 @@ struct CrewTile: View {
                 .foregroundStyle(colors.altFg)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(Self.tileBackground(colors))
+                .signEdge(colors.edge(for: .small))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -131,9 +132,9 @@ struct CrewTile: View {
                 }
             }
             Spacer(minLength: 0)
+            // The same colour as the words, like the other tiles' arrows.
             Image(systemName: "chevron.right")
                 .font(.system(size: 13, weight: .semibold))
-                .opacity(0.55)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)

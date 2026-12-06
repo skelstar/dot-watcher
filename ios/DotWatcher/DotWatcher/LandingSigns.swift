@@ -295,7 +295,8 @@ struct SignTile: View {
             }
             .foregroundStyle(colors.altFg)
             .background(colors.altBg)
-            .overlay(Rectangle().strokeBorder(colors.altFg, lineWidth: signFrameWidth))
+            // The frame only when the tile is too close to the screen to stand out, like the other tiles' edges.
+            .signEdge(colors.edge(for: .alt), width: signFrameWidth)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -382,6 +383,8 @@ struct HoldSignButton: View {
             .contentShape(Rectangle())
             .holdToComplete(progress: $progress, onComplete: onComplete)
         }
+        // On a light Go sign, a 1pt edge in the bar's colour, so it still stands out from the screen.
+        .signEdge(SignColors.current.edge(for: .go))
         // Go sits low on the start screen, where iOS holds a still finger back while it checks for the swipe
         // home, so the fill started late unless the finger moved (the map's hold-to-stop pill had the same). While
         // Go is on screen our touches there come first; going home takes a second swipe.
@@ -455,6 +458,7 @@ struct BackToMapTile: View {
             }
             .foregroundStyle(colors.accentInk)
             .background(colors.accent)
+            .signEdge(colors.edge(for: .accent))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -640,6 +644,7 @@ struct EventSignButton: View {
                 .frame(maxWidth: .infinity, maxHeight: fillsTile ? .infinity : nil)
             }
             .background(colors.accent)
+            .signEdge(colors.edge(for: .accent))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -683,6 +688,7 @@ struct NearbyTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
             .background(colors.accent)
+            .signEdge(colors.edge(for: .accent))
             .foregroundStyle(colors.accentInk)
             .contentShape(Rectangle())
         }
@@ -765,5 +771,52 @@ struct JoinCodeSheet: View {
                 .foregroundStyle(.secondary)
         }
         .padding(32)
+    }
+}
+
+/// The kinds of tile that can have an edge, each set on its own by the palette.
+enum SignEdgeKind {
+    /// The Go sign; its edge is the bar's colour.
+    case go
+    /// The orange signs: groups, nearby runs, Back to the map.
+    case accent
+    /// Join and Create.
+    case alt
+    /// The small tiles, crew and status.
+    case small
+}
+
+/// The palette's choice of edge for each kind of tile: true always, false never, nil to decide by contrast.
+struct SignBorders: Equatable {
+    var go: Bool? = nil
+    var accent: Bool? = nil
+    var alt: Bool? = nil
+    var small: Bool? = nil
+}
+
+extension SignColors {
+    /// The colour for a kind of tile's edge, or nil for none. The palette can say always or never; otherwise the tile
+    /// gets one when it is too close to the screen to stand out (under the 3:1 that buttons need).
+    func edge(for kind: SignEdgeKind) -> Color? {
+        let (background, ink, setting): (Color, Color, Bool?) = switch kind {
+        case .go: (goBg, goBar, borders.go)
+        case .accent: (accent, accentInk, borders.accent)
+        case .alt: (altBg, altFg, borders.alt)
+        case .small: (altBg, altFg, borders.small)
+        }
+        if let setting { return setting ? ink : nil }
+        return Color.contrastRatio(background, screen ?? .white) < 3 ? ink : nil
+    }
+}
+
+extension View {
+    /// An edge just inside the tile, in `color` (1pt unless `width` says otherwise); nothing when nil. See
+    /// `SignColors.edge(for:)`.
+    func signEdge(_ color: Color?, width: CGFloat = 1) -> some View {
+        overlay {
+            if let color {
+                Rectangle().strokeBorder(color, lineWidth: width).allowsHitTesting(false)
+            }
+        }
     }
 }

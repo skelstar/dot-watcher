@@ -34,6 +34,24 @@
   .tok .cs { grid-column: 2 / -1; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
   .tok .cs[hidden] { display: none; }
   .tok .cs input { flex: 1; min-width: 0; margin: 0; accent-color: var(--ink); }
+  .tok .cs .cs-with { flex: none; max-width: 40%; }
+  .tok .cs .cs-reset { flex: none; font-size: 12px; padding: 3px 10px; }
+  .tok .cs .cs-reset:disabled { opacity: .4; cursor: default; }
+  /* Borders: one of each kind of tile on the screen colour; clicking one turns its border on or off. */
+  .bd-strip { display: flex; gap: 12px; padding: 14px; background: var(--screen); border: 1px solid var(--line); border-radius: 8px; }
+  .bd-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .bd-item.bd-sq { flex: 0 0 70px; }
+  .bd-tile { all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 100%; height: 70px; display: flex; align-items: flex-end; padding: 8px 10px; font: 18px/1 "Space Mono", ui-monospace, Menlo, monospace; outline-offset: -1px; }
+  .bd-tile:focus-visible { box-shadow: 0 0 0 3px var(--ink); }
+  .bd-bar { position: absolute; left: 0; right: 0; top: 0; }
+  .bd-tile[data-k=go] { background: var(--go-bg); color: var(--go-fg); outline: 1px solid var(--go-edge, transparent); }
+  .bd-tile[data-k=go] .bd-bar { height: 10px; background: var(--go-bar); }
+  .bd-tile[data-k=accent] { background: var(--accent); color: var(--accent-ink); outline: 1px solid var(--accent-edge, transparent); }
+  .bd-tile[data-k=accent] .bd-bar { height: 6px; background: var(--accent-ink); }
+  .bd-tile[data-k=alt] { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); }
+  .bd-tile[data-k=alt]:focus-visible { box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent), 0 0 0 3px var(--ink); }
+  .bd-tile[data-k=small] { background: color-mix(in srgb, var(--alt-fg) 8%, var(--alt-bg)); color: var(--alt-fg); justify-content: center; align-items: center; outline: 1px solid var(--small-edge, transparent); }
+  .bd-cap { font-size: 12px; color: var(--muted); }
   .tok[hidden], #derive-opts[hidden], .btn[hidden] { display: none; }
   .tok input[type=color] { width: 40px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
   .tok label { font-size: 14px; line-height: 1.25; }
@@ -65,6 +83,12 @@
   .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: calc((100cqw - 40px) / 6); gap: 8px; }
   .tile { position: relative; overflow: hidden; display: flex; min-width: 0; font-family: "Space Mono", ui-monospace, Menlo, monospace; --small: color-mix(in srgb, var(--alt-fg) 8%, var(--alt-bg)); }
   .tile svg { display: block; flex: none; }
+  /* Pressed: the tile's text colour laid over it at 8%, so a light tile darkens and a dark one lightens. The Go
+     sign instead fills with it from the left over 0.9 s, as it does while held in the apps. */
+  .tile:not(.wm)::after { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0; pointer-events: none; }
+  .tile.pressed:not(.go)::after { opacity: .08; }
+  .go::after { opacity: .28; transform-origin: left; transform: scaleX(0); }
+  .go.pressed::after { transform: scaleX(1); transition: transform .9s linear; }
   .wm { flex-direction: column; justify-content: center; font-family: "Red Hat Text", system-ui, sans-serif; color: #000; }
   .wm .w { font: 700 27px/1 "Red Hat Text", system-ui, sans-serif; letter-spacing: -.5px; display: flex; align-items: center; white-space: nowrap; }
   .adot { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--accent); color: var(--dot-ink, var(--accent-ink)); font: 700 11px/1 "Red Hat Text", system-ui, sans-serif; letter-spacing: 0; }
@@ -79,20 +103,24 @@
   .faces i:first-child { margin-left: 0; }
   .faces i.more { background: var(--alt-fg); color: var(--alt-bg); }
   .crewt b { flex: 1; font-weight: 400; font-size: 15px; white-space: nowrap; }
-  .crewt .chev { color: #8a8a8e; }
+  .crewt .chev { color: var(--alt-fg); }
   .sgn { background: var(--accent); color: var(--accent-ink); align-items: center; gap: 10px; padding: 0 10px 0 12px; }
   .sgn .txt { flex: 1; min-width: 0; display: grid; }
   .sgn em { font-style: normal; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
   .sgn b { font-weight: 400; font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sgn .odot { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent-ink); color: var(--org-ink, var(--alt-bg)); font: 700 7px/1 "Red Hat Text", system-ui, sans-serif; flex: none; }
   .go { background: var(--go-bg); color: var(--go-fg); flex-direction: column; }
+  /* A tile too close to the screen colour (under 3:1) gets a 1px edge, as the apps draw it (phoneVars sets the colours). */
+  .go { outline: 1px solid var(--go-edge, transparent); outline-offset: -1px; }
+  .sgn { outline: 1px solid var(--accent-edge, transparent); outline-offset: -1px; }
+  .small, .crewt { outline: 1px solid var(--small-edge, transparent); outline-offset: -1px; }
   .go .bar { height: 12px; background: var(--go-bar); flex: none; }
   .go .body { flex: 1; display: flex; align-items: flex-end; gap: 10px; padding: 10px 14px 14px 18px; }
   .go .txt { flex: 1; }
   .go b { display: block; font-weight: 400; font-size: 44px; line-height: 1; }
   .go span { display: block; font-size: 12px; margin-top: 6px; }
   .go .gb { position: absolute; top: 22px; right: 12px; display: flex; gap: 4px; align-items: center; color: var(--go-badge, var(--go-fg)); font: 700 13px/1 "Red Hat Text", system-ui, sans-serif; }
-  .alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-fg); flex-direction: column; justify-content: space-between; padding: 10px 12px 12px 14px; }
+  .alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); flex-direction: column; justify-content: space-between; padding: 10px 12px 12px 14px; }
   .alt svg { align-self: flex-end; }
   .alt b { display: block; font-weight: 400; font-size: 26px; line-height: 1; }
   .alt span { display: block; font-size: 11px; margin-top: 6px; white-space: nowrap; }
@@ -235,6 +263,17 @@
         <p class="hint" id="linked-hint" style="margin:4px 0 8px"></p>
       </div>
 
+      <div class="panel" id="borders">
+        <h3>Borders</h3>
+        <p class="hint" style="margin:0 0 10px">Click a tile to turn its border on or off. Each starts with a border only if it's too close to the screen colour to stand out.</p>
+        <div class="bd-strip">
+          <div class="bd-item"><button type="button" class="bd-tile" data-k="go" aria-label="Go border"><i class="bd-bar"></i>go</button><span class="bd-cap"></span></div>
+          <div class="bd-item"><button type="button" class="bd-tile" data-k="accent" aria-label="Group and nearby signs border"><i class="bd-bar"></i>group</button><span class="bd-cap"></span></div>
+          <div class="bd-item"><button type="button" class="bd-tile" data-k="alt" aria-label="Join and Create border">join</button><span class="bd-cap"></span></div>
+          <div class="bd-item bd-sq"><button type="button" class="bd-tile" data-k="small" aria-label="Small tiles, crew and status border">?</button><span class="bd-cap"></span></div>
+        </div>
+      </div>
+
       <div class="panel">
         <h3>Actions</h3>
         <div id="derive-opts">
@@ -258,19 +297,27 @@
       </div>
 
       <div class="panel">
-        <h3>Copy palette JSON</h3>
+        <h3>Copy, export or import</h3>
         <div class="fmt" id="fmt">
           <button class="btn" data-f="config" aria-pressed="true">Config</button>
           <button class="btn" data-f="api" aria-pressed="false">API body</button>
         </div>
         <pre id="out"></pre>
         <p class="hint" id="fmt-hint"></p>
-        <div class="row" style="margin-top:8px"><button class="btn" id="copy">Copy</button></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" id="copy">Copy</button>
+          <button class="btn" id="export-file">Export file</button>
+          <button class="btn" id="import-file">Import file</button>
+          <input type="file" id="import-input" accept=".json,application/json,text/plain" hidden>
+        </div>
+        <p class="hint" id="io-msg" role="status"></p>
       </div>
     </div>
 
     <div class="sticky">
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <!-- One arrow, for the crew tile (the apps draw a single chevron there). -->
+        <symbol id="i-chev1" viewBox="0 0 24 24"><path d="M9 4l7 8-7 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-chev" viewBox="0 0 24 24"><path d="M5 4l6 8-6 8M12 4l6 8-6 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="i-in" viewBox="0 0 24 24"><path d="M3 12h12M10 7l5 5-5 5M15 3h5v18h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
@@ -288,7 +335,7 @@
             <div class="tile small" style="grid-area:2/4;font-size:24px">?</div>
             <div class="tile small" style="grid-area:2/5"><span class="adot">SK</span></div>
             <div class="tile small" style="grid-area:2/6"><svg width="24" height="24"><use href="#i-gear"/></svg></div>
-            <div class="tile crewt" style="grid-area:3/1/4/7"><div class="faces"><i style="background:#2e7d32">PP</i><i style="background:#e91e8c">AD</i><i style="background:#6d4c41">CM</i><i class="more">+2</i></div><b>Your crew</b><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+            <div class="tile crewt" style="grid-area:3/1/4/7"><div class="faces"><i style="background:#2e7d32">PP</i><i style="background:#e91e8c">AD</i><i style="background:#6d4c41">CM</i><i class="more">+2</i></div><b>Your crew</b><svg class="chev" width="16" height="16"><use href="#i-chev1"/></svg></div>
             <div class="tile sgn" style="grid-area:4/1/5/7"><svg width="24" height="24"><use href="#i-grp"/></svg><div class="txt"><em>Your group · 3 out</em><b>trail crew</b></div><svg width="22" height="22"><use href="#i-chev"/></svg></div>
             <div class="tile go" style="grid-area:5/1/8/7"><div class="bar"></div><span class="gb"><svg width="16" height="16"><use href="#i-grp"/></svg>2</span><div class="body"><div class="txt"><b>go</b><span>Hold to start</span></div><svg width="34" height="34"><use href="#i-chev"/></svg></div></div>
             <div class="tile sgn" style="grid-area:8/1/9/7"><div class="txt"><em>Near you · 1.2 km</em><b>sunday long run</b></div><span class="odot">AD</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
@@ -306,14 +353,14 @@
 (function () {
   // key, label, hint, css var, contrast partner (key) or null
   var TOKENS = [
-    ['goBg',     'Go background',     'Solid fill of the hero button',        '--go-bg',     null],
+    ['goBg',     'Go background',     'Solid fill of the hero button',        '--go-bg',     'screen'],
     ['goFg',     'Go text + arrow',   'On Go background',                     '--go-fg',     'goBg'],
-    ['goBar',    'Go top bar',        'Decorative, 12px strip',               '--go-bar',    null],
-    ['altBg',    'Invite / Create background', '',                            '--alt-bg',    null],
+    ['goBar',    'Go top bar',        'Decorative, 12px strip',               '--go-bar',    'goBg'],
+    ['altBg',    'Invite / Create background', '',                            '--alt-bg',    'screen'],
     ['altFg',    'Invite / Create text + frame', 'On alt background',         '--alt-fg',    'altBg'],
-    ['accent',   'Event background',  'Rogaine / event button',               '--accent',    null],
+    ['accent',   'Event background',  'Rogaine / event button',               '--accent',    'screen'],
     ['accentInk','Event text',        'On event background (older app versions also draw a bar along the top in it)', '--accent-ink','accent'],
-    ['screen',   'Screen background', 'Behind the buttons',                   '--screen',    null]
+    ['screen',   'Screen background', 'Behind the buttons',                   '--screen',    'goBg']
   ];
   var KEYS = TOKENS.map(function (t) { return t[0]; });
   var ORDER = ['goBg','goFg','goBar','altBg','altFg','accent','accentInk','screen'];
@@ -329,13 +376,25 @@
     accent: 'Also the Go top bar',
     altBg: 'Also Go text + arrow'
   };
-  var LINKED_PARTNER = { altBg: 'goBg', accentInk: 'accent' };   // contrast badges: background against its text, event text against its background
+  // Contrast badges and sliders: a background against its text (or the screen behind it), event text against its background.
+  var LINKED_PARTNER = { goBg: 'screen', altBg: 'goBg', accent: 'screen', accentInk: 'accent' };
+  // The short names the sliders say they compare with.
+  var SHORT = { goBg: 'Go background', goFg: 'Go text', goBar: 'Go top bar', altBg: 'Invite / Create background', altFg: 'Invite / Create text', accent: 'Event background', accentInk: 'Event text', screen: 'the screen' };
   function fitsLinks(p) {
     return Object.keys(LINKS).every(function (k) { return (p[k] || '').toLowerCase() === (p[LINKS[k]] || '').toLowerCase(); })
       && (p.screen || '').toLowerCase() === '#ffffff';
   }
   var state = Object.assign({}, DEFAULT);
   var locked = {};
+  // Per colour: what it was before its contrast slider was first moved (for Reset), and what the slider last set it to.
+  // Changed any other way (typed, picked, random, undo), the colour forgets both, so Reset can't undo something else.
+  var sliderFrom = {}, slid = {};
+  // Per kind of tile: true always a border, false never, null automatic (by contrast with the screen).
+  var BORDER_KINDS = ['go', 'accent', 'alt', 'small'];
+  var borders = { go: null, accent: null, alt: null, small: null };
+  // The phone variable each kind's edge is drawn from, and whether each one has a border right now (for clicks).
+  var EDGE_VAR_OF = { go: '--go-edge', accent: '--accent-edge', alt: '--alt-edge', small: '--small-edge' };
+  var bordersShown = {};
   var root = document.documentElement;
 
   // ---- colour maths
@@ -356,7 +415,7 @@
   var rows = {};
   TOKENS.forEach(function (t) {
     var row = document.createElement('div'); row.className = 'tok'; row.dataset.k = t[0];
-    row.innerHTML = '<input type="color" aria-label="' + t[1] + '"><label>' + t[1] + '<small>' + t[2] + '</small></label><input type="text" maxlength="7" spellcheck="false" aria-label="' + t[1] + ' hex"><span class="ratio none"></span><button class="lock" aria-pressed="false" title="Lock: keep this colour when using Random">🔓</button><label class="cs" hidden>Contrast<input type="range" min="1" max="21" step="0.1" list="contrast-ticks" aria-label="' + t[1] + ' contrast"></label>';
+    row.innerHTML = '<input type="color" aria-label="' + t[1] + '"><label>' + t[1] + '<small>' + t[2] + '</small></label><input type="text" maxlength="7" spellcheck="false" aria-label="' + t[1] + ' hex"><span class="ratio none"></span><button class="lock" aria-pressed="false" title="Lock: keep this colour when using Random">🔓</button><div class="cs" hidden><span class="cs-with">Contrast</span><input type="range" min="1" max="21" step="0.1" list="contrast-ticks" aria-label="' + t[1] + ' contrast"><button type="button" class="btn cs-reset" disabled title="Put this colour back to how it was before you moved the slider">Reset</button></div>';
     tokensEl.appendChild(row);
     var color = row.children[0], hex = row.children[2], lock = row.children[4];
     lock.addEventListener('click', function () {
@@ -377,6 +436,7 @@
       var partner = partnerOf(t);
       if (!base && partner) {
         checkpoint();   // one Undo step per drag
+        if (!(t[0] in sliderFrom)) sliderFrom[t[0]] = state[t[0]];   // what Reset goes back to
         base = { hex: state[t[0]], side: lum(state[t[0]]) >= lum(state[partner]) ? 1 : -1 };
       }
     }
@@ -388,8 +448,22 @@
       begin();
       var partner = partnerOf(t);
       if (!partner) return;
-      set(t[0], hexForRatio(base.hex, state[partner], base.side, Number(slider.value)));
+      slid[t[0]] = hexForRatio(base.hex, state[partner], base.side, Number(slider.value));
+      set(t[0], slid[t[0]]);
       slider.max = maxRatio(state[partner], base.side).toFixed(1);
+    });
+  });
+
+  // Reset: back to the colour from before the slider was first moved.
+  KEYS.forEach(function (k) {
+    rows[k].reset = rows[k].row.querySelector('.cs-reset');
+    rows[k].with = rows[k].row.querySelector('.cs-with');
+    rows[k].reset.addEventListener('click', function () {
+      if (!(k in sliderFrom)) return;
+      checkpoint();
+      var v = sliderFrom[k];
+      delete sliderFrom[k]; delete slid[k];
+      set(k, v);
     });
   });
 
@@ -500,9 +574,13 @@
         }
         sl.disabled = rows[k].color.disabled;
         rows[k].cs.hidden = false;
+        if (rows[k].with) rows[k].with.textContent = 'Contrast with ' + SHORT[partner];
+        if (k in sliderFrom && state[k] !== slid[k]) { delete sliderFrom[k]; delete slid[k]; }
+        if (rows[k].reset) rows[k].reset.disabled = !(k in sliderFrom) || sl.disabled;
       } else { r.className = 'ratio none'; rows[k].cs.hidden = true; }
     });
     var pv = phoneVars(state); Object.keys(pv).forEach(function (k) { root.style.setProperty(k, pv[k]); });
+    renderBorders(pv);
     writeHash(); writeOut(); updateCoolorsLink(); if (undoBtns) updateUndo();
   }
 
@@ -514,8 +592,30 @@
   }
   // Colours the apps pick by contrast: initials on the accent (account and wordmark dots) and the Go tile's group
   // count are white where white stands out by 3:1, else the palette's own ink (SmallTiles.kt accentDotInk, SignButton.kt).
+  // The small tiles' colour: 8% of the text colour over the background, as the apps mix it.
+  function smallBg(p) {
+    var a = hexToRgb(p.altBg), f = hexToRgb(p.altFg);
+    return '#' + a.map(function (v, i) { return ('0' + Math.round((v * .92 + f[i] * .08) * 255).toString(16)).slice(-2); }).join('');
+  }
+  // A tile's edge colour when it is too close to the screen to stand out (under 3:1), else none.
+  function edge(bg, ink, screen, choice) {
+    if (choice === true) return ink;
+    if (choice === false) return 'transparent';
+    return ratio(bg, screen) < 3 ? ink : 'transparent';
+  }
+  // A palette's choice for a kind of tile (true, false or null): the editor's own, or a saved palette's goBorder etc.
+  function borderChoice(p, k) {
+    if (p === state) return borders[k];
+    var v = p[k + 'Border'];
+    return typeof v === 'boolean' ? v : null;
+  }
   function phoneVars(p) {
+    var screen = valid(p.screen || '') ? p.screen : '#ffffff';
     return {
+      '--go-edge': edge(p.goBg, valid(p.goBar || '') ? p.goBar : p.goFg, screen, borderChoice(p, 'go')),
+      '--accent-edge': edge(p.accent, p.accentInk, screen, borderChoice(p, 'accent')),
+      '--alt-edge': edge(p.altBg, p.altFg, screen, borderChoice(p, 'alt')),
+      '--small-edge': valid(p.altFg || '') ? edge(smallBg(p), p.altFg, screen, borderChoice(p, 'small')) : 'transparent',
       '--org-ink': orgInk(p),
       '--dot-ink': ratio('#ffffff', p.accent) >= 3 ? '#ffffff' : p.accentInk,
       '--go-badge': ratio('#ffffff', p.goBg) >= 3 ? '#ffffff' : p.goFg
@@ -543,7 +643,7 @@
     // The Palette section for server/appsettings.json (PaletteProvider reads these keys).
     var label = document.getElementById('palette-label').value.trim();
     var name = document.getElementById('palette-name').value.trim();
-    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).join(',\n') + '\n}';
+    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).concat(BORDER_KINDS.filter(function (k) { return borders[k] !== null; }).map(function (k) { return '  "' + kt(k) + 'Border": ' + borders[k]; })).join(',\n') + '\n}';
     if (fmt === 'api') out = JSON.stringify(paletteBody(), null, 2);
     document.getElementById('out').textContent = out;
     document.getElementById('fmt-hint').textContent = fmt === 'api'
@@ -932,6 +1032,7 @@
     if (n) b.name = n;
     if (l) b.label = l;
     ORDER.forEach(function (k) { b[k] = state[k].toLowerCase(); });
+    BORDER_KINDS.forEach(function (k) { if (borders[k] !== null) b[k + 'Border'] = borders[k]; });
     return b;
   }
 
@@ -1068,6 +1169,9 @@
   function phoneEl() { return document.querySelector('.phone'); }
   function brandEl() { return phoneEl().querySelector('.brand small'); }
 
+  // The phone colours worked out from a palette, set on the phone itself while a saved palette is being viewed.
+  var EDGE_VARS = ['--org-ink', '--dot-ink', '--go-badge', '--go-edge', '--accent-edge', '--alt-edge', '--small-edge'];
+
   function viewEntry(entry, version) {
     if (viewing === entry.id) { stopViewing(); renderLibrary(); return; }
     var p = entry.palette, phone = phoneEl();
@@ -1077,7 +1181,7 @@
       else phone.style.removeProperty(t[3]);
     });
     var pv = ['altBg', 'accent', 'accentInk', 'goBg', 'goFg'].every(function (k) { return valid(p[k] || ''); }) ? phoneVars(p) : {};
-    ['--org-ink', '--dot-ink', '--go-badge'].forEach(function (k) {
+    EDGE_VARS.forEach(function (k) {
       if (pv[k]) phone.style.setProperty(k, pv[k]); else phone.style.removeProperty(k);
     });
     brandEl().textContent = 'v' + (version ? version + '.0' : '1.5.0') + ' · ' + (p.name || 'unnamed');
@@ -1095,7 +1199,7 @@
     viewing = null;
     var phone = phoneEl();
     TOKENS.forEach(function (t) { phone.style.removeProperty(t[3]); });
-    ['--org-ink', '--dot-ink', '--go-badge'].forEach(function (k) { phone.style.removeProperty(k); });
+    EDGE_VARS.forEach(function (k) { phone.style.removeProperty(k); });
     if (brandDefault !== null) brandEl().textContent = brandDefault;
     document.getElementById('view-bar').hidden = true;
   }
@@ -1110,6 +1214,7 @@
     deriveGoFgEl.checked = false;
     deriveGoBarEl.checked = false;
     ORDER.forEach(function (k) { if (valid(p[k] || '')) state[k] = p[k].toLowerCase(); });
+    BORDER_KINDS.forEach(function (k) { borders[k] = typeof p[k + 'Border'] === 'boolean' ? p[k + 'Border'] : null; });
     adoptLinking();
     nameEl.value = p.name || '';
     labelEl.value = p.label || '';
@@ -1229,6 +1334,95 @@
   readHash();
   adoptLinking();
   render();
+
+  // The Borders panel: each tile shows whether it has a border right now, and clicking it sets the opposite. Until
+  // clicked, it follows the 3:1 rule.
+  function renderBorders(pv) {
+    BORDER_KINDS.forEach(function (k) {
+      var tile = document.querySelector('.bd-tile[data-k="' + k + '"]');
+      if (!tile) return;
+      var item = tile.parentNode, on = pv[EDGE_VAR_OF[k]] !== 'transparent';
+      bordersShown[k] = on;
+      tile.setAttribute('aria-pressed', on);
+      item.querySelector('.bd-cap').textContent = on ? 'Border' : 'No border';
+    });
+  }
+  BORDER_KINDS.forEach(function (k) {
+    var tile = document.querySelector('.bd-tile[data-k="' + k + '"]');
+    tile.addEventListener('click', function () { borders[k] = !bordersShown[k]; render(); });
+  });
+  render();
+
+  // ---- Export and import a palette as a file. The file is the API body (what the library saves), so it carries the
+  // name, label and border choices. Import also takes the Config format above, with or without its "Palette": wrapper.
+  var ioMsg = document.getElementById('io-msg');
+  function sayIo(msg, bad) { ioMsg.textContent = msg; ioMsg.style.color = bad ? '#c0392b' : ''; }
+
+  document.getElementById('export-file').addEventListener('click', function () {
+    var body = paletteBody();
+    var file = (body.name || 'palette').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'palette';
+    var url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2) + '\n'], { type: 'application/json' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = file + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    sayIo('Exported ' + file + '.json.');
+  });
+
+  var importInput = document.getElementById('import-input');
+  document.getElementById('import-file').addEventListener('click', function () { importInput.value = ''; importInput.click(); });
+  importInput.addEventListener('change', function () {
+    var f = importInput.files && importInput.files[0];
+    if (!f) return;
+    f.text().then(importPalette, function () { sayIo('Could not read that file.', true); });
+  });
+
+  // Reads a palette from text and loads it into the editor. Keys may be camelCase or PascalCase.
+  function importPalette(text) {
+    var raw;
+    try {
+      var t = text.trim();
+      raw = JSON.parse(/^"Palette"\s*:/.test(t) ? '{' + t + '}' : t);
+    } catch (e) { sayIo('That file is not valid JSON.', true); return; }
+    if (raw && typeof raw === 'object' && raw.Palette && typeof raw.Palette === 'object') raw = raw.Palette;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { sayIo('That file does not hold a palette.', true); return; }
+    var p = {};
+    Object.keys(raw).forEach(function (k) { p[k.charAt(0).toLowerCase() + k.slice(1)] = raw[k]; });
+    if (p.version !== undefined && p.version !== 1) { sayIo('That palette is version ' + p.version + '; this editor reads version 1.', true); return; }
+    var missing = ORDER.filter(function (k) { return !valid(String(p[k] || '')); });
+    if (missing.length) { sayIo('That palette is missing or has a bad colour for: ' + missing.join(', ') + '.', true); return; }
+
+    checkpoint();
+    stopViewing();
+    // Keep the imported colours exactly: the "derived" boxes would recompute some of them on the next render.
+    deriveEl.checked = false;
+    deriveGoFgEl.checked = false;
+    deriveGoBarEl.checked = false;
+    ORDER.forEach(function (k) { state[k] = String(p[k]).toLowerCase(); });
+    BORDER_KINDS.forEach(function (k) { borders[k] = typeof p[k + 'Border'] === 'boolean' ? p[k + 'Border'] : null; });
+    adoptLinking();
+    nameEl.value = typeof p.name === 'string' ? p.name : '';
+    labelEl.value = typeof p.label === 'string' ? p.label : '';
+    // An imported palette is new to the library until it is saved.
+    editing = null;
+    render();
+    renderLibrary();
+    updateSaveUi();
+    sayIo('Imported "' + (nameEl.value || 'unnamed') + '". Undo puts the previous colours back.');
+  }
+
+  // Touching a tile in the phone shows how it looks while pressed (see .tile.pressed above).
+  (function () {
+    var held = null;
+    function release() { if (held) { held.classList.remove('pressed'); held = null; } }
+    document.querySelector('.screen').addEventListener('pointerdown', function (e) {
+      var t = e.target.closest('.tile');
+      if (!t || t.classList.contains('wm')) return;
+      release(); held = t; t.classList.add('pressed');
+    });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (ev) { window.addEventListener(ev, release); });
+    document.querySelector('.screen').addEventListener('pointerleave', release);
+  })();
 })();
 </script>
 </body>

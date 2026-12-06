@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -78,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import nz.skelstar.dotwatcher.ui.casual.holdToComplete
 import nz.skelstar.dotwatcher.ui.map.initialsFor
 import nz.skelstar.dotwatcher.ui.start.FirstThatFits
+import nz.skelstar.dotwatcher.ui.start.smallTileBg
 import nz.skelstar.dotwatcher.ui.theme.SignColors
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
@@ -109,7 +109,8 @@ fun SignTile(
     val frame = modifier
         .fillMaxWidth()
         .background(colors.altBg)
-        .border(FrameWidth, colors.altFg, RectangleShape)
+        // The frame only when the tile is too close to the screen to stand out, like the other tiles' edges.
+        .signEdge(colors.edgeFor(SignEdgeKind.Alt), FrameWidth)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     if (size == SignTileSize.IconOnly) {
         Box(frame.semantics { contentDescription = "$title. $spokenSubtitle" }, contentAlignment = Alignment.Center) {
@@ -187,6 +188,8 @@ fun HoldSignButton(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.goBg)
+            // On a light Go sign, a 1dp edge in the bar's colour, so it still stands out from the screen.
+            .signEdge(colors.edgeFor(SignEdgeKind.Go))
             .drawBehind {
                 drawRect(colors.goFg.copy(alpha = 0.28f), size = Size(size.width * progress.value, size.height))
             }
@@ -282,6 +285,7 @@ fun NearbyTile(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.accent)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .clickable(role = Role.Button, onClick = onClick)
             .openState(isOpen)
             .semantics { contentDescription = spokenLabel },
@@ -347,6 +351,7 @@ fun EventSignButton(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.accent)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .clickable(role = Role.Button, onClick = onClick)
             // The sign can step down and leave lines out, so TalkBack always reads the whole of it from here.
             .semantics { contentDescription = "$eyebrow. $title. $subtitle" },
@@ -400,6 +405,27 @@ private fun OrganiserDot(name: String, colors: SignColors) {
         )
     }
 }
+
+/** The kinds of tile that can have an edge, each set on its own by the palette (see [SignBorders]). */
+internal enum class SignEdgeKind { Go, Accent, Alt, Small }
+
+/**
+ * The colour for a kind of tile's edge, or null for none. The palette can say always or never; otherwise the tile gets
+ * one when it is too close to the screen to stand out (under the 3:1 that buttons need).
+ */
+internal fun SignColors.edgeFor(kind: SignEdgeKind): Color? {
+    val (background, ink, setting) = when (kind) {
+        SignEdgeKind.Go -> Triple(goBg, goBar, borders.go)
+        SignEdgeKind.Accent -> Triple(accent, accentInk, borders.accent)
+        SignEdgeKind.Alt -> Triple(altBg, altFg, borders.alt)
+        SignEdgeKind.Small -> Triple(smallTileBg(), altFg, borders.small)
+    }
+    if (setting != null) return if (setting) ink else null
+    return if (contrastRatio(background, screen ?: Color.White) < 3f) ink else null
+}
+
+/** An edge round the tile in [color], [width] wide; nothing when null. See [SignColors.edgeFor]. */
+internal fun Modifier.signEdge(color: Color?, width: Dp = 1.dp): Modifier = if (color == null) this else border(width, color)
 
 /** WCAG contrast ratio between two colours, 1 to 21. */
 internal fun contrastRatio(a: Color, b: Color): Float {

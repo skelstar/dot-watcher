@@ -22,7 +22,13 @@ public record Palette(
     // returned to clients, and does not change what is served. Not the schema Version above.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
     // A display name for this palette, e.g. "Navy and orange". Like Label, only informational.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    // Whether each kind of tile gets an edge: true always, false never, null (left out) when it is too close to the
+    // screen colour to stand out. Go; the group and nearby signs; Join and Create; the small tiles, crew and status.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? GoBorder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AccentBorder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AltBorder = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SmallBorder = null
 );
 
 /// <summary>Server-driven settings returned with the user. A later setting is another property here.</summary>
@@ -91,7 +97,11 @@ public sealed partial class PaletteProvider
             section["AccentInk"] ?? "",
             section["Screen"] ?? "",
             section["Label"],
-            section["Name"]);
+            section["Name"],
+            section.GetValue<bool?>("GoBorder"),
+            section.GetValue<bool?>("AccentBorder"),
+            section.GetValue<bool?>("AltBorder"),
+            section.GetValue<bool?>("SmallBorder"));
 
         var problem = Validate(candidate);
         if (problem is null)

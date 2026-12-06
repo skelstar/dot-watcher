@@ -1,5 +1,8 @@
 package nz.skelstar.dotwatcher.ui.start
 
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +60,7 @@ fun BackToMapTile(isSmall: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(colors.accent)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "You're out. Back to the map. Tracking carries on while you're here" },
     ) {

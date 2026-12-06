@@ -1,5 +1,8 @@
 package nz.skelstar.dotwatcher.ui.start
 
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +66,7 @@ fun IconTile(
     val tile = Modifier
         .fillMaxWidth()
         .background(colors.smallTileBg())
+        .signEdge(colors.edgeFor(SignEdgeKind.Small))
         .clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }
     if (large) {

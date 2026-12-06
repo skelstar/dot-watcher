@@ -117,6 +117,7 @@ struct GroupSign: View {
         .padding(.bottom, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(colors.accent)
+        .signEdge(colors.edge(for: .accent))
         .foregroundStyle(colors.accentInk)
     }
 
@@ -170,6 +171,7 @@ struct GroupTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
             .background(colors.accent)
+            .signEdge(colors.edge(for: .accent))
             .foregroundStyle(colors.accentInk)
             .contentShape(Rectangle())
         }
