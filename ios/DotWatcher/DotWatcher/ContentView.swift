@@ -631,17 +631,15 @@ struct ContentView: View {
         span.w == 1 ? .iconOnly : span.w == 2 ? .small : .regular
     }
 
-    /// The group sign's look with no groups in it, for edit mode: the orange sign, its ink bar and a line saying when
-    /// it shows.
+    /// The group sign's look with no groups in it, for edit mode: the orange sign and a line saying when it shows.
     private var groupSignSample: some View {
         let colors = SignColors.current
         return VStack(alignment: .leading, spacing: 4) {
-            colors.accentInk.frame(height: 6)
             Text("YOUR GROUPS")
                 .font(SignFont.font(size: 11))
                 .tracking(1)
                 .padding(.horizontal, 16)
-                .padding(.top, 6)
+                .padding(.top, 10)
             Text("Shows here while you're in a group")
                 .font(SignFont.font(size: 12))
                 .padding(.horizontal, 16)

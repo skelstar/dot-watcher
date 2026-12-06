@@ -286,7 +286,6 @@ fun NearbyTile(
             .openState(isOpen)
             .semantics { contentDescription = spokenLabel },
     ) {
-        Box(Modifier.fillMaxWidth().height(BarHeight / 2).background(ink))
         val content = Modifier.fillMaxSize().clearAndSetSemantics { }
         if (isRow) {
             Row(
@@ -322,8 +321,9 @@ internal fun Modifier.openState(isOpen: Boolean?): Modifier =
     if (isOpen == null) this else semantics { stateDescription = if (isOpen) "Open" else "Closed" }
 
 /**
- * A public event happening near the runner, shown under Go in orange with ink text and a ink bar so it
- * stands out from both the navy Go and the cream signs. No frame: it would make the sign look inset. [eyebrow] is the small caps line above the title
+ * A public event happening near the runner, shown under Go in orange with ink text so it stands out from both
+ * the navy Go and the cream signs. No bar along the top (taken off on 6 December 2026, with the nearby and group tiles').
+ * No frame: it would make the sign look inset. [eyebrow] is the small caps line above the title
  * ("Happening near you . 2.3 km"). With an [organiser] (nearby runs) the line under the title is "Organised by"
  * and their dot; TalkBack still reads [subtitle], so the name is spoken in full. [nudging] gives the chevrons the Go
  * sign's "this way" nudge, for a tile that leads somewhere (a run to join); the placeholder stays still.
@@ -350,10 +350,8 @@ fun EventSignButton(
             .clickable(role = Role.Button, onClick = onClick)
             // The sign can step down and leave lines out, so TalkBack always reads the whole of it from here.
             .semantics { contentDescription = "$eyebrow. $title. $subtitle" },
-        // With the empty box at the end, this centres the sign under the bar.
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.fillMaxWidth().height(BarHeight).background(colors.accentInk))
         val sign = @Composable { withEyebrow: Boolean, withSubtitle: Boolean ->
             SignContent(
                 title = title,
@@ -376,7 +374,6 @@ fun EventSignButton(
             sign(true, false)
             sign(false, false)
         }
-        Box(Modifier)
     }
 }
 
