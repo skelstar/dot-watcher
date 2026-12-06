@@ -107,7 +107,7 @@ struct GroupSign: View {
                 Button { onOpen(group) } label: {
                     row(group, ink: colors.accentInk)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.signTile(SignColors.current.accentInk))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(group.sessionName). \(groupSignLine(group: group))")
                 .accessibilityHint("Opens the group's settings")
@@ -175,7 +175,7 @@ struct GroupTile: View {
             .foregroundStyle(colors.accentInk)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.signTile(SignColors.current.accentInk))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isOne ? "Group. \(title)" : "You're in \(title)")
         .accessibilityHint(isOne ? "Opens the group's settings" : "Opens the list of your groups")

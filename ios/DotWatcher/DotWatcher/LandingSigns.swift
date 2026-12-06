@@ -299,7 +299,7 @@ struct SignTile: View {
             .signEdge(colors.edge(for: .alt), width: signFrameWidth)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.signTile(SignColors.current.altFg))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title). \(spokenSubtitle)")
         .accessibilityAddTraits(.isButton)
@@ -461,7 +461,7 @@ struct BackToMapTile: View {
             .signEdge(colors.edge(for: .accent))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.signTile(SignColors.current.accentInk))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("You're out. Back to the map. Tracking carries on while you're here")
         .accessibilityAddTraits(.isButton)
@@ -647,7 +647,7 @@ struct EventSignButton: View {
             .signEdge(colors.edge(for: .accent))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.signTile(SignColors.current.accentInk))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(eyebrow). \(title). \(subtitle)")
         .accessibilityAddTraits(.isButton)
@@ -692,7 +692,7 @@ struct NearbyTile: View {
             .foregroundStyle(colors.accentInk)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.signTile(SignColors.current.accentInk))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel)
         .accessibilityValue(isOpen.map { $0 ? "Open" : "Closed" } ?? "")
@@ -819,4 +819,24 @@ extension View {
             }
         }
     }
+}
+
+/// Tiles' press feedback: the tile's text colour laid over it at 8% while pressed, so a light tile darkens and a dark one
+/// lightens. Replaces the plain style's fade. The Go sign has its own hold fill instead.
+struct SignTileButtonStyle: ButtonStyle {
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay {
+                if configuration.isPressed {
+                    ink.opacity(0.08).allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+extension ButtonStyle where Self == SignTileButtonStyle {
+    /// See `SignTileButtonStyle`.
+    static func signTile(_ ink: Color) -> SignTileButtonStyle { SignTileButtonStyle(ink: ink) }
 }

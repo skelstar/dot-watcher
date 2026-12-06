@@ -1,11 +1,11 @@
 package nz.skelstar.dotwatcher.ui.start
 
+import nz.skelstar.dotwatcher.ui.landing.signClickable
 import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
 import nz.skelstar.dotwatcher.ui.landing.edgeFor
 import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -67,7 +66,7 @@ fun IconTile(
         .fillMaxWidth()
         .background(colors.smallTileBg())
         .signEdge(colors.edgeFor(SignEdgeKind.Small))
-        .clickable(role = Role.Button, onClick = onClick)
+        .signClickable(colors.altFg, onClick = onClick)
         .semantics { contentDescription = label }
     if (large) {
         Column(tile.padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {

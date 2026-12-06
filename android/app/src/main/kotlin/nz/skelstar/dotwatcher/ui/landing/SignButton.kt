@@ -18,6 +18,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,7 +115,7 @@ fun SignTile(
         .background(colors.altBg)
         // The frame only when the tile is too close to the screen to stand out, like the other tiles' edges.
         .signEdge(colors.edgeFor(SignEdgeKind.Alt), FrameWidth)
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .signClickable(colors.altFg, enabled = enabled, onClick = onClick)
     if (size == SignTileSize.IconOnly) {
         Box(frame.semantics { contentDescription = "$title. $spokenSubtitle" }, contentAlignment = Alignment.Center) {
             SignGlyph(icon, colors.altFg, 22.dp)
@@ -286,7 +290,7 @@ fun NearbyTile(
             .fillMaxSize()
             .background(colors.accent)
             .signEdge(colors.edgeFor(SignEdgeKind.Accent))
-            .clickable(role = Role.Button, onClick = onClick)
+            .signClickable(colors.accentInk, onClick = onClick)
             .openState(isOpen)
             .semantics { contentDescription = spokenLabel },
     ) {
@@ -352,7 +356,7 @@ fun EventSignButton(
             .fillMaxWidth()
             .background(colors.accent)
             .signEdge(colors.edgeFor(SignEdgeKind.Accent))
-            .clickable(role = Role.Button, onClick = onClick)
+            .signClickable(colors.accentInk, onClick = onClick)
             // The sign can step down and leave lines out, so TalkBack always reads the whole of it from here.
             .semantics { contentDescription = "$eyebrow. $title. $subtitle" },
         // With the empty box at the end, this centres the sign under the bar.
@@ -426,6 +430,34 @@ internal fun SignColors.edgeFor(kind: SignEdgeKind): Color? {
 
 /** An edge round the tile in [color], [width] wide; nothing when null. See [SignColors.edgeFor]. */
 internal fun Modifier.signEdge(color: Color?, width: Dp = 1.dp): Modifier = if (color == null) this else border(width, color)
+
+/**
+ * [clickable] for a tile, with its press feedback: the tile's text colour ([ink]) laid over it at 8% while pressed, so a
+ * light tile darkens and a dark one lightens. The ripple stays. The Go sign has its own hold fill instead.
+ */
+@Composable
+internal fun Modifier.signClickable(
+    ink: Color,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed = source.collectIsPressedAsState()
+    return this
+        .drawWithContent {
+            drawContent()
+            if (pressed.value) drawRect(ink.copy(alpha = 0.08f))
+        }
+        .clickable(
+            interactionSource = source,
+            indication = LocalIndication.current,
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = Role.Button,
+            onClick = onClick,
+        )
+}
 
 /** WCAG contrast ratio between two colours, 1 to 21. */
 internal fun contrastRatio(a: Color, b: Color): Float {

@@ -1,5 +1,6 @@
 package nz.skelstar.dotwatcher.ui.groups
 
+import nz.skelstar.dotwatcher.ui.landing.signClickable
 import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
 import nz.skelstar.dotwatcher.ui.landing.edgeFor
 import nz.skelstar.dotwatcher.ui.landing.signEdge
@@ -130,7 +131,7 @@ fun GroupSign(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = "Open the group's settings") { onOpen(group) }
+                    .signClickable(ink, onClickLabel = "Open the group's settings") { onOpen(group) }
                     .padding(start = 16.dp, top = 6.dp, end = 14.dp, bottom = 6.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -173,8 +174,8 @@ fun GroupTile(
             .fillMaxSize()
             .background(colors.accent)
             .signEdge(colors.edgeFor(SignEdgeKind.Accent))
-            .clickable(
-                role = Role.Button,
+            .signClickable(
+                colors.accentInk,
                 onClickLabel = if (only != null) "Open the group's settings" else "Open the list of your groups",
             ) { if (only != null) onOpen(only) else onOpenList() }
             .semantics { contentDescription = if (only != null) "Group. $title" else "You're in $title" },

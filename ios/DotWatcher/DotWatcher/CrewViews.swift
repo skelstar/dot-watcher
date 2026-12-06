@@ -91,7 +91,7 @@ struct CrewTile: View {
                 .signEdge(colors.edge(for: .small))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.signTile(SignColors.current.altFg))
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: -2) {
                     if news > 0 { TileBadge(count: news, style: .accent) }

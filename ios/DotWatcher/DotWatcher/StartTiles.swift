@@ -129,7 +129,7 @@ struct IconTile<Icon: View>: View {
             .signEdge(colors.edge(for: .small))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.signTile(SignColors.current.altFg))
         .overlay(alignment: .topTrailing) {
             if badge > 0 { TileBadge(count: badge).offset(x: 7, y: -7) }
         }
