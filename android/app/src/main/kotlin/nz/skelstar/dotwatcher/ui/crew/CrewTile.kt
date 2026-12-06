@@ -1,8 +1,11 @@
 package nz.skelstar.dotwatcher.ui.crew
 
+import nz.skelstar.dotwatcher.ui.landing.signClickable
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +66,8 @@ fun CrewTile(state: CrewUiState, crewOut: Int?, span: TileSpan, onClick: () -> U
         val tile = Modifier
             .fillMaxWidth()
             .background(colors.smallTileBg())
-            .clickable(onClickLabel = "Open your crew", role = Role.Button, onClick = onClick)
+            .signEdge(colors.edgeFor(SignEdgeKind.Small))
+            .signClickable(colors.altFg, onClickLabel = "Open your crew", onClick = onClick)
             .semantics { contentDescription = label }
         if (span.h == 1) CrewRow(state, notes, colors, tile) else CrewBlock(state, crewOut, span.w >= 4, colors, tile)
         if (news > 0 || out > 0) {
@@ -109,7 +112,8 @@ private fun CrewRow(state: CrewUiState, notes: List<String>, colors: SignColors,
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = colors.altFg.copy(alpha = 0.55f),
+            // The same colour as the words, like the other tiles' arrows.
+            tint = colors.altFg,
         )
     }
 }

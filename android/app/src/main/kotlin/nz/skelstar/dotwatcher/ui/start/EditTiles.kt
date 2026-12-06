@@ -1,5 +1,8 @@
 package nz.skelstar.dotwatcher.ui.start
 
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -358,7 +361,7 @@ fun TileEditBar(editor: TileEditor) {
 fun GroupSignSample() {
     val colors = animatedSignColors()
     val text = TextStyle(fontFamily = SignFontFamily, color = colors.accentInk)
-    Column(Modifier.fillMaxWidth().background(colors.accent)) {
+    Column(Modifier.fillMaxWidth().background(colors.accent).signEdge(colors.edgeFor(SignEdgeKind.Accent))) {
         Text(
             "YOUR GROUPS",
             style = text.copy(fontSize = 11.sp, letterSpacing = 1.sp),

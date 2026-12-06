@@ -576,6 +576,7 @@ struct ContentView: View {
                     .foregroundStyle(SignColors.current.altFg)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(CrewTile.tileBackground(SignColors.current))
+                    .signEdge(SignColors.current.edge(for: .small))
             }
         case .group:
             if tile.span.w < 6 || tile.span.h == 1 {
@@ -646,6 +647,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(colors.accent)
+        .signEdge(colors.edge(for: .accent))
         .foregroundStyle(colors.accentInk)
     }
 

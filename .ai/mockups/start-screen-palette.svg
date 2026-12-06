@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<!-- DotWatcher start screen (iPhone, starting tile layout) for trying palettes.
+     Eight flat colours, one per palette role:
+  screen     #FFFFFF
+  goBg       #1F3350
+  goFg       #F2EFE4
+  goBar      #F2EFE5
+  altBg      #F6F1E4
+  altFg      #1F3351
+  accent     #F28C28
+  accentInk  #1F2A3D
+     goBar and altFg are one step off goFg and goBg, so each role is its own colour.
+     The Go sign has a 1px edge in goBar. -->
+<rect x="0.0" y="0.0" width="390.0" height="844.0" fill="#FFFFFF" />
+<text x="28.0" y="30.0" font-family="Space Mono, Consolas, monospace" font-size="15" font-weight="700" fill="#1F3351" text-anchor="start">1:29</text>
+<text x="16.0" y="98.0" font-family="Space Mono, Consolas, monospace" font-size="25" font-weight="700" fill="#1F3351" text-anchor="start">DotWatcher</text>
+<rect x="260.0" y="62.0" width="114.0" height="53.0" fill="#F6F1E4" rx="10"/>
+<circle cx="282.0" cy="88.5" r="8" fill="#F28C28"/>
+<text x="298.0" y="94.0" font-family="Space Mono, Consolas, monospace" font-size="13" font-weight="700" fill="#1F3351" text-anchor="start">ready</text>
+<rect x="138.0" y="123.0" width="53.0" height="53.0" fill="#F6F1E4" rx="10"/>
+<text x="164.5" y="155.5" font-family="Space Mono, Consolas, monospace" font-size="17" font-weight="700" fill="#1F3351" text-anchor="middle">★</text>
+<rect x="199.0" y="123.0" width="53.0" height="53.0" fill="#F6F1E4" rx="10"/>
+<text x="225.5" y="155.5" font-family="Space Mono, Consolas, monospace" font-size="17" font-weight="700" fill="#1F3351" text-anchor="middle">?</text>
+<rect x="260.0" y="123.0" width="53.0" height="53.0" fill="#F6F1E4" rx="10"/>
+<text x="286.5" y="155.5" font-family="Space Mono, Consolas, monospace" font-size="17" font-weight="700" fill="#1F3351" text-anchor="middle">SK</text>
+<rect x="321.0" y="123.0" width="53.0" height="53.0" fill="#F6F1E4" rx="10"/>
+<text x="347.5" y="155.5" font-family="Space Mono, Consolas, monospace" font-size="17" font-weight="700" fill="#1F3351" text-anchor="middle">⚙</text>
+<rect x="16.0" y="184.0" width="358.0" height="53.0" fill="#F6F1E4" rx="10"/>
+<circle cx="42.0" cy="210.5" r="15" fill="#1F3351"/>
+<text x="42.0" y="214.5" font-family="Space Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#F6F1E4" text-anchor="middle">MA</text>
+<circle cx="76.0" cy="210.5" r="15" fill="#1F3351"/>
+<text x="76.0" y="214.5" font-family="Space Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#F6F1E4" text-anchor="middle">KI</text>
+<circle cx="110.0" cy="210.5" r="15" fill="#1F3351"/>
+<text x="110.0" y="214.5" font-family="Space Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#F6F1E4" text-anchor="middle">TJ</text>
+<text x="148.0" y="217.0" font-family="Space Mono, Consolas, monospace" font-size="13" font-weight="400" fill="#1F3351" text-anchor="start">your crew · 2 out</text>
+<rect x="16.0" y="245.0" width="358.0" height="53.0" fill="#F28C28" />
+<rect x="16.0" y="245.0" width="358.0" height="6.0" fill="#1F2A3D" />
+<text x="30.0" y="269.0" font-family="Space Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#1F2A3D" text-anchor="start">GROUP</text>
+<text x="30.0" y="289.0" font-family="Space Mono, Consolas, monospace" font-size="17" font-weight="700" fill="#1F2A3D" text-anchor="start">Saturday long run</text>
+<text x="360.0" y="289.0" font-family="Space Mono, Consolas, monospace" font-size="12" font-weight="400" fill="#1F2A3D" text-anchor="end">Yours</text>
+<rect x="16.0" y="306.0" width="358.0" height="175.0" fill="#1F3350" />
+<rect x="16.0" y="306.0" width="358.0" height="18.0" fill="#F2EFE5" />
+<rect x="16.5" y="306.5" width="357.0" height="174.0" fill="none" stroke="#F2EFE5" stroke-width="1"/>
+<text x="34.0" y="429.0" font-family="Space Mono, Consolas, monospace" font-size="64" font-weight="700" fill="#F2EFE4" text-anchor="start">GO</text>
+<text x="36.0" y="459.0" font-family="Space Mono, Consolas, monospace" font-size="13" font-weight="400" fill="#F2EFE4" text-anchor="start">Hold to start a run</text>
+<path d="M308.0 381.5 l18 22 l-18 22" fill="none" stroke="#F2EFE4" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M330.0 381.5 l18 22 l-18 22" fill="none" stroke="#F2EFE4" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="16.0" y="489.0" width="358.0" height="53.0" fill="#F28C28" />
+<rect x="16.0" y="489.0" width="358.0" height="12.0" fill="#1F2A3D" />
+<text x="30.0" y="519.0" font-family="Space Mono, Consolas, monospace" font-size="10" font-weight="700" fill="#1F2A3D" text-anchor="start">NEARBY · 120 m</text>
+<text x="30.0" y="537.0" font-family="Space Mono, Consolas, monospace" font-size="15" font-weight="700" fill="#1F2A3D" text-anchor="start">Hill repeats</text>
+<rect x="16.0" y="550.0" width="175.0" height="114.0" fill="#F6F1E4" />
+<rect x="17.0" y="551.0" width="173.0" height="112.0" fill="none" stroke="#1F3351" stroke-width="2"/>
+<text x="30.0" y="624.0" font-family="Space Mono, Consolas, monospace" font-size="26" font-weight="700" fill="#1F3351" text-anchor="start">Join</text>
+<text x="30.0" y="646.0" font-family="Space Mono, Consolas, monospace" font-size="12" font-weight="400" fill="#1F3351" text-anchor="start">Got a code?</text>
+<path d="M151.0 586.0 h22 m-9 -9 l9 9 l-9 9" fill="none" stroke="#1F3351" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="199.0" y="550.0" width="175.0" height="114.0" fill="#F6F1E4" />
+<rect x="200.0" y="551.0" width="173.0" height="112.0" fill="none" stroke="#1F3351" stroke-width="2"/>
+<text x="213.0" y="624.0" font-family="Space Mono, Consolas, monospace" font-size="26" font-weight="700" fill="#1F3351" text-anchor="start">Create</text>
+<text x="213.0" y="646.0" font-family="Space Mono, Consolas, monospace" font-size="12" font-weight="400" fill="#1F3351" text-anchor="start">New group</text>
+<path d="M345.0 575.0 v22 M334.0 586.0 h22" fill="none" stroke="#1F3351" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

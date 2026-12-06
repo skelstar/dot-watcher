@@ -60,6 +60,17 @@ data class SignColors(
     val screen: Color? = null,
     /** The palette's display name from the server, shown beside the version as the release name. Null when built in or unnamed. */
     val name: String? = null,
+    /** Whether each kind of tile gets an edge (see [SignBorders]). */
+    val borders: SignBorders = SignBorders(),
+)
+
+/** The palette's choice of edge for each kind of tile: true always, false never, null to decide by contrast. Go; the
+ *  orange signs (groups, nearby runs, Back to the map); Join and Create; the small tiles, crew and status. */
+data class SignBorders(
+    val go: Boolean? = null,
+    val accent: Boolean? = null,
+    val alt: Boolean? = null,
+    val small: Boolean? = null,
 )
 
 val BuiltInSignColors = SignColors(
@@ -98,6 +109,9 @@ fun animatedSignColors(): SignColors {
         altFg = animateColorAsState(target.altFg, spec, label = "altFg").value,
         accent = animateColorAsState(target.accent, spec, label = "accent").value,
         accentInk = animateColorAsState(target.accentInk, spec, label = "accentInk").value,
+        // Not faded: the edges compare with the screen colour and follow the palette's own choices.
+        screen = target.screen,
+        borders = target.borders,
     )
 }
 
