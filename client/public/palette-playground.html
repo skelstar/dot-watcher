@@ -47,7 +47,6 @@
   .bd-tile[data-k=go] { background: var(--go-bg); color: var(--go-fg); outline: 1px solid var(--go-edge, transparent); }
   .bd-tile[data-k=go] .bd-bar { height: 10px; background: var(--go-bar); }
   .bd-tile[data-k=accent] { background: var(--accent); color: var(--accent-ink); outline: 1px solid var(--accent-edge, transparent); }
-  .bd-tile[data-k=accent] .bd-bar { height: 6px; background: var(--accent-ink); }
   .bd-tile[data-k=alt] { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); }
   .bd-tile[data-k=alt]:focus-visible { box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent), 0 0 0 3px var(--ink); }
   .bd-tile[data-k=small] { background: color-mix(in srgb, var(--alt-fg) 8%, var(--alt-bg)); color: var(--alt-fg); justify-content: center; align-items: center; outline: 1px solid var(--small-edge, transparent); }
@@ -268,7 +267,7 @@
         <p class="hint" style="margin:0 0 10px">Click a tile to turn its border on or off. Each starts with a border only if it's too close to the screen colour to stand out.</p>
         <div class="bd-strip">
           <div class="bd-item"><button type="button" class="bd-tile" data-k="go" aria-label="Go border"><i class="bd-bar"></i>go</button><span class="bd-cap"></span></div>
-          <div class="bd-item"><button type="button" class="bd-tile" data-k="accent" aria-label="Group and nearby signs border"><i class="bd-bar"></i>group</button><span class="bd-cap"></span></div>
+          <div class="bd-item"><button type="button" class="bd-tile" data-k="accent" aria-label="Group and nearby signs border">group</button><span class="bd-cap"></span></div>
           <div class="bd-item"><button type="button" class="bd-tile" data-k="alt" aria-label="Join and Create border">join</button><span class="bd-cap"></span></div>
           <div class="bd-item bd-sq"><button type="button" class="bd-tile" data-k="small" aria-label="Small tiles, crew and status border">?</button><span class="bd-cap"></span></div>
         </div>
