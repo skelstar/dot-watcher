@@ -1,5 +1,9 @@
 package nz.skelstar.dotwatcher.ui.groups
 
+import nz.skelstar.dotwatcher.ui.landing.signClickable
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.Group
@@ -101,9 +105,9 @@ fun GroupSign(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.accent)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .padding(bottom = 6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(6.dp).background(ink))
         Text(
             text = groupSignHeader(groups.size),
             style = text.copy(fontSize = 11.sp, letterSpacing = 1.sp),
@@ -126,7 +130,7 @@ fun GroupSign(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = "Open the group's settings") { onOpen(group) }
+                    .signClickable(ink, onClickLabel = "Open the group's settings") { onOpen(group) }
                     .padding(start = 16.dp, top = 6.dp, end = 14.dp, bottom = 6.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -168,13 +172,13 @@ fun GroupTile(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.accent)
-            .clickable(
-                role = Role.Button,
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
+            .signClickable(
+                colors.accentInk,
                 onClickLabel = if (only != null) "Open the group's settings" else "Open the list of your groups",
             ) { if (only != null) onOpen(only) else onOpenList() }
             .semantics { contentDescription = if (only != null) "Group. $title" else "You're in $title" },
     ) {
-        Box(Modifier.fillMaxWidth().height(6.dp).background(ink))
         val content = Modifier.fillMaxSize().clearAndSetSemantics { }
         when {
             span.h == 1 -> Row(

@@ -1,8 +1,11 @@
 package nz.skelstar.dotwatcher.ui.start
 
+import nz.skelstar.dotwatcher.ui.landing.signClickable
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,7 +27,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,7 +59,8 @@ fun BackToMapTile(isSmall: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(colors.accent)
-            .clickable(role = Role.Button, onClick = onClick)
+            .signEdge(colors.edgeFor(SignEdgeKind.Accent))
+            .signClickable(colors.accentInk, onClick = onClick)
             .semantics { contentDescription = "You're out. Back to the map. Tracking carries on while you're here" },
     ) {
         Box(Modifier.fillMaxWidth().height(BarHeight).background(colors.accentInk))

@@ -4,7 +4,9 @@ import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import nz.skelstar.dotwatcher.ui.theme.SignBorders
 import nz.skelstar.dotwatcher.ui.theme.SignColors
 
 /**
@@ -49,8 +51,13 @@ object RemotePalette {
             screen = toColor(screen),
             // Optional: a palette without a name is still usable.
             name = (obj["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() },
+            // Optional: true or false sets a kind of tile's edge; left out, it is decided by contrast.
+            borders = SignBorders(flag(obj, "goBorder"), flag(obj, "accentBorder"), flag(obj, "altBorder"), flag(obj, "smallBorder")),
         )
     }
+
+    private fun flag(obj: JsonObject, key: String): Boolean? =
+        (obj[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
     private fun channel(hex: String, start: Int): Int = hex.substring(start, start + 2).toInt(16)
 

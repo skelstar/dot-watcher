@@ -1,5 +1,8 @@
 package nz.skelstar.dotwatcher.ui.start
 
+import nz.skelstar.dotwatcher.ui.landing.SignEdgeKind
+import nz.skelstar.dotwatcher.ui.landing.edgeFor
+import nz.skelstar.dotwatcher.ui.landing.signEdge
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -55,7 +58,9 @@ private val TrackingDarkRed = Color(0xFFA81E25)
 @Composable
 fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
     val corner = if (isSmall) 0.dp else 8.dp
-    val background = if (isSmall) animatedSignColors().smallTileBg() else ReadyLightGreen
+    val colors = animatedSignColors()
+    val background = if (isSmall) colors.smallTileBg() else ReadyLightGreen
+    val edge = if (isSmall) colors.edgeFor(SignEdgeKind.Small) else null
     // Read only while drawing, so the pulse doesn't recompose the tile.
     val dim: State<Float>? = if (isTracking && animationsEnabled()) {
         rememberInfiniteTransition(label = "status pulse").animateFloat(
@@ -70,6 +75,7 @@ fun StatusTile(isTracking: Boolean, isSmall: Boolean) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .signEdge(edge)
             .drawBehind {
                 if (isTracking && !isSmall) {
                     drawTracking(corner, dim?.value ?: 0f)
