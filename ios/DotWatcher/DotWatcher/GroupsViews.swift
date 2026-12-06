@@ -90,7 +90,6 @@ struct GroupSign: View {
     var body: some View {
         let colors = SignColors.current
         VStack(alignment: .leading, spacing: 0) {
-            colors.accentInk.frame(height: 6)
             Text(groupSignHeader(count: groups.count))
                 .font(SignFont.font(size: 11))
                 .tracking(1)
@@ -164,7 +163,6 @@ struct GroupTile: View {
             if isOne { onOpen(groups[0]) } else { onOpenList() }
         } label: {
             VStack(spacing: 0) {
-                colors.accentInk.frame(height: 6)
                 Group {
                     if span.h == 1 { row } else if span.w < 4 { square } else { wide }
                 }

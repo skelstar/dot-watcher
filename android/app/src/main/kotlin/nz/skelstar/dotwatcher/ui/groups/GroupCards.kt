@@ -108,7 +108,6 @@ fun GroupSign(
             .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .padding(bottom = 6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(6.dp).background(ink))
         Text(
             text = groupSignHeader(groups.size),
             style = text.copy(fontSize = 11.sp, letterSpacing = 1.sp),
@@ -180,7 +179,6 @@ fun GroupTile(
             ) { if (only != null) onOpen(only) else onOpenList() }
             .semantics { contentDescription = if (only != null) "Group. $title" else "You're in $title" },
     ) {
-        Box(Modifier.fillMaxWidth().height(6.dp).background(ink))
         val content = Modifier.fillMaxSize().clearAndSetSemantics { }
         when {
             span.h == 1 -> Row(

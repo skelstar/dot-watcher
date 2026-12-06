@@ -362,7 +362,6 @@ fun GroupSignSample() {
     val colors = animatedSignColors()
     val text = TextStyle(fontFamily = SignFontFamily, color = colors.accentInk)
     Column(Modifier.fillMaxWidth().background(colors.accent).signEdge(colors.edgeFor(SignEdgeKind.Accent))) {
-        Box(Modifier.fillMaxWidth().height(6.dp).background(colors.accentInk))
         Text(
             "YOUR GROUPS",
             style = text.copy(fontSize = 11.sp, letterSpacing = 1.sp),

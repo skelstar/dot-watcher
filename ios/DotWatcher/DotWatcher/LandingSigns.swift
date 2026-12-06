@@ -603,7 +603,8 @@ extension Color {
     }
 }
 
-/// A public event happening near the runner, shown under Go in orange with ink text and a ink bar.
+/// A public event happening near the runner, shown under Go in orange with ink text. No bar along the top (taken
+/// off on 6 December 2026, with the nearby and group tiles').
 /// `eyebrow` is the small caps line above the title. With an `organiser` (nearby runs) the subtitle is
 /// "Organised by" and their dot; `subtitle` stays the spoken label, so VoiceOver reads the name in full.
 /// `nudging` gives the chevrons the Go sign's "this way" nudge, for a tile that leads somewhere (a run to join,
@@ -626,7 +627,6 @@ struct EventSignButton: View {
         let colors = SignColors.current
         Button(action: action) {
             VStack(spacing: 0) {
-                colors.accentInk.frame(height: signBarHeight)
                 Group {
                     if fillsTile {
                         // The grid never grows, so the sign fits its tile (a nearby run at 4x2):
@@ -681,7 +681,6 @@ struct NearbyTile: View {
         let colors = SignColors.current
         Button(action: action) {
             VStack(spacing: 0) {
-                colors.accentInk.frame(height: 6)
                 Group {
                     if isRow { row } else { square }
                 }
