@@ -29,12 +29,22 @@
   .tok { display: grid; grid-template-columns: 1fr 92px 64px 34px auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid rgba(0,0,0,.07); }
   /* The tiles a colour changes, drawn in the palette's colours. Clicking them opens the swatches. */
   /* A row per kind of tile: its tile on the left, a control per colour on the right. */
-  .grp { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; align-items: start; padding: 14px 0; border-top: 1px solid rgba(0,0,0,.07); }
+  /* The tile spans its colours' squares top to bottom; the swap button sits between the first two squares. */
+  .grp { display: grid; grid-template-columns: 110px 30px minmax(0, 1fr); column-gap: 10px; row-gap: 6px; align-items: stretch; padding: 14px 0; border-top: 1px solid rgba(0,0,0,.07); }
   .grp:first-of-type { border-top: 0; }
-  .grp-tile { display: flex; flex-direction: column; gap: 6px; }
-  .grp-tile small { font-size: 12px; color: var(--muted); max-width: 140px; }
-  .grp-name { font-size: 14px; font-weight: 600; }
-  .grp-ctls { display: flex; flex-direction: column; gap: 6px; padding-top: 24px; }
+  .grp-tile { display: flex; }
+  .grp-tile .mtw { display: flex; flex: 1; }
+  .grp-tile .mtw:has(.mt-small) { flex: 0 0 64px; }
+  .grp .mt { height: auto; min-height: 34px; }
+  .grp .mt-small { width: 64px; }
+  .grp .mt:not(.mt-small) { width: 100%; }
+  /* Centred between the first two squares (two 34px squares and the 6px gap between them). */
+  .grp-swapcol { height: 74px; display: flex; align-items: center; justify-content: center; }
+  .grp-swap { all: unset; box-sizing: border-box; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; color: var(--muted); cursor: pointer; }
+  .grp-swap:hover { background: var(--line); color: var(--ink); }
+  .grp-swap:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .grp-ctls { display: flex; flex-direction: column; gap: 6px; }
+  .grp-note { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
   .ctl { position: relative; display: grid; grid-template-columns: 34px minmax(60px, 1fr) 92px 64px 34px auto; gap: 8px; align-items: center; }
   .ctl-sw { width: 34px; height: 34px; border-radius: 6px; border: 1px solid var(--line); padding: 0; cursor: pointer; }
   .ctl-sw:disabled { opacity: .45; cursor: default; }
@@ -43,7 +53,6 @@
   .ctl input[type=text].bad { border-color: #c0392b; }
   .ctl input[type=text]:disabled { opacity: .5; }
   .ctl .ctl-native { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
-  .grp-tile .mts { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; background: var(--screen); border: 1px solid var(--line); border-radius: 8px; width: max-content; max-width: 100%; box-sizing: border-box; }
   .mtw { position: relative; }
   /* The corner button turns that kind of tile's border on or off (the palette's goBorder etc.). */
   .mt-edge { all: unset; box-sizing: border-box; position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0,0,0,.2); display: grid; place-items: center; cursor: pointer; }
@@ -222,8 +231,9 @@
     .phone { padding-top: 48px; }
     .btn { min-height: 44px; padding: 8px 16px; }
     /* The tile above its colours, and each colour on two lines: swatch, name and lock, then hex, contrast and Reset. */
-    .grp { grid-template-columns: 1fr; gap: 10px; }
-    .grp-ctls { padding-top: 0; gap: 12px; }
+    .grp { grid-template-columns: 90px 30px minmax(0, 1fr); }
+    .grp-ctls { gap: 12px; }
+    .grp-swapcol { height: 100px; }
     .ctl { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "s n k" "h r x"; gap: 6px 10px; }
     .ctl > * { min-width: 0; }
     .ctl-sw { grid-area: s; width: 44px; height: 44px; }
@@ -276,7 +286,7 @@
 
       <div class="panel" id="coolors">
         <h3>From Coolors</h3>
-        <p class="hint" style="margin:0 0 8px">Paste a <a href="https://coolors.co/generate" target="_blank" rel="noopener">coolors.co</a> link (or a few hex codes). Each colour is given a role so the text stays readable; <b>Shuffle roles</b> tries another arrangement of the same colours. To place one by hand, click a swatch, then the colour row it should go to (click the swatch again or press Esc to cancel). Importing turns off the three "derive" options under Actions, so they don't overwrite the imported colours.</p>
+        <p class="hint" style="margin:0 0 8px">Paste a <a href="https://coolors.co/generate" target="_blank" rel="noopener">coolors.co</a> link (or a few hex codes). Each colour is given a role so the text stays readable; <b>Shuffle roles</b> tries another arrangement of the same colours. To place one by hand, click a swatch, then the colour row it should go to (click the swatch again or press Esc to cancel).</p>
         <div class="row" style="align-items:center">
           <input type="text" class="field" id="coolors-in" placeholder="https://coolors.co/f2545b-a93f55-19323c-f3f7f0-8c5e58" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px;margin:0">
           <button class="btn primary" id="coolors-go">Import</button>
@@ -296,26 +306,17 @@
         <p class="hint" id="linked-hint" hidden></p>
       </div>
 
-      <div class="panel">
-        <h3>Actions</h3>
-        <div id="derive-opts">
-        <label style="display:block;margin-bottom:10px;font-size:14px"><input type="checkbox" id="derive-alt"> Invite / Create background = 50 shade of Go background (also the colour of the initials in the dot)</label>
-<label style="display:block;margin-bottom:10px;font-size:14px"><input type="checkbox" id="derive-gofg"> Go text + arrow = 50 shade of Event background</label>
-<label style="display:block;margin-bottom:10px;font-size:14px"><input type="checkbox" id="derive-gobar"> Go top bar = Event background</label>
-        </div>
-        <div class="row">
-          <button class="btn primary" id="save">Save snapshot</button>
-          <button class="btn" id="swap-go">Swap Go text/background</button>
-          <button class="btn" id="mirror-event">Event = Go colours</button>
-          <button class="btn" id="reset">Reset</button>
-        </div>
-        <p class="hint">Snapshots are stored in this browser only.</p>
+      <!-- The old "derive" options, kept off and out of sight: every colour is set on its own now. -->
+      <div id="derive-opts" hidden>
+        <input type="checkbox" id="derive-alt"><input type="checkbox" id="derive-gofg"><input type="checkbox" id="derive-gobar">
       </div>
 
       <div class="panel">
         <h3>Saved snapshots</h3>
+        <div class="row" style="margin-bottom:10px"><button class="btn primary" id="save">Save snapshot</button></div>
         <div class="snaps" id="snaps"></div>
         <p class="hint" id="snaps-empty">Nothing saved yet.</p>
+        <p class="hint">Snapshots are stored in this browser only.</p>
       </div>
 
       <div class="panel">
@@ -458,7 +459,10 @@
     var edge = TILE_BORDER[g.tile]
       ? '<button type="button" class="mt-edge" data-edge="' + TILE_BORDER[g.tile] + '" title="Border on ' + g.name + '" aria-label="Border on ' + g.name + '"></button>'
       : '';
-    grp.innerHTML = '<div class="grp-tile"><span class="grp-name">' + g.name + '</span><span class="mts"><span class="mtw"><button type="button" class="mt mt-' + g.tile + '" aria-label="Choose ' + g.name + ' background">' + TILE_WORD[g.tile] + '</button>' + edge + '</span></span>' + (g.note ? '<small>' + g.note + '</small>' : '') + '</div><div class="grp-ctls"></div>';
+    var swap = g.ctl.length > 1
+      ? '<button type="button" class="grp-swap" title="Swap ' + g.name + ' background and text" aria-label="Swap ' + g.name + ' background and text">⇅</button>'
+      : '';
+    grp.innerHTML = '<div class="grp-tile"><span class="mtw"><button type="button" class="mt mt-' + g.tile + '" aria-label="Choose ' + g.name + ' background">' + TILE_WORD[g.tile] + '</button>' + edge + '</span></div><div class="grp-swapcol">' + swap + '</div><div class="grp-ctls"></div>' + (g.note ? '<small class="grp-note">' + g.note + '</small>' : '');
     tokensEl.appendChild(grp);
     var list = grp.querySelector('.grp-ctls');
     g.ctl.forEach(function (pair) {
@@ -480,6 +484,15 @@
       });
       controls.push(c);
       if (!rows[k]) rows[k] = c;
+    });
+    // Swap: the background and text change places (one Undo step).
+    var swapBtn = grp.querySelector('.grp-swap');
+    if (swapBtn) swapBtn.addEventListener('click', function () {
+      var a = g.ctl[0][0], b = g.ctl[1][0];
+      if (rows[a].color.disabled || rows[b].color.disabled) return;
+      checkpoint();
+      var t = state[a]; state[a] = state[b]; state[b] = t;
+      render();
     });
     // The tile itself opens the first colour's swatches, like its Background square.
     grp.querySelector('button.mt').addEventListener('click', function () {
@@ -570,7 +583,7 @@
       if (derivedGoBar) state.goBar = state.accent;
       rows.goBar.color.disabled = rows.goBar.hex.disabled = derivedGoBar;
     }
-    document.getElementById('derive-opts').hidden = linked;
+    document.getElementById('derive-opts').hidden = true;
     document.getElementById('linked-hint').textContent = linked
       ? 'Four colours. Untick to set all eight separately.'
       : 'All eight colours set separately' + (fitsLinks(state) ? '.' : ': this palette doesn\'t fit the links, so ticking the box would replace five of its colours (Undo brings them back).');
@@ -578,7 +591,7 @@
     if (!baseline) resetBaseline();
     controls.forEach(function (c) {
       var k = c.k, v = state[k], t = TOKENS.filter(function (x) { return x[0] === k; })[0];
-      var off = rows[k].color.disabled;   // set automatically by an option under Actions
+      var off = rows[k].color.disabled;   // set automatically (the old "derive" options, now always off)
       c.color.disabled = c.hex.disabled = c.sw.disabled = off;
       c.color.value = v;
       c.sw.style.background = v;
@@ -729,13 +742,6 @@
   linkedEl.addEventListener('click', function () { checkpoint(function (snap) { snap.linked = !linkedEl.checked; }); });
 
   // ---- actions
-  document.getElementById('swap-go').addEventListener('click', function () {
-    checkpoint();
-    var other = linkedEl.checked ? 'altBg' : 'goFg';   // linked: Go text is the Invite / Create background
-    var t = state.goBg; state.goBg = state[other]; state[other] = t; render();
-  });
-  document.getElementById('mirror-event').addEventListener('click', function () { checkpoint(); state.accent = state.goBg; state.accentInk = state.goFg; render(); });
-  document.getElementById('reset').addEventListener('click', function () { checkpoint(); Object.assign(state, DEFAULT); render(); });
   // Save: jump to the Palette form (title, label, save to library).
   document.getElementById('to-save').addEventListener('click', function () {
     var name = document.getElementById('palette-name');
