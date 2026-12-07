@@ -125,7 +125,7 @@ struct IconTile<Icon: View>: View {
                 }
             }
             .foregroundStyle(colors.altFg)
-            .background(colors.altBg.overlay(colors.altFg.opacity(0.08)))
+            .background(colors.altBg)
             .signEdge(colors.edge(for: .small))
             .contentShape(Rectangle())
         }
@@ -312,7 +312,7 @@ struct StatusTile: View {
         } else if !isSmall {
             shape.fill(Self.lightGreen)
         } else {
-            shape.fill(colors.altBg).overlay(shape.fill(colors.altFg.opacity(0.08)))
+            shape.fill(colors.altBg)
                 .signEdge(colors.edge(for: .small))
         }
     }
