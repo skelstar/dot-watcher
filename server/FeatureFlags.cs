@@ -9,6 +9,10 @@ public static class Features
     public const string Groups = "groups";
     public const string CreateGroups = "create-groups";
 
+    // The server sends notifications (see .ai/plans/server-notifications.md). A phone that sees it takes alerts from
+    // the server and stops working out crew alerts itself, so it never shows one twice.
+    public const string ServerAlerts = "server-alerts";
+
     // Testers may move and resize the start screen's tiles (see .ai/plans/whats-new.md, "Editing the layout").
     // The layout stays on the phone; the server only says who sees the edit controls. Per account: off until granted.
     public const string TileEdit = "tile-edit";
@@ -17,7 +21,7 @@ public static class Features
     /// Open to every account, and nothing on the server checks them. They are still sent at sign-in and by
     /// GET /me: phones already installed hide groups and Create without them. Stop once no such build is in use.
     /// </summary>
-    public static readonly IReadOnlyList<string> Everyone = [Crew, Casual, Events, Groups, CreateGroups];
+    public static readonly IReadOnlyList<string> Everyone = [Crew, Casual, Events, Groups, CreateGroups, ServerAlerts];
 
     /// <summary>Granted per account.</summary>
     public static readonly IReadOnlyList<string> All = [TileEdit];

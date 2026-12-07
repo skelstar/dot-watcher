@@ -51,7 +51,11 @@ public record CasualLiveResponse(
     // A coded group can't be joined without the organiser's code, so its meeting point isn't secret:
     // phones draw it as a yellow circle. Only sent to "groups" accounts while they are out; absent otherwise.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<GroupArea>? GroupAreas = null
+    IReadOnlyList<GroupArea>? GroupAreas = null,
+    // How many server notifications are waiting (see .ai/plans/server-notifications.md); the phone takes them with
+    // POST /me/alerts/take. Absent when none, so a normal reply doesn't grow.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Alerts = null
 );
 
 /// <summary>A coded group's join area: its name, the join location and the radius in metres.</summary>

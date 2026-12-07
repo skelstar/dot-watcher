@@ -83,6 +83,19 @@ public sealed class CasualMaintenanceService(
             logger.LogWarning(ex, "Session maintenance failed");
         }
 
+        // Server notifications go after Notifications:RetentionDays (7). They're only news for minutes, or until a group ends.
+        try
+        {
+            var notificationRetention = TimeSpan.FromDays(configuration.GetValue<double>("Notifications:RetentionDays", 7));
+            var deleted = store.PurgeNotifications(timeProvider.GetUtcNow() - notificationRetention);
+            if (deleted > 0)
+                logger.LogInformation("Notification maintenance deleted {DeletedNotifications} notifications", deleted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Notification maintenance failed");
+        }
+
         // Groups that are over (ended or past their end time) go after Groups:RetentionDays, as Go runs do.
         try
         {
