@@ -282,6 +282,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         addCasual.ExecuteNonQuery();
 
         InitializeActivity(conn);
+        InitializeNotifications(conn);
     }
 
     // Idempotent - safe to call on every startup. Resolves (creating if missing) the permanent
@@ -633,7 +634,7 @@ public partial class SessionStore(string connectionString) : IDisposable
 
     public SessionMembership CreateSessionForUser(
         string userId, string displayName, string? requestedName = null, int? maxLengthHours = null,
-        NearbySettings? nearby = null, string? entryCode = null)
+        NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false)
     {
         // A nearby session's title is public text and keeps its case; the legacy name is upper-cased.
         // Neither is the invite code, which is always generated below.
@@ -649,11 +650,12 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var sessionCmd = conn.CreateCommand();
         sessionCmd.CommandText = """
             INSERT INTO app_sessions (id, session_name, invite_code, owner_user_id, created_at, max_length_hours,
-                                      nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code)
+                                      nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code, alert_on_join)
             VALUES (@sessionId, @sessionName, @inviteCode, @ownerUserId, @createdAt, @maxLengthHours,
-                    @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode)
+                    @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode, @alertOnJoin)
             """;
         sessionCmd.Parameters.AddWithValue("@entryCode", NpgsqlTypes.NpgsqlDbType.Text, (object?)entryCode ?? DBNull.Value);
+        sessionCmd.Parameters.AddWithValue("@alertOnJoin", alertOnJoin);
         sessionCmd.Parameters.AddWithValue("@nearby", nearby is not null);
         sessionCmd.Parameters.AddWithValue("@radius", nearby is null ? DBNull.Value : (short)nearby.RadiusMeters);
         sessionCmd.Parameters.AddWithValue("@anchorLat", nearby is null ? DBNull.Value : nearby.Latitude);

@@ -459,6 +459,34 @@ that use it.
 
 ---
 
+### Notifications (`/me/alerts`)
+
+The server decides which notifications a phone shows (see `.ai/plans/server-notifications.md`). There's no push
+service. The Go `POST /location` reply, `GET /casual/live` and `GET /me` carry `alerts`, the number waiting, left out
+when none. The phone then takes them and shows each as a local notification, using `id` as the notification's
+identifier so it can't show twice. All need a user token.
+
+| Method | Path | Does |
+|--------|------|------|
+| `POST` | `/me/alerts/take` | `{ alerts: [{ id, kind, title, body, tap, createdAt }] }`, oldest first, marked taken |
+| `POST` | `/me/alerts/{id}/seen` | Body `{ "seen": "shown" }` or `"tapped"`; `204`, `404` if it isn't yours |
+| `GET`, `PUT` | `/sessions/{id}/alert-on-join` | The organiser's "Be alerted when someone joins" for a group: `{ enabled }`. Owner only (`403`) |
+
+`tap` is `go_map`, `group:{sessionId}`, `join:{sessionId}` or null (open the app). Kinds:
+
+- `crew_joined`: "DW: Mia started tracking" when a crew member starts on Go, sent to their crew who are out (both with crew visibility on, not
+  blocked). Not again about the same person within 30 minutes. Lasts 10 minutes.
+- `group_joined`: someone joined a group whose organiser chose `alertOnJoin` (on `POST /sessions`, or the endpoint
+  above). Several waiting joins come back as one: "Aroha and 2 others joined Hill reps". Lasts until the group ends.
+- `group_nearby`: while out on Go, you walked into a group's join zone (the groups the nearby list would show you).
+  Once per group; checked at most once a minute. Lasts 10 minutes.
+
+Settings stay on the phone: it drops the kinds its person has switched off. `server-alerts` is in every account's
+features, so a phone knows to take alerts here and stop working out crew alerts itself. Rows are deleted after
+`Notifications:RetentionDays` (7).
+
+---
+
 ### Go run replay (`/admin/casual/runs`)
 
 Admin-only replay of casual ("Go") runs. Every position a run stores carries its run id, so a replay is exactly that

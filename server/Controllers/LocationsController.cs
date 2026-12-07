@@ -106,12 +106,20 @@ public class LocationsController(
         HttpContext.Items["Log:Runner"] = validatedUpdate.RunnerName;
         HttpContext.Items["Log:LocationTimestamp"] = validatedUpdate.Timestamp.ToString("HH:mm:ss");
 
-        return Ok(store.GetCasualLive(
+        // Group near you: a live position inside a group's join zone. It must never fail the post.
+        if (result.Outcome == CasualPostOutcome.Live)
+        {
+            try { store.CheckGroupsNearby(user.UserId, validatedUpdate.Latitude, validatedUpdate.Longitude, now); }
+            catch (Exception ex) { logger.LogWarning(ex, "Could not check groups near a runner"); }
+        }
+
+        var live = store.GetCasualLive(
             user.UserId,
             account.VisibleToNonCrew,
             account.VisibleToCrew,
             result.Self,
-            now));
+            now);
+        return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 
     /// <summary>Gets the latest live position per runner for a session.</summary>

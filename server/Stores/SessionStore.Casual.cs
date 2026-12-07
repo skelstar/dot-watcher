@@ -334,6 +334,8 @@ public partial class SessionStore
             if (run is null)
                 return new CasualPostResult(CasualPostOutcome.NoRun);
 
+            // The run's first live position is when it "starts" for crew alerts: a signal drop-out doesn't repeat it.
+            var firstOfRun = !historical && run.StartLatitude is null;
             if (!TryInsertCasualPosition(userId, run, update, inSession, historical, now))
             {
                 // Stopped on the other server, or closed as abandoned. Forget it and look again.
@@ -345,6 +347,12 @@ public partial class SessionStore
                 return new CasualPostResult(CasualPostOutcome.Historical);
 
             run.LastSeen = now;
+            // A copy from a named session isn't a Go run starting. A notification must never fail the post.
+            if (firstOfRun && !inSession)
+            {
+                try { NotifyCrewStartedRun(userId, now); }
+                catch (Exception) { /* best effort */ }
+            }
             return new CasualPostResult(
                 CasualPostOutcome.Live,
                 new CasualLiveEntry(

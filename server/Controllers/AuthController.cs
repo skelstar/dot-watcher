@@ -8,7 +8,8 @@ public class AuthController(
     UserTokenAuth tokenAuth,
     FeatureFlags features,
     PaletteProvider palette,
-    AuthAttemptLimiter attemptLimiter) : ControllerBase
+    AuthAttemptLimiter attemptLimiter,
+    TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Gets the caller's account, including the features it can use. Clients call this to pick up a newly granted feature without signing in again.</summary>
     [HttpGet("/me")]
@@ -19,7 +20,12 @@ public class AuthController(
         if (!tokenAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        return Ok(user with { Features = features.ForUser(user.UserId), Config = new UserConfig(palette.For(Request.Headers["X-App-Version"])) });
+        return Ok(user with
+        {
+            Features = features.ForUser(user.UserId),
+            Config = new UserConfig(palette.For(Request.Headers["X-App-Version"])),
+            Alerts = store.WaitingAlertCount(user.UserId, timeProvider.GetUtcNow()),
+        });
     }
 
     /// <summary>Creates a new account and returns an access token.</summary>

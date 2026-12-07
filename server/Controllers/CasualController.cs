@@ -68,12 +68,14 @@ public class CasualController(
             return denied;
 
         var account = store.GetCasualAccount(user.UserId);
-        return Ok(store.GetCasualLive(
+        var now = timeProvider.GetUtcNow();
+        var live = store.GetCasualLive(
             user.UserId,
             account.VisibleToNonCrew,
             account.VisibleToCrew,
             self: null,
-            timeProvider.GetUtcNow()));
+            now);
+        return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 
     /// <summary>

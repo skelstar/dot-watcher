@@ -112,8 +112,50 @@ public class SessionsController(
         if (store.FindActiveOwnedSessionId(user.UserId, timeProvider.GetUtcNow()) is { } activeSessionId)
             return Conflict(new { error = "You already have an active session. End it to create another.", sessionId = activeSessionId });
 
-        var membership = store.CreateSessionForUser(user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode);
+        var membership = store.CreateSessionForUser(
+            user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true);
         return Ok(membership);
+    }
+
+    // "Be alerted when someone joins": tell the organiser, if they chose it. A notification must never fail a join.
+    private void NotifyOrganiser(string sessionId, string joinerId, string joinerName)
+    {
+        try { store.NotifyGroupJoined(sessionId, joinerId, joinerName, timeProvider.GetUtcNow()); }
+        catch (Exception ex) { logger.LogWarning(ex, "Could not alert a group's organiser about a join"); }
+    }
+
+    /// <summary>Owner only. Whether the organiser is alerted when someone joins (see .ai/plans/server-notifications.md).</summary>
+    [HttpGet("/sessions/{sessionId}/alert-on-join")]
+    [ProducesResponseType(typeof(AlertOnJoinStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult GetAlertOnJoin(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.GetAlertOnJoin(sessionId, user.UserId) is { } on
+            ? Ok(new AlertOnJoinStatus(on))
+            : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>Owner only. Turns "Be alerted when someone joins" on or off for the group.</summary>
+    [HttpPut("/sessions/{sessionId}/alert-on-join")]
+    [ProducesResponseType(typeof(AlertOnJoinStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult SetAlertOnJoin(string sessionId, [FromBody] AlertOnJoinRequest? request)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (request?.Enabled is not bool enabled)
+            return BadRequest(new { error = "enabled is required." });
+
+        return store.SetAlertOnJoin(sessionId, user.UserId, enabled)
+            ? Ok(new AlertOnJoinStatus(enabled))
+            : StatusCode(StatusCodes.Status403Forbidden);
     }
 
     /// <summary>
@@ -253,6 +295,9 @@ public class SessionsController(
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
         var role = request?.Role?.Trim().ToLowerInvariant() == "runner" ? "runner" : "viewer";
+        // Already in it: joining again is a no-op, and doesn't alert the organiser.
+        var wasMember = store.GetSessionIdByInviteCode(inviteCode) is { } existingId
+            && store.GetMembership(existingId, user.UserId) is not null;
         var (membership, archived, blocked) = store.JoinSessionByInvite(
             inviteCode,
             user.UserId,
@@ -267,6 +312,9 @@ public class SessionsController(
 
         if (membership is null)
             return NotFound(new { error = "Invite not found." });
+
+        if (!wasMember)
+            NotifyOrganiser(membership.SessionId, user.UserId, membership.DisplayName);
 
         // Additive field alongside the existing SessionMembership shape (not a replacement) so
         // older clients that decode a fixed SessionMembership struct are unaffected. Uses the
@@ -322,8 +370,11 @@ public class SessionsController(
         if (displayName.Length is < 1 or > 80)
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
+        var wasMember = store.GetMembership(sessionId, user.UserId) is not null;
         var result = store.JoinNearbySession(
             sessionId, user.UserId, displayName, latitude, longitude, request.Accuracy, timeProvider.GetUtcNow(), request.EntryCode);
+        if (result.Membership is { } joined && !wasMember)
+            NotifyOrganiser(joined.SessionId, user.UserId, joined.DisplayName);
 
         // Only reported once everything else would have let the caller in (see JoinNearbySession).
         if (result.WrongCode)
