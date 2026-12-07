@@ -9,7 +9,10 @@ public record AuthenticatedUser(
     IReadOnlyList<string>? Features = null,
     // Server-driven settings (e.g. the palette). Same fill rule as Features; omitted from the JSON when null.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    UserConfig? Config = null
+    UserConfig? Config = null,
+    // How many server notifications are waiting; GET /me only. Absent when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Alerts = null
 );
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
@@ -66,7 +69,9 @@ public record CreateSessionRequest(
     double? Accuracy = null,
     // Groups (see .ai/plans/go-and-groups.md): 4-8 letters or digits; nearby sessions only, and only
     // for accounts with the "groups" feature.
-    string? EntryCode = null
+    string? EntryCode = null,
+    // "Be alerted when someone joins": the organiser hears each time someone joins. Off when left out.
+    bool? AlertOnJoin = null
 );
 
 /// <summary>The organiser's Ping: a fresh fix sets the meeting point; Enabled/RadiusMeters change the nearby setting.</summary>

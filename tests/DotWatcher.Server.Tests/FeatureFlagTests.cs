@@ -59,7 +59,7 @@ public class FeatureFlagTests
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
         // Sent to everyone, for phones that hide groups and Create without them.
-        string[] everyone = ["casual", "create-groups", "crew", "events", "groups"];
+        string[] everyone = ["casual", "create-groups", "crew", "events", "groups", "server-alerts"];
         Assert.Equal(everyone, alice.User.Features);
         await SetFeaturesAsync(client, alice.User.UserId, new[] { "tile-edit" });
 
