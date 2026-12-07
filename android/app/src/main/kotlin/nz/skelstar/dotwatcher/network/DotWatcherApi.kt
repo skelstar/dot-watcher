@@ -61,6 +61,8 @@ data class AuthenticatedUser(
     val config: JsonObject? = null,
     // What the account can use (e.g. "groups"); null from a server that does not send it.
     val features: List<String>? = null,
+    /** Server notifications waiting (GET /me only); null when none. See [nz.skelstar.dotwatcher.location.ServerAlerts]. */
+    val alerts: Int? = null,
 )
 
 @Serializable
@@ -84,7 +86,31 @@ data class CreateSessionRequest(
     val accuracy: Double? = null,
     /** Groups: the code people need to join (4-8 letters or digits). Nearby sessions only. */
     val entryCode: String? = null,
+    /** "Be alerted when someone joins": the organiser gets a notification for each join. Absent means off. */
+    val alertOnJoin: Boolean? = null,
 )
+
+/** "Be alerted when someone joins", as the organiser sees it. Also the body to change it. */
+@Serializable
+data class AlertOnJoinBody(val enabled: Boolean)
+
+/** A notification the server decided this person should get (see .ai/plans/server-notifications.md). */
+@Serializable
+data class ServerAlert(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val body: String,
+    /** What a tap opens: "go_map", "group:{sessionId}", "join:{sessionId}", or null for just the app. */
+    val tap: String? = null,
+)
+
+@Serializable
+data class TakeAlertsResponse(val alerts: List<ServerAlert> = emptyList())
+
+/** "shown" or "tapped". */
+@Serializable
+data class AlertSeenRequest(val seen: String)
 
 /** A group's entry code, as the organiser sees it; null when it has none. Also the body to change it. */
 @Serializable
@@ -314,6 +340,8 @@ data class CasualLiveResponse(
     /** Join areas of coded groups near the caller. Only sent to "groups" accounts while they are out;
      *  null or missing otherwise, and on an older server. */
     val groupAreas: List<GroupArea>? = null,
+    /** Server notifications waiting; null when none. */
+    val alerts: Int? = null,
 )
 
 /** A group near the caller that asks for an entry code: its join area, drawn as a yellow spot on the
@@ -377,6 +405,8 @@ data class ClientErrorReport(
 data class LocationPostResponse(
     val participants: List<String> = emptyList(),
     val positions: List<List<RunnerPosition>> = emptyList(),
+    /** Server notifications waiting (Go posts only); null when none. */
+    val alerts: Int? = null,
 )
 
 /** Shape of every error response body across the API — a bare `{ "error": "..." }`, per every
@@ -705,6 +735,39 @@ interface DotWatcherApi {
         @Body request: JoinNearbyRequest,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<SessionMembership>
+
+    /** Takes the server notifications waiting for the caller; each is handed out once. */
+    @POST("me/alerts/take")
+    suspend fun takeAlerts(
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<TakeAlertsResponse>
+
+    /** Reports a notification shown or tapped. 404 unless it is the caller's. */
+    @POST("me/alerts/{id}/seen")
+    suspend fun alertSeen(
+        @Path("id") id: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: AlertSeenRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** Owner only: "Be alerted when someone joins" for the group. */
+    @GET("sessions/{sessionId}/alert-on-join")
+    suspend fun getAlertOnJoin(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AlertOnJoinBody>
+
+    /** Owner only: turn "Be alerted when someone joins" on or off. */
+    @PUT("sessions/{sessionId}/alert-on-join")
+    suspend fun setAlertOnJoin(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: AlertOnJoinBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AlertOnJoinBody>
 
     /** Owner only: the group's entry code (null when none). 404 without the "groups" feature. */
     @GET("sessions/{sessionId}/entry-code")

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.location.CrewAlertSettings
+import nz.skelstar.dotwatcher.location.GroupsNearbySettings
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
 internal const val PRIVACY_URL = "https://dot-watcher.skelstar.io/privacy"
@@ -52,6 +53,7 @@ fun SettingsSheet(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var crewAlerts by remember { mutableStateOf(CrewAlertSettings.isEnabled(context)) }
+    var groupsNearby by remember { mutableStateOf(GroupsNearbySettings.isEnabled(context)) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -96,7 +98,29 @@ fun SettingsSheet(
                 Switch(checked = crewAlerts, onCheckedChange = null)
             }
             Text(
-                "Tells you when someone in your crew starts a Go run while you're on one.",
+                "Tells you when someone in your crew starts tracking while you're out.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = groupsNearby,
+                        role = Role.Switch,
+                        onValueChange = {
+                            groupsNearby = it
+                            GroupsNearbySettings.setEnabled(context, it)
+                        },
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Groups near you", style = MaterialTheme.typography.bodyLarge)
+                Switch(checked = groupsNearby, onCheckedChange = null)
+            }
+            Text(
+                "Tells you when you're out and reach a group you can join.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

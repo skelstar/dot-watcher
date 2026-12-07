@@ -24,6 +24,8 @@ struct ContentView: View {
     @State private var noSessionCreateCode = ""
     @State private var noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
+    /// The Create sheet's "Be alerted when someone joins" (off by default).
+    @State private var noSessionAlertOnJoin = false
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
     @State private var nearbyCandidate: NearbyEvent?
     /// The group whose row on the group sign was tapped, showing its sheet; nil when none is up.
@@ -135,6 +137,7 @@ struct ContentView: View {
                     sessionCode: $noSessionCreateCode,
                     maxLengthHours: $noSessionCreateLengthHours,
                     nearby: $noSessionNearbyDraft,
+                    alertOnJoin: $noSessionAlertOnJoin,
                     nearbyAvailable: events.isAvailable,
                     locationState: location.nearbyLocationState,
                     onAllowLocation: { location.requestWhenInUseAuthorizationIfNeeded() },
@@ -198,6 +201,32 @@ struct ContentView: View {
             .onChange(of: location.updateRequired) { _, updateRequired in
                 if updateRequired { showUpdateRequired = true }
             }
+            // A tap on a server notification (`ServerAlerts`). "go_map" is opened by the Go map's own handler.
+            .onReceive(NotificationCenter.default.publisher(for: .serverAlertTapped)) { note in
+                let id = note.userInfo?["id"] as? String
+                Task { await openServerAlert(tap: note.object as? String, id: id) }
+            }
+    }
+
+    /// Opens what a server notification points at: a group's sheet ("group:{id}"), or the join sheet for a group
+    /// near you ("join:{id}"). Reports the tap either way.
+    private func openServerAlert(tap: String?, id: String?) async {
+        if let id { Task { await ServerAlerts.shared.report(id, seen: "tapped", location: location) } }
+        guard let tap else { return }
+        if tap.hasPrefix("group:") {
+            let sessionId = String(tap.dropFirst("group:".count))
+            if !location.memberships.contains(where: { $0.sessionId == sessionId }) { await location.loadSessions() }
+            guard let group = location.memberships.first(where: { $0.sessionId == sessionId }) else { return }
+            casual.isMapPresented = false
+            openGroup = group
+        } else if tap.hasPrefix("join:") {
+            let sessionId = String(tap.dropFirst("join:".count))
+            await events.refresh()
+            guard let event = events.joinable.first(where: { $0.sessionId == sessionId }) else { return }
+            // The sheets are on the start screen, which the Go map covers; tracking carries on.
+            casual.isMapPresented = false
+            nearbyCandidate = event
+        }
     }
 
     // MARK: - Main Content
@@ -800,8 +829,10 @@ struct ContentView: View {
                 displayName: location.runnerName,
                 maxLengthHours: noSessionCreateLengthHours,
                 nearby: nearbySettings,
-                entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend)
+                entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
+                alertOnJoin: noSessionAlertOnJoin)
             noSessionCreateCode = ""
+            noSessionAlertOnJoin = false
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
             noSessionNearbyDraft = NearbyCreateDraft()
             afterNearbyJoin()

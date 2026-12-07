@@ -54,6 +54,16 @@ class GroupOrganiserActions(
     val currentPosition: suspend () -> Fix? = { null },
     /** The join area's size; null when the group isn't shown nearby. */
     val area: GroupAreaActions? = null,
+    /** "Be alerted when someone joins"; null hides the switch. */
+    val alertOnJoin: AlertOnJoinActions? = null,
+)
+
+/** The organiser's "Be alerted when someone joins" for their group. */
+class AlertOnJoinActions(
+    /** The setting now; null when it couldn't be read (an older server), which hides the switch. */
+    val load: suspend () -> Boolean?,
+    /** Sets it. The setting now, or null when the server refused. */
+    val change: suspend (enabled: Boolean) -> Boolean?,
 )
 
 /** The organiser changes how big their group's join area is. The join location stays where it is. */

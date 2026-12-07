@@ -30,7 +30,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -152,7 +155,7 @@ private const val EVENTS_REFRESH_MS = 3 * 60_000L
 @Composable
 fun SessionScreen(
     state: SessionUiState,
-    onCreateSession: (sessionName: String?, nearby: NearbyDraft?) -> Unit,
+    onCreateSession: (sessionName: String?, nearby: NearbyDraft?, alertOnJoin: Boolean) -> Unit,
     onJoinSession: (inviteCode: String) -> Unit,
     onSignOut: () -> Unit,
     account: AccountInfo,
@@ -179,6 +182,9 @@ fun SessionScreen(
     loadPreviewFix: (suspend () -> Fix?)? = null,
     /** Testers (the "tile-edit" feature) can edit the tiles, and see the What's new tile, which does nothing yet. */
     isTileTester: Boolean = false,
+    /** A tapped server notification's `tap` to open here ("group:{id}", "join:{id}"); null when none. */
+    pendingAlertTap: String? = null,
+    onAlertTapHandled: () -> Unit = {},
 ) {
     var showJoinDialog by remember { mutableStateOf(false) }
     // Pull-to-refresh: the spinner shows until the nearby list has loaded.
@@ -209,6 +215,26 @@ fun SessionScreen(
     var openGroupId by remember { mutableStateOf<String?>(null) }
     var showGroupList by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    // A tapped server notification: a group's sheet, or the join sheet for a group near you.
+    LaunchedEffect(pendingAlertTap) {
+        val tap = pendingAlertTap ?: return@LaunchedEffect
+        onAlertTapHandled()
+        when {
+            tap.startsWith("group:") -> {
+                val id = tap.removePrefix("group:")
+                if (groups.state.value.joined.none { it.sessionId == id }) groups.refreshNow()
+                if (groups.state.value.joined.any { it.sessionId == id }) openGroupId = id
+            }
+            tap.startsWith("join:") -> {
+                val id = tap.removePrefix("join:")
+                events.refreshNow()
+                events.state.value.joinable.firstOrNull { it.sessionId == id }?.let {
+                    joinAttempted = false
+                    nearbyCandidate = it
+                }
+            }
+        }
+    }
     var showAccount by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -571,9 +597,9 @@ fun SessionScreen(
             enabled = state !is SessionUiState.Loading,
             nearbyAvailable = eventsState.isAvailable,
             hasPreciseLocation = hasPreciseLocation,
-            onCreate = { sessionName, nearby ->
+            onCreate = { sessionName, nearby, alertOnJoin ->
                 showCreateDialog = false
-                onCreateSession(sessionName, nearby)
+                onCreateSession(sessionName, nearby, alertOnJoin)
             },
             onCancel = { showCreateDialog = false },
             loadPreviewFix = loadPreviewFix,
@@ -761,12 +787,14 @@ private fun CreateSessionDialog(
     enabled: Boolean,
     nearbyAvailable: Boolean,
     hasPreciseLocation: Boolean,
-    onCreate: (sessionName: String?, nearby: NearbyDraft?) -> Unit,
+    onCreate: (sessionName: String?, nearby: NearbyDraft?, alertOnJoin: Boolean) -> Unit,
     onCancel: () -> Unit,
     loadPreviewFix: (suspend () -> Fix?)? = null,
 ) {
     var sessionName by remember { mutableStateOf("") }
     var nearby by remember { mutableStateOf(NearbyDraft()) }
+    // "Be alerted when someone joins": off by default.
+    var alertOnJoin by remember { mutableStateOf(false) }
     // With nearby on the name becomes a public title and the code-style box goes away.
     val nearbyIsOn = nearbyAvailable && nearby.isOn
 
@@ -813,6 +841,24 @@ private fun CreateSessionDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = alertOnJoin, role = Role.Switch, onValueChange = { alertOnJoin = it }),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Be alerted when someone joins", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
+                Switch(checked = alertOnJoin, onCheckedChange = null)
+            }
+            Text(
+                "You'll get a notification on this phone when someone joins your group.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
             if (nearbyAvailable) {
                 Spacer(modifier = Modifier.height(20.dp))
                 NearbyCreateSection(
@@ -824,7 +870,7 @@ private fun CreateSessionDialog(
             }
             Spacer(modifier = Modifier.height(20.dp))
             Button(
-                onClick = { onCreate(sessionName.ifBlank { null }, nearby.takeIf { nearbyIsOn }) },
+                onClick = { onCreate(sessionName.ifBlank { null }, nearby.takeIf { nearbyIsOn }, alertOnJoin) },
                 enabled = enabled && if (nearbyIsOn) {
                     nearby.trimmedTitle.isNotEmpty() && hasPreciseLocation && nearby.isEntryCodeValid
                 } else {

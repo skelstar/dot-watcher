@@ -414,6 +414,8 @@ struct GroupInCard: View {
             guard group.nearby == true else { return }
             entryCode = try? await location.entryCode(sessionId: group.sessionId)
         }
+        AlertOnJoinToggle(location: location, sessionId: group.sessionId)
+            .padding(.top, 6)
         if showCode {
             EntryCodeSection(location: location, sessionId: group.sessionId, onChanged: { entryCode = $0 })
                 .padding(.top, 6)
@@ -625,6 +627,40 @@ struct GroupsOnMapSheet: View {
 }
 
 // MARK: - Organiser
+
+/// The organiser's "Be alerted when someone joins" for their group: a switch that reads and sets the server's
+/// setting. Hidden until it has loaded, and on a server without it.
+struct AlertOnJoinToggle: View {
+    var location: LocationManager
+    let sessionId: String
+    @State private var enabled: Bool?
+    @State private var isBusy = false
+
+    var body: some View {
+        if let enabled {
+            Toggle("Be alerted when someone joins", isOn: Binding(
+                get: { enabled },
+                set: { on in Task { await change(to: on) } }))
+                .font(.subheadline.weight(.semibold))
+                .disabled(isBusy)
+        } else {
+            Color.clear.frame(height: 0)
+                .task(id: sessionId) { enabled = try? await location.alertOnJoin(sessionId: sessionId) }
+        }
+    }
+
+    private func change(to on: Bool) async {
+        isBusy = true
+        defer { isBusy = false }
+        enabled = on
+        if on { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
+        if let saved = try? await location.setAlertOnJoin(sessionId: sessionId, enabled: on) {
+            enabled = saved
+        } else {
+            enabled = !on
+        }
+    }
+}
 
 /// The organiser's entry code, inside their nearby settings sheet: what it is now, and a field to change or
 /// remove it. People already in stay in; only joins from now on need the new code.

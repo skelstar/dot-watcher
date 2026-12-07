@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import nz.skelstar.dotwatcher.crew.CrewLink
 import nz.skelstar.dotwatcher.location.CrewOutAlerts
+import nz.skelstar.dotwatcher.location.ServerAlerts
 
 /**
  * Android's location background-tracking permissions come in a strict sequence a single request
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleCrewLink(intent)
             handleCrewOutAlertTap(intent)
+            handleServerAlertTap(intent)
         }
 
         setContent {
@@ -93,6 +95,16 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleCrewLink(intent)
         handleCrewOutAlertTap(intent)
+        handleServerAlertTap(intent)
+    }
+
+    /** A tap on a server notification (see [ServerAlerts]): the Go map, a group's sheet, or a group's join sheet. */
+    private fun handleServerAlertTap(intent: Intent?) {
+        val id = intent?.getStringExtra(ServerAlerts.EXTRA_ALERT_ID) ?: return
+        val tap = intent.getStringExtra(ServerAlerts.EXTRA_TAP)
+        intent.removeExtra(ServerAlerts.EXTRA_ALERT_ID)
+        intent.removeExtra(ServerAlerts.EXTRA_TAP)
+        appViewModel.onServerAlertTap(tap, id)
     }
 
     /** A tap on a crew-out alert ("DW: Mia has joined"): the Go map, if the Go run is still going. */
