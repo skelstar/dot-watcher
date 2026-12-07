@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,8 +47,8 @@ import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
 import nz.skelstar.dotwatcher.ui.theme.animatedScreenColor
 import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
 
-/** The small tiles' colour: a shade darker than Join and Create, so it reads as a different kind of tile. */
-internal fun SignColors.smallTileBg(): Color = altFg.copy(alpha = 0.08f).compositeOver(altBg)
+/** The small tiles' colour: the same as Join and Create's. */
+internal fun SignColors.smallTileBg(): Color = altBg
 
 /** A small tile: at 1x1 an icon only; [large] (2x2) puts the icon in the corner with [label] and [line] along the
  *  bottom. No frame. TalkBack says [label]. */
