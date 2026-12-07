@@ -50,7 +50,7 @@ the first position of a new Go run in `AddCasualPosition`.
 ### 2. The server decides who hears
 The producer works out the recipients, using the rules the server already has:
 - **Who:** crew only, for `crew_joined`. The organiser only, for `group_joined`, and only if they chose it for that
-  group.
+  group. For `group_nearby`, the person who walked into the join zone.
 - **Blocking and visibility:** blocked people never; nobody whose crew visibility is off.
 - **Settings:** each person's own switch for that kind (see "Settings move to the server").
 - **Rate limits:** at most one of the same kind about the same person within 30 minutes. This replaces the phones'
@@ -99,7 +99,7 @@ is never returned.
   screen.
 - **No repeats:** the alert `id` is the notification's identifier on both phones, so fetching it twice can't show it
   twice.
-- **Tap:** `tap` says what to open: `go_map`, `group:<sessionId>`, `crew`, or nothing (just open the app). A `tap`
+- **Tap:** `tap` says what to open: `go_map`, `group:<sessionId>`, `join:<sessionId>` (a group's join sheet), `crew`, or nothing (just open the app). A `tap`
   the phone doesn't know opens the app.
 - **App open:** with the app in front, iPhone and Android show the notification as a banner, as they do today.
 
@@ -110,7 +110,8 @@ is never returned.
 The phones' switches (Crew alerts today) become account settings: `GET/PUT /me/notification-settings`. The server
 checks them in step 2, so it never writes what would be thrown away, and the setting follows you to a new phone.
 
-- **Default:** on for `crew_joined`, as today.
+- **Defaults:** on for `crew_joined`, as today, and on for `group_nearby` ("Groups near you").
+- **Not here:** `group_joined` is set per group by its organiser, not per account.
 - **Moving the setting:** the first time a new app version signs in, it sends the phone's current switch to the
   server, then uses the server's value from then on.
 
@@ -120,6 +121,7 @@ checks them in step 2, so it never writes what would be thrown away, and the set
 |---|---|---|---|---|
 | `crew_joined` | Crew who are out | A crew member starts a Go run | Go `POST /location` | Go map |
 | `group_joined` | The organiser, if they chose it for that group | Someone joins the group | Any of the three | The group |
+| `group_nearby` | The person, once per group | They walk into a group's join zone while out on Go | Go `POST /location` | The group's join sheet |
 
 Later kinds this allows: the organiser moved the meeting point, a message pin near you, someone accepted you in Find
 new crew while the sheet is closed.
@@ -140,6 +142,24 @@ The organiser chooses this per group, when they create it.
 - **When the organiser sees it:** at once while tracking, or while the app is open. With the app closed and not
   tracking, the next time they open the app. It's dropped when the group ends.
 
+## Group near you
+While you're out on a Go run, walking into a group's join zone tells you it's there, so you can join.
+
+- **The text:** "Hill reps is starting here", and "Tap to join". For a group that asks for a code: "Tap to join with
+  the organiser's code". A tap opens that group's join sheet, as tapping it in the nearby list does.
+- **Once per group:** the server remembers it has told you about that group, and never tells you again while the
+  group is on. Walking out and back in doesn't repeat it.
+- **Which groups:** the same ones the nearby list would show you there (`FindNearbySessions`): nearby joining on, not
+  ended, you're inside the zone, you're not already in it, and you and the organiser haven't blocked each other.
+  The organiser is never told about their own group.
+- **Where you are:** your latest Go position, which the server already has. To keep the work small, it checks at
+  most once a minute per person, not on every position.
+- **Join zone privacy:** the notification only says you're inside the zone, which the nearby list already shows you
+  ([`join-zone-privacy.md`](join-zone-privacy.md)). It never sends the zone's centre or size.
+- **Setting:** "Groups near you", an account setting, on by default.
+- **Expiry:** 10 minutes. You're tracking, so your phone asks within seconds.
+- **Not tracking:** no notification. The nearby tile on the start screen already shows groups when the app is open.
+
 **Not possible without push:** "MR is out" while you're at home with the app closed. If that's ever wanted, push
 can deliver the same notifications later, without changing the rest of this design.
 
@@ -153,6 +173,9 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] `group_joined`: the `alert_on_join` column; `alertOnJoin` when creating a group; changing it later (owner
       only); the producer on both kinds of join. Tests: the organiser hears when it's on, nobody when it's off,
       several joins become one, a quick rejoin doesn't repeat.
+- [ ] `group_nearby`: the producer on Go positions, at most once a minute per person, once per person per group.
+      Tests: inside the zone, one alert; walking out and back in, none; already a member, none; the organiser, none;
+      blocked, none; a coded group says so.
 - [ ] API docs.
 
 ### Step 2: iOS and Android
@@ -160,6 +183,7 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] When the server sends alerts, turn off the phones' own comparison (`CrewOutTracker`).
 
 - [ ] "Be alerted when someone joins" on the create sheet and in the organiser's group sheet.
+- [ ] The `join:<sessionId>` tap opens that group's join sheet.
 
 ### Step 3: settings on the server
 - [ ] `GET/PUT /me/notification-settings`, checked by producers.
@@ -172,6 +196,8 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] Switch off in Settings: no alert.
 - [ ] Create a group with "Be alerted when someone joins" on, then join it from the other phone: the organiser gets
       one alert. With it off: none.
+- [ ] Out on Go, walk into a group's join zone: one alert, and the tap opens its join sheet. Walk out and back in: no
+      second alert.
 
 ## Compatibility
 - **Old phones** ignore the new reply field and keep their own crew alerts.
@@ -192,3 +218,5 @@ can deliver the same notifications later, without changing the rest of this desi
 | 2 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
 | 3 | Should "Be alerted when someone joins" start on instead? | Off: organisers of big events may not want it |
 | 4 | Also alert the organiser when someone leaves? | Not yet |
+| 5 | Should "Groups near you" start on? | Yes: it's the point of nearby joining |
+| 6 | Tell people about groups near them only when they're out on Go, or also when the app is open? | Only on Go: with the app open, the nearby tile already shows them |
