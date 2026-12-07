@@ -49,13 +49,15 @@ the first position of a new Go run in `AddCasualPosition`.
 
 ### 2. The server decides who hears
 The producer works out the recipients, using the rules the server already has:
-- **Who:** crew only for `crew_joined`; the members of a group for group alerts.
+- **Who:** crew only, for `crew_joined`. The organiser only, for `group_joined`, and only if they chose it for that
+  group.
 - **Blocking and visibility:** blocked people never; nobody whose crew visibility is off.
 - **Settings:** each person's own switch for that kind (see "Settings move to the server").
 - **Rate limits:** at most one of the same kind about the same person within 30 minutes. This replaces the phones'
   cooldown.
 - **Who can be reached:** a notification is only worth writing for someone whose phone will ask soon. For
-  `crew_joined`, that's people out on a Go run right now.
+  `crew_joined`, that's people out on a Go run right now. An organiser is usually not tracking, so `group_joined`
+  waits until their app next asks (see "Group joined").
 
 ### 3. The server writes a notification
 One row per recipient, in a new `notifications` table:
@@ -68,7 +70,7 @@ One row per recipient, in a new `notifications` table:
 | `title`, `body` | "DW: MR has joined", "Started a Go run" |
 | `tap` | `go_map` (what a tap opens; see below) |
 | `subject_id` | MR's user id (for rate limits) |
-| `created_at`, `expires_at` | expires 10 minutes later for `crew_joined` |
+| `created_at`, `expires_at` | 10 minutes later for `crew_joined`; when the group ends for `group_joined` |
 | `taken_at` | when the phone fetched it |
 | `shown_at`, `tapped_at` | from the phone |
 
@@ -85,7 +87,8 @@ doesn't grow.
 | `GET /casual/live` | While the Go map is open |
 | `GET /me` | When the app opens or comes to the front |
 
-Step 1 adds it to the Go reply only. The other two come with the first notification that needs them.
+All three carry it. `crew_joined` only needs the Go reply, but `group_joined` needs the other two, because an
+organiser is often not tracking.
 
 ### 5. The phone fetches them
 `POST /me/alerts/take` returns the waiting notifications, oldest first, and marks them taken. An expired notification
@@ -116,10 +119,26 @@ checks them in step 2, so it never writes what would be thrown away, and the set
 | Kind | Who hears | When | Reply that carries it | Tap |
 |---|---|---|---|---|
 | `crew_joined` | Crew who are out | A crew member starts a Go run | Go `POST /location` | Go map |
-| `group_ending` | Members who are out | 10 minutes before their group ends | Go `POST /location` | The group |
+| `group_joined` | The organiser, if they chose it for that group | Someone joins the group | Any of the three | The group |
 
-Later kinds this allows: someone joined your group, the organiser moved the meeting point, a message pin near you,
-someone accepted you in Find new crew while the sheet is closed.
+Later kinds this allows: the organiser moved the meeting point, a message pin near you, someone accepted you in Find
+new crew while the sheet is closed.
+
+## Group joined
+The organiser chooses this per group, when they create it.
+
+- **The option:** "Be alerted when someone joins" on the New group sheet, off by default (see
+  [`create-group-sheet.md`](create-group-sheet.md)). The organiser can change it later in the group's sheet.
+- **Stored on the group:** a new `alert_on_join` column on `app_sessions`. It isn't an account setting, because each
+  group is different.
+- **What counts as joining:** joining with the invite code (`JoinSessionByInvite`) or from nearby
+  (`JoinNearbySession`). The organiser themselves never counts.
+- **Leaving and rejoining:** someone who rejoins within 30 minutes doesn't alert again.
+- **The text:** "Aroha joined Hill reps", and a tap opens the group.
+- **Several joins:** if the organiser hasn't fetched the last one yet, the server updates it instead of adding
+  another: "Aroha and 2 others joined Hill reps". A busy start doesn't fill the lock screen.
+- **When the organiser sees it:** at once while tracking, or while the app is open. With the app closed and not
+  tracking, the next time they open the app. It's dropped when the group ends.
 
 **Not possible without push:** "MR is out" while you're at home with the app closed. If that's ever wanted, push
 can deliver the same notifications later, without changing the rest of this design.
@@ -129,12 +148,18 @@ can deliver the same notifications later, without changing the rest of this desi
 ### Step 1: server
 - [ ] `notifications` table and cleanup; `crew_joined` producer. Tests: crew get an alert; a group member doesn't; a
       signal drop-out doesn't repeat it; a blocked person doesn't get one; an expired one isn't returned.
-- [ ] `alerts` count on the Go `POST /location` reply; `POST /me/alerts/take`; `POST /me/alerts/{id}/seen`.
+- [ ] `alerts` count on the Go `POST /location`, `GET /casual/live` and `GET /me` replies; `POST /me/alerts/take`;
+      `POST /me/alerts/{id}/seen`.
+- [ ] `group_joined`: the `alert_on_join` column; `alertOnJoin` when creating a group; changing it later (owner
+      only); the producer on both kinds of join. Tests: the organiser hears when it's on, nobody when it's off,
+      several joins become one, a quick rejoin doesn't repeat.
 - [ ] API docs.
 
 ### Step 2: iOS and Android
 - [ ] When the reply has `alerts`, call `take`, and show each one with the alert id and its `tap`.
 - [ ] When the server sends alerts, turn off the phones' own comparison (`CrewOutTracker`).
+
+- [ ] "Be alerted when someone joins" on the create sheet and in the organiser's group sheet.
 
 ### Step 3: settings on the server
 - [ ] `GET/PUT /me/notification-settings`, checked by producers.
@@ -145,6 +170,8 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] A group member who isn't crew: no alert.
 - [ ] Crew loses signal and comes back: no second alert.
 - [ ] Switch off in Settings: no alert.
+- [ ] Create a group with "Be alerted when someone joins" on, then join it from the other phone: the organiser gets
+      one alert. With it off: none.
 
 ## Compatibility
 - **Old phones** ignore the new reply field and keep their own crew alerts.
@@ -162,6 +189,6 @@ can deliver the same notifications later, without changing the rest of this desi
 | # | Question | Suggestion |
 |---|---|---|
 | 1 | On satellite, put the notifications in the reply instead of a count and a fetch? | Yes, to save a request |
-| 2 | Add the count to `GET /casual/live` and `GET /me` now, or with the first kind that needs them? | With the first kind that needs them |
-| 3 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
-| 4 | Is `group_ending` wanted first, or another kind? | `group_ending` |
+| 2 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
+| 3 | Should "Be alerted when someone joins" start on instead? | Off: organisers of big events may not want it |
+| 4 | Also alert the organiser when someone leaves? | Not yet |
