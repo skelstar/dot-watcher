@@ -83,6 +83,15 @@
   .picker select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; max-width: 190px; }
   .picker [hidden] { display: none !important; }
   .pk-msg { width: 100%; text-align: center; margin: 0; font-size: 12px; color: var(--muted); }
+  /* Swatch panel: opens from a colour row's square instead of the browser's gradient picker. */
+  .swp { position: absolute; z-index: 50; width: 300px; max-width: calc(100vw - 24px); max-height: 70vh; overflow-y: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 10px 12px 12px; font-size: 12px; }
+  .swp h4 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .swp h4:first-child { margin-top: 0; }
+  .swp .g { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+  .swp .g button { all: unset; box-sizing: border-box; aspect-ratio: 1; border-radius: 4px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .swp .g button:hover, .swp .g button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .swp .g button[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .swp .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
   .tile.opt[hidden] { display: none; }
   .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 48px 14px 22px; min-height: 640px; position: relative; }
   .phone::before { content: ""; position: absolute; top: 12px; left: 50%; width: 90px; height: 22px; margin-left: -45px; background: #111; border-radius: 12px; }
@@ -1453,6 +1462,101 @@
       });
     }
     box.addEventListener('change', layout);
+  })();
+
+  // Swatch panel: a colour row's square opens swatches instead of the browser's gradient picker. "Custom…" still
+  // opens that picker. Choosing one is one Undo step and goes into Recent.
+  (function () {
+    var RECENT_KEY = 'dw-recent-colours', pop = null, forRow = null, allowNative = false;
+    function recent() { try { return (localStorage.getItem(RECENT_KEY) || '').split('-').filter(function (h) { return /^[0-9a-f]{6}$/.test(h); }).map(function (h) { return '#' + h; }); } catch (e) { return []; } }
+    function remember(hex) {
+      var list = [hex].concat(recent().filter(function (h) { return h !== hex; })).slice(0, 24);
+      try { localStorage.setItem(RECENT_KEY, list.map(function (h) { return h.slice(1); }).join('-')); } catch (e) {}
+    }
+    function uniq(list) { var seen = {}; return list.filter(function (h) { h = h.toLowerCase(); if (seen[h] || !valid(h)) return false; seen[h] = 1; return true; }); }
+    function shades(hex) {
+      var o = hexToOklch(hex);
+      return [.97, .92, .85, .77, .69, .61, .53, .45, .37, .29, .21, .14].map(function (L) { return oklchToHex(L, o[0], o[1]); });
+    }
+    function more() {
+      var out = [];
+      [.9, .78, .66, .54, .42, .3].forEach(function (L) {
+        for (var h = 0; h < 360; h += 30) out.push(oklchToHex(L, L > .85 ? .06 : .14, h + 20));
+      });
+      for (var i = 0; i < 12; i++) out.push(oklchToHex(1 - i / 11, 0, 0));
+      return out;
+    }
+    function coolors() { try { return (localStorage.getItem('dw-coolors-import') || '').split('-').map(function (h) { return '#' + h.replace('#', ''); }); } catch (e) { return []; } }
+    function close() { if (pop) { pop.remove(); pop = null; } if (forRow) { forRow.color.focus(); forRow = null; } }
+    function section(title, list, current) {
+      list = uniq(list);
+      if (!list.length) return null;
+      var wrap = document.createElement('div'), h = document.createElement('h4'), g = document.createElement('div');
+      h.textContent = title; g.className = 'g';
+      list.forEach(function (hex) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.style.background = hex; b.title = hex; b.setAttribute('aria-label', hex);
+        if (hex.toLowerCase() === current) b.setAttribute('aria-current', 'true');
+        b.dataset.hex = hex.toLowerCase();
+        g.appendChild(b);
+      });
+      wrap.appendChild(h); wrap.appendChild(g);
+      return wrap;
+    }
+    function open(k) {
+      close();
+      var r = rows[k], current = state[k].toLowerCase();
+      forRow = r;
+      pop = document.createElement('div');
+      pop.className = 'swp'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Colours for ' + r.color.getAttribute('aria-label'));
+      [['In this palette', KEYS.map(function (x) { return state[x]; })],
+       ['Lighter and darker', shades(current)],
+       ['From Coolors', coolors()],
+       ['Recent', recent()],
+       ['More colours', more()]].forEach(function (s) { var el = section(s[0], s[1], current); if (el) pop.appendChild(el); });
+      var foot = document.createElement('div'), custom = document.createElement('button'), shut = document.createElement('button');
+      foot.className = 'foot';
+      custom.type = shut.type = 'button'; custom.className = shut.className = 'btn';
+      custom.textContent = 'Custom…'; shut.textContent = 'Close';
+      foot.appendChild(custom); foot.appendChild(shut); pop.appendChild(foot);
+      pop.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        if (b === shut) { close(); return; }
+        if (b === custom) {
+          var input = r.color; pop.remove(); pop = null; forRow = null;
+          if (input.showPicker) { try { input.showPicker(); return; } catch (err) {} }
+          allowNative = true; input.click(); allowNative = false;
+          return;
+        }
+        if (!b.dataset.hex) return;
+        checkpoint();
+        set(k, b.dataset.hex);
+        remember(b.dataset.hex);
+        close();
+      });
+      document.body.appendChild(pop);
+      var box = r.color.getBoundingClientRect();
+      var left = Math.min(box.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 12);
+      pop.style.left = Math.max(window.scrollX + 12, left) + 'px';
+      pop.style.top = (box.bottom + window.scrollY + 6) + 'px';
+      var first = pop.querySelector('[aria-current="true"]') || pop.querySelector('.g button');
+      if (first) first.focus();
+    }
+    KEYS.forEach(function (k) {
+      var input = rows[k].color;
+      input.addEventListener('click', function (e) {
+        if (allowNative) return;
+        e.preventDefault();
+        if (forRow === rows[k] && pop) { close(); return; }
+        open(k);
+      });
+      // The gradient picker, when chosen with Custom…, counts as a pick too.
+      input.addEventListener('change', function () { remember(input.value.toLowerCase()); });
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) close(); });
+    document.addEventListener('mousedown', function (e) {
+      if (pop && !pop.contains(e.target) && !(forRow && e.target === forRow.color)) { pop.remove(); pop = null; forRow = null; }
+    });
   })();
 
   // Pick colour: the browser's eyedropper (Chrome and Edge), then copy the colour, or apply it to a palette colour.
