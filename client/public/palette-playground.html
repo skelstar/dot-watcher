@@ -74,6 +74,9 @@
   /* phone preview */
   .sticky { position: sticky; top: 16px; }
   .phone-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+  .phone-opt { display: flex; justify-content: center; margin-top: 10px; font-size: 14px; }
+  .phone-opt label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .tile.opt[hidden] { display: none; }
   .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 48px 14px 22px; min-height: 640px; position: relative; }
   .phone::before { content: ""; position: absolute; top: 12px; left: 50%; width: 90px; height: 22px; margin-left: -45px; background: #111; border-radius: 12px; }
   /* The start screen as the apps draw it: 6 columns of squares 8px apart, starting layout
@@ -335,15 +338,16 @@
             <div class="tile small" style="grid-area:2/5"><span class="adot">SK</span></div>
             <div class="tile small" style="grid-area:2/6"><svg width="24" height="24"><use href="#i-gear"/></svg></div>
             <div class="tile crewt" style="grid-area:3/1/4/7"><div class="faces"><i style="background:#2e7d32">PP</i><i style="background:#e91e8c">AD</i><i style="background:#6d4c41">CM</i><i class="more">+2</i></div><b>Your crew</b><svg class="chev" width="16" height="16"><use href="#i-chev1"/></svg></div>
-            <div class="tile sgn" style="grid-area:4/1/5/7"><svg width="24" height="24"><use href="#i-grp"/></svg><div class="txt"><em>Your group · 3 out</em><b>trail crew</b></div><svg width="22" height="22"><use href="#i-chev"/></svg></div>
+            <div class="tile sgn opt" style="grid-area:4/1/5/7"><svg width="24" height="24"><use href="#i-grp"/></svg><div class="txt"><em>Your group · 3 out</em><b>trail crew</b></div><svg width="22" height="22"><use href="#i-chev"/></svg></div>
             <div class="tile go" style="grid-area:5/1/8/7"><div class="bar"></div><span class="gb"><svg width="16" height="16"><use href="#i-grp"/></svg>2</span><div class="body"><div class="txt"><b>go</b><span>Hold to start</span></div><svg width="34" height="34"><use href="#i-chev"/></svg></div></div>
-            <div class="tile sgn" style="grid-area:8/1/9/7"><div class="txt"><em>Near you · 1.2 km</em><b>sunday long run</b></div><span class="odot">AD</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
-            <div class="tile sgn" style="grid-area:9/1/10/7"><div class="txt"><em>Near you · 3.4 km · code needed</em><b>hill reps</b></div><span class="odot">MB</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
+            <div class="tile sgn opt" style="grid-area:8/1/9/7"><div class="txt"><em>Near you · 1.2 km</em><b>sunday long run</b></div><span class="odot">AD</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
+            <div class="tile sgn opt" style="grid-area:9/1/10/7"><div class="txt"><em>Near you · 3.4 km · code needed</em><b>hill reps</b></div><span class="odot">MB</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
             <div class="tile alt" style="grid-area:10/1/12/4"><svg width="22" height="22"><use href="#i-in"/></svg><div><b>join</b><span>Invite code</span></div></div>
             <div class="tile alt" style="grid-area:10/4/12/7"><svg width="22" height="22"><use href="#i-plus"/></svg><div><b>create</b><span>New run</span></div></div>
           </div>
         </div>
       </div>
+      <div class="phone-opt"><label><input type="checkbox" id="show-optional" checked> Show group and nearby tiles</label></div>
       <div class="phone-actions"><button class="btn undo-btn" disabled title="Undo the last colour change (Cmd/Ctrl+Z)">Undo</button><button class="btn primary" id="random">Random palette</button><button class="btn" id="to-save">Save</button></div>
     </div>
   </div>
@@ -1409,6 +1413,32 @@
     updateSaveUi();
     sayIo('Imported "' + (nameEl.value || 'unnamed') + '". Undo puts the previous colours back.');
   }
+
+  // Optional tiles: the group sign shows only while you're in a group, and the nearby runs only when there are some.
+  // Hidden, the rows they used close up and the tiles under them move up, as the apps lay it out (TileLayout.shown).
+  (function () {
+    var box = document.getElementById('show-optional');
+    var tiles = Array.prototype.slice.call(document.querySelectorAll('.screen .tile'));
+    // Each tile's area as written: row start, column start, row end, column end.
+    var areas = tiles.map(function (t) {
+      var a = t.style.gridArea.split('/').map(function (v) { return parseInt(v, 10); });
+      return { r1: a[0], c1: a[1], r2: isNaN(a[2]) ? a[0] + 1 : a[2], c2: isNaN(a[3]) ? a[1] + 1 : a[3] };
+    });
+    function layout() {
+      var show = box.checked, gone = [];
+      tiles.forEach(function (t, i) {
+        var hide = !show && t.classList.contains('opt');
+        t.hidden = hide;
+        if (hide) for (var r = areas[i].r1; r < areas[i].r2; r++) gone.push(r);
+      });
+      tiles.forEach(function (t, i) {
+        var a = areas[i];
+        var up = gone.filter(function (r) { return r < a.r1; }).length;
+        t.style.gridArea = (a.r1 - up) + '/' + a.c1 + '/' + (a.r2 - up) + '/' + a.c2;
+      });
+    }
+    box.addEventListener('change', layout);
+  })();
 
   // Touching a tile in the phone shows how it looks while pressed (see .tile.pressed above).
   (function () {
