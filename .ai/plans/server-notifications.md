@@ -1,14 +1,17 @@
 # Server notifications: Plan
 
-*DotWatcher, 8 December 2026. Status: nothing built. Builds on [`server-alerts.md`](server-alerts.md) (25 November),
-which covers phones that are tracking. This plan adds real push, so the server can reach a phone at any time.*
+*DotWatcher, 8 December 2026. Status: nothing built. Builds on [`server-alerts.md`](server-alerts.md) (25 November).*
 
 **Goal:** the server decides when a phone shows a notification, what it says, and what a tap opens. The phones only
 show it.
 
+**No push services.** The server tells a phone about waiting notifications with a count in a reply the phone already
+gets. It doesn't use APNs or Firebase (decided 8 December). So the server reaches a phone while it's tracking, and
+while the app is open. It can't reach a phone that is doing neither.
+
 Today both apps decide for themselves. They compare one Go reply with the last, and say "DW: MR has joined" when
-someone new appears ([`crew-out-alerts.md`](crew-out-alerts.md)). That only works while you're tracking. Each new
-kind of alert also means writing the same logic twice, once per app.
+someone new appears ([`crew-out-alerts.md`](crew-out-alerts.md)). Each new kind of alert means writing the same logic
+twice, once per app.
 
 The bug that started `server-alerts.md` is fixed on both phones: group members are skipped (`inGroup`). The reason
 for moving the decision to the server still stands.
@@ -23,26 +26,21 @@ CI checks the builds and tests. Tick boxes as work lands: `- [ ]` → `- [x]`.
  2. Server decides who hears     crew who are out now, not blocked, visible,
             │                    with that alert switched on
             ▼
- 3. Server writes a notification one row per person, in the outbox:
+ 3. Server writes a notification one row per person:
             │                    id, kind, title, body, tap, expires
             ▼
- 4. Server picks how to send it
-       ┌────┴───────────────────────────┐
-       │ phone tracking right now       │ phone not tracking
-       ▼                                ▼
- 5a. Flag in its next reply       5b. Push: APNs (iPhone)
-     "alerts": 1                       or Firebase (Android)
-       │                                │
- 6a. Phone fetches:                     │
-     POST /me/alerts/take               │
-       │                                │
-       └──────────────┬─────────────────┘
-                      ▼
- 7. Phone shows it: the server's title and body, the alert id as its identifier
-                      │
- 8. Tap opens what the server named (the Go map, a group, the crew sheet)
-                      │
- 9. Phone says it was shown and tapped (for the Activity tab, and so it isn't sent again)
+ 4. The person's next reply      "alerts": 1 in the Go POST /location reply
+    carries a count              (or GET /casual/live or GET /me, while the app is open)
+            │
+            ▼
+ 5. Phone fetches them           POST /me/alerts/take
+            │
+            ▼
+ 6. Phone shows each one         the server's title and body; the alert id as its identifier
+            │
+ 7. Tap opens what the server named (the Go map, a group, the crew sheet)
+            │
+ 8. Phone says it was shown and tapped (for the Activity tab)
 ```
 
 ### 1. Something happens
@@ -56,6 +54,8 @@ The producer works out the recipients, using the rules the server already has:
 - **Settings:** each person's own switch for that kind (see "Settings move to the server").
 - **Rate limits:** at most one of the same kind about the same person within 30 minutes. This replaces the phones'
   cooldown.
+- **Who can be reached:** a notification is only worth writing for someone whose phone will ask soon. For
+  `crew_joined`, that's people out on a Go run right now.
 
 ### 3. The server writes a notification
 One row per recipient, in a new `notifications` table:
@@ -67,49 +67,45 @@ One row per recipient, in a new `notifications` table:
 | `kind` | `crew_joined` |
 | `title`, `body` | "DW: MR has joined", "Started a Go run" |
 | `tap` | `go_map` (what a tap opens; see below) |
-| `subject_id` | MR's user id (for rate limits and "already sent") |
+| `subject_id` | MR's user id (for rate limits) |
 | `created_at`, `expires_at` | expires 10 minutes later for `crew_joined` |
-| `sent_by`, `sent_at` | `reply` or `push`, and when |
+| `taken_at` | when the phone fetched it |
 | `shown_at`, `tapped_at` | from the phone |
 
-This is a table, not memory as `server-alerts.md` planned. Push needs retries, and a deploy shouldn't lose a waiting
-notification. Rows are deleted after 7 days by the existing hourly cleanup.
+`server-alerts.md` kept these in memory. A table means a deploy doesn't lose waiting notifications, and the Activity
+tab can show what was sent and seen. Rows are deleted after 7 days by the existing hourly cleanup.
 
-### 4. The server picks how to send it
-- **Tracking:** if the phone sent a Go position in the last 2 minutes, use its next reply (5a). It's free and fast,
-  and works on satellite without a push service.
-- **Not tracking:** send a push (5b).
-- **Fallback:** if a reply flag isn't fetched within 60 seconds, send it as a push instead. That covers a phone that
-  stopped tracking just after the server chose the reply.
+### 4. The next reply carries a count
+`"alerts": 1` (the number waiting) at the top of the reply, left out when nothing is waiting, so a normal reply
+doesn't grow.
 
-### 5a. Reply flag, then fetch
-As in `server-alerts.md`: `"alerts": 1` at the top of the Go `POST /location` reply, left out when nothing is
-waiting. The phone calls `POST /me/alerts/take`, which returns the waiting notifications and marks them sent.
+| Reply | When the phone gets it |
+|---|---|
+| Go `POST /location` | Every few seconds to minutes while tracking, locked or not |
+| `GET /casual/live` | While the Go map is open |
+| `GET /me` | When the app opens or comes to the front |
 
-### 5b. Push
-- **iPhone:** APNs, with a token-based key (a `.p8` from developer.apple.com) kept as a server secret.
-- **Android:** Firebase Cloud Messaging (HTTP v1), with a service account kept as a server secret.
-- **Push type:** a visible notification with the title and body, so it shows even when the app isn't running. The
-  alert `id` and `tap` go in the push's data. On iPhone, the `id` is also the collapse id, so a retry replaces the
-  first one rather than showing twice.
-- **Devices:** each phone registers its push token with `PUT /me/devices`. A token APNs or Firebase says is no longer
-  valid is deleted. Signing out removes the phone's token. Deleting an account removes them all.
+Step 1 adds it to the Go reply only. The other two come with the first notification that needs them.
 
-### 6–8. The phone shows it
+### 5. The phone fetches them
+`POST /me/alerts/take` returns the waiting notifications, oldest first, and marks them taken. An expired notification
+is never returned.
+
+### 6–7. The phone shows it
 - **Text:** the phone shows the server's title and body. A new kind needs no app update, unless its tap needs a new
   screen.
-- **No repeats:** the alert `id` is the notification's identifier on both phones, so one alert can't show twice even
-  if it arrives by both routes.
+- **No repeats:** the alert `id` is the notification's identifier on both phones, so fetching it twice can't show it
+  twice.
 - **Tap:** `tap` says what to open: `go_map`, `group:<sessionId>`, `crew`, or nothing (just open the app). A `tap`
   the phone doesn't know opens the app.
+- **App open:** with the app in front, iPhone and Android show the notification as a banner, as they do today.
 
-### 9. The phone reports back
-`POST /me/alerts/{id}/seen` with `shown` or `tapped`. The server records it, and the Activity tab can show it. It
-also lets the server skip the push fallback if a phone shows an alert but the take reply was lost.
+### 8. The phone reports back
+`POST /me/alerts/{id}/seen` with `shown` or `tapped`. The server records it for the Activity tab.
 
 ## Settings move to the server
 The phones' switches (Crew alerts today) become account settings: `GET/PUT /me/notification-settings`. The server
-checks them in step 2, so it never sends what would be thrown away, and the setting follows you to a new phone.
+checks them in step 2, so it never writes what would be thrown away, and the setting follows you to a new phone.
 
 - **Default:** on for `crew_joined`, as today.
 - **Moving the setting:** the first time a new app version signs in, it sends the phone's current switch to the
@@ -117,66 +113,55 @@ checks them in step 2, so it never sends what would be thrown away, and the sett
 
 ## First kinds
 
-| Kind | Who hears | When | Tap |
-|---|---|---|---|
-| `crew_joined` | Crew who are out | A crew member starts a Go run | Go map |
-| `crew_out` (new) | Crew who aren't out | A crew member starts a Go run | Go map |
-| `group_ending` | Members of a group | 10 minutes before it ends | The group |
-
-`crew_out` is the first one push makes possible: "MR is out" while you're at home. It needs its own switch, off by
-default, because it reaches people who aren't running.
+| Kind | Who hears | When | Reply that carries it | Tap |
+|---|---|---|---|---|
+| `crew_joined` | Crew who are out | A crew member starts a Go run | Go `POST /location` | Go map |
+| `group_ending` | Members who are out | 10 minutes before their group ends | Go `POST /location` | The group |
 
 Later kinds this allows: someone joined your group, the organiser moved the meeting point, a message pin near you,
-someone accepted you in Find new crew.
+someone accepted you in Find new crew while the sheet is closed.
+
+**Not possible without push:** "MR is out" while you're at home with the app closed. If that's ever wanted, push
+can deliver the same notifications later, without changing the rest of this design.
 
 ## Build steps
 
-### Step 1: outbox and reply flag (server, then both phones)
-This is `server-alerts.md` steps 1–3, using the table instead of memory.
-- [ ] `notifications` table and cleanup; `crew_joined` producer; tests (crew alert, group member no alert, signal
-      drop-out no repeat, blocked no alert).
-- [ ] `alerts` count on the Go reply; `POST /me/alerts/take`; `POST /me/alerts/{id}/seen`.
-- [ ] iOS and Android: fetch, show with the alert id, open the `tap`. Turn off the phones' own comparison
-      (`CrewOutTracker`) when the server sends alerts.
+### Step 1: server
+- [ ] `notifications` table and cleanup; `crew_joined` producer. Tests: crew get an alert; a group member doesn't; a
+      signal drop-out doesn't repeat it; a blocked person doesn't get one; an expired one isn't returned.
+- [ ] `alerts` count on the Go `POST /location` reply; `POST /me/alerts/take`; `POST /me/alerts/{id}/seen`.
+- [ ] API docs.
 
-### Step 2: settings on the server
+### Step 2: iOS and Android
+- [ ] When the reply has `alerts`, call `take`, and show each one with the alert id and its `tap`.
+- [ ] When the server sends alerts, turn off the phones' own comparison (`CrewOutTracker`).
+
+### Step 3: settings on the server
 - [ ] `GET/PUT /me/notification-settings`, checked by producers.
 - [ ] Phones read and write it, sending their current switch once.
 
-### Step 3: push
-- [ ] Apple push key and Firebase project; secrets on the server (`Push:Apns:*`, `Push:Fcm:*`).
-- [ ] `devices` table; `PUT /me/devices`; remove on sign-out, invalid token and account deletion.
-- [ ] A push sender with retries, and the 60-second fallback.
-- [ ] iOS: Push Notifications capability (`aps-environment` entitlement), register at sign-in, handle a tap.
-- [ ] Android: Firebase Messaging, `google-services.json`, register at sign-in, handle a tap.
-- [ ] `crew_out`, with its switch off by default.
-
 ### Step 4: test on two phones
-- [ ] Crew starts a Go run while you're out: one alert, by reply.
-- [ ] While you're at home, with `crew_out` on: one alert, by push, app closed.
-- [ ] Switch off in Settings: no alert either way.
-- [ ] Sign out: no more pushes to that phone.
+- [ ] Crew starts a Go run while you're out: one alert, with the phone locked.
+- [ ] A group member who isn't crew: no alert.
+- [ ] Crew loses signal and comes back: no second alert.
+- [ ] Switch off in Settings: no alert.
 
 ## Compatibility
-- **Old phones** ignore the new reply field and keep their own crew alerts. They never register for push.
+- **Old phones** ignore the new reply field and keep their own crew alerts.
 - **New phones on an old server** see no `alerts` field and keep their own alerts.
 - **Removing the phones' comparison:** once every phone in use is on the new version, delete `CrewOutTracker` and its
   Android twin.
 
-## Privacy and the App Store
-- **Lock screen:** notifications show crew names on the lock screen. Say so in the privacy policy.
-- **Push tokens:** these are a new kind of data held by the server. Check Apple's privacy label definitions before
-  submitting.
-- **Ask first:** both phones already ask for notification permission (satellite and crew alerts). Push doesn't need a
-  new prompt, but `crew_out` should explain itself when switched on.
+## Privacy
+- **Lock screen:** notifications show crew names on the lock screen, as they do today.
+- **Permission:** both phones already ask for notification permission (satellite and crew alerts). Nothing new is
+  needed.
 
 ## Open questions
 
 | # | Question | Suggestion |
 |---|---|---|
-| 1 | Build step 1 first, or go straight to push? | Step 1 first: it fixes today's alerts without new services |
-| 2 | Is `crew_out` (alerts while not running) wanted? | Yes, off by default |
-| 3 | Quiet hours, so pushes don't arrive at night? | Not yet; add if anyone asks |
-| 4 | On satellite, put the alert in the reply instead of a flag and a fetch? | Yes, to save a request |
-| 5 | Where do the Apple and Firebase secrets live? | With the other server secrets in Kraken |
-| 6 | Should the web watcher page ever get notifications? | No |
+| 1 | On satellite, put the notifications in the reply instead of a count and a fetch? | Yes, to save a request |
+| 2 | Add the count to `GET /casual/live` and `GET /me` now, or with the first kind that needs them? | With the first kind that needs them |
+| 3 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
+| 4 | Is `group_ending` wanted first, or another kind? | `group_ending` |
