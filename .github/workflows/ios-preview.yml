@@ -63,7 +63,9 @@ jobs:
           [[ -n "$app" ]] || { echo "::error::No .app was built"; exit 1; }
           bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
           runtime=$(xcrun simctl list runtimes -j | jq -r '
-            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)
+              # Skip runtimes made for one device model (e.g. iOS-27-2-iPhone19-4): ordinary iPhones fail on them.
+              | select(.identifier | test("SimRuntime\\.iOS-[0-9-]+$"))]
             | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           echo "App $bundle on $runtime"
           mkdir -p screenshots
@@ -77,6 +79,7 @@ jobs:
                 echo "$label: $type"
                 break
               fi
+              udid="" # a failed create prints its error on stdout: don't take that for a device
             done
             [[ -n "$udid" ]] || { echo "::warning::No simulator for $label"; return 0; }
             xcrun simctl boot "$udid"
