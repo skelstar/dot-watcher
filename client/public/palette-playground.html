@@ -76,6 +76,13 @@
   .phone-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
   .phone-opt { display: flex; justify-content: center; margin-top: 10px; font-size: 14px; }
   .phone-opt label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  /* Pick colour: the browser's eyedropper, then copy the colour or apply it to one of the palette's colours. */
+  .picker { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+  .picker .pk-sw { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); flex: none; }
+  .picker code { font: 13px ui-monospace, Menlo, monospace; }
+  .picker select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; max-width: 190px; }
+  .picker [hidden] { display: none !important; }
+  .pk-msg { width: 100%; text-align: center; margin: 0; font-size: 12px; color: var(--muted); }
   .tile.opt[hidden] { display: none; }
   .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 48px 14px 22px; min-height: 640px; position: relative; }
   .phone::before { content: ""; position: absolute; top: 12px; left: 50%; width: 90px; height: 22px; margin-left: -45px; background: #111; border-radius: 12px; }
@@ -348,6 +355,14 @@
         </div>
       </div>
       <div class="phone-opt"><label><input type="checkbox" id="show-optional" checked> Show group and nearby tiles</label></div>
+      <div class="picker" id="picker">
+        <button class="btn" id="pk-pick" title="Then click anywhere on the screen, including the phone">Pick colour</button>
+        <span class="pk-sw" id="pk-sw" hidden></span><code id="pk-hex" hidden></code>
+        <button class="btn" id="pk-copy" hidden>Copy</button>
+        <select id="pk-role" hidden aria-label="Palette colour to set"></select>
+        <button class="btn" id="pk-apply" hidden>Apply</button>
+        <p class="pk-msg" id="pk-msg" role="status"></p>
+      </div>
       <div class="phone-actions"><button class="btn undo-btn" disabled title="Undo the last colour change (Cmd/Ctrl+Z)">Undo</button><button class="btn primary" id="random">Random palette</button><button class="btn" id="to-save">Save</button></div>
     </div>
   </div>
@@ -1438,6 +1453,51 @@
       });
     }
     box.addEventListener('change', layout);
+  })();
+
+  // Pick colour: the browser's eyedropper (Chrome and Edge), then copy the colour, or apply it to a palette colour.
+  (function () {
+    var pick = document.getElementById('pk-pick'), sw = document.getElementById('pk-sw'), hexEl = document.getElementById('pk-hex');
+    var copyBtn = document.getElementById('pk-copy'), role = document.getElementById('pk-role'), apply = document.getElementById('pk-apply');
+    var msg = document.getElementById('pk-msg'), picked = null;
+    if (!window.EyeDropper) {
+      pick.disabled = true;
+      msg.textContent = 'Picking colours from the screen needs Chrome or Edge.';
+      return;
+    }
+    // Only the colours that can be set right now: with Link colours on, the linked ones follow others.
+    function fillRoles() {
+      var was = role.value;
+      role.textContent = '';
+      TOKENS.forEach(function (t) {
+        if (rows[t[0]].row.hidden || rows[t[0]].color.disabled) return;
+        var o = document.createElement('option'); o.value = t[0]; o.textContent = t[1]; role.appendChild(o);
+      });
+      if (was && role.querySelector('option[value="' + was + '"]')) role.value = was;
+    }
+    pick.addEventListener('click', function () {
+      new window.EyeDropper().open().then(function (r) {
+        picked = r.sRGBHex.toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(picked)) {   // some browsers give rgb(...)
+          var m = picked.match(/\d+/g) || [];
+          picked = '#' + m.slice(0, 3).map(function (v) { return ('0' + Number(v).toString(16)).slice(-2); }).join('');
+        }
+        sw.style.background = picked; hexEl.textContent = picked;
+        fillRoles();
+        [sw, hexEl, copyBtn, role, apply].forEach(function (el) { el.hidden = false; });
+        msg.textContent = 'Copy it, or choose a palette colour and Apply.';
+      }, function () { /* cancelled with Esc */ });
+    });
+    copyBtn.addEventListener('click', function () {
+      if (!picked || !navigator.clipboard) return;
+      navigator.clipboard.writeText(picked).then(function () { msg.textContent = 'Copied ' + picked + '.'; });
+    });
+    apply.addEventListener('click', function () {
+      if (!picked || !role.value) return;
+      checkpoint();
+      set(role.value, picked);
+      msg.textContent = role.options[role.selectedIndex].textContent + ' is now ' + picked + '. Undo puts it back.';
+    });
   })();
 
   // Touching a tile in the phone shows how it looks while pressed (see .tile.pressed above).
