@@ -52,7 +52,8 @@ The producer works out the recipients, using the rules the server already has:
 - **Who:** crew only, for `crew_joined`. The organiser only, for `group_joined`, and only if they chose it for that
   group. For `group_nearby`, the person who walked into the join zone.
 - **Blocking and visibility:** blocked people never; nobody whose crew visibility is off.
-- **Settings:** each person's own switch for that kind (see "Settings move to the server").
+- **Settings:** not checked here. The phone drops the kinds you've switched off (see "Settings stay on the phone").
+  The exception is `group_joined`, which the organiser turns on per group, on the server.
 - **Rate limits:** at most one of the same kind about the same person within 30 minutes. This replaces the phones'
   cooldown.
 - **Who can be reached:** a notification is only worth writing for someone whose phone will ask soon. For
@@ -106,14 +107,18 @@ is never returned.
 ### 8. The phone reports back
 `POST /me/alerts/{id}/seen` with `shown` or `tapped`. The server records it for the Activity tab.
 
-## Settings move to the server
-The phones' switches (Crew alerts today) become account settings: `GET/PUT /me/notification-settings`. The server
-checks them in step 2, so it never writes what would be thrown away, and the setting follows you to a new phone.
+## Settings stay on the phone
+Each phone keeps its own switches (decided 8 December). The server writes every alert, and the phone drops the ones
+whose switch is off when it fetches them. It doesn't report those as shown.
 
-- **Defaults:** on for `crew_joined`, as today, and on for `group_nearby` ("Groups near you").
-- **Not here:** `group_joined` is set per group by its organiser, not per account.
-- **Moving the setting:** the first time a new app version signs in, it sends the phone's current switch to the
-  server, then uses the server's value from then on.
+| Switch | Kind | Default |
+|---|---|---|
+| Crew alerts (exists today) | `crew_joined` | On |
+| Groups near you (new) | `group_nearby` | On |
+
+- **`group_joined`** has no phone switch. The organiser turns it on per group, and that choice is saved on the server.
+- **The cost:** the server writes some alerts that get thrown away. They're small, and few.
+- **A new phone** starts with the defaults, as it does today.
 
 ## First kinds
 
@@ -156,7 +161,7 @@ While you're out on a Go run, walking into a group's join zone tells you it's th
   most once a minute per person, not on every position.
 - **Join zone privacy:** the notification only says you're inside the zone, which the nearby list already shows you
   ([`join-zone-privacy.md`](join-zone-privacy.md)). It never sends the zone's centre or size.
-- **Setting:** "Groups near you", an account setting, on by default.
+- **Setting:** "Groups near you", a switch on the phone, on by default.
 - **Expiry:** 10 minutes. You're tracking, so your phone asks within seconds.
 - **Not tracking:** no notification. The nearby tile on the start screen already shows groups when the app is open.
 
@@ -185,9 +190,9 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] "Be alerted when someone joins" on the create sheet and in the organiser's group sheet.
 - [ ] The `join:<sessionId>` tap opens that group's join sheet.
 
-### Step 3: settings on the server
-- [ ] `GET/PUT /me/notification-settings`, checked by producers.
-- [ ] Phones read and write it, sending their current switch once.
+### Step 3: phone switches
+- [ ] "Groups near you" switch in Settings on both phones, on by default.
+- [ ] Fetched alerts whose switch is off are dropped, and not reported as shown.
 
 ### Step 4: test on two phones
 - [ ] Crew starts a Go run while you're out: one alert, with the phone locked.
@@ -210,13 +215,20 @@ can deliver the same notifications later, without changing the rest of this desi
 - **Permission:** both phones already ask for notification permission (satellite and crew alerts). Nothing new is
   needed.
 
+## Decisions (8 December)
+- **No push notifications** (APNs or Firebase) for now. Maybe later: the same notifications could be delivered by
+  push without changing the rest.
+- **Settings stay on the phone.** See "Settings stay on the phone".
+- **Satellite: no change.** The phone fetches with the count, like any other connection. Alerts are rare enough that
+  the extra request doesn't matter.
+- **The count goes on the Go `POST /location`, `GET /casual/live` and `GET /me` replies.**
+
 ## Open questions
 
 | # | Question | Suggestion |
 |---|---|---|
-| 1 | On satellite, put the notifications in the reply instead of a count and a fetch? | Yes, to save a request |
-| 2 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
-| 3 | Should "Be alerted when someone joins" start on instead? | Off: organisers of big events may not want it |
-| 4 | Also alert the organiser when someone leaves? | Not yet |
-| 5 | Should "Groups near you" start on? | Yes: it's the point of nearby joining |
-| 6 | Tell people about groups near them only when they're out on Go, or also when the app is open? | Only on Go: with the app open, the nearby tile already shows them |
+| 1 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
+| 2 | Should "Be alerted when someone joins" start on instead? | Off: organisers of big events may not want it |
+| 3 | Also alert the organiser when someone leaves? | Not yet |
+| 4 | Should "Groups near you" start on? | Yes: it's the point of nearby joining |
+| 5 | Tell people about groups near them only when they're out on Go, or also when the app is open? | Only on Go: with the app open, the nearby tile already shows them |
