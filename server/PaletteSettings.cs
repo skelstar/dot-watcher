@@ -28,7 +28,10 @@ public record Palette(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? GoBorder = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AccentBorder = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AltBorder = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SmallBorder = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SmallBorder = null,
+    // Extra colours kept with a saved palette for the playground, e.g. the whole Coolors palette it came from. Only
+    // the playground uses them: phones never get them (see PaletteProvider.For).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Swatches = null
 );
 
 /// <summary>Server-driven settings returned with the user. A later setting is another property here.</summary>
@@ -64,6 +67,7 @@ public sealed partial class PaletteProvider
     public const int CurrentVersion = 1;
     public const int MaxLabelLength = 32;
     public const int MaxNameLength = 30;
+    public const int MaxSwatches = 24;
 
     /// <summary>What the API calls the fallback assignment; it is stored under <see cref="FallbackKey"/>.</summary>
     public const string FallbackRoute = "fallback";
@@ -101,7 +105,8 @@ public sealed partial class PaletteProvider
             section.GetValue<bool?>("GoBorder"),
             section.GetValue<bool?>("AccentBorder"),
             section.GetValue<bool?>("AltBorder"),
-            section.GetValue<bool?>("SmallBorder"));
+            section.GetValue<bool?>("SmallBorder"),
+            section.GetSection("Swatches").Get<string[]>());
 
         var problem = Validate(candidate);
         if (problem is null)
@@ -110,8 +115,13 @@ public sealed partial class PaletteProvider
             logger.LogWarning("Palette config ignored, serving no palette: {Problem}", problem);
     }
 
-    /// <summary>The palette for a phone reporting this <c>X-App-Version</c> header, or null for the built-in colours.</summary>
-    public Palette? For(string? appVersionHeader)
+    /// <summary>
+    /// The palette for a phone reporting this <c>X-App-Version</c> header, or null for the built-in colours. Without its
+    /// <see cref="Palette.Swatches"/>: those are only for the playground.
+    /// </summary>
+    public Palette? For(string? appVersionHeader) => Pick(appVersionHeader) is { } palette ? palette with { Swatches = null } : null;
+
+    private Palette? Pick(string? appVersionHeader)
     {
         var assigned = ReadAssigned();
         var version = AppVersionName(appVersionHeader);
@@ -277,6 +287,9 @@ public sealed partial class PaletteProvider
         {
             Label = palette.Label?.Trim() is { Length: > 0 } label ? label : null,
             Name = palette.Name?.Trim() is { Length: > 0 } name ? name : null,
+            Swatches = palette.Swatches?.Select(s => s?.Trim().ToLowerInvariant() ?? "").Distinct().ToList() is { Count: > 0 } swatches
+                ? swatches
+                : null,
         };
         return clean.Name is null ? "Name is required" : Validate(clean);
     }
@@ -345,6 +358,14 @@ public sealed partial class PaletteProvider
         foreach (var (name, value) in colours)
             if (value is null || !HexColour().IsMatch(value))
                 return $"{name} is not a #rrggbb colour";
+
+        if (palette.Swatches is { } swatches)
+        {
+            if (swatches.Count > MaxSwatches)
+                return $"Swatches can hold {MaxSwatches} colours at most";
+            if (swatches.Any(s => s is null || !HexColour().IsMatch(s)))
+                return "Every swatch must be a #rrggbb colour";
+        }
 
         return null;
     }

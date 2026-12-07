@@ -171,9 +171,9 @@
   .sw button { all: unset; box-sizing: border-box; flex: 1; min-width: 0; height: 48px; border-radius: 6px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 4px; font: 11px ui-monospace, Menlo, monospace; }
   .sw button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
   a.btn { text-decoration: none; display: inline-flex; align-items: center; }
-  #tokens.picking .tok { cursor: copy; border-radius: 6px; }
-  #tokens.picking .tok * { pointer-events: none; }
-  #tokens.picking .tok:hover { background: rgba(127,127,127,.15); }
+  #tokens.picking .ctl { cursor: copy; border-radius: 6px; }
+  #tokens.picking .ctl * { pointer-events: none; }
+  #tokens.picking .ctl:hover { background: rgba(127,127,127,.15); }
 
   /* saved snapshots */
   .snaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
@@ -286,7 +286,7 @@
 
       <div class="panel" id="coolors">
         <h3>From Coolors</h3>
-        <p class="hint" style="margin:0 0 8px">Paste a <a href="https://coolors.co/generate" target="_blank" rel="noopener">coolors.co</a> link (or a few hex codes). Each colour is given a role so the text stays readable; <b>Shuffle roles</b> tries another arrangement of the same colours. To place one by hand, click a swatch, then the colour row it should go to (click the swatch again or press Esc to cancel).</p>
+        <p class="hint" style="margin:0 0 8px">Paste a <a href="https://coolors.co/generate" target="_blank" rel="noopener">coolors.co</a> link (or a few hex codes). Each colour is given a role so the text stays readable; <b>Shuffle roles</b> tries another arrangement of the same colours. To place one by hand, click a swatch, then the colour it should go to (click the swatch again or press Esc to cancel). These colours are saved with the palette, so the ones you don't use aren't lost.</p>
         <div class="row" style="align-items:center">
           <input type="text" class="field" id="coolors-in" placeholder="https://coolors.co/f2545b-a93f55-19323c-f3f7f0-8c5e58" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px;margin:0">
           <button class="btn primary" id="coolors-go">Import</button>
@@ -668,7 +668,7 @@
     // The Palette section for server/appsettings.json (PaletteProvider reads these keys).
     var label = document.getElementById('palette-label').value.trim();
     var name = document.getElementById('palette-name').value.trim();
-    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).concat(BORDER_KINDS.filter(function (k) { return borders[k] !== null; }).map(function (k) { return '  "' + kt(k) + 'Border": ' + borders[k]; })).join(',\n') + '\n}';
+    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).concat(BORDER_KINDS.filter(function (k) { return borders[k] !== null; }).map(function (k) { return '  "' + kt(k) + 'Border": ' + borders[k]; })).concat(imported.length ? ['  "Swatches": ' + JSON.stringify(imported.slice(0, MAX_SAVED))] : []).join(',\n') + '\n}';
     if (fmt === 'api') out = JSON.stringify(paletteBody(), null, 2);
     document.getElementById('out').textContent = out;
     document.getElementById('fmt-hint').textContent = fmt === 'api'
@@ -777,6 +777,21 @@
   var coolorsOpen = document.getElementById('coolors-open');
   var imported = [];      // hex strings with '#'
   var arrangementsList = [];
+  // The imported colours are saved with the palette (its `swatches`), so the ones not used aren't lost. The server
+  // keeps 24 at most.
+  var MAX_SAVED = 24;
+  // A palette's saved colours, from the library or a file: they become the imported colours. None clears them.
+  function adoptSaved(list) {
+    var cols = (Array.isArray(list) ? list : []).filter(function (h) { return valid(String(h)); }).map(function (h) { return String(h).toLowerCase(); });
+    if (cols.length >= 3) {
+      coolorsIn.value = 'https://coolors.co/' + cols.map(function (h) { return h.slice(1); }).join('-');
+      importColours(cols.join('-'), false);
+      return;
+    }
+    imported = cols; arrangementsList = []; picked = null; tokensEl.classList.remove('picking');
+    coolorsIn.value = ''; coolorsMsg.textContent = '';
+    renderSwatches();
+  }
   var arrangementAt = -1;
   var picked = null;      // a swatch's hex while placing by hand
 
@@ -935,7 +950,7 @@
       coolorsMsg.textContent = 'Need at least 3 hex colours (found ' + cols.length + ').';
       return;
     }
-    imported = cols;
+    imported = cols.slice(0, MAX_SAVED);
     arrangementsList = linkedEl.checked ? arrangements3(cols) : arrangements(cols);
     picked = null; tokensEl.classList.remove('picking');
     try { localStorage.setItem('dw-coolors-import', cols.join('-')); } catch (e) {}
@@ -950,7 +965,7 @@
 
   tokensEl.addEventListener('click', function (e) {
     if (!picked) return;
-    var row = e.target.closest('.tok');
+    var row = e.target.closest('.ctl');
     if (!row) return;
     e.preventDefault();
     var k = row.dataset.k;
@@ -1052,6 +1067,7 @@
     if (l) b.label = l;
     ORDER.forEach(function (k) { b[k] = state[k].toLowerCase(); });
     BORDER_KINDS.forEach(function (k) { if (borders[k] !== null) b[k + 'Border'] = borders[k]; });
+    if (imported.length) b.swatches = imported.slice(0, MAX_SAVED);
     return b;
   }
 
@@ -1238,6 +1254,7 @@
     nameEl.value = p.name || '';
     labelEl.value = p.label || '';
     editing = { id: entry.id, name: p.name || '', assignedTo: entry.assignedTo || [] };
+    adoptSaved(p.swatches);
     resetBaseline();
     render();
     renderLibrary();
@@ -1425,6 +1442,7 @@
     adoptLinking();
     nameEl.value = typeof p.name === 'string' ? p.name : '';
     labelEl.value = typeof p.label === 'string' ? p.label : '';
+    adoptSaved(p.swatches);
     // An imported palette is new to the library until it is saved.
     editing = null;
     resetBaseline();
@@ -1482,7 +1500,6 @@
       for (var i = 0; i < 12; i++) out.push(oklchToHex(1 - i / 11, 0, 0));
       return out;
     }
-    function coolors() { try { return (localStorage.getItem('dw-coolors-import') || '').split('-').map(function (h) { return '#' + h.replace('#', ''); }); } catch (e) { return []; } }
     function close() {
       if (pop) { pop.remove(); pop = null; }
       if (forRow) { forRow.sw.focus(); forRow = null; }
@@ -1510,7 +1527,7 @@
       pop.className = 'swp'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Colours for ' + r.label);
       [['In this palette', KEYS.map(function (x) { return state[x]; })],
        ['Lighter and darker', shades(current)],
-       ['From Coolors', coolors()],
+       ['Saved with this palette', imported],
        ['Recent', recent()],
        ['More colours', more()]].forEach(function (s) { var el = section(s[0], s[1], current); if (el) pop.appendChild(el); });
       var foot = document.createElement('div'), custom = document.createElement('button'), shut = document.createElement('button');

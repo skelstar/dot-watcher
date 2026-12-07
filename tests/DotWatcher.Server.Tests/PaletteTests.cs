@@ -217,6 +217,52 @@ public class PaletteTests
         Assert.Equal(HttpStatusCode.Created, saved.StatusCode);
     }
 
+    [Fact]
+    public async Task SavedSwatches_StayWithThePalette_AndNeverReachPhones()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var body = new
+        {
+            version = 1, name = "Coolors", goBg = "#6f1a07", goFg = "#f7f3e3", goBar = "#af9164",
+            altBg = "#f7f3e3", altFg = "#2b2118", accent = "#af9164", accentInk = "#2b2118", screen = "#ffffff",
+            swatches = new[] { "#F2545B", "#a93f55", "#a93f55", "#19323c" },
+        };
+        var response = await SendAdminAsync(client, HttpMethod.Post, "/admin/palettes", "test-token", body);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<PaletteEntry>())!;
+        await SendAdminAsync(client, HttpMethod.Put, "/admin/palettes/assignments/1.2", "test-token", new { paletteId = created.Id });
+
+        var listed = (await (await SendAdminAsync(client, HttpMethod.Get, "/admin/palettes", "test-token"))
+            .Content.ReadFromJsonAsync<List<PaletteEntry>>())!;
+        var onPhone = (await GetMeAsync(client, alice.AccessToken, "1.2.2 (20)")).Config?.Palette;
+
+        // Trimmed, lower-cased and without the repeat.
+        Assert.Equal(new[] { "#f2545b", "#a93f55", "#19323c" }, listed.Single(e => e.Id == created.Id).Palette.Swatches);
+        Assert.Equal("#6f1a07", onPhone?.GoBg);
+        Assert.Null(onPhone?.Swatches);
+    }
+
+    [Fact]
+    public async Task Swatches_MustBeColours_AndNotTooMany()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        object With(string[] swatches) => new
+        {
+            version = 1, name = "Coolors", goBg = "#6f1a07", goFg = "#f7f3e3", goBar = "#af9164",
+            altBg = "#f7f3e3", altFg = "#2b2118", accent = "#af9164", accentInk = "#2b2118", screen = "#ffffff",
+            swatches,
+        };
+        var many = Enumerable.Range(0, PaletteProvider.MaxSwatches + 1).Select(i => $"#0000{i:x2}").ToArray();
+
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await SendAdminAsync(client, HttpMethod.Post, "/admin/palettes", "test-token", With(["#zzzzzz"]))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await SendAdminAsync(client, HttpMethod.Post, "/admin/palettes", "test-token", With(many))).StatusCode);
+    }
+
     // A valid palette as the API takes it (camelCase JSON); override a colour or two as needed.
     private static object Body(string? name = "Test", string? label = null, string goBg = "#6f1a07", string goFg = "#f7f3e3") => new
     {
