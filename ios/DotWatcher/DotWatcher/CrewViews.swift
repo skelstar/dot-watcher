@@ -106,9 +106,9 @@ struct CrewTile: View {
         }
     }
 
-    /// The small tiles' cream, a shade darker than Join and Create (as `IconTile`).
+    /// The small tiles' colour: the same as Join and Create's (as `IconTile`).
     static func tileBackground(_ colors: SignColors) -> some View {
-        colors.altBg.overlay(colors.altFg.opacity(0.08))
+        colors.altBg
     }
 
     // MARK: Sizes
@@ -188,7 +188,7 @@ struct CrewTile: View {
                     // No crew ring: the tile is already the crew. A tile-coloured edge keeps overlapped dots apart.
                     crewDot(for: member, color: crew.color(for: member.userId), size: size, ringed: false)
                         .padding(2)
-                        .background(Circle().fill(colors.altBg).overlay(Circle().fill(colors.altFg.opacity(0.08))))
+                        .background(Circle().fill(colors.altBg))
                 }
                 if extra > 0 {
                     Text("+\(extra)")
@@ -197,7 +197,7 @@ struct CrewTile: View {
                         .frame(width: size, height: size)
                         .background(Circle().fill(colors.altFg))
                         .padding(2)
-                        .background(Circle().fill(colors.altBg).overlay(Circle().fill(colors.altFg.opacity(0.08))))
+                        .background(Circle().fill(colors.altBg))
                 }
             }
         }
