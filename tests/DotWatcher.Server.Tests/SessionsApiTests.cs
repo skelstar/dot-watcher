@@ -38,7 +38,7 @@ public class SessionsApiTests
         Assert.False(string.IsNullOrWhiteSpace(session.SessionId));
         Assert.Equal("runner", session.Role);
         Assert.Equal("Trail Alice", session.DisplayName);
-        Assert.False(string.IsNullOrWhiteSpace(session.InviteCode));
+        Assert.Matches("^[BCDFGHJKLMNPQRSTVWXZ]{6}$", session.InviteCode);
     }
 
     [Fact]
