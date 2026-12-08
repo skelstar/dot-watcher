@@ -470,7 +470,7 @@ identifier so it can't show twice. All need a user token.
 |--------|------|------|
 | `POST` | `/me/alerts/take` | `{ alerts: [{ id, kind, title, body, tap, createdAt }] }`, oldest first, marked taken |
 | `POST` | `/me/alerts/{id}/seen` | Body `{ "seen": "shown" }` or `"tapped"`; `204`, `404` if it isn't yours |
-| `GET`, `PUT` | `/sessions/{id}/alert-on-join` | The organiser's "Be alerted when someone joins" for a group: `{ enabled }`. Owner only (`403`) |
+| `GET`, `PUT` | `/sessions/{id}/alert-on-join` | The organiser's "Get a notification when someone joins (in app)" for a group: `{ enabled }`. Owner only (`403`) |
 
 `tap` is `go_map`, `group:{sessionId}`, `join:{sessionId}` or null (open the app). Kinds:
 

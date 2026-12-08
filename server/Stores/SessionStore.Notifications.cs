@@ -53,7 +53,7 @@ public partial class SessionStore
             CREATE INDEX IF NOT EXISTS idx_notifications_about ON notifications(user_id, kind, subject_id);
             CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at);
 
-            -- The organiser's "Be alerted when someone joins", per group. Off unless they choose it.
+            -- The organiser's "Get a notification when someone joins (in app)", per group. Off unless they choose it.
             ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS alert_on_join BOOLEAN NOT NULL DEFAULT FALSE;
             """;
         cmd.ExecuteNonQuery();
@@ -200,8 +200,8 @@ public partial class SessionStore
     // ---- group_joined -----------------------------------------------------------------------------------
 
     /// <summary>
-    /// Someone joined a group (by invite code or from nearby): its organiser hears, if they turned "Be alerted
-    /// when someone joins" on for it. Not for the organiser joining their own group, an ended group, or someone
+    /// Someone joined a group (by invite code or from nearby): its organiser hears, if they turned "Get a notification
+    /// when someone joins (in app)" on for it. Not for the organiser joining their own group, an ended group, or someone
     /// who rejoins within 30 minutes. The alert lasts until the group ends, since an organiser is often not
     /// tracking and may only see it next time they open the app.
     /// </summary>
@@ -239,7 +239,7 @@ public partial class SessionStore
             now, endsAt);
     }
 
-    /// <summary>The organiser's "Be alerted when someone joins" for a group; null when it isn't theirs.</summary>
+    /// <summary>The organiser's "Get a notification when someone joins (in app)" for a group; null when it isn't theirs.</summary>
     public bool? GetAlertOnJoin(string sessionId, string userId)
     {
         using var conn = Connect();
@@ -250,7 +250,7 @@ public partial class SessionStore
         return cmd.ExecuteScalar() is bool on ? on : null;
     }
 
-    /// <summary>Turns "Be alerted when someone joins" on or off for the organiser's group. False when it isn't theirs.</summary>
+    /// <summary>Turns "Get a notification when someone joins (in app)" on or off for the organiser's group. False when it isn't theirs.</summary>
     public bool SetAlertOnJoin(string sessionId, string userId, bool enabled)
     {
         using var conn = Connect();
