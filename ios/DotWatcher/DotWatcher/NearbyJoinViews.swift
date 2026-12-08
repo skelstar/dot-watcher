@@ -27,19 +27,17 @@ struct NearbyJoinStatus: Decodable, Equatable {
     let radiusMeters: Int
 }
 
-/// The Create sheet's nearby choices, kept together so the sheet takes one binding.
+/// The New group sheet's nearby choices, kept together so the sheet takes one binding. The group's name is the
+/// sheet's own, the same whether nearby is on or off.
 struct NearbyCreateDraft {
-    /// The most characters a public title can have (the server limit).
+    /// The most characters a group name can have (the server limit).
     static let maxTitleLength = 30
 
     var isOn = false
-    var title = ""
     var radiusMeters = NearbyRadius.defaultMeters
     /// Groups: "Ask for a code to join" (see .ai/plans/go-and-groups.md).
     var askForCode = false
     var entryCode = ""
-
-    var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The code to send, or nil when not asking for one.
     var entryCodeToSend: String? { askForCode && !entryCode.isEmpty ? entryCode : nil }
@@ -86,7 +84,7 @@ extension LocationManager {
 
 // MARK: - Create
 
-/// The "Let people nearby join" switch and range on the Create sheet.
+/// The "Let people nearby join" switch and range on the New group sheet.
 struct NearbyCreateSection: View {
     @Binding var draft: NearbyCreateDraft
     let locationState: NearbyLocationState
@@ -97,8 +95,13 @@ struct NearbyCreateSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("Let people nearby join", isOn: $draft.isOn)
-            Text("People near you can find this run and join. Turn off any time.")
+            Toggle(isOn: $draft.isOn) {
+                Text("Let people nearby join")
+                    .font(.app(.body, weight: .semibold))
+            }
+            Text(draft.isOn
+                ? "People near you can find this group and join. Turn off any time."
+                : "Off: people join with an invite code. You'll get it after creating the group.")
                 .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -116,7 +119,7 @@ struct NearbyCreateSection: View {
                 }
                 if let previewFix {
                     NearbyRangePreview(center: previewFix.coordinate, radiusMeters: draft.radiusMeters)
-                    Text("The yellow area is where people can join from. It starts where you are when you create the run.")
+                    Text("The yellow area is where people can join from. It starts where you are when you create the group.")
                         .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -138,7 +141,7 @@ struct NearbyCreateSection: View {
 
     @ViewBuilder
     private var entryCodeChoice: some View {
-        Toggle("Ask for a code to join", isOn: $draft.askForCode)
+        Toggle("Ask people nearby for a code", isOn: $draft.askForCode)
         if draft.askForCode {
             TextField("Entry code", text: $draft.entryCode)
                 .textFieldStyle(.roundedBorder)
@@ -148,7 +151,7 @@ struct NearbyCreateSection: View {
                     let cleaned = EntryCode.clean(value)
                     if cleaned != value { draft.entryCode = cleaned }
                 }
-            Text("4 to 8 letters or numbers. Give it to entrants. People nearby still see the run, but can't join without it.")
+            Text("4 to 8 letters or numbers. Only works inside the yellow area. Your invite code is separate and works anywhere.")
                 .font(.footnote)
                 .foregroundStyle(draft.entryCode.isEmpty || draft.isEntryCodeValid ? Color.secondary : Color.red)
                 .fixedSize(horizontal: false, vertical: true)
@@ -169,7 +172,7 @@ struct NearbyCreateSection: View {
                 .buttonStyle(.bordered)
         case .denied:
             VStack(alignment: .leading, spacing: 6) {
-                Text("Location is off for DotWatcher, so people nearby can't find this run.")
+                Text("Location is off for DotWatcher, so people nearby can't find this group.")
                     .font(.app(.footnote))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)

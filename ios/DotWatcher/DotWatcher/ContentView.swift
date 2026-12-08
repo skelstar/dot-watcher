@@ -21,7 +21,12 @@ struct ContentView: View {
     @State private var showUpdateRequired: Bool = false
     @State private var showShareConsent: Bool = false
     @State private var showCreateSession: Bool = false
-    @State private var noSessionCreateCode = ""
+    /// The New group sheet's name (one name, nearby or not).
+    @State private var noSessionCreateName = ""
+    /// Set when the New group sheet created a group, so closing it carries on (back to the Go map if out on Go).
+    @State private var createdGroupFromSheet = false
+    /// Demo scenes only: the New group sheet opens on "Group created" with this group.
+    @State private var demoCreatedGroup: SessionMembership?
     @State private var noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
@@ -33,9 +38,6 @@ struct ContentView: View {
     @State private var showGroupList = false
     /// The nearby tile, with several runs: whether their rows are showing.
     @State private var nearbyOpen = false
-    /// The id of the session that stopped a new one being created (409), while the person decides
-    /// whether to end it; nil when no prompt is up.
-    @State private var activeSessionConflict: String?
     @State private var noSessionInviteCode = ""
     @State private var showJoinSheet = false
     /// Invite code from a tapped `/join/{CODE}` link (see `InviteLink`), held until it's been prefilled
@@ -132,9 +134,14 @@ struct ContentView: View {
                 .interactiveDismissDisabled(location.runnerName.trimmingCharacters(in: .whitespaces).isEmpty)
                 .preferredColorScheme(location.appearanceMode.colorScheme)
             }
-            .sheet(isPresented: $showCreateSession) {
+            .sheet(isPresented: $showCreateSession, onDismiss: {
+                if createdGroupFromSheet {
+                    createdGroupFromSheet = false
+                    afterNearbyJoin()
+                }
+            }) {
                 CreateSessionView(
-                    sessionCode: $noSessionCreateCode,
+                    name: $noSessionCreateName,
                     maxLengthHours: $noSessionCreateLengthHours,
                     nearby: $noSessionNearbyDraft,
                     alertOnJoin: $noSessionAlertOnJoin,
@@ -142,12 +149,13 @@ struct ContentView: View {
                     locationState: location.nearbyLocationState,
                     onAllowLocation: { location.requestWhenInUseAuthorizationIfNeeded() },
                     loadPreviewFix: { await location.currentFix() },
-                    isBusy: isBusy,
-                    isOffline: location.isOffline
-                ) {
-                    Task { await noSessionCreateSession() }
-                }
-                .presentationDetents(events.isAvailable ? [.large] : [.height(560)])
+                    isOffline: location.isOffline,
+                    webBaseURL: location.webBaseURL,
+                    onCreate: { await noSessionCreateSession() },
+                    onEndThenCreate: { sessionId in await endActiveSessionThenCreate(sessionId) },
+                    initialCreated: demoCreatedGroup
+                )
+                .presentationDetents([.large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .sheet(isPresented: $showJoinSheet) {
@@ -325,18 +333,6 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
         }
-        .alert(
-            "You already have an active session",
-            isPresented: Binding(get: { activeSessionConflict != nil }, set: { if !$0 { activeSessionConflict = nil } }),
-            presenting: activeSessionConflict
-        ) { sessionId in
-            Button("End it and create this one", role: .destructive) {
-                Task { await endActiveSessionThenCreate(sessionId) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Only one session can run at a time. Ending it removes everyone from it.")
-        }
     }
 
     private var offlineBanner: some View {
@@ -447,6 +443,19 @@ struct ContentView: View {
             editing: scene == .editing,
             selected: scene == .editing ? .go : nil
         )
+        if DemoMode.opensNewGroup(scene) {
+            if scene == .newGroupNearby {
+                noSessionCreateName = "Saturday long run"
+                noSessionCreateLengthHours = 6
+                noSessionNearbyDraft.isOn = true
+                noSessionNearbyDraft.askForCode = true
+                noSessionNearbyDraft.entryCode = "HILLS"
+                noSessionAlertOnJoin = true
+            }
+            demoCreatedGroup = scene == .newGroupCreated ? DemoMode.createdGroup : nil
+            // After the start screen is up, or the sheet doesn't present.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showCreateSession = true }
+        }
     }
     #endif
 
@@ -807,54 +816,46 @@ struct ContentView: View {
 
     // MARK: - No Session Actions
 
-    private func noSessionCreateSession() async {
-        isBusy = true
-        formError = nil
-        defer { isBusy = false }
-
-        var name = noSessionCreateCode
+    /// Creates the group the New group sheet describes. The sheet stays open and shows what came of it; what was
+    /// entered is kept until it works, so ending a group in the way can carry straight on.
+    private func noSessionCreateSession() async -> CreateGroupOutcome {
         var nearbySettings: NearbyJoinSettings?
         if events.isAvailable, noSessionNearbyDraft.isOn {
             guard let fix = await location.currentFix(), isUsableNearbyFix(fix) else {
-                formError = "Couldn't get an accurate location, so the run can't be shown nearby. Try again with a clear view of the sky."
-                return
+                return .failed("Couldn't get an accurate location, so the group can't be shown nearby. Try again with a clear view of the sky.")
             }
-            name = noSessionNearbyDraft.trimmedTitle
             nearbySettings = NearbyJoinSettings(radiusMeters: noSessionNearbyDraft.radiusMeters, fix: fix)
         }
 
         do {
-            try await location.createSession(
-                name: name,
+            let group = try await location.createSession(
+                name: noSessionCreateName,
                 displayName: location.runnerName,
                 maxLengthHours: noSessionCreateLengthHours,
                 nearby: nearbySettings,
                 entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
                 alertOnJoin: noSessionAlertOnJoin)
-            noSessionCreateCode = ""
+            noSessionCreateName = ""
             noSessionAlertOnJoin = false
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
             noSessionNearbyDraft = NearbyCreateDraft()
-            afterNearbyJoin()
+            createdGroupFromSheet = true
+            return .created(group)
         } catch DotWatcherAPIError.activeSessionExists(let sessionId, _) {
-            // The sheet's entries are kept, so ending the old session can carry straight on.
-            activeSessionConflict = sessionId
+            return .alreadyHasGroup(sessionId: sessionId)
         } catch {
-            formError = error.localizedDescription
+            return .failed(error.localizedDescription)
         }
     }
 
-    /// The person chose to end the session that was in the way, then create the new one with what they entered.
-    private func endActiveSessionThenCreate(_ sessionId: String) async {
-        isBusy = true
+    /// The person chose to end the group that was in the way, then create the new one with what they entered.
+    private func endActiveSessionThenCreate(_ sessionId: String) async -> CreateGroupOutcome {
         do {
             try await location.endSession(sessionId: sessionId)
         } catch {
-            formError = error.localizedDescription
-            isBusy = false
-            return
+            return .failed(error.localizedDescription)
         }
-        await noSessionCreateSession()
+        return await noSessionCreateSession()
     }
 
     private func noSessionJoinSession() async {
