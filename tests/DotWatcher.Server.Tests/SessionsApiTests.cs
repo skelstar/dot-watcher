@@ -34,7 +34,7 @@ public class SessionsApiTests
 
         var session = await response.Content.ReadFromJsonAsync<SessionMembership>();
         Assert.NotNull(session);
-        Assert.Equal("SUNSET23", session.SessionName);
+        Assert.Equal("sunset23", session.SessionName);
         Assert.False(string.IsNullOrWhiteSpace(session.SessionId));
         Assert.Equal("runner", session.Role);
         Assert.Equal("Trail Alice", session.DisplayName);
@@ -404,6 +404,40 @@ public class SessionsApiTests
 
         using var json = JsonDocument.Parse(line);
         Assert.Equal(-33.81, json.RootElement.GetProperty("latitude").GetDouble());
+    }
+
+    // The New group sheet: any name of 1-30 characters, kept as typed, nearby or not.
+    [Theory]
+    [InlineData("Saturday long run", "Saturday long run")]
+    [InlineData("  Hill reps  ", "Hill reps")]
+    [InlineData("SUNSET23", "SUNSET23")]                          // what an older phone sends
+    [InlineData("Ōtaki River – Sunday 6am", "Ōtaki River – Sunday 6am")]
+    public async Task CreateSession_WithAnyShortName_KeepsItAsTyped(string sent, string kept)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var token = await AuthTestHelpers.RegisterAsync(client, "nina", "Nina");
+
+        var response = await SendWithUserTokenAsync(client, HttpMethod.Post, "/sessions", token, new { sessionName = sent });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var session = await response.Content.ReadFromJsonAsync<SessionMembership>();
+        Assert.Equal(kept, session!.SessionName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("A name that is thirty-one chars")]
+    public async Task CreateSession_WithEmptyOrLongName_ReturnsBadRequest(string sent)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var token = await AuthTestHelpers.RegisterAsync(client, "otto", "Otto");
+
+        var response = await SendWithUserTokenAsync(client, HttpMethod.Post, "/sessions", token, new { sessionName = sent });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

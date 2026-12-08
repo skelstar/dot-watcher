@@ -636,11 +636,9 @@ public partial class SessionStore(string connectionString) : IDisposable
         string userId, string displayName, string? requestedName = null, int? maxLengthHours = null,
         NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false)
     {
-        // A nearby session's title is public text and keeps its case; the legacy name is upper-cased.
-        // Neither is the invite code, which is always generated below.
-        var sessionName = nearby is not null
-            ? NearbyJoin.NormalizeTitle(requestedName) ?? "Session"
-            : NormalizeSessionName(requestedName) ?? requestedName?.Trim() ?? "Session";
+        // Every group name is 1-30 characters and keeps its case, nearby or not (older phones send capitals).
+        // It isn't the invite code, which is always generated below.
+        var sessionName = NearbyJoin.NormalizeTitle(requestedName) ?? "Session";
         var sessionId = Guid.NewGuid().ToString();
         var inviteCode = GenerateCode(6);
         var now = DateTimeOffset.UtcNow.ToString("O");
