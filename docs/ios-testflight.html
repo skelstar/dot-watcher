@@ -443,9 +443,9 @@ git push origin ios-v1.4.3</pre>
             <td>Check the three <code>ASC_*</code> secrets; make an Admin key if needed.</td>
           </tr>
           <tr>
-            <td>"Select Xcode": no Xcode 26</td>
-            <td>GitHub's Mac machine doesn't have the Xcode this project needs (iOS 26 SDK).</td>
-            <td>Change <code>runs-on:</code> in the workflow to a Mac image that has Xcode 26.</td>
+            <td>"Select Xcode": no Xcode 27</td>
+            <td>GitHub's Mac machine doesn't have the Xcode this project needs (iOS 27 SDK; App Store Connect refuses older SDKs from April 2027).</td>
+            <td>Change <code>runs-on:</code> in the workflow to a Mac image that has Xcode 27 (now <code>xcode-27</code>).</td>
           </tr>
           <tr>
             <td>Queued for a long time; "The job was not acquired by Runner of type hosted even after multiple attempts"; notice about macOS arm64 capacity</td>

@@ -74,7 +74,9 @@ env:
 
 jobs:
   testflight:
-    runs-on: macos-15 # has Xcode 26 installed; the step below picks it. macos-26 never got a runner.
+    # GitHub's Xcode 27 image; the step below picks its newest Xcode 27. From April 2027 App Store Connect takes
+    # only builds made with the iOS 27 SDK or later (ITMS-90725). macos-15 and macos-26 have no Xcode 27.
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - name: Check out
@@ -122,7 +124,7 @@ jobs:
       - name: Select Xcode
         run: |
           set -euo pipefail
-          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           xcodebuild -version
 
