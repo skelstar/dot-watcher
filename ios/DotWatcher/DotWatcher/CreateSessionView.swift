@@ -49,6 +49,8 @@ struct CreateSessionView: View {
     @State private var isCreating = false
     @State private var errorText: String?
     @State private var conflictSessionId: String?
+    /// The name field has the keyboard as soon as the sheet opens, since a name is the one thing it needs.
+    @FocusState private var nameFocused: Bool
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var nearbyIsOn: Bool { nearbyAvailable && nearby.isOn }
@@ -118,6 +120,7 @@ struct CreateSessionView: View {
             footer
         }
         .disabled(isCreating)
+        .onAppear { nameFocused = true }
     }
 
     /// The tile preview, then Cancel and the title.
@@ -165,6 +168,7 @@ struct CreateSessionView: View {
                 .font(.app(.body, weight: .semibold))
             TextField(Self.sampleName, text: $name)
                 .textFieldStyle(.roundedBorder)
+                .focused($nameFocused)
                 .submitLabel(.done)
                 .accessibilityLabel("Name")
                 .onChange(of: name) { _, typed in
