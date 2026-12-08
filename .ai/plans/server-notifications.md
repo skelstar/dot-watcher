@@ -134,7 +134,7 @@ new crew while the sheet is closed.
 ## Group joined
 The organiser chooses this per group, when they create it.
 
-- **The option:** "Be alerted when someone joins" on the New group sheet, off by default (see
+- **The option:** "Get a notification when someone joins (in app)" on the New group sheet, off by default (see
   [`create-group-sheet.md`](create-group-sheet.md)). The organiser can change it later in the group's sheet.
 - **Stored on the group:** a new `alert_on_join` column on `app_sessions`. It isn't an account setting, because each
   group is different.
@@ -187,7 +187,7 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] When the reply has `alerts`, call `take`, and show each one with the alert id and its `tap`.
 - [ ] When the server sends alerts, turn off the phones' own comparison (`CrewOutTracker`).
 
-- [ ] "Be alerted when someone joins" on the create sheet and in the organiser's group sheet.
+- [ ] "Get a notification when someone joins (in app)" on the create sheet and in the organiser's group sheet.
 - [ ] The `join:<sessionId>` tap opens that group's join sheet.
 
 ### Step 3: phone switches
@@ -199,7 +199,7 @@ can deliver the same notifications later, without changing the rest of this desi
 - [ ] A group member who isn't crew: no alert.
 - [ ] Crew loses signal and comes back: no second alert.
 - [ ] Switch off in Settings: no alert.
-- [ ] Create a group with "Be alerted when someone joins" on, then join it from the other phone: the organiser gets
+- [ ] Create a group with "Get a notification when someone joins (in app)" on, then join it from the other phone: the organiser gets
       one alert. With it off: none.
 - [ ] Out on Go, walk into a group's join zone: one alert, and the tap opens its join sheet. Walk out and back in: no
       second alert.
@@ -228,7 +228,7 @@ can deliver the same notifications later, without changing the rest of this desi
 | # | Question | Suggestion |
 |---|---|---|
 | 1 | Table or memory for waiting notifications? | Table: survives deploys and feeds the Activity tab |
-| 2 | Should "Be alerted when someone joins" start on instead? | Off: organisers of big events may not want it |
+| 2 | Should "Get a notification when someone joins (in app)" start on instead? | Off: organisers of big events may not want it |
 | 3 | Also alert the organiser when someone leaves? | Not yet |
 | 4 | Should "Groups near you" start on? | Yes: it's the point of nearby joining |
 | 5 | Tell people about groups near them only when they're out on Go, or also when the app is open? | Only on Go: with the app open, the nearby tile already shows them |

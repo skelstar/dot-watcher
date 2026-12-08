@@ -117,7 +117,7 @@ public class SessionsController(
         return Ok(membership);
     }
 
-    // "Be alerted when someone joins": tell the organiser, if they chose it. A notification must never fail a join.
+    // "Get a notification when someone joins (in app)": tell the organiser, if they chose it. A notification must never fail a join.
     private void NotifyOrganiser(string sessionId, string joinerId, string joinerName)
     {
         try { store.NotifyGroupJoined(sessionId, joinerId, joinerName, timeProvider.GetUtcNow()); }
@@ -139,7 +139,7 @@ public class SessionsController(
             : StatusCode(StatusCodes.Status403Forbidden);
     }
 
-    /// <summary>Owner only. Turns "Be alerted when someone joins" on or off for the group.</summary>
+    /// <summary>Owner only. Turns "Get a notification when someone joins (in app)" on or off for the group.</summary>
     [HttpPut("/sessions/{sessionId}/alert-on-join")]
     [ProducesResponseType(typeof(AlertOnJoinStatus), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

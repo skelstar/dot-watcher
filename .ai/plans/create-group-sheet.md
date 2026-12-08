@@ -26,9 +26,12 @@
 2. **Name:** 1 to 30 characters, any case.
 3. **Ends after:** 3, 6, 12 or 24 hours, or 2, 3, 5 or 10 days. Starts on 12 hours.
    Below it: "Ends Sat 1:29 am. After that, members stop seeing each other by name."
-4. **Let people nearby join:** off at first. "Off: people need your invite code."
-   When on, it shows the range, map and entry code that exist today.
-5. **Be alerted when someone joins:** off at first. When on, the organiser gets a notification each time someone
+4. **Let people nearby join:** off at first. "Off: people join with an invite code. You'll get it after creating the group."
+   When on, it shows the range, map and entry code that exist today. The entry code switch says
+   "Ask people nearby for a code", and when on: "4 to 8 letters or numbers. Only works inside the yellow area. Your
+   invite code is separate and works anywhere." (The entry code can be printed or said aloud; the invite code can't,
+   because it joins from anywhere.)
+5. **Get a notification when someone joins (in app):** off at first. When on, the organiser gets a notification each time someone
    joins (see [`server-notifications.md`](server-notifications.md)). It can be changed later in the group's sheet.
 6. **Who sees you:** "Everyone in the group sees your name and location while you're out on Go."
 7. **Create group:** always at the bottom. If it can't be used, a line above says why:

@@ -51,6 +51,14 @@ select{font:inherit;color:#0a5bd6;border:0;background:#f2f2f7;border-radius:10px
 .done h2{margin:12px 0 4px;font-size:24px}
 .code{font:700 34px ui-monospace,Consolas,monospace;letter-spacing:.12em;border:2px dashed #8e8e93;border-radius:14px;padding:14px;margin:8px 0 22px}
 .second{width:100%;border:0;background:none;color:var(--accent);padding:13px}
+/* Preview of the start screen's group tile (6x1, one group, yours): accent background, accent ink, Space Mono.
+   Colours are the default palette's; the apps use the server's palette. */
+.preview{padding:14px 20px 0}
+.preview small{display:block;font-size:12px;color:#5f5f64;margin-bottom:6px}
+.gtile{height:50px;display:flex;align-items:center;gap:12px;padding:0 14px;background:#af9164;color:#6f1a07;font-family:"Space Mono",ui-monospace,Menlo,monospace}
+.gtile svg{flex:none}
+.gtile b{flex:1;min-width:0;font-weight:400;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gtile b.empty{opacity:.55}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -62,6 +70,10 @@ select{font:inherit;color:#0a5bd6;border:0;background:#f2f2f7;border-radius:10px
 <div class="phone">
   <div class="status">1:29</div>
   <div class="sheet" id="form">
+    <div class="preview" aria-label="Preview of the group tile on your start screen">
+      <small>On your start screen</small>
+      <div class="gtile"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="8" cy="8" r="3.6"/><path d="M1.5 20c0-4 2.9-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><circle cx="16.5" cy="7.5" r="3.2"/><path d="M15.5 13.2c4 0 7 2.4 7 6.8h-6.4c0-2.6-.3-4.9-.6-6.8z"/></g></svg><b id="tileName"></b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 2.5l1.6 2.3 2.7-.8.6 2.8 2.8.6-.8 2.7 2.3 1.6-2.3 1.6.8 2.7-2.8.6-.6 2.8-2.7-.8L12 21.5l-1.6-2.3-2.7.8-.6-2.8-2.8-.6.8-2.7L2.5 12l2.3-1.6-.8-2.7 2.8-.6.6-2.8 2.7.8zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg></div>
+    </div>
     <div class="bar"><button class="link" id="cancel">Cancel</button><b>New group</b><span></span></div>
     <div class="offline" id="offline" hidden>No internet connection</div>
     <div class="body">
@@ -78,10 +90,12 @@ select{font:inherit;color:#0a5bd6;border:0;background:#f2f2f7;border-radius:10px
           <div class="row"><label class="lab" for="range">Range</label><select id="range"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></div>
           <div class="map" role="img" aria-label="Map of the join area"><div class="spot" id="spot"><i></i></div></div>
           <p class="note">People can join from the yellow area. GPS can be off by 10 to 50 m, so a wider range is easier.</p></div>
-          <div class="row" style="margin-top:16px"><label class="lab" for="ask">Ask for a code</label><input class="sw" type="checkbox" role="switch" id="ask"></div>
+          <div class="row" style="margin-top:16px"><label class="lab" for="ask">Ask people nearby for a code</label><input class="sw" type="checkbox" role="switch" id="ask"></div>
           <p class="note" id="askNote"></p>
           <div id="codeBox" hidden style="margin-top:8px"><label class="lab" for="code">Entry code</label><input type="text" id="code" maxlength="8" autocomplete="off"></div>
         </div></div>
+      <div class="field"><div class="row"><label class="lab" for="alert">Get a notification when someone joins (in app)</label><input class="sw" type="checkbox" role="switch" id="alert"></div>
+        <p class="note" id="alertNote"></p></div>
     </div>
     <div class="foot">
       <div class="sees"><span aria-hidden="true">👥</span><span>Everyone in the group sees your name and location while you're out on Go.</span></div>
@@ -100,12 +114,14 @@ select{font:inherit;color:#0a5bd6;border:0;background:#f2f2f7;border-radius:10px
   <h2>Screens</h2>
   <div class="nav" id="nav">
     <button data-s="empty">Just opened</button><button data-s="ready">Ready to create</button><button data-s="nearby">Nearby on</button>
-    <button data-s="code">Nearby with a code</button><button data-s="loc">Nearby, no location</button><button data-s="off">No internet</button><button data-s="made">Group created</button>
+    <button data-s="code">Nearby with a code</button><button data-s="loc">Nearby, no location</button><button data-s="alert">Alert on</button><button data-s="off">No internet</button><button data-s="made">Group created</button>
   </div>
   <h2>Notice</h2>
+  <p>The tile at the top shows how the group will look on your start screen, with the name as you type it.</p>
   <p>The name stays the same when you switch nearby on or off.</p>
   <p>The line above the button says what's missing.</p>
   <p>The end time changes when you change the length.</p>
+  <p>Join notifications are off at first. They can be changed later in the group's sheet.</p>
 </div>
 </div>
 </div>
@@ -115,11 +131,13 @@ function render(){
   const end=new Date(Date.now()+$('len').value*36e5)
   $('ends').textContent='Ends '+end.toLocaleString('en-NZ',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'. After that, members stop seeing each other by name.'
   const near=$('near').checked,ask=$('ask').checked
-  $('nearNote').textContent=near?'People near you can find this group and join.':'Off: people need your invite code.'
+  $('nearNote').textContent=near?'People near you can find this group and join.':'Off: people join with an invite code. You\'ll get it after creating the group.'
   $('more').hidden=!near;$('needLoc').hidden=hasLoc;$('area').hidden=!hasLoc
   const d={50:34,100:50,250:78,500:104}[$('range').value];$('spot').style.cssText=`width:${d}px;height:${d}px`
   $('codeBox').hidden=!ask
-  $('askNote').textContent=ask?'4 to 8 letters or numbers. Give it to the people you want to join.':'Off: anyone nearby can join with one tap.'
+  $('askNote').textContent=ask?'4 to 8 letters or numbers. Only works inside the yellow area. Your invite code is separate and works anywhere.':'Off: anyone nearby can join with one tap.'
+  $('alertNote').textContent=$('alert').checked?'For example: "Aroha joined '+($('name').value.trim()||'your group')+'". Several close together come as one.':'Off: you won\'t be told when people join.'
+  const nm=$('name').value.trim();$('tileName').textContent=nm||'Saturday long run';$('tileName').classList.toggle('empty',!nm)
   $('offline').hidden=online
   const why=!online?'No internet connection':!$('name').value.trim()?'Add a name':near&&!hasLoc?'Allow location so people nearby can find you':near&&ask&&!/^[A-Z0-9]{4,8}$/.test($('code').value)?'Finish the entry code':''
   $('why').textContent=why;$('create').disabled=!!why
@@ -128,7 +146,7 @@ function show(made){$('form').hidden=made;$('made').hidden=!made;$('madeName').t
 function scene(s){
   hasLoc=s!=='loc';online=s!=='off'
   $('name').value=s==='empty'?'':'Saturday long run';$('len').value=12
-  $('near').checked=['nearby','code','loc'].includes(s);$('ask').checked=s==='code';$('code').value=''
+  $('near').checked=['nearby','code','loc'].includes(s);$('ask').checked=s==='code';$('alert').checked=s==='alert';$('code').value=''
   render();show(s==='made');document.querySelector('.body').scrollTop=0
   document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s))
 }
