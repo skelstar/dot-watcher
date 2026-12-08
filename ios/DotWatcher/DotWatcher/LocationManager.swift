@@ -635,12 +635,13 @@ final class LocationManager {
         }
     }
 
-    /// `nearby` lets people near the organiser find and join the session (see `NearbyJoinSettings`); `name`
-    /// is then its public title rather than the code-like name.
+    /// `nearby` lets people near the organiser find and join the session (see `NearbyJoinSettings`). `name` is the
+    /// group's name either way: 1-30 characters, kept as typed (servers before that wanted 4-8 for a group not nearby).
+    @discardableResult
     func createSession(
         name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
         entryCode: String? = nil, alertOnJoin: Bool = false
-    ) async throws {
+    ) async throws -> SessionMembership {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         var body: [String: Any] = [
@@ -663,6 +664,7 @@ final class LocationManager {
         }
         upsertMembership(membership)
         // A created session is a group: nothing is selected, so no session map or tracking in it.
+        return membership
     }
 
     // MARK: - Nearby join (server: SessionsController, EventsController; plan: .ai/plans/nearby-join.md)
