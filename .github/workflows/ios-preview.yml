@@ -22,11 +22,11 @@ concurrency:
 env:
   PROJECT: ios/DotWatcher/DotWatcher.xcodeproj
   SCHEME: DotWatcher
-  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide"
+  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide newGroup newGroupNearby newGroupCreated"
 
 jobs:
   preview:
-    runs-on: macos-15 # has Xcode 26 installed, as for TestFlight
+    runs-on: xcode-27 # GitHub's Xcode 27 image, as for TestFlight
     timeout-minutes: 30
     steps:
       - name: Check out
@@ -37,7 +37,7 @@ jobs:
       - name: Select Xcode
         run: |
           set -euo pipefail
-          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           xcodebuild -version
 
@@ -63,7 +63,9 @@ jobs:
           [[ -n "$app" ]] || { echo "::error::No .app was built"; exit 1; }
           bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
           runtime=$(xcrun simctl list runtimes -j | jq -r '
-            [.runtimes[] | select(.platform == "iOS" and .isAvailable)]
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)
+              # Skip runtimes made for one device model (e.g. iOS-27-2-iPhone19-4): ordinary iPhones fail on them.
+              | select(.identifier | test("SimRuntime\\.iOS-[0-9-]+$"))]
             | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           echo "App $bundle on $runtime"
           mkdir -p screenshots
@@ -77,6 +79,7 @@ jobs:
                 echo "$label: $type"
                 break
               fi
+              udid="" # a failed create prints its error on stdout: don't take that for a device
             done
             [[ -n "$udid" ]] || { echo "::warning::No simulator for $label"; return 0; }
             xcrun simctl boot "$udid"
@@ -93,7 +96,7 @@ jobs:
           }
 
           shoot regular "iPhone 17" "iPhone 16" "iPhone 15"
-          shoot small "iPhone SE (3rd generation)" "iPhone 16e" "iPhone 13 mini"
+          shoot small "iPhone SE (3rd generation)" "iPhone 17e" "iPhone 16e" "iPhone 13 mini"
           ls -l screenshots
 
       - name: Keep the screenshots

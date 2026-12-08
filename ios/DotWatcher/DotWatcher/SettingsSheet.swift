@@ -67,6 +67,7 @@ struct SettingsSheet: View {
             Toggle("Play sound", isOn: $location.satelliteAlertSound)
                 .disabled(!location.satelliteAlertsEnabled)
             Toggle("Crew alerts", isOn: $location.crewOutAlertsEnabled)
+            Toggle("Groups near you", isOn: $location.groupsNearbyAlertsEnabled)
             if notificationStatus == .denied {
                 Button("Allow notifications in Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -77,7 +78,7 @@ struct SettingsSheet: View {
         } footer: {
             Text(notificationStatus == .denied
                  ? "Notifications are turned off for DotWatcher in iOS Settings, so these alerts can't be shown."
-                 : "Satellite alerts tell you when your phone switches to satellite while you're tracking. Crew alerts tell you when someone in your crew starts a Go run while you're on one.")
+                 : "Satellite alerts tell you when your phone switches to satellite while you're tracking. Crew alerts tell you when someone in your crew starts tracking while you're out. Groups near you tells you when you're out and reach a group you can join.")
         }
     }
 

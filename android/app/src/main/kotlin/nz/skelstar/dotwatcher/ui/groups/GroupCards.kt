@@ -50,6 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import nz.skelstar.dotwatcher.groups.GroupTime
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
+import nz.skelstar.dotwatcher.groups.AlertOnJoinActions
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
 import nz.skelstar.dotwatcher.ui.nearby.EntryCodeSection
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
@@ -367,6 +370,7 @@ fun GroupInCard(
                         Text("End group", color = MaterialTheme.colorScheme.error)
                     }
                 }
+                organiser.alertOnJoin?.let { AlertOnJoinRow(group.sessionId, it) }
                 if (showCode) entryCodeActions?.let { EntryCodeSection(it, onChanged = { code -> entryCode = code }) }
                 if (showPicker) {
                     JoinLocationPickerDialog(
@@ -591,5 +595,39 @@ fun GroupsOnMapSheet(
             error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Done") }
         }
+    }
+}
+
+/** The organiser's "Get a notification when someone joins (in app)" for their group: a switch that reads and sets the server's
+ *  setting. Hidden until it has loaded, and on a server without it. Same as iOS's `AlertOnJoinToggle`. */
+@Composable
+private fun AlertOnJoinRow(sessionId: String, actions: AlertOnJoinActions) {
+    var enabled by remember(sessionId) { mutableStateOf<Boolean?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(sessionId) { enabled = actions.load() }
+    val on = enabled ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = on,
+                enabled = !busy,
+                role = Role.Switch,
+                onValueChange = { wanted ->
+                    enabled = wanted
+                    busy = true
+                    scope.launch {
+                        enabled = actions.change(wanted) ?: !wanted
+                        busy = false
+                    }
+                },
+            ),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Get a notification when someone joins (in app)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
+        Switch(checked = on, onCheckedChange = null, enabled = !busy)
     }
 }

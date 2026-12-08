@@ -55,9 +55,9 @@ struct CodeBoxField: View {
     // Typing produces valid input incrementally, so a plain filter+truncate is enough there.
     // Pasting (e.g. a whole WhatsApp share message with the code embedded in a sentence) can
     // carry surrounding words, so look for a whole word of exactly `length` matching characters
-    // rather than just taking the first matching characters in sequence. Invite codes are hex
-    // (0-9A-F), which ordinary English words practically never are, so prefer a hex-only word
-    // when one exists to avoid matching a coincidentally-6-letter word like "INVITE".
+    // rather than just taking the first matching characters in sequence. Codes are always written
+    // in capitals and ordinary words aren't, so prefer a word that was already all capitals
+    // ("Invite code: KMRTWX" gives KMRTWX, not INVITE). Then a hex word, as older invite codes are hex.
     private static func sanitize(_ raw: String, length: Int, lettersOnly: Bool) -> String {
         let isMatch: (Character) -> Bool = lettersOnly
             ? { ($0.isLetter && $0.isASCII) || $0.isNumber }
@@ -68,13 +68,17 @@ struct CodeBoxField: View {
             return String(uppercased.filter(isMatch).prefix(length))
         }
 
-        let words = uppercased.split(whereSeparator: { !isMatch($0) }).filter { $0.count == length }
+        let asWritten = raw.split(whereSeparator: { !isMatch($0) }).filter { $0.count == length }
+        if let capitals = asWritten.first(where: { $0 == $0.uppercased() }) {
+            return String(capitals)
+        }
+        let words = asWritten.map { $0.uppercased() }
         let isHexDigit: (Character) -> Bool = { $0.isNumber || ("A"..."F").contains($0) }
         if let hexWord = words.first(where: { $0.allSatisfy(isHexDigit) }) {
-            return String(hexWord)
+            return hexWord
         }
         if let word = words.first {
-            return String(word)
+            return word
         }
         return String(uppercased.filter(isMatch).prefix(length))
     }

@@ -109,6 +109,7 @@ class LocationTrackingService : Service() {
         updateQueue = LocationUpdateQueue(applicationContext)
         shareChoices = ShareChoiceStore(applicationContext)
         crewOutAlerts = CrewOutAlerts(applicationContext)
+        ServerAlerts.attach(applicationContext)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -310,10 +311,13 @@ class LocationTrackingService : Service() {
         when {
             response != null && response.isSuccessful -> {
                 recordSuccess()
-                // A Go post's reply lists you and your crew who are out: alert on anyone newly out. Only live
-                // posts, never queued ones flushed late (those are stale).
+                // A Go post's reply: the server's notifications when it sends them, else the phone's own crew alerts
+                // (anyone newly out in the reply). Only live posts, never queued ones flushed late (those are stale).
                 if (captured.sessionId == CASUAL_SESSION_ID) {
-                    response.body()?.let { crewOutAlerts.handle(it.positions.flatten()) }
+                    response.body()?.let {
+                        if (repository.hasServerAlerts) ServerAlerts.handle(repository, it.alerts)
+                        else crewOutAlerts.handle(it.positions.flatten())
+                    }
                 }
                 flushQueue()
             }

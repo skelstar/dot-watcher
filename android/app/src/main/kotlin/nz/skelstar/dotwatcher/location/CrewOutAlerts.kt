@@ -107,7 +107,7 @@ class CrewOutAlerts(private val context: Context) {
 
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Crew alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "When someone in your crew starts a Go run while you're on one."
+                description = "When someone in your crew starts tracking while you're out."
             }
         )
         val open = PendingIntent.getActivity(
@@ -121,7 +121,7 @@ class CrewOutAlerts(private val context: Context) {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_dot)
             .setContentTitle(CrewOutTracker.title(names))
-            .setContentText(if (names.size == 1) "Started a Go run" else "Started Go runs")
+            .setContentText("Started tracking")
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()

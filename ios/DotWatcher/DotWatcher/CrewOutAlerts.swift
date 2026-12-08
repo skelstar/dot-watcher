@@ -64,7 +64,7 @@ final class CrewOutAlerts {
     private func post(names: [String], trigger: UNNotificationTrigger?) {
         let content = UNMutableNotificationContent()
         content.title = Self.title(for: names)
-        content.body = names.count == 1 ? "Started a Go run" : "Started Go runs"
+        content.body = "Started tracking"
         content.sound = .default
         let id = "\(Self.identifierPrefix)-\(names.joined(separator: "-"))"
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))

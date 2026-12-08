@@ -1,5 +1,9 @@
 # Server alerts — Plan
 
+**Replaced by [`server-notifications.md`](server-notifications.md) (8 December 2026).** Its open questions are answered
+there: settings stay on the phone, no change for satellite, the count goes on `GET /casual/live` and `GET /me` too, and
+no push for now.
+
 *DotWatcher — plan, 25 November 2026. Status: nothing built. Fixes the crew-out alert bug below, and gives the
 server a general way to have a phone show a notification.*
 

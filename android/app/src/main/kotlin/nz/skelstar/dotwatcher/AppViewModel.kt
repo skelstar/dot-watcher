@@ -19,6 +19,7 @@ import nz.skelstar.dotwatcher.events.EventsModel
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.groups.GroupAreaActions
+import nz.skelstar.dotwatcher.groups.AlertOnJoinActions
 import nz.skelstar.dotwatcher.nearby.EntryCodeActions
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.crew.CrewPrefs
@@ -46,6 +47,7 @@ import nz.skelstar.dotwatcher.network.ENTRY_CODE_REASON
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 import nz.skelstar.dotwatcher.ui.theme.AppearancePrefs
 import nz.skelstar.dotwatcher.ui.theme.AppliedSignColors
+import nz.skelstar.dotwatcher.location.ServerAlerts
 import retrofit2.Response
 import java.time.Duration
 import java.time.Instant
@@ -91,9 +93,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val paletteStore = PaletteStore(application)
     val repository = DotWatcherRepository(api, tokenStore, paletteStore)
 
+    /** A tapped server notification's `tap` ("group:{id}", "join:{id}") for the start screen to open; null when
+     *  none is waiting. "go_map" doesn't wait here: it goes straight to the Go map. */
+    private val _pendingAlertTap = MutableStateFlow<String?>(null)
+    val pendingAlertTap: StateFlow<String?> = _pendingAlertTap
+
+    /** A tap on a server notification (see [ServerAlerts]). Reports it, then opens what it points at. */
+    fun onServerAlertTap(tap: String?, id: String?) {
+        ServerAlerts.attach(getApplication<Application>())
+        if (id != null && tokenStore.isSignedIn) ServerAlerts.report(repository, id, "tapped")
+        when {
+            tap == null -> Unit
+            tap == "go_map" -> openGoMapIfTracking()
+            else -> {
+                // The group and join sheets are on the start screen; tracking carries on.
+                showStartScreen()
+                _pendingAlertTap.value = tap
+            }
+        }
+    }
+
+    fun onAlertTapHandled() {
+        _pendingAlertTap.value = null
+    }
+
     /** Called as the app comes to the front. Applies the palette the last fetch saved straight away, then fetches
      *  the server's current one and applies that too, so a changed palette fades in as soon as it arrives. */
     fun refreshPalette() {
+        ServerAlerts.attach(getApplication<Application>())
         AppliedSignColors.palette = paletteStore.current()
         if (!tokenStore.isSignedIn) return
         viewModelScope.launch {
@@ -290,6 +317,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         else Result.failure(IllegalStateException(response.errorMessageOrStatus()))
     }
 
+    /** The organiser's "Get a notification when someone joins (in app)" for their group; null when it couldn't be read. */
+    private suspend fun loadAlertOnJoin(sessionId: String): Boolean? =
+        runCatching { repository.getAlertOnJoin(sessionId) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
+    /** Turns "Get a notification when someone joins (in app)" on or off. The setting now, or null when the server refused. */
+    private suspend fun changeAlertOnJoin(sessionId: String, enabled: Boolean): Boolean? =
+        runCatching { repository.setAlertOnJoin(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
     /** The organiser sets, changes or (null) clears their group's entry code. Returns words for the person. */
     suspend fun changeEntryCode(sessionId: String, code: String?): String {
         val result = runCatching { repository.setEntryCode(sessionId, code) }
@@ -384,7 +419,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** No displayName param: matches iOS's common path, which auto-fills the per-session
      *  display name from the account's own registered display name rather than asking again
      *  (see SessionScreen.kt's kdoc) — the server already defaults to that when none is sent. */
-    fun createSession(sessionName: String?, nearby: NearbyDraft? = null) {
+    fun createSession(sessionName: String?, nearby: NearbyDraft? = null, alertOnJoin: Boolean = false) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
 
@@ -411,7 +446,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val name = if (draft != null) draft.trimmedTitle else sessionName?.ifBlank { null }
             val entryCode = draft?.entryCodeToSend
             val result = runCatching {
-                repository.createSession(name, displayName = repository.displayName, nearby = nearbyCreate, entryCode = entryCode)
+                repository.createSession(
+                    name, displayName = repository.displayName, nearby = nearbyCreate, entryCode = entryCode,
+                    alertOnJoin = alertOnJoin,
+                )
             }
 
             val response = result.getOrNull()
@@ -422,7 +460,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     _sessionState.value = SessionUiState.Error(error?.error ?: "Request failed (409).")
                 } else {
                     // What was entered is kept, so ending the old session can carry straight on.
-                    _activeSessionConflict.value = ActiveSessionConflict(activeId, sessionName, nearby)
+                    _activeSessionConflict.value = ActiveSessionConflict(activeId, sessionName, nearby, alertOnJoin)
                     _sessionState.value = SessionUiState.Idle
                 }
                 return@launch
@@ -452,7 +490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launch
             }
-            createSession(conflict.sessionName, conflict.nearby)
+            createSession(conflict.sessionName, conflict.nearby, conflict.alertOnJoin)
         }
     }
 
@@ -610,6 +648,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             null
         },
         end = { endGroup(group.sessionId) },
+        alertOnJoin = AlertOnJoinActions(
+            load = { loadAlertOnJoin(group.sessionId) },
+            change = { enabled -> changeAlertOnJoin(group.sessionId, enabled) },
+        ),
         setJoinLocationAt = if (group.nearby == true) {
             { latitude, longitude -> setGroupJoinLocation(group.sessionId, latitude, longitude) }
         } else {

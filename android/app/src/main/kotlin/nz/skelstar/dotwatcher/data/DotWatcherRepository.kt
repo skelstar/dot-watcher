@@ -1,6 +1,11 @@
 package nz.skelstar.dotwatcher.data
 
+import nz.skelstar.dotwatcher.network.AlertOnJoinBody
+import nz.skelstar.dotwatcher.network.AlertSeenRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
+import nz.skelstar.dotwatcher.network.TakeAlertsResponse
+import nz.skelstar.dotwatcher.location.SERVER_ALERTS_FEATURE
+import nz.skelstar.dotwatcher.location.ServerAlerts
 import nz.skelstar.dotwatcher.network.CasualLiveResponse
 import nz.skelstar.dotwatcher.network.EntryCodeBody
 import nz.skelstar.dotwatcher.network.SessionRunner
@@ -92,8 +97,24 @@ class DotWatcherRepository(
         response.body()?.let { user ->
             paletteStore?.save(user.config)
             user.features?.let { tokenStore.features = it }
+            ServerAlerts.handle(this, user.alerts)
         }
     }
+
+    /** The server sends notifications ("server-alerts"), so the phone takes them from it and doesn't work out crew
+     *  alerts itself. Without it (an older server), [nz.skelstar.dotwatcher.location.CrewOutAlerts] carries on. */
+    val hasServerAlerts: Boolean get() = hasFeature(SERVER_ALERTS_FEATURE)
+
+    suspend fun takeAlerts(): Response<TakeAlertsResponse> = api.takeAlerts(bearer(requireToken()))
+
+    suspend fun reportAlert(id: String, seen: String): Response<Unit> =
+        api.alertSeen(id, bearer(requireToken()), AlertSeenRequest(seen))
+
+    suspend fun getAlertOnJoin(sessionId: String): Response<AlertOnJoinBody> =
+        api.getAlertOnJoin(sessionId, bearer(requireToken()))
+
+    suspend fun setAlertOnJoin(sessionId: String, enabled: Boolean): Response<AlertOnJoinBody> =
+        api.setAlertOnJoin(sessionId, bearer(requireToken()), AlertOnJoinBody(enabled))
 
     /** Whether the account has [feature] (e.g. "groups"), as the server last said. */
     fun hasFeature(feature: String): Boolean = feature in tokenStore.features
@@ -120,6 +141,7 @@ class DotWatcherRepository(
         displayName: String?,
         nearby: NearbyCreate? = null,
         entryCode: String? = null,
+        alertOnJoin: Boolean = false,
     ): Response<SessionMembership> {
         val token = requireToken()
         val request = CreateSessionRequest(
@@ -131,6 +153,7 @@ class DotWatcherRepository(
             longitude = nearby?.fix?.longitude,
             accuracy = nearby?.fix?.accuracyMetres,
             entryCode = entryCode?.takeIf { nearby != null },
+            alertOnJoin = alertOnJoin.takeIf { it },
         )
         return api.createSession(bearer(token), request)
     }
@@ -228,7 +251,12 @@ class DotWatcherRepository(
 
     suspend fun casualStop(): Response<Unit> = api.casualStop(bearer(requireToken()))
 
-    suspend fun casualLive(): Response<CasualLiveResponse> = api.casualLive(bearer(requireToken()))
+    /** Also takes any server notifications the reply says are waiting. */
+    suspend fun casualLive(): Response<CasualLiveResponse> {
+        val response = api.casualLive(bearer(requireToken()))
+        if (hasServerAlerts) ServerAlerts.handle(this, response.body()?.alerts)
+        return response
+    }
 
     suspend fun createCasualWatchLink(): Response<CasualWatchLinkResponse> =
         api.createCasualWatchLink(bearer(requireToken()))

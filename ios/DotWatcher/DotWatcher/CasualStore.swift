@@ -79,6 +79,8 @@ private struct CasualLiveResponse: Decodable {
     let routes: [CasualRouteRef]?
     /// Only sent to "groups" accounts while they are out, and absent from an older server.
     let groupAreas: [CasualGroupArea]?
+    /// Server notifications waiting; absent when none. See `ServerAlerts`.
+    let alerts: Int?
 }
 
 /// Casual state and actions for the signed-in account. Shares `LocationManager`'s network stack
@@ -200,6 +202,7 @@ final class CasualStore {
         people = everyone
         nearby = live.nearby ?? []
         groupAreas = live.groupAreas ?? []
+        if location.hasServerAlerts { ServerAlerts.shared.handle(count: live.alerts, location: location) }
         crewOut = everyone.filter { $0.isSelf != true && $0.inGroup != true }.count
         await syncRoutes(live.routes ?? [], selfName: everyone.first { $0.isSelf == true }?.runnerName)
     }

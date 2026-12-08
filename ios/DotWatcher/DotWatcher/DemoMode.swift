@@ -28,7 +28,20 @@ enum DemoMode {
         case groupRow, groupSmall, groupWide
         /// In three groups: 6x1, 2x2, and 6x2 grown to four rows.
         case groupsRow, groupsSmall, groupsTall
+        /// The New group sheet: just opened (no name yet), filled in with nearby on and a code, and "Group created".
+        case newGroup, newGroupNearby, newGroupCreated
     }
+
+    /// Whether a scene opens the New group sheet.
+    static func opensNewGroup(_ scene: Scene) -> Bool {
+        [.newGroup, .newGroupNearby, .newGroupCreated].contains(scene)
+    }
+
+    /// The group "Group created" shows.
+    static let createdGroup = SessionMembership(
+        sessionId: "demo-created", sessionName: "Saturday long run", inviteCode: "KMRTWX", role: "runner",
+        displayName: "SK", participants: nil, isOwner: true
+    )
 
     /// The groups a scene is in.
     static func groups(_ scene: Scene) -> [SessionMembership] {
@@ -51,7 +64,7 @@ enum DemoMode {
     }
 
     static func hasNearby(_ scene: Scene) -> Bool {
-        [.nearby, .nearbySmall, .nearbyWide, .nearbyTall].contains(scene)
+        [.nearby, .nearbySmall, .nearbyWide, .nearbyTall, .newGroupNearby].contains(scene)
     }
 
     /// Whether a scene has two of the crew out (the badges on Go and Crew).
