@@ -97,18 +97,19 @@ public class NearbyCreateTests
         Assert.Equal(HttpStatusCode.BadRequest, poorFix.StatusCode);
     }
 
+    // Without nearby the name follows the same rule now (the New group sheet): 1-30 characters, kept as typed.
+    // It used to be 4-8 letters or digits, upper-cased.
     [Fact]
-    public async Task Create_WithoutNearby_KeepsTheLegacyNameRule()
+    public async Task Create_WithoutNearby_KeepsANormalNameAsTyped()
     {
         using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
-        var tooLong = await CreateAsync(client, token, new { sessionName = "Sunday long run" });
-        var legacy = await CreateAsync(client, token, new { sessionName = "sunset23" });
+        var response = await CreateAsync(client, token, new { sessionName = "Sunday long run" });
 
-        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
-        Assert.Equal("SUNSET23", (await legacy.Content.ReadFromJsonAsync<SessionMembership>())!.SessionName);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Sunday long run", (await response.Content.ReadFromJsonAsync<SessionMembership>())!.SessionName);
     }
 
     private static async Task<HttpResponseMessage> CreateAsync(HttpClient client, string token, object body)
