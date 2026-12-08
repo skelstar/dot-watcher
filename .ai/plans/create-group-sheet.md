@@ -28,8 +28,10 @@
    Below it: "Ends Sat 1:29 am. After that, members stop seeing each other by name."
 4. **Let people nearby join:** off at first. "Off: people need your invite code."
    When on, it shows the range, map and entry code that exist today.
-5. **Who sees you:** "Everyone in the group sees your name and location while you're out on Go."
-6. **Create group:** always at the bottom. If it can't be used, a line above says why:
+5. **Be alerted when someone joins:** off at first. When on, the organiser gets a notification each time someone
+   joins (see [`server-notifications.md`](server-notifications.md)). It can be changed later in the group's sheet.
+6. **Who sees you:** "Everyone in the group sees your name and location while you're out on Go."
+7. **Create group:** always at the bottom. If it can't be used, a line above says why:
    - "Add a name"
    - "Allow location so people nearby can find you"
    - "Finish the entry code"
