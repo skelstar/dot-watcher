@@ -64,6 +64,7 @@ data class ActiveSessionConflict(
     val sessionId: String,
     val sessionName: String?,
     val nearby: NearbyDraft?,
+    val alertOnJoin: Boolean = false,
 )
 
 /**

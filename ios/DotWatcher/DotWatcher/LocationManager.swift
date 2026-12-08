@@ -14,8 +14,10 @@ struct AppUser: Codable {
     let config: UserConfig?
     /// What the account can use (e.g. "groups"). Only read from a response; `LocationManager.features` keeps it.
     let features: [String]?
+    /// How many server notifications are waiting (GET /me only); see `ServerAlerts`. Not saved.
+    let alerts: Int?
 
-    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features }
+    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -24,6 +26,7 @@ struct AppUser: Codable {
         displayName = try c.decode(String.self, forKey: .displayName)
         config = try? c.decodeIfPresent(UserConfig.self, forKey: .config)
         features = try? c.decodeIfPresent([String].self, forKey: .features)
+        alerts = try? c.decodeIfPresent(Int.self, forKey: .alerts)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -134,6 +137,13 @@ private struct LocationPostResponse: Codable {
     /// `GET /locations/{sessionId}` already returns. Unused today — reserved for a future
     /// native map view.
     let positions: [[RunnerPositionResponse]]?
+    /// Server notifications waiting (Go posts only); absent when none. See `ServerAlerts`.
+    let alerts: Int?
+}
+
+/// "Get a notification when someone joins (in app)", as the server returns it to the organiser.
+struct AlertOnJoinBody: Decodable {
+    let enabled: Bool
 }
 
 /// A group's entry code, as the server returns it to the organiser.
@@ -321,6 +331,18 @@ final class LocationManager {
         }
     }
 
+    /// A notification when you walk into a group's join zone while out on Go (on by default). See `ServerAlerts`.
+    var groupsNearbyAlertsEnabled: Bool = UserDefaults.standard.object(forKey: "groupsNearbyAlertsEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(groupsNearbyAlertsEnabled, forKey: "groupsNearbyAlertsEnabled")
+            if groupsNearbyAlertsEnabled { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
+        }
+    }
+
+    /// The server sends notifications (`server-alerts`), so the phone takes them from it and doesn't work out crew
+    /// alerts itself. Without it (an older server), `CrewOutAlerts` carries on as before.
+    var hasServerAlerts: Bool { features.contains("server-alerts") }
+
     /// Normal post cadence. While `isUltraConstrained` (on satellite), a much longer cadence is
     /// used instead — satellite acquisition/registration is slower than a normal handshake, and
     /// Direct-to-Cell is designed for infrequent, small-payload bursts rather than a steady
@@ -505,6 +527,7 @@ final class LocationManager {
         guard let user: AppUser = try? await send(path: "/me") else { return }
         PaletteStore.save(user.config)
         if let features = user.features { self.features = features }
+        ServerAlerts.shared.handle(count: user.alerts, location: self)
     }
 
     func register(username: String, password: String, displayName: String) async throws {
@@ -616,7 +639,7 @@ final class LocationManager {
     /// is then its public title rather than the code-like name.
     func createSession(
         name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
-        entryCode: String? = nil
+        entryCode: String? = nil, alertOnJoin: Bool = false
     ) async throws {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -625,6 +648,7 @@ final class LocationManager {
             "displayName": (dispName?.isEmpty ?? true) ? NSNull() : dispName!,
             "maxLengthHours": maxLengthHours,
         ]
+        if alertOnJoin { body["alertOnJoin"] = true }
         if let nearby {
             body["nearby"] = true
             body["nearbyRadiusMeters"] = nearby.radiusMeters
@@ -870,6 +894,19 @@ final class LocationManager {
         guard let token = accessToken else { throw DotWatcherAPIError.missingToken }
         try await sendEmpty(path: "/me/sessions/\(code)/membership", method: "DELETE", token: token)
         memberships.removeAll { $0.sessionId == code }
+    }
+
+    /// The organiser's "Get a notification when someone joins (in app)" for their group.
+    func alertOnJoin(sessionId code: String) async throws -> Bool {
+        let body: AlertOnJoinBody = try await send(path: "/sessions/\(code)/alert-on-join")
+        return body.enabled
+    }
+
+    /// Turns "Get a notification when someone joins (in app)" on or off for the organiser's group. Returns the setting now.
+    func setAlertOnJoin(sessionId code: String, enabled: Bool) async throws -> Bool {
+        let body: AlertOnJoinBody = try await send(
+            path: "/sessions/\(code)/alert-on-join", method: "PUT", body: ["enabled": enabled])
+        return body.enabled
     }
 
     /// The organiser's view of their group's entry code; nil when it has none.
@@ -1371,9 +1408,14 @@ final class LocationManager {
                 mergedPositions[position.runnerName] = position
             }
             runnerPositions = Array(mergedPositions.values)
-            // A Go post's reply lists you and your crew who are out: alert on anyone newly out.
+            // A Go post's reply: the server's notifications when it sends them, else the phone's own crew alerts
+            // (anyone newly out in the reply).
             if targetSessionId == casualSessionId {
-                CrewOutAlerts.shared.handle(positions: posted, enabled: crewOutAlertsEnabled)
+                if hasServerAlerts {
+                    ServerAlerts.shared.handle(count: response.alerts, location: self)
+                } else {
+                    CrewOutAlerts.shared.handle(positions: posted, enabled: crewOutAlertsEnabled)
+                }
             }
             return .success
         } catch {
