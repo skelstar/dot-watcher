@@ -32,7 +32,8 @@ public class NearbyCreateTests
         var session = await response.Content.ReadFromJsonAsync<SessionMembership>();
         Assert.NotNull(session);
         Assert.Equal("Sunday long run", session.SessionName);
-        Assert.Equal(6, session.InviteCode.Length);
+        // Six consonants: letters only, no vowels (see SessionStore.InviteCodeLetters).
+        Assert.Matches("^[BCDFGHJKLMNPQRSTVWXZ]{6}$", session.InviteCode);
     }
 
     [Theory]

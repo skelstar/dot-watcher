@@ -642,7 +642,7 @@ public partial class SessionStore(string connectionString) : IDisposable
             ? NearbyJoin.NormalizeTitle(requestedName) ?? "Session"
             : NormalizeSessionName(requestedName) ?? requestedName?.Trim() ?? "Session";
         var sessionId = Guid.NewGuid().ToString();
-        var inviteCode = GenerateCode(6);
+        var inviteCode = GenerateInviteCode();
         var now = DateTimeOffset.UtcNow.ToString("O");
 
         using var conn = Connect();
@@ -668,7 +668,20 @@ public partial class SessionStore(string connectionString) : IDisposable
         sessionCmd.Parameters.AddWithValue("@ownerUserId", userId);
         sessionCmd.Parameters.AddWithValue("@createdAt", now);
         sessionCmd.Parameters.AddWithValue("@maxLengthHours", (object?)maxLengthHours ?? DBNull.Value);
-        sessionCmd.ExecuteNonQuery();
+        // Invite codes are unique; on the rare clash with an existing one, draw another.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                sessionCmd.ExecuteNonQuery();
+                break;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && attempt < 5)
+            {
+                inviteCode = GenerateInviteCode();
+                sessionCmd.Parameters["@inviteCode"].Value = inviteCode;
+            }
+        }
 
         UpsertMembership(conn, sessionId, userId, "runner", displayName, now);
 
@@ -2530,8 +2543,18 @@ public partial class SessionStore(string connectionString) : IDisposable
             : null;
     }
 
-    private static string GenerateCode(int bytes) =>
-        Convert.ToHexString(RandomNumberGenerator.GetBytes(bytes / 2)).ToUpperInvariant();
+    /// <summary>
+    /// The letters a new invite code is made from: consonants only. Letters only, so the phone's letter keyboard is
+    /// all anyone needs; no vowels, so a code can't spell a word and there's no I or O to mistake for 1 or 0.
+    /// 20 letters, 6 long: 64 million codes. Codes made before this were hex (0-9, A-F) and still work.
+    /// </summary>
+    internal const string InviteCodeLetters = "BCDFGHJKLMNPQRSTVWXZ";
+    internal const int InviteCodeLength = 6;
+
+    private static string GenerateInviteCode() =>
+        new(Enumerable.Range(0, InviteCodeLength)
+            .Select(_ => InviteCodeLetters[RandomNumberGenerator.GetInt32(InviteCodeLetters.Length)])
+            .ToArray());
 
     private sealed record SessionMemberForAccountDeletion(
         string SessionId);

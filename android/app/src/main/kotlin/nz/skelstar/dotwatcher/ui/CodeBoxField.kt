@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.sp
  * ios/DotWatcher/DotWatcher/CodeBoxField.swift, including its two call shapes — invite/session
  * codes (`lettersOnly = false`: letters + digits) and 2-letter runner initials (`lettersOnly =
  * true`) — and its paste-handling: pasting a whole shared message (e.g. from WhatsApp) extracts
- * the first matching-length word rather than dumping the whole string in, preferring a
- * hex-looking word since invite/session codes are hex, to avoid matching a coincidentally
- * same-length ordinary word.
+ * the first matching-length word rather than dumping the whole string in, preferring one already
+ * in capitals (codes are written that way, ordinary words are not), then a hex-looking one (older
+ * invite codes are hex), to avoid matching a coincidentally same-length ordinary word.
  *
  * Uses the same invisible-real-input-over-drawn-boxes technique as the SwiftUI original: a
  * transparent [BasicTextField] receives all real keyboard/paste input via [decorationBox], while
@@ -129,9 +129,9 @@ private fun CodeBox(char: String, isActive: Boolean, width: Dp) {
 // Typing produces valid input incrementally, so a plain filter+truncate is enough there. Pasting
 // (e.g. a whole WhatsApp share message with the code embedded in a sentence) can carry
 // surrounding words, so look for a whole word of exactly `length` matching characters rather
-// than just taking the first matching characters in sequence. Invite/session codes are hex
-// (0-9A-F), which ordinary English words practically never are, so prefer a hex-only word when
-// one exists to avoid matching a coincidentally-same-length word like "INVITE" (8 letters).
+// than just taking the first matching characters in sequence. Codes are always written in
+// capitals and ordinary words aren't, so prefer a word that was already all capitals ("Invite
+// code: KMRTWX" gives KMRTWX, not INVITE). Then a hex word, as older invite codes are hex.
 private fun sanitizeCode(raw: String, length: Int, lettersOnly: Boolean): String {
     val isMatch: (Char) -> Boolean = if (lettersOnly) {
         { (it.isLetter() && it.code < 128) || it.isDigit() }
@@ -144,7 +144,10 @@ private fun sanitizeCode(raw: String, length: Int, lettersOnly: Boolean): String
         return uppercased.filter(isMatch).take(length)
     }
 
-    val words = uppercased.split(Regex("[^A-Z0-9]+")).filter { it.length == length }
+    val asWritten = raw.split(Regex("[^A-Za-z0-9]+")).filter { it.length == length }
+    val capitals = asWritten.firstOrNull { it == it.uppercase() }
+    if (capitals != null) return capitals
+    val words = asWritten.map { it.uppercase() }
     val isHexDigit: (Char) -> Boolean = { it.isDigit() || it in 'A'..'F' }
     val hexWord = words.firstOrNull { word -> word.all(isHexDigit) }
     if (hexWord != null) return hexWord
