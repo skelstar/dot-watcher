@@ -25,7 +25,7 @@
 1. **Title:** "New group", with Cancel on the left.
 2. **Name:** 1 to 30 characters, any case. It has the keyboard as soon as the sheet opens.
 3. **Ends after:** 3, 6, 12 or 24 hours, or 2, 3, 5 or 10 days. Starts on 12 hours.
-   Below it: "Ends Sat 1:29 am. After that, members stop seeing each other by name."
+   Below it: "Ends Sat 1:29 am. After that, members who aren't your crew no longer see who you are."
 4. **Let people nearby join:** off at first. "Off: people join with an invite code. You'll get it after creating the group."
    When on, it shows the range, map and entry code that exist today. The entry code switch says
    "Ask people nearby for a code", and when on: "4 to 8 letters or numbers. Only works inside the yellow area. Your

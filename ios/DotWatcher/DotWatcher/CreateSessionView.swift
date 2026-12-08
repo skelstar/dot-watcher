@@ -193,7 +193,7 @@ struct CreateSessionView: View {
                 .pickerStyle(.menu)
             }
             TimelineView(.everyMinute) { context in
-                Text("Ends \(endText(from: context.date)). After that, members stop seeing each other by name.")
+                Text("Ends \(endText(from: context.date)). After that, members who aren't your crew no longer see who you are.")
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
