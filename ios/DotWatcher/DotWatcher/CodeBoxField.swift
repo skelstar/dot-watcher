@@ -63,14 +63,16 @@ struct CodeBoxField: View {
             ? { ($0.isLetter && $0.isASCII) || $0.isNumber }
             : { $0.isLetter || $0.isNumber }
 
-        let uppercased = raw.uppercased()
-        if uppercased.count <= length {
-            return String(uppercased.filter(isMatch).prefix(length))
+        let allCaps = raw.uppercased()
+        if allCaps.count <= length {
+            return String(allCaps.filter(isMatch).prefix(length))
         }
 
-        let asWritten = raw.split(whereSeparator: { !isMatch($0) }).filter { $0.count == length }
+        let asWritten: [String] = raw.split(whereSeparator: { !isMatch($0) })
+            .map { String($0) }
+            .filter { $0.count == length }
         if let capitals = asWritten.first(where: { $0 == $0.uppercased() }) {
-            return String(capitals)
+            return capitals
         }
         let words = asWritten.map { $0.uppercased() }
         let isHexDigit: (Character) -> Bool = { $0.isNumber || ("A"..."F").contains($0) }
@@ -80,6 +82,6 @@ struct CodeBoxField: View {
         if let word = words.first {
             return word
         }
-        return String(uppercased.filter(isMatch).prefix(length))
+        return String(allCaps.filter(isMatch).prefix(length))
     }
 }
