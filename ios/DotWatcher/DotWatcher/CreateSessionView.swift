@@ -13,6 +13,8 @@ struct CreateSessionView: View {
     @Binding var maxLengthHours: Int
     /// The nearby-join choices; only offered when `nearbyAvailable`.
     @Binding var nearby: NearbyCreateDraft
+    /// "Get a notification when someone joins (in app)": the organiser gets a notification for each join (see `ServerAlerts`).
+    @Binding var alertOnJoin: Bool
     let nearbyAvailable: Bool
     let locationState: NearbyLocationState
     let onAllowLocation: () -> Void
@@ -88,6 +90,19 @@ struct CreateSessionView: View {
                             .pickerStyle(.menu)
                         }
                         Text("Pick the longest your event could run. The group ends then, and its members stop seeing each other by name.")
+                            .font(.app(.footnote))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    VStack(spacing: 6) {
+                        Toggle("Get a notification when someone joins (in app)", isOn: $alertOnJoin)
+                            .onChange(of: alertOnJoin) { _, on in
+                                if on { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
+                            }
+                        Text("You'll get a notification on this phone when someone joins your group.")
                             .font(.app(.footnote))
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)

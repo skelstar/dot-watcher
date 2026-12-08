@@ -67,15 +67,26 @@ final class SatelliteAlerts: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// This is the app's one notification delegate, so it also routes taps on crew-out alerts
-    /// (`CrewOutAlerts`): those open the Go map.
+    /// (`CrewOutAlerts`), which open the Go map, and on server notifications (`ServerAlerts`), whose `tap` says
+    /// what to open.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        if response.notification.request.identifier.hasPrefix(CrewOutAlerts.identifierPrefix) {
+        let identifier = response.notification.request.identifier
+        if identifier.hasPrefix(CrewOutAlerts.identifierPrefix) {
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .crewOutAlertTapped, object: nil)
+            }
+        } else if identifier.hasPrefix(ServerAlerts.identifierPrefix) {
+            let info = response.notification.request.content.userInfo
+            let tap = info[ServerAlerts.tapKey] as? String
+            let id = info[ServerAlerts.idKey] as? String
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .serverAlertTapped, object: tap, userInfo: id.map { ["id": $0] })
+                // The Go map opens the same way as from a crew-out alert.
+                if tap == "go_map" { NotificationCenter.default.post(name: .crewOutAlertTapped, object: nil) }
             }
         }
         completionHandler()
