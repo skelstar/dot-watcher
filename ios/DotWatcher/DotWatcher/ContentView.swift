@@ -24,7 +24,7 @@ struct ContentView: View {
     @State private var noSessionCreateCode = ""
     @State private var noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
-    /// The Create sheet's "Be alerted when someone joins" (off by default).
+    /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
     @State private var noSessionAlertOnJoin = false
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
     @State private var nearbyCandidate: NearbyEvent?

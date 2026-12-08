@@ -793,7 +793,7 @@ private fun CreateSessionDialog(
 ) {
     var sessionName by remember { mutableStateOf("") }
     var nearby by remember { mutableStateOf(NearbyDraft()) }
-    // "Be alerted when someone joins": off by default.
+    // "Get a notification when someone joins (in app)": off by default.
     var alertOnJoin by remember { mutableStateOf(false) }
     // With nearby on the name becomes a public title and the code-style box goes away.
     val nearbyIsOn = nearbyAvailable && nearby.isOn
@@ -849,7 +849,7 @@ private fun CreateSessionDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Be alerted when someone joins", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text("Get a notification when someone joins (in app)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
                 Switch(checked = alertOnJoin, onCheckedChange = null)
             }

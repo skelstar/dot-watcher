@@ -628,7 +628,7 @@ struct GroupsOnMapSheet: View {
 
 // MARK: - Organiser
 
-/// The organiser's "Be alerted when someone joins" for their group: a switch that reads and sets the server's
+/// The organiser's "Get a notification when someone joins (in app)" for their group: a switch that reads and sets the server's
 /// setting. Hidden until it has loaded, and on a server without it.
 struct AlertOnJoinToggle: View {
     var location: LocationManager
@@ -638,7 +638,7 @@ struct AlertOnJoinToggle: View {
 
     var body: some View {
         if let enabled {
-            Toggle("Be alerted when someone joins", isOn: Binding(
+            Toggle("Get a notification when someone joins (in app)", isOn: Binding(
                 get: { enabled },
                 set: { on in Task { await change(to: on) } }))
                 .font(.subheadline.weight(.semibold))

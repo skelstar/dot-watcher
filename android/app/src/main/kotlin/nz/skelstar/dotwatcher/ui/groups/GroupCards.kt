@@ -598,7 +598,7 @@ fun GroupsOnMapSheet(
     }
 }
 
-/** The organiser's "Be alerted when someone joins" for their group: a switch that reads and sets the server's
+/** The organiser's "Get a notification when someone joins (in app)" for their group: a switch that reads and sets the server's
  *  setting. Hidden until it has loaded, and on a server without it. Same as iOS's `AlertOnJoinToggle`. */
 @Composable
 private fun AlertOnJoinRow(sessionId: String, actions: AlertOnJoinActions) {
@@ -626,7 +626,7 @@ private fun AlertOnJoinRow(sessionId: String, actions: AlertOnJoinActions) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Be alerted when someone joins", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text("Get a notification when someone joins (in app)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
         Switch(checked = on, onCheckedChange = null, enabled = !busy)
     }

@@ -317,11 +317,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         else Result.failure(IllegalStateException(response.errorMessageOrStatus()))
     }
 
-    /** The organiser's "Be alerted when someone joins" for their group; null when it couldn't be read. */
+    /** The organiser's "Get a notification when someone joins (in app)" for their group; null when it couldn't be read. */
     private suspend fun loadAlertOnJoin(sessionId: String): Boolean? =
         runCatching { repository.getAlertOnJoin(sessionId) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
 
-    /** Turns "Be alerted when someone joins" on or off. The setting now, or null when the server refused. */
+    /** Turns "Get a notification when someone joins (in app)" on or off. The setting now, or null when the server refused. */
     private suspend fun changeAlertOnJoin(sessionId: String, enabled: Boolean): Boolean? =
         runCatching { repository.setAlertOnJoin(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
 

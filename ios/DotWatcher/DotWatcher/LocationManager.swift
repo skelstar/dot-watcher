@@ -141,7 +141,7 @@ private struct LocationPostResponse: Codable {
     let alerts: Int?
 }
 
-/// "Be alerted when someone joins", as the server returns it to the organiser.
+/// "Get a notification when someone joins (in app)", as the server returns it to the organiser.
 struct AlertOnJoinBody: Decodable {
     let enabled: Bool
 }
@@ -896,13 +896,13 @@ final class LocationManager {
         memberships.removeAll { $0.sessionId == code }
     }
 
-    /// The organiser's "Be alerted when someone joins" for their group.
+    /// The organiser's "Get a notification when someone joins (in app)" for their group.
     func alertOnJoin(sessionId code: String) async throws -> Bool {
         let body: AlertOnJoinBody = try await send(path: "/sessions/\(code)/alert-on-join")
         return body.enabled
     }
 
-    /// Turns "Be alerted when someone joins" on or off for the organiser's group. Returns the setting now.
+    /// Turns "Get a notification when someone joins (in app)" on or off for the organiser's group. Returns the setting now.
     func setAlertOnJoin(sessionId code: String, enabled: Bool) async throws -> Bool {
         let body: AlertOnJoinBody = try await send(
             path: "/sessions/\(code)/alert-on-join", method: "PUT", body: ["enabled": enabled])

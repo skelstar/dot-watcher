@@ -13,7 +13,7 @@ struct CreateSessionView: View {
     @Binding var maxLengthHours: Int
     /// The nearby-join choices; only offered when `nearbyAvailable`.
     @Binding var nearby: NearbyCreateDraft
-    /// "Be alerted when someone joins": the organiser gets a notification for each join (see `ServerAlerts`).
+    /// "Get a notification when someone joins (in app)": the organiser gets a notification for each join (see `ServerAlerts`).
     @Binding var alertOnJoin: Bool
     let nearbyAvailable: Bool
     let locationState: NearbyLocationState
@@ -98,7 +98,7 @@ struct CreateSessionView: View {
                     }
 
                     VStack(spacing: 6) {
-                        Toggle("Be alerted when someone joins", isOn: $alertOnJoin)
+                        Toggle("Get a notification when someone joins (in app)", isOn: $alertOnJoin)
                             .onChange(of: alertOnJoin) { _, on in
                                 if on { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
                             }

@@ -86,11 +86,11 @@ data class CreateSessionRequest(
     val accuracy: Double? = null,
     /** Groups: the code people need to join (4-8 letters or digits). Nearby sessions only. */
     val entryCode: String? = null,
-    /** "Be alerted when someone joins": the organiser gets a notification for each join. Absent means off. */
+    /** "Get a notification when someone joins (in app)": the organiser gets a notification for each join. Absent means off. */
     val alertOnJoin: Boolean? = null,
 )
 
-/** "Be alerted when someone joins", as the organiser sees it. Also the body to change it. */
+/** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
 @Serializable
 data class AlertOnJoinBody(val enabled: Boolean)
 
@@ -752,7 +752,7 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<Unit>
 
-    /** Owner only: "Be alerted when someone joins" for the group. */
+    /** Owner only: "Get a notification when someone joins (in app)" for the group. */
     @GET("sessions/{sessionId}/alert-on-join")
     suspend fun getAlertOnJoin(
         @Path("sessionId") sessionId: String,
@@ -760,7 +760,7 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AlertOnJoinBody>
 
-    /** Owner only: turn "Be alerted when someone joins" on or off. */
+    /** Owner only: turn "Get a notification when someone joins (in app)" on or off. */
     @PUT("sessions/{sessionId}/alert-on-join")
     suspend fun setAlertOnJoin(
         @Path("sessionId") sessionId: String,
