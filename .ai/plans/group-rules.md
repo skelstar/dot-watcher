@@ -1,6 +1,6 @@
 # Who sees who: group rules — Plan
 
-*DotWatcher, 9 December 2026. Status: server built (step 1, PR #524); iPhone written, not compiled; Android not started.*
+*DotWatcher, 9 December 2026. Status: server on prod (v1.22.0, #524/#525); iPhone in PR #526 (compiles, on a phone); Android not started.*
 
 **Goal:** the organiser picks who in a group sees whom when making it. Today every group is "Everyone".
 
@@ -65,7 +65,8 @@ It's the first rule that can override crew and the nearby grey dots, so its edge
 
 ### 2. iPhone
 
-Built, not yet compiled (`GroupRules.swift` holds the rule, its words and the pictures):
+PR #526 (`group-rules-ios` → staging). Compiles (iOS preview), tried on a phone (`GroupRules.swift` holds the rule,
+its words and the pictures):
 
 - [x] New group sheet: "Who sees who", three pictures in a row with one word each, Everyone selected. Under it a
       member's map beside yours for the chosen rule, and one line (`GroupRulePicker`).
@@ -78,6 +79,27 @@ Built, not yet compiled (`GroupRules.swift` holds the rule, its words and the pi
 - [x] Go map: No names members are the "?" dot edged in the group yellow ("Someone in your group").
 - [x] Demo scenes `newGroupRules`, `joinNoNames`, `joinOrganiser`, added to the iOS preview workflow.
 - [x] Help: "Who sees who".
+
+Also in #526, found while trying it on a phone:
+
+- [x] New group sheet: Done above the keyboard, the return key and a tap on the header put the keyboard away.
+- [x] "Before you go" is always short: a line each for crew, each group (by its rule) and people nearby, and
+      "Change who can see me" opens the switches (mock-up "Before you go", option 1).
+- [x] End group: a bordered red button at the bottom of the organiser's card.
+- [x] Simulator (`tools/simulator`): buttons that can't be pressed (the app in the background) look greyed out.
+- [x] iOS preview workflow: 20 min for screenshots, and a failed build prints the compiler's errors.
+
+**Picking this up again (10 Dec):**
+
+1. Try Organiser only end to end on prod: your phone makes the group, simulator phones (`./start-simulator.sh
+   --prod`) press **Go** and then **Join group** with the invite code. Not the top **Join** row: that's the old
+   session join, which never goes out on Go and so never shows on the Go map.
+2. Check a member's view too (needs a second real phone, or the simulator additions below).
+3. Merge #526, then a staging → main release; phone builds go out separately (TestFlight).
+
+Open, not started: the simulator could offer the rule when it creates a group and show what one of its phones
+sees; its old **Join** row could be relabelled "Join session (old way)". The join sheet's **Join group** is still
+below the fold at half height (as it always was for Everyone).
 
 ### 3. Android
 
