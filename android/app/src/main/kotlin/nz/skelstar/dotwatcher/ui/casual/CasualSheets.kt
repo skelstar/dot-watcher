@@ -2,6 +2,8 @@ package nz.skelstar.dotwatcher.ui.casual
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +103,9 @@ fun BeforeYouGoSheet(
     groups: List<SessionMembership> = emptyList(),
 ) {
     var duration by remember { mutableStateOf(DEFAULT_CASUAL_DURATION) }
+    // Short until the person asks to change something (mock-up "Before you go" in .ai/mockups/group-rules.html,
+    // option 1), as on iOS.
+    var expanded by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -117,18 +122,28 @@ fun BeforeYouGoSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader("WHO CAN SEE ME")
-                WhoCanSeeMeControls(
-                    me = me,
-                    crew = crew,
-                    visibleToCrew = visibleToCrew,
-                    visibleToNonCrew = visibleToNonCrew,
-                    hideStartArea = hideStartArea,
-                    error = error,
-                    onCrewVisibleChange = onCrewVisibleChange,
-                    onVisibleChange = onVisibleChange,
-                    onHideStartAreaChange = onHideStartAreaChange,
-                    groups = groups,
-                )
+                if (expanded) {
+                    WhoCanSeeMeControls(
+                        me = me,
+                        crew = crew,
+                        visibleToCrew = visibleToCrew,
+                        visibleToNonCrew = visibleToNonCrew,
+                        hideStartArea = hideStartArea,
+                        error = error,
+                        onCrewVisibleChange = onCrewVisibleChange,
+                        onVisibleChange = onVisibleChange,
+                        onHideStartAreaChange = onHideStartAreaChange,
+                        groups = groups,
+                    )
+                } else {
+                    WhoSeesYouSummary(
+                        crew = crew,
+                        visibleToCrew = visibleToCrew,
+                        visibleToNonCrew = visibleToNonCrew,
+                        groups = groups,
+                        onChange = { expanded = true },
+                    )
+                }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -366,11 +381,69 @@ private fun WhoSeesYouKey(groupName: String, crewColor: Color) {
     }
 }
 
+/** "Before you go" before the person asks to change anything: who sees them, a line each for crew, each group and
+ *  people nearby, and a way to the switches. Matches iOS's `WhoSeesYouSummary` (without group rules, which
+ *  Android doesn't have yet). */
+@Composable
+private fun WhoSeesYouSummary(
+    crew: List<CrewMember>,
+    visibleToCrew: Boolean,
+    visibleToNonCrew: Boolean,
+    groups: List<SessionMembership>,
+    onChange: () -> Unit,
+) {
+    val now = remember { Instant.now() }
+    @Composable
+    fun line(fill: Color, stroke: Color?, text: String) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier
+                    .padding(top = 5.dp)
+                    .size(11.dp)
+                    .background(fill, CircleShape)
+                    .then(if (stroke != null) Modifier.border(1.5.dp, stroke, CircleShape) else Modifier),
+            )
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+    ) {
+        if (crew.isNotEmpty()) {
+            line(
+                CrewOrange, null,
+                if (visibleToCrew) "Your crew see you by name." else "Your crew don't see you, and you don't see them.",
+            )
+        }
+        groups.forEach { group ->
+            line(GroupFill, GroupStroke, "${group.sessionName}: ${groupSeesYou(group, now)}")
+        }
+        line(
+            NEARBY_GREY, null,
+            if (visibleToNonCrew) "People nearby see a dot with no name." else "People nearby don't see you.",
+        )
+        TextButton(onClick = onChange, contentPadding = PaddingValues(0.dp)) {
+            Text("Change who can see me ›", fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private val CrewOrange = Color(0xFFFF9500)
+
+/** Who in [group] sees this person, until it ends. Every group shows names on Android for now (no group rules). */
+private fun groupSeesYou(group: SessionMembership, now: Instant): String {
+    val until = groupEndWords(group.endsAt, now)?.let { "until it ends, $it" } ?: "until it ends"
+    return "Everyone in it sees you by name $until."
+}
+
 /** One group under "My crew": everyone in it sees this person by name until it ends. Not a switch: joining was
  *  the consent, and leaving (from the group sign) is the way out. */
 @Composable
 private fun GroupSeesYouLine(group: SessionMembership, now: Instant) {
-    val until = groupEndWords(group.endsAt, now)?.let { "until it ends, $it" } ?: "until it ends"
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
@@ -383,7 +456,7 @@ private fun GroupSeesYouLine(group: SessionMembership, now: Instant) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(group.sessionName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "Everyone in it sees you by name $until. Leave it from the group sign.",
+                groupSeesYou(group, now) + if (group.isOwner) "" else " Leave it from the group sign.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
