@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
@@ -46,9 +47,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -423,9 +427,9 @@ fun SessionScreen(
                             )
                             TileKind.Create -> SignTile(
                                 title = "Create",
-                                subtitle = if (span.w >= 4) "Set up a new run for others" else "New run",
+                                subtitle = if (span.w >= 4) "Set up a new group for others" else "New group",
                                 size = signSize,
-                                spokenSubtitle = "Set up a new run for others",
+                                spokenSubtitle = "Set up a new group for others",
                                 icon = SignIcon.Plus,
                                 enabled = state !is SessionUiState.Loading,
                                 onClick = { showCreateDialog = true },
@@ -773,10 +777,10 @@ private fun JoinSessionDialog(
     }
 }
 
-/** Matches iOS's "Create a New Session" sheet (media-files/Simulator Screenshot ...
- *  16.20.27.png): a centered title/subtitle, an 8-box session-name field, a filled action
- *  button, and a plain-text cancel row — reached from [SessionScreen]'s "Create one" link
- *  rather than being a second card on the main screen.
+/** The New group dialog: a name, the join notification, and "Let people nearby join". One name box for every
+ *  group, as on iOS (CreateSessionView.swift); the old 8-letter code boxes are gone. With nearby on, the name is
+ *  also the title people nearby see. The rest of iOS's sheet (length, tile preview, "Group created") is still to
+ *  come: see .ai/plans/create-group-sheet.md.
  *
  * A plain [Dialog] rather than [AlertDialog]: Material3's AlertDialog hard-codes a tinted
  * `surfaceContainerHigh` background and generous title/content padding that read as a stock
@@ -791,12 +795,15 @@ private fun CreateSessionDialog(
     onCancel: () -> Unit,
     loadPreviewFix: (suspend () -> Fix?)? = null,
 ) {
-    var sessionName by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
     var nearby by remember { mutableStateOf(NearbyDraft()) }
     // "Get a notification when someone joins (in app)": off by default.
     var alertOnJoin by remember { mutableStateOf(false) }
-    // With nearby on the name becomes a public title and the code-style box goes away.
     val nearbyIsOn = nearbyAvailable && nearby.isOn
+    val trimmedName = name.trim()
+    // The name has the keyboard as soon as the dialog opens, since a name is the one thing it needs.
+    val nameFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { nameFocus.requestFocus() }
 
     Dialog(onDismissRequest = onCancel) {
         Column(
@@ -808,39 +815,30 @@ private fun CreateSessionDialog(
                 .padding(24.dp),
         ) {
             Text(
-                text = "Create a New Session",
+                text = "New group",
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleLarge,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            if (nearbyIsOn) {
-                Text(
-                    text = "Give your run a title. People nearby will see it. You'll still get an invite code to share.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                OutlinedTextField(
-                    value = nearby.title,
-                    onValueChange = { if (it.length <= NEARBY_MAX_TITLE_LENGTH) nearby = nearby.copy(title = it) },
-                    label = { Text("Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    text = "Give your session a name. You'll get an invite code to share with others.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                CodeBoxField(
-                    value = sessionName,
-                    onValueChange = { sessionName = it },
-                    length = 8,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            Text(
+                text = if (nearbyIsOn) {
+                    "People nearby will see this name. You'll still get an invite code to share."
+                } else {
+                    "Give your group a name. You'll get an invite code to share with others."
+                },
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            OutlinedTextField(
+                value = name,
+                onValueChange = { if (it.length <= NEARBY_MAX_TITLE_LENGTH) name = it },
+                label = { Text("Name") },
+                placeholder = { Text("Saturday long run") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+            )
             Spacer(modifier = Modifier.height(20.dp))
             Row(
                 modifier = Modifier
@@ -870,15 +868,12 @@ private fun CreateSessionDialog(
             }
             Spacer(modifier = Modifier.height(20.dp))
             Button(
-                onClick = { onCreate(sessionName.ifBlank { null }, nearby.takeIf { nearbyIsOn }, alertOnJoin) },
-                enabled = enabled && if (nearbyIsOn) {
-                    nearby.trimmedTitle.isNotEmpty() && hasPreciseLocation && nearby.isEntryCodeValid
-                } else {
-                    sessionName.isEmpty() || sessionName.length >= 4
-                },
+                onClick = { onCreate(trimmedName, nearby.copy(title = trimmedName).takeIf { nearbyIsOn }, alertOnJoin) },
+                enabled = enabled && trimmedName.isNotEmpty() &&
+                    (!nearbyIsOn || (hasPreciseLocation && nearby.isEntryCodeValid)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Create Session")
+                Text("Create group")
             }
             Spacer(modifier = Modifier.height(4.dp))
             TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {

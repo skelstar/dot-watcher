@@ -670,8 +670,8 @@ struct ContentView: View {
             .disabled(isBusy)
         case .create:
             SignTile(
-                title: "Create", subtitle: tile.span.w >= 4 ? "Set up a new run for others" : "New run",
-                spokenSubtitle: "Set up a new run for others", icon: .plus, size: signTileSize(tile.span)
+                title: "Create", subtitle: tile.span.w >= 4 ? "Set up a new group for others" : "New group",
+                spokenSubtitle: "Set up a new group for others", icon: .plus, size: signTileSize(tile.span)
             ) {
                 showCreateSession = true
             }

@@ -192,7 +192,7 @@ fun NearbyCreateSection(
             Switch(checked = draft.isOn, onCheckedChange = { onChange(draft.copy(isOn = it)) })
         }
         Text(
-            text = "People near you can find this run and join. Turn off any time.",
+            text = "People near you can find this group and join. Turn off any time.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -450,9 +450,9 @@ fun EntryCodeSection(
 fun ActiveSessionDialog(onEndAndCreate: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("You already have an active session") },
+        title = { Text("You already have a group running") },
         text = {
-            Text("Only one session can run at a time. Ending it removes everyone from it.")
+            Text("Only one group can run at a time. Ending it removes everyone from it.")
         },
         confirmButton = { TextButton(onClick = onEndAndCreate) { Text("End it and create this one") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
