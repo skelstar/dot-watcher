@@ -230,6 +230,15 @@ struct WhoCanSeeMeControls: View {
     var now = Date()
 
     private var inGroup: Bool { !groups.isEmpty }
+    /// How the one group sees this person, for the key. Members see the organiser by name under No names; under
+    /// Organiser only nobody sees them. Several groups: the key just says "your groups", by name.
+    private var keyRule: GroupRule {
+        guard groups.count == 1 else { return GroupRule.everyone }
+        let group = groups[0]
+        if group.isOwner == true && group.rule == GroupRule.anon { return GroupRule.everyone }
+        return group.rule
+    }
+
     /// A group whose Organiser only rule hides this person from their crew (one they don't organise).
     private var organiserOnlyGroup: SessionMembership? {
         groups.first { $0.rule == .organiser && $0.isOwner != true }
@@ -260,9 +269,7 @@ struct WhoCanSeeMeControls: View {
             if inGroup {
                 WhoSeesYouKey(
                     groupName: groups.count == 1 ? groups[0].sessionName : "your groups",
-                    // Members see the organiser by name under No names; under Organiser only nobody sees them.
-                    rule: groups.count != 1 ? .everyone
-                        : groups[0].isOwner == true && groups[0].rule == .anon ? .everyone : groups[0].rule,
+                    rule: keyRule,
                     isOrganiser: groups.count == 1 && groups[0].isOwner == true,
                     // The first crew dot's colour, as drawn in the picture.
                     crewColor: crew.first.map { RunnerColorPalette.color(for: $0.nickname ?? $0.displayName) } ?? .orange

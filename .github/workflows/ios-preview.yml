@@ -53,7 +53,13 @@ jobs:
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/build" \
             CODE_SIGNING_ALLOWED=NO \
-            | tail -n 200
+            > "$RUNNER_TEMP/build.log" 2>&1 || {
+              # The end of the log is simulator noise; the compiler's own errors come earlier.
+              grep -E -A4 "error:" "$RUNNER_TEMP/build.log" | head -n 120
+              tail -n 40 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          tail -n 200 "$RUNNER_TEMP/build.log"
 
       - name: Take screenshots
         timeout-minutes: 20 # a stuck simulator fails the step instead of using the whole job (14 scenes x 2 devices take ~15)
