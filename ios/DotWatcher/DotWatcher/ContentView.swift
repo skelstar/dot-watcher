@@ -31,6 +31,7 @@ struct ContentView: View {
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
     @State private var noSessionAlertOnJoin = false
+    @State private var noSessionRule = GroupRule.everyone
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
     @State private var nearbyCandidate: NearbyEvent?
     /// The group whose row on the group sign was tapped, showing its sheet; nil when none is up.
@@ -145,6 +146,7 @@ struct ContentView: View {
                     maxLengthHours: $noSessionCreateLengthHours,
                     nearby: $noSessionNearbyDraft,
                     alertOnJoin: $noSessionAlertOnJoin,
+                    rule: $noSessionRule,
                     nearbyAvailable: events.isAvailable,
                     locationState: location.nearbyLocationState,
                     onAllowLocation: { location.requestWhenInUseAuthorizationIfNeeded() },
@@ -452,9 +454,16 @@ struct ContentView: View {
                 noSessionNearbyDraft.entryCode = "HILLS"
                 noSessionAlertOnJoin = true
             }
+            if scene == .newGroupRules {
+                noSessionCreateName = "Rogaine, Sunday"
+                noSessionRule = .organiser
+            }
             demoCreatedGroup = scene == .newGroupCreated ? DemoMode.createdGroup : nil
             // After the start screen is up, or the sheet doesn't present.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showCreateSession = true }
+        }
+        if let event = DemoMode.joinEvent(scene) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nearbyCandidate = event }
         }
     }
     #endif
@@ -834,9 +843,11 @@ struct ContentView: View {
                 maxLengthHours: noSessionCreateLengthHours,
                 nearby: nearbySettings,
                 entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
-                alertOnJoin: noSessionAlertOnJoin)
+                alertOnJoin: noSessionAlertOnJoin,
+                rule: noSessionRule)
             noSessionCreateName = ""
             noSessionAlertOnJoin = false
+            noSessionRule = .everyone
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
             noSessionNearbyDraft = NearbyCreateDraft()
             createdGroupFromSheet = true

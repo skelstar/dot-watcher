@@ -67,6 +67,31 @@ p{margin:0 0 10px;max-width:68ch}
 .second{width:100%;border:0;background:none;color:var(--accent);padding:13px;font:inherit}
 ul.notes{padding-left:18px;max-width:68ch}
 ul.notes li{margin-bottom:6px}
+
+/* Before you go: today, and two ways to slim it */
+.byg{position:absolute;inset:44px 0 0;background:#fff;border-radius:26px 26px 0 0;overflow:hidden;padding:18px 20px 16px;display:flex;flex-direction:column;gap:12px}
+.byg h3{font:800 28px "Red Hat Text",system-ui,sans-serif;margin:6px 0 0}
+.byg .x{position:absolute;right:16px;top:14px;width:30px;height:30px;border-radius:50%;background:#e5e5ea;display:grid;place-items:center;color:#555;font-weight:700}
+.sec{font:700 12px "Red Hat Text",system-ui,sans-serif;letter-spacing:.06em;color:#6b6b70}
+.strip2{height:86px;border-radius:12px;background:#e3f4e6;position:relative;overflow:hidden;flex:none}
+.strip2 i{position:absolute;width:24px;height:24px;border-radius:50%;border:2px solid #fff;display:grid;place-items:center;font:700 9px "Red Hat Text",sans-serif;color:#fff;font-style:normal}
+.strip2 .ring{position:absolute;left:14px;top:6px;width:74px;height:74px;border-radius:50%;background:#f3e6a0;border:1.5px solid #ca8a04}
+.key{font-size:12.5px;color:#6b6b70;display:grid;gap:3px}
+.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c);border:1px solid var(--b,transparent)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.row b{font-size:16px;display:block}
+.row small{color:#6b6b70;font-size:13px}
+.tog{width:46px;height:28px;border-radius:14px;background:#34c759;position:relative;flex:none}
+.tog::after{content:"";position:absolute;right:2px;top:2px;width:24px;height:24px;border-radius:50%;background:#fff}
+.gcard{background:#fdf3cf;border-radius:12px;padding:10px 12px;font-size:13px}
+.gcard b{font-size:15px;display:block}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);background:#eee;border-radius:12px;padding:3px;font-size:14px;text-align:center}
+.seg span{padding:7px 0;border-radius:10px}.seg .on{background:#fff}
+.gobtn{margin-top:auto;border-radius:16px;background:#34c759;color:#fff;text-align:center;font:800 20px "Red Hat Text",sans-serif;padding:14px}
+.summary{border:1.5px solid #e5e5ea;border-radius:14px;padding:12px;display:grid;gap:8px;font-size:14px;line-height:1.4}
+.summary .who{display:flex;gap:8px;align-items:flex-start}
+.summary .who em{font-style:normal;flex:none;width:12px;height:12px;border-radius:50%;margin-top:4px;background:var(--c);border:1px solid var(--b,transparent)}
+.summary a{color:var(--accent);font-weight:600;text-decoration:none}
 </style>
 </head>
 <body>
@@ -132,6 +157,80 @@ ul.notes li{margin-bottom:6px}
 </div>
 <p class="cap">Someone joining sees the rule as a picture of their own map before they join. The strict rule's line
   is highlighted, because it hides them from their crew.</p>
+</div>
+</div>
+
+<h2>Before you go</h2>
+<p class="sub">What Go shows before it starts. Not part of the group rules, but being in a group makes it longer.
+  Today, and two ways to slim it.</p>
+<div class="phones">
+<div>
+<div class="phone">
+  <div class="status">5:41</div>
+  <div class="byg"><span class="x">✕</span>
+    <h3>Before you go</h3>
+    <div class="sec">WHO CAN SEE ME</div>
+    <div class="strip2" aria-hidden="true">
+      <div class="ring"></div>
+      <i style="left:46px;top:12px;background:#37474f"></i><i style="left:58px;top:42px;background:#00796b"></i>
+      <i style="left:20px;top:50px;background:#2f80ed">SK</i>
+      <i style="left:112px;top:40px;background:#d4772c">PP</i><i style="left:150px;top:32px;background:#d4772c">AD</i>
+      <i style="left:196px;top:10px;background:#9aa3ab">?</i><i style="left:206px;top:52px;background:#9aa3ab">?</i>
+      <i style="left:262px;top:8px;background:#3b8fb0">CM</i>
+    </div>
+    <div class="key"><span style="--c:#f3e6a0;--b:#ca8a04">In Test who sees this, by name</span><span style="--c:#d4772c">Crew, by name</span><span style="--c:#9aa3ab">Others, no name</span></div>
+    <div class="row"><div><b>My crew</b><small>By name, anywhere</small></div><span class="tog"></span></div>
+    <div class="gcard"><b>Test who sees this</b>Everyone in it sees you by name until it ends, Thu 5:40.</div>
+    <div class="row"><div><b>Show me to people nearby</b><small>Anyone else within 5 km, as a dot with no name</small></div><span class="tog"></span></div>
+    <div class="sec">SHARE FOR</div>
+    <div class="seg"><span>2h</span><span class="on">4h</span><span>8h</span><span>24h</span></div>
+    <div class="gobtn">Go</div>
+  </div>
+</div>
+<p class="cap"><b>Today.</b> Every press of Go, as in your screenshot: the picture, a three-line key, two switches and a card per group, then Share for and Go at the bottom of a long page.</p>
+</div>
+<div>
+<div class="phone">
+  <div class="status">5:41</div>
+  <div class="byg"><span class="x">✕</span>
+    <h3>Before you go</h3>
+    <div class="sec">WHO CAN SEE ME</div>
+    <div class="summary">
+      <div class="who"><em style="--c:#d4772c"></em><span>Your crew see you by name.</span></div>
+      <div class="who"><em style="--c:#f3e6a0;--b:#ca8a04"></em><span>Test who sees this sees you by name until Thu 5:40.</span></div>
+      <div class="who"><em style="--c:#9aa3ab"></em><span>People nearby see a dot with no name.</span></div>
+      <a href="#">Change who can see me ›</a>
+    </div>
+    <div class="sec">SHARE FOR</div>
+    <div class="seg"><span>2h</span><span class="on">4h</span><span>8h</span><span>24h</span></div>
+    <div class="gobtn">Go</div>
+  </div>
+</div>
+<p class="cap"><b>Option 1, chosen.</b> Who sees you, a line each, and a link to the switches. Chosen (9 Dec): every press of Go looks like this; the switches open from the link.</p>
+</div>
+<div>
+<div class="phone">
+  <div class="status">5:41</div>
+  <div class="byg"><span class="x">✕</span>
+    <h3>Before you go</h3>
+    <div class="sec">WHO CAN SEE ME</div>
+    <div class="strip2" aria-hidden="true">
+      <div class="ring"></div>
+      <i style="left:46px;top:12px;background:#37474f"></i><i style="left:58px;top:42px;background:#00796b"></i>
+      <i style="left:20px;top:50px;background:#2f80ed">SK</i>
+      <i style="left:112px;top:40px;background:#d4772c">PP</i><i style="left:150px;top:32px;background:#d4772c">AD</i>
+      <i style="left:196px;top:10px;background:#9aa3ab">?</i><i style="left:206px;top:52px;background:#9aa3ab">?</i>
+      <i style="left:262px;top:8px;background:#3b8fb0">CM</i>
+    </div>
+    <div class="row"><div><b>My crew</b><small>By name, anywhere</small></div><span class="tog"></span></div>
+    <div class="row"><div><b>Show me to people nearby</b><small>Anyone else within 5 km, as a dot with no name</small></div><span class="tog"></span></div>
+    <p class="note" style="margin:0">Test who sees this sees you by name until Thu 5:40.</p>
+    <div class="sec">SHARE FOR</div>
+    <div class="seg"><span>2h</span><span class="on">4h</span><span>8h</span><span>24h</span></div>
+    <div class="gobtn">Go</div>
+  </div>
+</div>
+<p class="cap"><b>Option 2, same screen, less on it.</b> No key, and the group card shrinks to one line. Always shown, always with the switches.</p>
 </div>
 </div>
 

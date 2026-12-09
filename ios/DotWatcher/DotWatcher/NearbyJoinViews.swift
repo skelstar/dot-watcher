@@ -231,6 +231,8 @@ struct NearbyRangePreview: View {
 ///
 /// Joining only changes who sees you, and nothing happens until you press Go.
 /// When the run asks for an entry code (`NearbyEvent.needsCode`) the sheet has a field for it.
+/// The group's rule (`GroupRule`, .ai/plans/group-rules.md) shows as a chip, then as the joiner's own map, with one
+/// line; Organiser only's line is highlighted, since it hides the joiner from their crew.
 struct NearbyJoinSheet: View {
     let event: NearbyEvent
     var location: LocationManager
@@ -260,10 +262,30 @@ struct NearbyJoinSheet: View {
                     .font(.app(.title2, weight: .bold))
                 Text(event.subtitle)
                     .foregroundStyle(.secondary)
+                if event.rule != .everyone {
+                    GroupRuleChip(rule: event.rule)
+                        .padding(.top, 6)
+                }
+            }
+
+            if event.rule != .everyone {
+                // What it means for the joiner, then their own map, small enough that Join stays in reach.
+                Text(ruleLine)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(event.rule == .organiser ? 12 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        event.rule == .organiser ? Color.orange.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12))
+                GroupRulePicture(rule: event.rule)
+                    .frame(maxWidth: 220)
+                    .frame(maxWidth: .infinity)
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow("person.2", "Everyone in this group sees you by name on their map, wherever they are, while you're out.")
+                if event.rule == .everyone {
+                    infoRow("person.2", ruleLine)
+                }
                 infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
                 infoRow("clock", groupUntilText)
                 infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
@@ -327,6 +349,10 @@ struct NearbyJoinSheet: View {
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var ruleLine: String {
+        event.rule.joinLine(organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt)
     }
 
     private var groupUntilText: String {
