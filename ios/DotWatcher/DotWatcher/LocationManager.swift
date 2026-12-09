@@ -119,6 +119,14 @@ struct SessionMembership: Codable, Identifiable {
     var nearby: Bool? = nil
     /// The organiser's nearby radius in metres while it's shown nearby; nil for everyone else and older servers.
     var nearbyRadiusMeters: Int? = nil
+    /// The group's rule for who sees whom ("everyone", "anon", "organiser"); nil from older servers. Read it as
+    /// `rule` (see `GroupRule`).
+    var visibility: String? = nil
+}
+
+/// A group's rule, as the server returns it to the organiser after changing it.
+struct VisibilityBody: Decodable {
+    let visibility: String
 }
 
 struct BlockedUser: Codable, Identifiable, Hashable {
@@ -640,7 +648,7 @@ final class LocationManager {
     @discardableResult
     func createSession(
         name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
-        entryCode: String? = nil, alertOnJoin: Bool = false
+        entryCode: String? = nil, alertOnJoin: Bool = false, rule: GroupRule = .everyone
     ) async throws -> SessionMembership {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -650,6 +658,8 @@ final class LocationManager {
             "maxLengthHours": maxLengthHours,
         ]
         if alertOnJoin { body["alertOnJoin"] = true }
+        // Left out for Everyone, so an older server (which doesn't know rules) still accepts it.
+        if rule != .everyone { body["visibility"] = rule.rawValue }
         if let nearby {
             body["nearby"] = true
             body["nearbyRadiusMeters"] = nearby.radiusMeters
@@ -915,6 +925,16 @@ final class LocationManager {
     func entryCode(sessionId code: String) async throws -> String? {
         let body: EntryCodeBody = try await send(path: "/sessions/\(code)/entry-code")
         return body.entryCode
+    }
+
+    /// Makes the group's rule stricter (owner only; the server refuses a looser one with 409). Updates the
+    /// membership so every screen shows the new rule straight away.
+    func setGroupRule(sessionId: String, rule: GroupRule) async throws {
+        let body: VisibilityBody = try await send(
+            path: "/sessions/\(sessionId)/visibility", method: "PUT", body: ["visibility": rule.rawValue])
+        if let index = memberships.firstIndex(where: { $0.sessionId == sessionId }) {
+            memberships[index].visibility = body.visibility
+        }
     }
 
     /// Sets, changes or (nil) clears the group's entry code (owner only). Returns the code now set.

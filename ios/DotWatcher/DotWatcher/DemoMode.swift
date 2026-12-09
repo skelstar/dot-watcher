@@ -30,11 +30,31 @@ enum DemoMode {
         case groupsRow, groupsSmall, groupsTall
         /// The New group sheet: just opened (no name yet), filled in with nearby on and a code, and "Group created".
         case newGroup, newGroupNearby, newGroupCreated
+        /// The New group sheet scrolled to "Who sees who", Organiser only chosen (.ai/plans/group-rules.md).
+        case newGroupRules
+        /// The join sheet for a nearby group under No names, and under Organiser only.
+        case joinNoNames, joinOrganiser
     }
 
     /// Whether a scene opens the New group sheet.
     static func opensNewGroup(_ scene: Scene) -> Bool {
-        [.newGroup, .newGroupNearby, .newGroupCreated].contains(scene)
+        [.newGroup, .newGroupNearby, .newGroupCreated, .newGroupRules].contains(scene)
+    }
+
+    /// The group a join scene opens the join sheet for, or nil.
+    static func joinEvent(_ scene: Scene) -> NearbyEvent? {
+        let rule: GroupRule
+        switch scene {
+        case .joinNoNames: rule = .anon
+        case .joinOrganiser: rule = .organiser
+        default: return nil
+        }
+        let endsAt = ISO8601DateFormatter().string(from: Date().addingTimeInterval(5 * 3600))
+        return NearbyEvent(
+            id: "demo-join", eyebrow: "Happening near you · 300 m", title: "Rogaine, Sunday",
+            subtitle: "Organised by Mia", sessionId: "demo-join-session", organiser: "Mia",
+            endsAt: endsAt, visibility: rule.rawValue
+        )
     }
 
     /// The group "Group created" shows.

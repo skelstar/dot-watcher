@@ -1,6 +1,6 @@
 # Who sees who: group rules — Plan
 
-*DotWatcher, 9 December 2026. Status: server built (step 1, unmerged); iPhone and Android not started.*
+*DotWatcher, 9 December 2026. Status: server built (step 1, PR #524); iPhone written, not compiled; Android not started.*
 
 **Goal:** the organiser picks who in a group sees whom when making it. Today every group is "Everyone".
 
@@ -65,14 +65,19 @@ It's the first rule that can override crew and the nearby grey dots, so its edge
 
 ### 2. iPhone
 
-- [ ] New group sheet: "Who sees who", three pictures with one word each, Everyone selected. Under it a
-      member's map beside yours for the chosen rule, and one line.
-- [ ] The "Who sees you" line and the "After that, …" line follow the rule.
-- [ ] Join sheet: a chip with the rule's picture, the member's map larger, and one line. Organiser only's line is
-      highlighted: "Nobody else in this group can see you, not even your crew. Only Mia can, until 7 pm."
-- [ ] Group sheet and "Who can see me": the rule as a picture and a line.
-- [ ] Draw "?" dots (no initials) for No names.
-- [ ] Demo scenes for each rule on the New group and join sheets.
+Built, not yet compiled (`GroupRules.swift` holds the rule, its words and the pictures):
+
+- [x] New group sheet: "Who sees who", three pictures in a row with one word each, Everyone selected. Under it a
+      member's map beside yours for the chosen rule, and one line (`GroupRulePicker`).
+- [x] The "Who sees you" line and the "After that, …" line follow the rule.
+- [x] Join sheet: a chip with the rule's picture, the member's map larger, and one line. Organiser only's line is
+      highlighted. Everyone's sheet is unchanged.
+- [x] Group card: the rule as a chip and a line; the organiser's card has "Make stricter" (confirmed, can't undo).
+- [x] "Who can see me": each group's line follows its rule; "My crew" says "Not while you're in …" under
+      Organiser only. "Your groups" says each rule decides when any group isn't Everyone.
+- [x] Go map: No names members are the "?" dot edged in the group yellow ("Someone in your group").
+- [x] Demo scenes `newGroupRules`, `joinNoNames`, `joinOrganiser`, added to the iOS preview workflow.
+- [x] Help: "Who sees who".
 
 ### 3. Android
 

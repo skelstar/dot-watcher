@@ -51,6 +51,9 @@ struct CasualNearbyDot: Decodable {
     let longitude: Double
     let heading: Double?
     let inSession: Bool?
+    /// Someone in a "No names" group with you (see `GroupRule.anon`), shown at any distance; absent for strangers
+    /// and from older servers.
+    var inGroup: Bool? = nil
 }
 
 /// A GPX route loaded by yourself or a crew member who is out. Only a reference: the file is fetched
