@@ -417,7 +417,9 @@ struct ContentView: View {
         location.applyDemo(
             initials: "SK",
             features: [tileEditFeature],
-            memberships: DemoMode.groups(scene)
+            memberships: DemoMode.groups(scene),
+            meetingPoints: scene == .organiserGroup
+                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:]
         )
         let crewNews = DemoMode.hasCrewNews(scene)
         crew.applyDemo(
@@ -464,6 +466,9 @@ struct ContentView: View {
         }
         if let event = DemoMode.joinEvent(scene) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nearbyCandidate = event }
+        }
+        if scene == .organiserGroup {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
         }
     }
     #endif

@@ -1,4 +1,5 @@
 #if DEBUG
+import CoreLocation
 import Foundation
 
 /// Screenshots for CI's iOS preview (`.github/workflows/ios-preview.yml`). Launched with `-demoScene <name>`, the
@@ -34,6 +35,8 @@ enum DemoMode {
         case newGroupRules
         /// The join sheet for a nearby group under No names, and under Organiser only.
         case joinNoNames, joinOrganiser
+        /// The organiser's sheet for their own nearby group (.ai/mockups/group-sheet-tidy.html).
+        case organiserGroup
     }
 
     /// Whether a scene opens the New group sheet.
@@ -63,8 +66,18 @@ enum DemoMode {
         displayName: "SK", participants: nil, isOwner: true
     )
 
+    /// The organiser's own nearby group in `organiserGroup`, and where people join it.
+    static let organiserGroup = SessionMembership(
+        sessionId: "demo-own-group", sessionName: "KP runs", inviteCode: "KMRTWX", role: "runner",
+        displayName: "SK", ownerDisplayName: "SK", participants: nil,
+        endsAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(10 * 3600 + 40 * 60)),
+        isOwner: true, nearby: true, nearbyRadiusMeters: 100, visibility: GroupRule.everyone.rawValue
+    )
+    static let organiserGroupPoint = CLLocationCoordinate2D(latitude: -41.2920, longitude: 174.7787)
+
     /// The groups a scene is in.
     static func groups(_ scene: Scene) -> [SessionMembership] {
+        if scene == .organiserGroup { return [organiserGroup] }
         let names: [String] = switch scene {
         case .groupRow, .groupSmall, .groupWide: ["Sunday crew"]
         case .groupsRow, .groupsSmall, .groupsTall: ["Sunday crew", "Hutt River relay with a long name", "Trail mates"]
