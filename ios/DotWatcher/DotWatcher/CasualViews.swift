@@ -106,10 +106,9 @@ extension View {
 /// Shown every time Go is held, before anything starts, and asks how long to share for (sharing always stops on
 /// its own, the same choices as the session consent screen).
 ///
-/// Who can see the person comes in two sizes (mock-up "Before you go" in .ai/mockups/group-rules.html). Short: a
-/// line each for crew, each group and people nearby, and "Change who can see me". Full: the "Who can see me"
-/// switches. Full shows the first time, and whenever who can see them has changed since they last pressed Go (a
-/// switch, a group joined or left, a group's rule); otherwise short.
+/// Who can see the person is short (mock-up "Before you go" in .ai/mockups/group-rules.html): a line each for crew,
+/// each group and people nearby, which already says what they chose, and "Change who can see me", which opens the
+/// "Who can see me" switches in place.
 struct BeforeYouGoSheet: View {
     var casual: CasualStore
     let me: String
@@ -120,18 +119,6 @@ struct BeforeYouGoSheet: View {
     @State private var expanded = false
     let onGo: (TimeInterval) -> Void
 
-    private static let seenKey = "beforeYouGoSeen"
-
-    /// Everything that decides who sees the person, so a change brings the switches back.
-    private var signature: String {
-        let groupPart = groups.map { "\($0.sessionId):\($0.rule.rawValue)" }.sorted().joined(separator: ",")
-        return "\(casual.visibleToCrew)|\(casual.visibleToNonCrew)|\(casual.hideStartArea)|\(groupPart)"
-    }
-
-    private var showsFull: Bool {
-        expanded || UserDefaults.standard.string(forKey: Self.seenKey) != signature
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -140,7 +127,7 @@ struct BeforeYouGoSheet: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     sectionHeader("WHO CAN SEE ME")
-                    if showsFull {
+                    if expanded {
                         WhoCanSeeMeControls(casual: casual, me: me, crew: crew, groups: groups)
                     } else {
                         WhoSeesYouSummary(casual: casual, crew: crew, groups: groups) {
@@ -163,8 +150,6 @@ struct BeforeYouGoSheet: View {
                 }
 
                 Button {
-                    // What they agreed to this time: next time, if nothing changed, the short version is enough.
-                    UserDefaults.standard.set(signature, forKey: Self.seenKey)
                     onGo(duration)
                 } label: {
                     Text("Go")
