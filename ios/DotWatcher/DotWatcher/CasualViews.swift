@@ -269,10 +269,10 @@ struct WhoCanSeeMeControls: View {
             if inGroup {
                 WhoSeesYouKey(
                     groupName: groups.count == 1 ? groups[0].sessionName : "your groups",
-                    rule: keyRule,
-                    isOrganiser: groups.count == 1 && groups[0].isOwner == true,
                     // The first crew dot's colour, as drawn in the picture.
-                    crewColor: crew.first.map { RunnerColorPalette.color(for: $0.nickname ?? $0.displayName) } ?? .orange
+                    crewColor: crew.first.map { RunnerColorPalette.color(for: $0.nickname ?? $0.displayName) } ?? .orange,
+                    rule: keyRule,
+                    isOrganiser: groups.count == 1 && groups[0].isOwner == true
                 )
             }
             Toggle(isOn: Binding(
