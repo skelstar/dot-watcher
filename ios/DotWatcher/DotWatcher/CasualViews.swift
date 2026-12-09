@@ -235,6 +235,10 @@ struct WhoCanSeeMeControls: View {
             if inGroup {
                 WhoSeesYouKey(
                     groupName: groups.count == 1 ? groups[0].sessionName : "your groups",
+                    // Members see the organiser by name under No names; under Organiser only nobody sees them.
+                    rule: groups.count != 1 ? .everyone
+                        : groups[0].isOwner == true && groups[0].rule == .anon ? .everyone : groups[0].rule,
+                    isOrganiser: groups.count == 1 && groups[0].isOwner == true,
                     // The first crew dot's colour, as drawn in the picture.
                     crewColor: crew.first.map { RunnerColorPalette.color(for: $0.nickname ?? $0.displayName) } ?? .orange
                 )
@@ -443,6 +447,9 @@ struct WhoSeesYouStrip: View {
 struct WhoSeesYouKey: View {
     let groupName: String
     let crewColor: Color
+    /// How the group sees this person under its rule (see `GroupRule`); the organiser counts as a member here.
+    var rule: GroupRule = .everyone
+    var isOrganiser = false
 
     var body: some View {
         // Wraps onto two lines on a narrow phone or with large text.
@@ -457,9 +464,17 @@ struct WhoSeesYouKey: View {
     @ViewBuilder
     private var items: some View {
         item(Circle().fill(WhoSeesYouStrip.groupFill).overlay(Circle().stroke(WhoSeesYouStrip.groupStroke, lineWidth: 1.5)),
-             "In \(groupName), by name")
+             groupText)
         item(Circle().fill(crewColor), "Crew, by name")
         item(Circle().fill(Color(.systemGray)), "Others, no name")
+    }
+
+    private var groupText: String {
+        switch rule {
+        case .everyone: "In \(groupName), by name"
+        case .anon: "In \(groupName), no name"
+        case .organiser: isOrganiser ? "In \(groupName), nobody" : "In \(groupName), its organiser only"
+        }
     }
 
     private func item(_ swatch: some View, _ text: String) -> some View {

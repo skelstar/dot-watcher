@@ -269,9 +269,7 @@ struct NearbyJoinSheet: View {
             }
 
             if event.rule != .everyone {
-                // What the joiner's own map would look like, then what it means for them.
-                GroupRulePicture(rule: event.rule)
-                    .frame(maxWidth: .infinity)
+                // What it means for the joiner, then their own map, small enough that Join stays in reach.
                 Text(ruleLine)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(event.rule == .organiser ? 12 : 0)
@@ -279,6 +277,9 @@ struct NearbyJoinSheet: View {
                     .background(
                         event.rule == .organiser ? Color.orange.opacity(0.14) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 12))
+                GroupRulePicture(rule: event.rule)
+                    .frame(maxWidth: 220)
+                    .frame(maxWidth: .infinity)
             }
 
             VStack(alignment: .leading, spacing: 12) {
