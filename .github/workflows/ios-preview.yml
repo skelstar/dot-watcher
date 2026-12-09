@@ -56,7 +56,7 @@ jobs:
             | tail -n 200
 
       - name: Take screenshots
-        timeout-minutes: 15 # a stuck simulator fails the step instead of using the whole job
+        timeout-minutes: 20 # a stuck simulator fails the step instead of using the whole job (14 scenes x 2 devices take ~15)
         run: |
           set -euo pipefail
           app=$(find "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
