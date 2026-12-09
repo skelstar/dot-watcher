@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
 /// What pressing Create group came to, for the New group sheet.
 enum CreateGroupOutcome {
@@ -129,6 +130,19 @@ struct CreateSessionView: View {
             footer
         }
         .disabled(isCreating)
+        // The keyboard covers most of the sheet, and the map under it pans rather than scrolls, so give it a way out.
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { Self.hideKeyboard() }
+                    .font(.app(.body, weight: .semibold))
+            }
+        }
+    }
+
+    /// Ends editing in whichever field has the keyboard: the name or the entry code.
+    private static func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// The tile preview, then Cancel and the title.
@@ -160,6 +174,9 @@ struct CreateSessionView: View {
         .padding(.horizontal, 20)
         .padding(.top, 20)
         .padding(.bottom, 4)
+        // Tapping the tile or the title puts the keyboard away (Cancel still works: it's a button).
+        .contentShape(Rectangle())
+        .onTapGesture { Self.hideKeyboard() }
     }
 
     /// Yours, so the tile shows the gear, as it will on the start screen.
@@ -177,6 +194,7 @@ struct CreateSessionView: View {
             TextField(Self.sampleName, text: $name)
                 .textFieldStyle(.roundedBorder)
                 .submitLabel(.done)
+                .onSubmit { Self.hideKeyboard() }
                 .accessibilityLabel("Name")
                 .onChange(of: name) { _, typed in
                     if typed.count > NearbyCreateDraft.maxTitleLength {
