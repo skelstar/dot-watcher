@@ -1,6 +1,6 @@
 # Who sees who: group rules — Plan
 
-*DotWatcher, 9 December 2026. Status: plan and mock-up, nothing built.*
+*DotWatcher, 9 December 2026. Status: server built (step 1, unmerged); iPhone and Android not started.*
 
 **Goal:** the organiser picks who in a group sees whom when making it. Today every group is "Everyone".
 
@@ -17,10 +17,19 @@
 |---|---|---|---|---|
 | **Everyone** (default) | by initials (faint) | by initials | by initials | n/a (named) |
 | **No names** | a "?" dot, at any distance | by initials | by initials | n/a |
-| **Race** | grey dot within 5 km, as anyone else | by initials | by initials | as usual |
 | **Organiser only** | hidden | **hidden** | **hidden** | **hidden** |
 
 The organiser sees every member by initials under every rule. Blocked people never appear, whatever the rule.
+
+**Race was dropped** (9 Dec): it treated members as strangers (a grey dot within 5 km), too close to No names to
+explain with one word and a picture. It can come back if someone asks. The mock-up still shows it.
+
+**Outside the group nothing changes** under Everyone and No names: crew who aren't in the group and strangers' grey
+dots show as usual. Hiding them would be a map filter for the viewer, not a group rule.
+
+**Sharing several groups** with someone: Organiser only always wins (hidden); otherwise the most open rule among the
+groups you share, named by the newest group that names them. Under No names the organiser sees members by name, and
+members see the organiser by name.
 
 ### Organiser only, in detail
 
@@ -41,19 +50,22 @@ It's the first rule that can override crew and the nearby grey dots, so its edge
 
 ### 1. Server (deploy first)
 
-- [ ] `sessions.visibility`: `everyone` (default, so existing groups are unchanged), `anon`, `race`, `organiser`.
-      Set on `POST /sessions`; returned on memberships, the nearby list and the join preview.
-- [ ] `CasualVisibility.ForViewer`: take each live entry's strictest active group rule and the viewer's relation
-      to it (member, organiser, neither), and apply the table above. Pure, so unit tests cover every row, plus
-      overlapping groups and blocks.
-- [ ] Changing the rule after creating: only towards stricter (open question 3).
-- [ ] Older phones: every new rule is more private than Everyone, so an older phone joining one is safe; it just
-      can't say the rule. It can't create one either.
-- [ ] API reference and tests.
+- [x] `app_sessions.visibility`: `everyone` (default, so existing groups are unchanged), `anon`, `organiser`
+      (`GroupVisibility`). Set on `POST /sessions`; returned on memberships (every member), the join responses and
+      the nearby list (`/me/events/nearby`).
+- [x] `CasualVisibility.ForViewer`: a `GroupTie` per person the viewer shares groups with (`LookInGroup`,
+      `CombineTies`), plus everyone in an active Organiser only group with the organisers allowed to see them.
+      No names members come back as `nearby` dots with `inGroup: true`, at any distance, no name, id or route.
+- [x] Changing the rule: `PUT /sessions/{id}/visibility`, owner only, only towards stricter (`409` otherwise).
+- [x] Crew alerts: no `crew_joined` about someone in an Organiser only group. "N of your crew is out" counts
+      from the live list, so it already leaves them out.
+- [x] Older phones: every new rule is more private than Everyone, so an older phone joining one is safe; it just
+      can't say the rule, and draws No names dots as ordinary grey dots. It can't create one either.
+- [x] API reference (`docs/api-reference.html`) and tests (`GroupRulesTests`, one in `NotificationsTests`).
 
 ### 2. iPhone
 
-- [ ] New group sheet: "Who sees who", four pictures in a 2x2 grid with one word each, Everyone selected. Under it a
+- [ ] New group sheet: "Who sees who", three pictures with one word each, Everyone selected. Under it a
       member's map beside yours for the chosen rule, and one line.
 - [ ] The "Who sees you" line and the "After that, …" line follow the rule.
 - [ ] Join sheet: a chip with the rule's picture, the member's map larger, and one line. Organiser only's line is
@@ -66,19 +78,17 @@ It's the first rule that can override crew and the nearby grey dots, so its edge
 
 - [ ] The same, once Android has the New group sheet.
 
-## Open questions
+## Decisions (9 December 2026, were open questions)
 
-1. **What "?" means.** The mock-up assumes dots without initials ("No names"). Or did you mean a count of members
-   out, with no dots?
-2. **Organiser only: do members see the organiser?** The mock-up hides them, as you'd want in a rogaine. A marshal
-   may want to be seen. *Suggestion:* hidden; a later "show me to members" switch for the organiser.
-3. **Changing the rule.** Earlier race-privacy notes decided a group's level can only be tightened after creation.
-   *Suggestion:* keep that, in the organiser's group sheet.
-4. **Crew alerts under Organiser only.** *Suggestion:* send none while the person is in an Organiser only group.
-5. **Teams.** A rogaine team of 2 to 5 will want to see each other. *Suggestion:* not in the first version; it needs
-   teams inside a group.
-6. **More than one organiser.** The earlier notes had a "staff code" giving other organisers the organiser's view.
-   *Suggestion:* later.
+1. **"?" means** dots without initials ("No names").
+2. **Organiser only: members don't see the organiser.** A later "show me to members" switch for the organiser.
+3. **Changing the rule:** only tightened after creation, in the organiser's group sheet.
+4. **Crew alerts under Organiser only:** none while the person is in an Organiser only group.
+5. **Teams:** not in the first version; it needs teams inside a group.
+6. **More than one organiser** ("staff code"): later.
+
+Still open: a runner's own web watch link keeps working while they're in an Organiser only group. It's their choice
+to share it, so it's left alone for now.
 
 ## Not in this plan
 
