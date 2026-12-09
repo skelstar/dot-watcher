@@ -103,9 +103,13 @@ extension View {
 
 // MARK: - Before you go
 
-/// Shown every time Go is held, before anything starts. Holds the "Who can see me" switches, so they can be
-/// changed without leaving this sheet, and asks how long to share for (sharing always stops on its own, the
-/// same choices as the session consent screen).
+/// Shown every time Go is held, before anything starts, and asks how long to share for (sharing always stops on
+/// its own, the same choices as the session consent screen).
+///
+/// Who can see the person comes in two sizes (mock-up "Before you go" in .ai/mockups/group-rules.html). Short: a
+/// line each for crew, each group and people nearby, and "Change who can see me". Full: the "Who can see me"
+/// switches. Full shows the first time, and whenever who can see them has changed since they last pressed Go (a
+/// switch, a group joined or left, a group's rule); otherwise short.
 struct BeforeYouGoSheet: View {
     var casual: CasualStore
     let me: String
@@ -113,7 +117,20 @@ struct BeforeYouGoSheet: View {
     /// The groups the person is in: shown as the yellow circle and a line each.
     var groups: [SessionMembership] = []
     @State private var duration = CasualStore.defaultDuration
+    @State private var expanded = false
     let onGo: (TimeInterval) -> Void
+
+    private static let seenKey = "beforeYouGoSeen"
+
+    /// Everything that decides who sees the person, so a change brings the switches back.
+    private var signature: String {
+        let groupPart = groups.map { "\($0.sessionId):\($0.rule.rawValue)" }.sorted().joined(separator: ",")
+        return "\(casual.visibleToCrew)|\(casual.visibleToNonCrew)|\(casual.hideStartArea)|\(groupPart)"
+    }
+
+    private var showsFull: Bool {
+        expanded || UserDefaults.standard.string(forKey: Self.seenKey) != signature
+    }
 
     var body: some View {
         ScrollView {
@@ -123,7 +140,13 @@ struct BeforeYouGoSheet: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     sectionHeader("WHO CAN SEE ME")
-                    WhoCanSeeMeControls(casual: casual, me: me, crew: crew, groups: groups)
+                    if showsFull {
+                        WhoCanSeeMeControls(casual: casual, me: me, crew: crew, groups: groups)
+                    } else {
+                        WhoSeesYouSummary(casual: casual, crew: crew, groups: groups) {
+                            withAnimation(.easeOut(duration: 0.2)) { expanded = true }
+                        }
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -140,6 +163,8 @@ struct BeforeYouGoSheet: View {
                 }
 
                 Button {
+                    // What they agreed to this time: next time, if nothing changed, the short version is enough.
+                    UserDefaults.standard.set(signature, forKey: Self.seenKey)
                     onGo(duration)
                 } label: {
                     Text("Go")
@@ -511,6 +536,11 @@ struct GroupSeesYouLine: View {
     }
 
     private var summary: String {
+        "\(Self.seesYou(group, now: now))\(group.isOwner == true ? "" : " Leave it from the group sign.")"
+    }
+
+    /// Who in the group sees this person, under its rule, until it ends.
+    static func seesYou(_ group: SessionMembership, now: Date) -> String {
         let until = groupEndWords(endsAtISO: group.endsAt, now: now).map { "until it ends, \($0)" } ?? "until it ends"
         // The organiser: members see them by name, except under Organiser only, where nobody in it does.
         if group.isOwner == true {
@@ -518,7 +548,62 @@ struct GroupSeesYouLine: View {
                 ? "Nobody in it sees you \(until). You see everyone in it."
                 : "Everyone in it sees you by name \(until)."
         }
-        return "\(group.rule.memberLine(organiser: group.ownerDisplayName, until: until)) Leave it from the group sign."
+        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until)
+    }
+}
+
+/// "Before you go" when nothing changed since the last Go: who sees this person, a line each, and a way to the
+/// switches. Each line follows the same rules as the switches and the groups' rules.
+struct WhoSeesYouSummary: View {
+    var casual: CasualStore
+    let crew: [CrewMember]
+    var groups: [SessionMembership] = []
+    var now = Date()
+    let onChange: () -> Void
+
+    /// A group whose Organiser only rule hides this person from everyone but its organiser.
+    private var hidingGroup: SessionMembership? {
+        groups.first { $0.rule == .organiser && $0.isOwner != true }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !crew.isEmpty {
+                line(swatch: Circle().fill(Color.orange), text: crewText)
+            }
+            ForEach(groups) { group in
+                line(swatch: Circle().fill(WhoSeesYouStrip.groupFill)
+                        .overlay(Circle().stroke(WhoSeesYouStrip.groupStroke, lineWidth: 1.5)),
+                     text: "\(group.sessionName): \(GroupSeesYouLine.seesYou(group, now: now))")
+            }
+            line(swatch: Circle().fill(Color(.systemGray)), text: nearbyText)
+            Button(action: onChange) {
+                Text("Change who can see me \(Image(systemName: "chevron.right"))")
+                    .font(.app(.subheadline, weight: .semibold))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(.systemGray4), lineWidth: 1.5))
+    }
+
+    private var crewText: String {
+        if let hidingGroup { return "Your crew don't see you while you're in \(hidingGroup.sessionName)." }
+        return casual.visibleToCrew ? "Your crew see you by name." : "Your crew don't see you, and you don't see them."
+    }
+
+    private var nearbyText: String {
+        if let hidingGroup { return "People nearby don't see you while you're in \(hidingGroup.sessionName)." }
+        return casual.visibleToNonCrew ? "People nearby see a dot with no name." : "People nearby don't see you."
+    }
+
+    private func line(swatch: some View, text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            swatch.frame(width: 11, height: 11)
+            Text(text)
+                .font(.app(.subheadline))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
