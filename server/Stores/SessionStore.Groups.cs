@@ -3,9 +3,9 @@ using Npgsql;
 namespace DotWatcher.Server;
 
 // Groups, step 1 (see .ai/plans/go-and-groups.md): people who share an active named session see each
-// other by name in casual, the way crew do, without anyone switching what they track against. Named
-// sessions stand in for groups for now, so every one uses the "Everyone" rule. Nothing here is stored:
-// the labels are worked out on each live read and simply stop once the session ends.
+// other by name in casual, the way crew do, without anyone switching what they track against. Each group's
+// rule (see .ai/plans/group-rules.md) can name them less or hide them. Nothing here is stored: the labels
+// are worked out on each live read and simply stop once the session ends.
 public partial class SessionStore
 {
     /// <summary>
@@ -29,17 +29,18 @@ public partial class SessionStore
     }
 
     /// <summary>
-    /// The people <paramref name="viewerId"/> shares an active group with, keyed by user id and labelled
-    /// with the display name they use in that group. Both the viewer and the other person must still be
-    /// members (not left), the session must not be archived, and the casual and demo sessions never
-    /// count. If two people share more than one group, the newest group's label wins. Blocks are
-    /// applied later, by <see cref="CasualVisibility.ForViewer"/>, as they are for crew.
+    /// The people <paramref name="viewerId"/> shares an active group with, keyed by user id: the display name
+    /// they use in that group, and how the group's rule (see .ai/plans/group-rules.md) lets the viewer see them.
+    /// Both the viewer and the other person must still be members (not left), the session must not be
+    /// archived, and the casual and demo sessions never count. Sharing more than one group, see
+    /// <see cref="CasualVisibility.CombineTies"/>: Organiser only hides, else the newest group that names them
+    /// wins. Blocks are applied later, by <see cref="CasualVisibility.ForViewer"/>, as they are for crew.
     /// </summary>
-    private Dictionary<string, string> GetGroupMemberLabels(NpgsqlConnection conn, string viewerId, DateTimeOffset now)
+    private Dictionary<string, GroupTie> GetGroupTies(NpgsqlConnection conn, string viewerId, DateTimeOffset now)
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT other.user_id, other.display_name, s.created_at, s.max_length_hours
+            SELECT other.user_id, other.display_name, s.created_at, s.max_length_hours, s.visibility, s.owner_user_id
             FROM session_members me
             JOIN app_sessions s ON s.id = me.session_id
             JOIN session_members other
@@ -55,18 +56,108 @@ public partial class SessionStore
         cmd.Parameters.AddWithValue("@casualSessionId", CasualSessionId);
         cmd.Parameters.AddWithValue("@demoSessionId", DemoSessionId ?? "");
 
-        var labels = new Dictionary<string, string>();
+        var shared = new Dictionary<string, List<GroupTie>>();
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
             int? maxLengthHours = reader.IsDBNull(3) ? null : reader.GetInt16(3);
             if (!IsGroupActive(DateTimeOffset.Parse(reader.GetString(2)), maxLengthHours, now))
                 continue;
-            labels.TryAdd(reader.GetString(0), reader.GetString(1));
+            var otherId = reader.GetString(0);
+            var rule = GroupVisibility.FromStored(reader.IsDBNull(4) ? null : reader.GetString(4));
+            var ownerId = reader.GetString(5);
+            var look = CasualVisibility.LookInGroup(rule, viewerIsOrganiser: ownerId == viewerId, otherIsOrganiser: ownerId == otherId);
+            if (!shared.TryGetValue(otherId, out var ties))
+                shared[otherId] = ties = [];
+            ties.Add(new GroupTie(reader.GetString(1), look));
         }
 
-        return labels;
+        return shared.ToDictionary(pair => pair.Key, pair => CasualVisibility.CombineTies(pair.Value)!);
     }
+
+    /// <summary>
+    /// Of <paramref name="userIds"/>, everyone who is in an active Organiser only group without being its organiser,
+    /// each with the organisers who may still see them (usually one). Everyone else is hidden from them: see
+    /// <see cref="CasualVisibility.ForViewer"/>. Blocks don't matter here; they only ever hide more.
+    /// </summary>
+    private Dictionary<string, IReadOnlySet<string>> GetOrganiserOnlyMembers(
+        NpgsqlConnection conn, IReadOnlyCollection<string> userIds, DateTimeOffset now)
+    {
+        var hidden = new Dictionary<string, HashSet<string>>();
+        if (userIds.Count == 0)
+            return new Dictionary<string, IReadOnlySet<string>>();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT m.user_id, s.owner_user_id, s.created_at, s.max_length_hours
+            FROM session_members m
+            JOIN app_sessions s ON s.id = m.session_id
+            WHERE m.user_id = ANY(@userIds)
+              AND m.left_at IS NULL
+              AND m.user_id <> s.owner_user_id
+              AND s.visibility = @organiserOnly
+              AND s.archived_at IS NULL
+              AND s.id <> @casualSessionId
+              AND s.id <> @demoSessionId
+            """;
+        cmd.Parameters.AddWithValue("@userIds", userIds.ToArray());
+        cmd.Parameters.AddWithValue("@organiserOnly", GroupVisibility.OrganiserOnly);
+        cmd.Parameters.AddWithValue("@casualSessionId", CasualSessionId);
+        cmd.Parameters.AddWithValue("@demoSessionId", DemoSessionId ?? "");
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            int? maxLengthHours = reader.IsDBNull(3) ? null : reader.GetInt16(3);
+            if (!IsGroupActive(DateTimeOffset.Parse(reader.GetString(2)), maxLengthHours, now))
+                continue;
+            var userId = reader.GetString(0);
+            if (!hidden.TryGetValue(userId, out var organisers))
+                hidden[userId] = organisers = [];
+            organisers.Add(reader.GetString(1));
+        }
+
+        return hidden.ToDictionary(pair => pair.Key, pair => (IReadOnlySet<string>)pair.Value);
+    }
+
+    /// <summary>
+    /// The owner changes their group's rule (see .ai/plans/group-rules.md). Only towards stricter, or the same:
+    /// anything looser reports <c>Looser</c> with the current rule. Someone else's session, an unknown id or the
+    /// casual session report NotOwner, so ids can't be probed; an ended session can't be changed.
+    /// </summary>
+    public (VisibilityOutcome Outcome, string? Current) SetVisibility(string sessionId, string userId, string visibility)
+    {
+        if (IsCasualSession(sessionId))
+            return (VisibilityOutcome.NotOwner, null);
+
+        using var conn = Connect();
+        string current;
+        using (var read = conn.CreateCommand())
+        {
+            read.CommandText = "SELECT owner_user_id, archived_at, visibility FROM app_sessions WHERE id = @sessionId";
+            read.Parameters.AddWithValue("@sessionId", sessionId);
+            using var reader = read.ExecuteReader();
+            if (!reader.Read() || reader.GetString(0) != userId)
+                return (VisibilityOutcome.NotOwner, null);
+            if (!reader.IsDBNull(1))
+                return (VisibilityOutcome.Archived, null);
+            current = GroupVisibility.FromStored(reader.GetString(2));
+        }
+
+        if (GroupVisibility.Strictness(visibility) < GroupVisibility.Strictness(current))
+            return (VisibilityOutcome.Looser, current);
+
+        using var update = conn.CreateCommand();
+        update.CommandText = "UPDATE app_sessions SET visibility = @visibility WHERE id = @sessionId";
+        update.Parameters.AddWithValue("@visibility", visibility);
+        update.Parameters.AddWithValue("@sessionId", sessionId);
+        update.ExecuteNonQuery();
+        return (VisibilityOutcome.Ok, visibility);
+    }
+
+    /// <summary>Whether someone is in an active Organiser only group without being its organiser.</summary>
+    private bool IsInOrganiserOnlyGroup(NpgsqlConnection conn, string userId, DateTimeOffset now) =>
+        GetOrganiserOnlyMembers(conn, [userId], now).ContainsKey(userId);
 
     /// <summary>
     /// Join areas of active groups within <see cref="CasualVisibility.NearbyRadiusMeters"/> of the viewer that

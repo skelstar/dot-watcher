@@ -35,6 +35,7 @@ public class NearbyListTests
         Assert.Contains("100 m", item.GetProperty("eyebrow").GetString());
         Assert.Equal("Organised by Alice", item.GetProperty("subtitle").GetString()); // text, for older builds
         Assert.Equal("Alice", item.GetProperty("organiser").GetString());           // drawn as a dot by newer ones
+        Assert.Equal("everyone", item.GetProperty("visibility").GetString());      // the group's rule, for the join sheet
         Assert.DoesNotContain("-36.85", body);
         Assert.DoesNotContain("174.76", body);
     }

@@ -436,6 +436,8 @@ public partial class SessionStore
     /// their crew (as they aren't seen by them). Groups (see .ai/plans/go-and-groups.md)
     /// also name people the viewer shares an active named session with,
     /// at any distance, whatever either side's "My crew" says (same block rule). Crew keep their crew label.
+    /// Each group's rule (see .ai/plans/group-rules.md) can show them without a name or hide them, and an
+    /// Organiser only group hides its members from everyone but its organiser.
     /// </summary>
     public CasualLiveResponse GetCasualLive(
         string viewerId,
@@ -459,7 +461,9 @@ public partial class SessionStore
         var crewLabels = new Dictionary<string, string>();
         foreach (var member in GetCrewOverview(conn, viewerId).Crew)
             crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
-        var groupLabels = GetGroupMemberLabels(conn, viewerId, now);
+        var groupTies = GetGroupTies(conn, viewerId, now);
+        var organiserOnly = GetOrganiserOnlyMembers(
+            conn, entries.Select(e => e.UserId).Where(id => id != viewerId).Distinct().ToList(), now);
 
         var live = CasualVisibility.ForViewer(
             viewerId,
@@ -471,7 +475,8 @@ public partial class SessionStore
             now,
             viewerVisibleToCrew,
             GetCasualRouteTimes(conn, entries.Select(e => e.RunId).OfType<string>().ToList()),
-            groupLabels);
+            groupTies,
+            organiserOnly);
 
         if (viewerPosition is { } here)
             live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };

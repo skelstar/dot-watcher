@@ -422,7 +422,8 @@
   "role": "runner" | "viewer",
   "displayName": "string",
   "createdAt": "ISO-8601 | null",  // when the session was created
-  "endsAt": "ISO-8601 | null"      // createdAt + maxLengthHours (default 24 h), UTC. Older servers leave it out
+  "endsAt": "ISO-8601 | null",     // createdAt + maxLengthHours (default 24 h), UTC. Older servers leave it out
+  "visibility": "everyone" | "anon" | "organiser"   // the group's rule, sent to every member. Older servers leave it out
 }]</pre>
         </div>
       </div>
@@ -434,7 +435,7 @@
         <span class="path">/sessions</span>
         <span class="auth-badge auth-required">Bearer token</span>
       </div>
-      <p class="purpose">Create a new session. The caller becomes the owner. For an account with the <code>groups</code> feature the session is a group, and creating one also needs <code>create-groups</code> (granted per account, like any feature); without it the answer is 403. Accounts without <code>groups</code> create sessions as before. An invite code (six consonants, such as <code>KMRTWX</code>) is generated server-side and returned in the response. With <code>"nearby": true</code> people near the caller can find and join the session without a code: <code>sessionName</code> then becomes a public title of 1&ndash;30 characters (case and spaces kept, not the invite code), and a position is required, which becomes the first meeting point. Without <code>nearby</code>, <code>sessionName</code> is also 1&ndash;30 characters kept as typed (it used to be 4&ndash;8 letters, digits, dashes or underscores, upper-cased; those names still fit). An organiser can have one active session at a time (owned by them, not ended, and within its <code>maxLengthHours</code>, default 24): creating another returns <code>409</code> with <code>{ "error": "...", "sessionId": "&lt;the existing session&gt;" }</code>. <code>entryCode</code> (groups only) makes people nearby type the organiser's code to join: 4&ndash;8 letters or digits, any case, stored upper-cased. It needs <code>nearby</code>; sending one without the <code>groups</code> feature, without <code>nearby</code>, or in the wrong form is a <code>400</code>.</p>
+      <p class="purpose">Create a new session. The caller becomes the owner. For an account with the <code>groups</code> feature the session is a group, and creating one also needs <code>create-groups</code> (granted per account, like any feature); without it the answer is 403. Accounts without <code>groups</code> create sessions as before. An invite code (six consonants, such as <code>KMRTWX</code>) is generated server-side and returned in the response. With <code>"nearby": true</code> people near the caller can find and join the session without a code: <code>sessionName</code> then becomes a public title of 1&ndash;30 characters (case and spaces kept, not the invite code), and a position is required, which becomes the first meeting point. Without <code>nearby</code>, <code>sessionName</code> is also 1&ndash;30 characters kept as typed (it used to be 4&ndash;8 letters, digits, dashes or underscores, upper-cased; those names still fit). An organiser can have one active session at a time (owned by them, not ended, and within its <code>maxLengthHours</code>, default 24): creating another returns <code>409</code> with <code>{ "error": "...", "sessionId": "&lt;the existing session&gt;" }</code>. <code>entryCode</code> (groups only) makes people nearby type the organiser's code to join: 4&ndash;8 letters or digits, any case, stored upper-cased. It needs <code>nearby</code>; sending one without the <code>groups</code> feature, without <code>nearby</code>, or in the wrong form is a <code>400</code>. <code>visibility</code> is the group's rule for who sees whom while out on Go: <code>everyone</code> (the default: members see each other by name), <code>anon</code> (No names: members see each other as dots without a name, at any distance; the organiser and crew still by name) or <code>organiser</code> (Organiser only: members see nobody in the group, crew included, and only the organiser sees them; they are hidden from their crew, other groups and strangers too until the group ends). Anything else is a <code>400</code>. See <code>.ai/plans/group-rules.md</code>.</p>
       <div class="details">
         <div class="detail-block">
           <h4>Request Body</h4>
@@ -447,7 +448,8 @@
   "latitude": number | null,    // required with nearby
   "longitude": number | null,   // required with nearby
   "accuracy": number | null,    // metres; 100 or better with nearby
-  "entryCode": "string | null"  // groups only; nearby sessions only
+  "entryCode": "string | null", // groups only; nearby sessions only
+  "visibility": "everyone" | "anon" | "organiser" | null   // default everyone
 }</pre>
         </div>
         <div class="detail-block">
@@ -459,7 +461,8 @@
   "role": "runner",
   "displayName": "string",
   "createdAt": "ISO-8601",
-  "endsAt": "ISO-8601"          // createdAt + maxLengthHours (default 24 h), UTC
+  "endsAt": "ISO-8601",         // createdAt + maxLengthHours (default 24 h), UTC
+  "visibility": "everyone" | "anon" | "organiser"   // the group's rule; older servers leave it out
 }</pre>
         </div>
       </div>
@@ -489,7 +492,8 @@
   "role": "runner" | "viewer",
   "displayName": "string",
   "createdAt": "ISO-8601",
-  "endsAt": "ISO-8601"          // createdAt + maxLengthHours (default 24 h), UTC
+  "endsAt": "ISO-8601",         // createdAt + maxLengthHours (default 24 h), UTC
+  "visibility": "everyone" | "anon" | "organiser"   // the group's rule; older servers leave it out
 }</pre>
         </div>
       </div>
@@ -588,6 +592,29 @@
 
     <div class="card">
       <div class="endpoint-header">
+        <span class="method method-put">PUT</span>
+        <span class="path">/sessions/<span class="param">{sessionId}</span>/visibility</span>
+        <span class="auth-badge auth-required">Bearer token</span>
+      </div>
+      <p class="purpose">Owner only. Changes the group's rule for who sees whom (see <code>POST /sessions</code>). It can only get stricter, <code>everyone</code> &rarr; <code>anon</code> &rarr; <code>organiser</code>, or stay the same, so nobody who joined is ever seen more than they agreed to. Members learn the new rule from their memberships. 400 for anything but the three rules; 403 if the caller isn't the owner or the id is unknown; 409 with <code>{ "error": "...", "visibility": "&lt;current&gt;" }</code> for a looser rule; 410 if the session has ended.</p>
+      <div class="details">
+        <div class="detail-block">
+          <h4>Request Body</h4>
+          <pre>{
+  "visibility": "everyone" | "anon" | "organiser"
+}</pre>
+        </div>
+        <div class="detail-block">
+          <h4>Response — VisibilityStatus</h4>
+          <pre>{
+  "visibility": "everyone" | "anon" | "organiser"
+}</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="endpoint-header">
         <span class="method method-get">GET</span>
         <span class="path">/me/events/nearby?lat=&amp;lon=&amp;accuracy=</span>
         <span class="auth-badge auth-required">Bearer token</span>
@@ -608,7 +635,8 @@
   "sessionId": "string | null",  // always set now; null only on old placeholder entries
   "organiser": "string | null",  // the organiser's display name, drawn as a small dot
   "needsCode": true | false,     // groups only; left out otherwise. True: joining needs the entry code
-  "endsAt": "ISO-8601"           // groups only; left out otherwise. When the group ends, UTC
+  "endsAt": "ISO-8601",          // groups only; left out otherwise. When the group ends, UTC
+  "visibility": "everyone" | "anon" | "organiser"   // the group's rule, for the join sheet
 }]</pre>
         </div>
       </div>
@@ -643,6 +671,7 @@
   "ownerDisplayName": "string",
   "createdAt": "ISO-8601",
   "endsAt": "ISO-8601",         // createdAt + maxLengthHours (default 24 h), UTC
+  "visibility": "everyone" | "anon" | "organiser",
   "participants": [...]
 }</pre>
         </div>

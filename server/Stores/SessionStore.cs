@@ -164,6 +164,12 @@ public partial class SessionStore(string connectionString) : IDisposable
         addEntryCode.CommandText = "ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS entry_code TEXT;";
         addEntryCode.ExecuteNonQuery();
 
+        // Group rules (see .ai/plans/group-rules.md): who sees whom in the group while out on Go. Defaulted, so
+        // every existing group and every insert from an older build stays "everyone", as before.
+        using var addVisibility = conn.CreateCommand();
+        addVisibility.CommandText = "ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'everyone';";
+        addVisibility.ExecuteNonQuery();
+
         // Crew (see .ai/plans/crew-management.md). Every foreign key cascades on purpose: Staging
         // and Production share this database, and a Production build that predates crew still does
         // a plain DELETE FROM users when someone deletes their account. With a non-cascading FK that
@@ -634,7 +640,8 @@ public partial class SessionStore(string connectionString) : IDisposable
 
     public SessionMembership CreateSessionForUser(
         string userId, string displayName, string? requestedName = null, int? maxLengthHours = null,
-        NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false)
+        NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false,
+        string visibility = GroupVisibility.Everyone)
     {
         // Every group name is 1-30 characters and keeps its case, nearby or not (older phones send capitals).
         // It isn't the invite code, which is always generated below.
@@ -648,10 +655,13 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var sessionCmd = conn.CreateCommand();
         sessionCmd.CommandText = """
             INSERT INTO app_sessions (id, session_name, invite_code, owner_user_id, created_at, max_length_hours,
-                                      nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code, alert_on_join)
+                                      nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code, alert_on_join,
+                                      visibility)
             VALUES (@sessionId, @sessionName, @inviteCode, @ownerUserId, @createdAt, @maxLengthHours,
-                    @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode, @alertOnJoin)
+                    @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode, @alertOnJoin,
+                    @visibility)
             """;
+        sessionCmd.Parameters.AddWithValue("@visibility", visibility);
         sessionCmd.Parameters.AddWithValue("@entryCode", NpgsqlTypes.NpgsqlDbType.Text, (object?)entryCode ?? DBNull.Value);
         sessionCmd.Parameters.AddWithValue("@alertOnJoin", alertOnJoin);
         sessionCmd.Parameters.AddWithValue("@nearby", nearby is not null);
@@ -685,7 +695,7 @@ public partial class SessionStore(string connectionString) : IDisposable
 
         return new SessionMembership(sessionId, sessionName, inviteCode, "runner", displayName, displayName, now,
             GroupEndsAt(DateTimeOffset.Parse(now), maxLengthHours).ToString("O"), IsOwner: true, Nearby: nearby is not null,
-            NearbyRadiusMeters: nearby?.RadiusMeters);
+            NearbyRadiusMeters: nearby?.RadiusMeters, Visibility: visibility);
     }
 
     /// <summary>
@@ -853,7 +863,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.CommandText = """
             SELECT s.id, s.session_name, owner.display_name, s.nearby_radius_m,
                    s.anchor_lat, s.anchor_lon, s.anchor_accuracy_m, s.created_at, s.max_length_hours,
-                   s.entry_code IS NOT NULL
+                   s.entry_code IS NOT NULL, s.visibility
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.nearby
@@ -888,7 +898,8 @@ public partial class SessionStore(string connectionString) : IDisposable
                 continue;
 
             var endsAt = GroupEndsAt(DateTimeOffset.Parse(reader.GetString(7)), maxLengthHours);
-            matches.Add(new NearbySessionMatch(reader.GetString(0), reader.GetString(1), reader.GetString(2), distance, reader.GetBoolean(9), endsAt));
+            matches.Add(new NearbySessionMatch(reader.GetString(0), reader.GetString(1), reader.GetString(2), distance, reader.GetBoolean(9), endsAt,
+                GroupVisibility.FromStored(reader.GetString(10))));
         }
 
         return matches.OrderBy(m => m.DistanceMeters).Take(NearbyJoin.MaxListed).ToList();
@@ -1088,7 +1099,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1109,7 +1120,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1143,7 +1154,8 @@ public partial class SessionStore(string connectionString) : IDisposable
                 EndsAtIso(reader, 6, 7),
                 reader.GetBoolean(8),
                 reader.GetBoolean(8) ? reader.GetBoolean(9) : null,
-                OwnerRadius(reader)));
+                OwnerRadius(reader),
+                GroupVisibility.FromStored(reader.GetString(11))));
 
         return sessions;
     }
@@ -1170,7 +1182,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1181,7 +1193,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var reader = cmd.ExecuteReader();
         return reader.Read()
             ? new SessionMembership(reader.GetString(0), reader.GetString(1), inviteCode ?? reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6), EndsAtIso(reader, 6, 7),
-                reader.GetBoolean(8), reader.GetBoolean(8) ? reader.GetBoolean(9) : null, OwnerRadius(reader))
+                reader.GetBoolean(8), reader.GetBoolean(8) ? reader.GetBoolean(9) : null, OwnerRadius(reader),
+                GroupVisibility.FromStored(reader.GetString(11)))
             : null;
     }
 
