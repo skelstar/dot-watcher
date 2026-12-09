@@ -384,7 +384,7 @@ struct GroupInCard: View {
         if let shownCode {
             codeBox(label: shownCode.label, code: shownCode.code)
         }
-        // Two rows: where people join (Ping here, or a point chosen on the map), then the code and End group.
+        // Where people join (Ping here, or a point chosen on the map), then the code; End group comes last.
         if group.nearby == true {
             HStack(spacing: 16) {
                 Button("Ping here") {
@@ -406,8 +406,6 @@ struct GroupInCard: View {
             if group.nearby == true, entryCode == nil {
                 Button(showCode ? "Hide code" : "Entry code") { showCode.toggle() }
             }
-            Button("End group", role: .destructive) { confirmEnd = true }
-                .disabled(isBusy)
         }
         .font(.subheadline.weight(.semibold))
         .padding(.top, group.nearby == true ? 0 : 4)
@@ -435,6 +433,12 @@ struct GroupInCard: View {
             GroupAreaSection(location: location, group: group)
                 .padding(.top, 6)
         }
+        // At the bottom, as a bordered red button like a member's Leave group, so it reads as a button.
+        Button("End group", role: .destructive) { confirmEnd = true }
+            .font(.subheadline.weight(.semibold))
+            .buttonStyle(.bordered)
+            .disabled(isBusy)
+            .padding(.top, 8)
     }
 
     /// The code inside a dashed box; Change (nearby groups only, since invite codes are fixed) opens the editor.
