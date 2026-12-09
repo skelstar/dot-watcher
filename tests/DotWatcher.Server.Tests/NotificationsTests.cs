@@ -39,6 +39,25 @@ public class NotificationsTests
     }
 
     [Fact]
+    public async Task CrewDontHear_WhenTheRunnerIsInAnOrganiserOnlyGroup()
+    {
+        // See .ai/plans/group-rules.md: an alert would tell Sam that Mia is out, which the rule hides.
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var (mia, sam) = await MakeCrewAsync(client, "mia", "sam");
+        var org = await AuthTestHelpers.RegisterWithResponseAsync(client, "org", "OR");
+        var created = await SendAsync(client, HttpMethod.Post, "/sessions", org.AccessToken,
+            new { sessionName = "Rogaine", visibility = "organiser" });
+        var group = (await created.Content.ReadFromJsonAsync<SessionMembership>())!;
+        await AuthTestHelpers.JoinSessionAsync(client, mia.AccessToken, group.InviteCode, role: "runner");
+        await GoAsync(client, sam.AccessToken);
+
+        await GoAsync(client, mia.AccessToken);
+
+        Assert.Empty(await TakeAsync(client, sam.AccessToken));
+    }
+
+    [Fact]
     public async Task CrewWhoAreNotOut_AndTheRunnerThemselves_DontHear()
     {
         using var factory = new DotWatcherApiFactory();

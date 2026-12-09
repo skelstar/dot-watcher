@@ -23,11 +23,14 @@ public record NearbyEvent(
     bool? NeedsCode = null,
     // ISO-8601 UTC time the group ends.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? EndsAt = null
+    string? EndsAt = null,
+    // The group's rule (see .ai/plans/group-rules.md), so the join sheet can say who will see the joiner.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Visibility = null
 );
 
 /// <summary>A joinable nearby session as found by the store. Distance is the real figure; the
 /// controller rounds it before it reaches a client.</summary>
 public record NearbySessionMatch(
     string SessionId, string Title, string OrganiserName, double DistanceMeters, bool NeedsCode = false,
-    DateTimeOffset? EndsAt = null);
+    DateTimeOffset? EndsAt = null, string Visibility = GroupVisibility.Everyone);

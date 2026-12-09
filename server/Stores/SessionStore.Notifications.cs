@@ -149,7 +149,8 @@ public partial class SessionStore
     /// <summary>
     /// A crew member just started tracking on Go (the run's first live position): each of their crew who is out on Go now hears
     /// about it, unless either has their crew visibility off, they've blocked each other, or they heard about this
-    /// person within the last 30 minutes. Group members who aren't crew never do.
+    /// person within the last 30 minutes. Group members who aren't crew never do. Nobody hears about someone in an
+    /// Organiser only group (see .ai/plans/group-rules.md): their crew can't see them, and shouldn't learn they're out.
     /// </summary>
     public void NotifyCrewStartedRun(string runnerId, DateTimeOffset now)
     {
@@ -157,6 +158,8 @@ public partial class SessionStore
             return;
 
         using var conn = Connect();
+        if (IsInOrganiserOnlyGroup(conn, runnerId, now))
+            return;
         var crew = GetCrewOverview(conn, runnerId).Crew;
         if (crew.Count == 0)
             return;

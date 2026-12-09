@@ -109,13 +109,22 @@ public class SessionsController(
                 return BadRequest(new { error = $"Entry code must be {EntryCode.MinLength}-{EntryCode.MaxLength} letters or numbers." });
         }
 
+        var visibility = GroupVisibility.Everyone;
+        if (request.Visibility is not null)
+        {
+            if (GroupVisibility.Normalize(request.Visibility) is not { } rule)
+                return BadRequest(new { error = "Visibility must be everyone, anon or organiser." });
+            visibility = rule;
+        }
+
         // One active session per organiser. Best-effort: Staging and Production share a database and
         // an older Production build can still create a second session.
         if (store.FindActiveOwnedSessionId(user.UserId, timeProvider.GetUtcNow()) is { } activeSessionId)
             return Conflict(new { error = "You already have an active session. End it to create another.", sessionId = activeSessionId });
 
         var membership = store.CreateSessionForUser(
-            user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true);
+            user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true,
+            visibility);
         return Ok(membership);
     }
 
@@ -158,6 +167,35 @@ public class SessionsController(
         return store.SetAlertOnJoin(sessionId, user.UserId, enabled)
             ? Ok(new AlertOnJoinStatus(enabled))
             : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>
+    /// Owner only. Changes the group's rule for who sees whom (see .ai/plans/group-rules.md). It can only get
+    /// stricter: people joined under the old rule never end up seen more than they agreed to.
+    /// </summary>
+    [HttpPut("/sessions/{sessionId}/visibility")]
+    [ProducesResponseType(typeof(VisibilityStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public IActionResult SetVisibility(string sessionId, [FromBody] VisibilityRequest? request)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (GroupVisibility.Normalize(request?.Visibility) is not { } visibility)
+            return BadRequest(new { error = "Visibility must be everyone, anon or organiser." });
+
+        var (outcome, current) = store.SetVisibility(sessionId, user.UserId, visibility);
+        return outcome switch
+        {
+            VisibilityOutcome.NotOwner => StatusCode(StatusCodes.Status403Forbidden),
+            VisibilityOutcome.Archived => StatusCode(StatusCodes.Status410Gone, new { error = "This session has ended." }),
+            VisibilityOutcome.Looser => Conflict(new { error = "A group's rule can only get stricter.", visibility = current }),
+            _ => Ok(new VisibilityStatus(visibility)),
+        };
     }
 
     /// <summary>
@@ -335,6 +373,7 @@ public class SessionsController(
             membership.CreatedAt,
             membership.EndsAt,
             membership.IsOwner,
+            membership.Visibility,
             Participants = participants,
         });
     }
@@ -397,6 +436,7 @@ public class SessionsController(
             membership.CreatedAt,
             membership.EndsAt,
             membership.IsOwner,
+            membership.Visibility,
             Participants = participants,
         });
     }

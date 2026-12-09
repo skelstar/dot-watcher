@@ -30,12 +30,16 @@ public record CasualStartResponse(
 /// <summary>
 /// Someone who isn't crew. Deliberately has no name, no id and no timestamp: nothing here lets a
 /// client tell two polls' dots are the same person or build a track from them.
+/// <c>InGroup</c> marks a member of a "No names" group the viewer is in (see .ai/plans/group-rules.md),
+/// shown at any distance; phones draw it as a "?" dot. Left out when false, so a stranger's dot is unchanged.
 /// </summary>
 public record NearbyDot(
     double Latitude,
     double Longitude,
     double? Heading,
-    bool InSession
+    bool InSession,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool InGroup = false
 );
 
 /// <summary>Participants and positions use the same shape as POST /location (positions are one-element arrays).</summary>

@@ -71,8 +71,15 @@ public record CreateSessionRequest(
     // for accounts with the "groups" feature.
     string? EntryCode = null,
     // "Get a notification when someone joins (in app)": the organiser hears each time someone joins. Off when left out.
-    bool? AlertOnJoin = null
+    bool? AlertOnJoin = null,
+    // Who sees whom in the group (see .ai/plans/group-rules.md): "everyone" (when left out), "anon" or "organiser".
+    string? Visibility = null
 );
+
+/// <summary>The organiser changes the group's rule. It can only get stricter (see <see cref="GroupVisibility.Strictness"/>).</summary>
+public record VisibilityRequest(string? Visibility = null);
+
+public record VisibilityStatus(string Visibility);
 
 /// <summary>The organiser's Ping: a fresh fix sets the meeting point; Enabled/RadiusMeters change the nearby setting.</summary>
 public record UpdateNearbyRequest(
@@ -129,7 +136,10 @@ public record SessionMembership(
     // The owner's nearby radius in metres while it's shown nearby, so the group card can show and change the
     // area's size; null (and left out) for everyone else. Additive.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? NearbyRadiusMeters = null
+    int? NearbyRadiusMeters = null,
+    // The group's rule for who sees whom (see .ai/plans/group-rules.md): "everyone", "anon" or "organiser".
+    // Sent to every member, so their phone can say who sees them. Additive; older clients ignore it.
+    string Visibility = GroupVisibility.Everyone
 );
 
 public record BlockedUser(
