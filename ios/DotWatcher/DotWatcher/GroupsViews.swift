@@ -371,7 +371,7 @@ struct OrganiserGroupForm: View {
             }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("It ends for everyone and nobody new can join. Anyone out carries on with their own run.")
+            Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.")
         }
     }
 
@@ -546,7 +546,7 @@ struct GroupInCard: View {
             }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("It ends for everyone and nobody new can join. Anyone out carries on with their own run.")
+            Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.")
         }
     }
 

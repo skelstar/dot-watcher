@@ -407,7 +407,7 @@ fun GroupInCard(
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text("End ${group.sessionName}?") },
-            text = { Text("It ends for everyone and nobody new can join. Anyone out carries on with their own run.") },
+            text = { Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
