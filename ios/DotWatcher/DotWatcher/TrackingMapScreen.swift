@@ -15,6 +15,8 @@ struct MapPin: Identifiable {
     var isLocked = false
     /// In a group with the viewer but not crew: drawn in a faint version of their colour.
     var isFaint = false
+    /// A nameless dot (in `nearby`) of someone in a "No names" group with the viewer: edged in the group yellow.
+    var isInGroup = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
 }
@@ -195,7 +197,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let pinSize = location.mapDotSize.pinSize
         let greyDots = nearby.map { dot in
             LinzMapMarker(id: "nearby-\(dot.id)", coordinate: dot.coordinate) {
-                NearbyDotView(isLocked: dot.isLocked, pinSize: pinSize)
+                NearbyDotView(isLocked: dot.isLocked, isInGroup: dot.isInGroup, pinSize: pinSize)
             }
         }
         // While sharing, the own dot's ring counts down to the next send, in whole seconds like the
@@ -448,28 +450,41 @@ private struct TrackingMapSheets: ViewModifier {
 
 /// A person who is not in the crew: a grey dot with a white edge and "?" for initials, and a padlock
 /// when they are in a named session. Nothing that says who it is. 90% of a runner's dot at the
-/// chosen dot size, so it follows the Dot size setting.
+/// chosen dot size, so it follows the Dot size setting. Someone in a "No names" group with the viewer
+/// (`isInGroup`) is the same dot edged in the group yellow, so they can be told from strangers.
 private struct NearbyDotView: View {
     let isLocked: Bool
+    var isInGroup = false
     /// The `RunnerMapPin` size in use on this map.
     let pinSize: CGFloat
 
     private var size: CGFloat { RunnerMapPin.circleSize(for: pinSize) * 0.9 }
 
     var body: some View {
-        Circle()
-            .fill(Color(red: 0x9E / 255, green: 0xA3 / 255, blue: 0xA8 / 255))
-            .overlay(Circle().stroke(.white, lineWidth: 2))
-            .frame(width: size, height: size)
-            .overlay {
-                Text("?")
-                    .font(.app(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(.white)
+        Group {
+            if isInGroup {
+                GroupAnonDot(size: size)
+            } else {
+                Circle()
+                    .fill(Color(red: 0x9E / 255, green: 0xA3 / 255, blue: 0xA8 / 255))
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .frame(width: size, height: size)
+                    .overlay {
+                        Text("?")
+                            .font(.app(size: size * 0.4, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if isLocked { LockBadge().offset(x: 4, y: 4) }
-            }
-            .accessibilityLabel(isLocked ? "Someone nearby, in a session" : "Someone nearby")
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if isLocked { LockBadge().offset(x: 4, y: 4) }
+        }
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        let who = isInGroup ? "Someone in your group" : "Someone nearby"
+        return isLocked ? "\(who), in a session" : who
     }
 }
 

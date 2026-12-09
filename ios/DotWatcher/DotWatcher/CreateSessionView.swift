@@ -10,8 +10,8 @@ enum CreateGroupOutcome {
 }
 
 /// The New group sheet (plan: .ai/plans/create-group-sheet.md, mock-up: .ai/mockups/create-group-sheet.html).
-/// A preview of the group's start-screen tile, then the name, how long it lasts, nearby joining and the join
-/// notification; the button at the bottom says what's missing. It stays open while creating, so errors show here,
+/// A preview of the group's start-screen tile, then the name, how long it lasts, nearby joining, who sees who
+/// (.ai/plans/group-rules.md) and the join notification; the button at the bottom says what's missing. It stays open while creating, so errors show here,
 /// and turns into "Group created" with the invite code to share.
 struct CreateSessionView: View {
     /// Group length choices, in hours. The server accepts 1-240; these are the presets offered.
@@ -23,6 +23,7 @@ struct CreateSessionView: View {
     static let defaultLengthHours = 12
     /// What the tile preview shows before a name is typed (faded), and the name field's placeholder.
     static let sampleName = "Saturday long run"
+    private static let ruleAnchor = "who-sees-who"
 
     @Binding var name: String
     @Binding var maxLengthHours: Int
@@ -30,6 +31,8 @@ struct CreateSessionView: View {
     @Binding var nearby: NearbyCreateDraft
     /// "Get a notification when someone joins (in app)": the organiser gets a notification for each join (see `ServerAlerts`).
     @Binding var alertOnJoin: Bool
+    /// "Who sees who": the group's rule (see `GroupRule`).
+    @Binding var rule: GroupRule
     let nearbyAvailable: Bool
     let locationState: NearbyLocationState
     let onAllowLocation: () -> Void
@@ -100,21 +103,29 @@ struct CreateSessionView: View {
                     .padding(.horizontal, 20)
                     .background(Color.red)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    nameField
-                    lengthField
-                    if nearbyAvailable {
-                        NearbyCreateSection(
-                            draft: $nearby, locationState: locationState, onAllowLocation: onAllowLocation,
-                            loadPreviewFix: loadPreviewFix)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        nameField
+                        lengthField
+                        if nearbyAvailable {
+                            NearbyCreateSection(
+                                draft: $nearby, locationState: locationState, onAllowLocation: onAllowLocation,
+                                loadPreviewFix: loadPreviewFix)
+                        }
+                        GroupRulePicker(rule: $rule)
+                            .id(Self.ruleAnchor)
+                        alertField
                     }
-                    alertField
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                .scrollDismissesKeyboard(.interactively)
+                // Opened with a rule already chosen (the demo scene): show it.
+                .onAppear {
+                    if rule != .everyone { proxy.scrollTo(Self.ruleAnchor, anchor: .top) }
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
             footer
         }
         .disabled(isCreating)
@@ -189,7 +200,7 @@ struct CreateSessionView: View {
                 .pickerStyle(.menu)
             }
             TimelineView(.everyMinute) { context in
-                Text("Ends \(endText(from: context.date)). After that, members stop seeing each other by name.")
+                Text("Ends \(endText(from: context.date)). \(rule.afterEnd)")
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -232,7 +243,7 @@ struct CreateSessionView: View {
                 Image(systemName: "person.2.fill")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("Everyone in the group sees your name and location while you're out on Go.")
+                Text(rule.organiserSeesLine)
                     .font(.app(.subheadline))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

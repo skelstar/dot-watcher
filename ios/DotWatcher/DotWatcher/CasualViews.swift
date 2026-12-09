@@ -205,6 +205,10 @@ struct WhoCanSeeMeControls: View {
     var now = Date()
 
     private var inGroup: Bool { !groups.isEmpty }
+    /// A group whose Organiser only rule hides this person from their crew (one they don't organise).
+    private var organiserOnlyGroup: SessionMembership? {
+        groups.first { $0.rule == .organiser && $0.isOwner != true }
+    }
 
     /// "who aren't in your crew" is underlined: it is the group the setting is about.
     private static let hideStartAreaCaption: AttributedString = {
@@ -241,7 +245,10 @@ struct WhoCanSeeMeControls: View {
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("My crew").font(.app(.headline))
-                    if inGroup {
+                    if let hiding = organiserOnlyGroup {
+                        // Organiser only hides members from their crew too (see GroupRule.organiser).
+                        Text("Not while you're in \(hiding.sessionName)").font(.app(.subheadline)).foregroundStyle(.secondary)
+                    } else if inGroup {
                         Text("By name, anywhere").font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
                 }
@@ -490,7 +497,13 @@ struct GroupSeesYouLine: View {
 
     private var summary: String {
         let until = groupEndWords(endsAtISO: group.endsAt, now: now).map { "until it ends, \($0)" } ?? "until it ends"
-        return "Everyone in it sees you by name \(until). Leave it from the group sign."
+        // The organiser: members see them by name, except under Organiser only, where nobody in it does.
+        if group.isOwner == true {
+            return group.rule == .organiser
+                ? "Nobody in it sees you \(until). You see everyone in it."
+                : "Everyone in it sees you by name \(until)."
+        }
+        return "\(group.rule.memberLine(organiser: group.ownerDisplayName, until: until)) Leave it from the group sign."
     }
 }
 
@@ -601,7 +614,8 @@ struct CasualMapScreen: View {
             MapPin(
                 id: "\(index)",
                 coordinate: CLLocationCoordinate2D(latitude: dot.latitude, longitude: dot.longitude),
-                isLocked: dot.inSession == true)
+                isLocked: dot.inSession == true,
+                isInGroup: dot.inGroup == true)
         }
     }
 

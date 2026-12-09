@@ -327,6 +327,8 @@ struct GroupInCard: View {
             Text(summary)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
+            GroupRuleRow(group: group, organiser: isOrganiser ? organiser : nil)
+                .padding(.top, 4)
             if isOrganiser, let organiser {
                 organiserControls(organiser)
             } else {
@@ -368,9 +370,13 @@ struct GroupInCard: View {
                 ? "People near your join location see it on their start screen. You don't need to be out."
                 : "Only people with the invite code can join."
         }
-        return isOut
-            ? "You're out, so everyone in the group can see you by name."
-            : "Not out yet. Nobody in the group can see you until you press Go."
+        guard isOut else { return "Not out yet. Nobody in the group can see you until you press Go." }
+        let owner = group.ownerDisplayName ?? "the organiser"
+        return switch group.rule {
+        case .everyone: "You're out, so everyone in the group can see you by name."
+        case .anon: "You're out, so everyone in the group sees your dot, but not your name."
+        case .organiser: "You're out. Only \(owner) sees you; nobody else in the group does."
+        }
     }
 
     @ViewBuilder
@@ -463,6 +469,74 @@ struct GroupInCard: View {
             try await organiser.endSession(sessionId: group.sessionId)
         } catch {
             message = error.localizedDescription
+        }
+    }
+}
+
+/// A group's rule on its card (.ai/plans/group-rules.md): the chip and one line. The organiser can make it stricter,
+/// never looser, so nobody who joined is seen more than they agreed to.
+struct GroupRuleRow: View {
+    let group: SessionMembership
+    /// Set on the organiser's own card, to offer the stricter rules.
+    var organiser: LocationManager? = nil
+    @State private var pending: GroupRule?
+    @State private var errorText: String?
+    @State private var isBusy = false
+
+    private var stricter: [GroupRule] { GroupRule.allCases.filter { $0.strictness > group.rule.strictness } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                GroupRuleChip(rule: group.rule)
+                Spacer(minLength: 0)
+                if organiser != nil, !stricter.isEmpty {
+                    Menu("Make stricter") {
+                        ForEach(stricter) { rule in
+                            Button(rule.name) { pending = rule }
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .disabled(isBusy)
+                }
+            }
+            Text(line)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let errorText {
+                Text(errorText)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.red)
+            }
+        }
+        .confirmationDialog(
+            "Change to \(pending?.name ?? "")?",
+            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+            titleVisibility: .visible,
+            presenting: pending
+        ) { rule in
+            Button("Change to \(rule.name)") { Task { await change(to: rule) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { rule in
+            Text("\(rule.organiserCardLine) You can't change it back.")
+        }
+    }
+
+    private var line: String {
+        if group.isOwner == true { return group.rule.organiserCardLine }
+        return group.rule.memberLine(organiser: group.ownerDisplayName, until: "until it ends")
+    }
+
+    private func change(to rule: GroupRule) async {
+        guard let organiser else { return }
+        isBusy = true
+        errorText = nil
+        defer { isBusy = false }
+        do {
+            try await organiser.setGroupRule(sessionId: group.sessionId, rule: rule)
+        } catch {
+            errorText = error.localizedDescription
         }
     }
 }
@@ -588,7 +662,9 @@ struct GroupsOnMapSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Your groups")
                     .font(.title2.bold())
-                Text("Everyone in these groups sees you by name while you're out.")
+                Text(GroupRule.strictest(location.groupMemberships) == .everyone
+                     ? "Everyone in these groups sees you by name while you're out."
+                     : "Each group's rule says who sees you while you're out.")
                     .foregroundStyle(.secondary)
                 if location.groupMemberships.isEmpty {
                     Text("You're not in any groups now.")

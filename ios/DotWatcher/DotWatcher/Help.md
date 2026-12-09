@@ -32,6 +32,14 @@ A run near you works as a group.
 
 **Join a group** — find it with **Find runs near you** and tap **Join group**. Joining doesn't start tracking or change how you track. Everyone in the group sees you by name on their map while you're out on **Go**, wherever they are. Not out yet? Join now and the group waits: nobody sees you until you press **Go**. Tap **Join and Go now** to do both at once.
 
+**Who sees who** — the organiser picks one of three rules when making a group, and the join sheet shows it before you join:
+
+- **Everyone** — everyone in the group sees you by name.
+- **No names** — everyone in the group sees your dot, but not who you are. The organiser and your crew still see your name. Their dots have a yellow edge, so you can tell them from people nearby.
+- **Organiser only** — only the organiser sees you. Nobody else does, not even your crew or people nearby, and you see nobody in the group. For events like a rogaine.
+
+The organiser can make the rule stricter later, but never looser.
+
 **Join with a code** — tap **Join** and enter the invite code someone gave you. Joining works the same way: nobody sees you until you press **Go**.
 
 **Join while you're out** — on the Go map, tap **‹ Home** to get back to the start screen. Tracking carries on while you join.
