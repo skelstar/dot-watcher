@@ -53,6 +53,8 @@ struct CreateSessionView: View {
     @State private var isCreating = false
     @State private var errorText: String?
     @State private var conflictSessionId: String?
+    /// The name field has the keyboard as soon as the sheet opens, since a name is the one thing it needs.
+    @FocusState private var nameFocused: Bool
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var nearbyIsOn: Bool { nearbyAvailable && nearby.isOn }
@@ -138,6 +140,9 @@ struct CreateSessionView: View {
                     .font(.app(.body, weight: .semibold))
             }
         }
+        // The name has the keyboard as soon as the sheet opens. Not when it opens on a chosen rule (the demo scene),
+        // which scrolls to the rule instead.
+        .onAppear { if rule == .everyone { nameFocused = true } }
     }
 
     /// Ends editing in whichever field has the keyboard: the name or the entry code.
@@ -193,6 +198,7 @@ struct CreateSessionView: View {
                 .font(.app(.body, weight: .semibold))
             TextField(Self.sampleName, text: $name)
                 .textFieldStyle(.roundedBorder)
+                .focused($nameFocused)
                 .submitLabel(.done)
                 .onSubmit { Self.hideKeyboard() }
                 .accessibilityLabel("Name")

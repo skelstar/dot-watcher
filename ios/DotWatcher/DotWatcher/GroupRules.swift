@@ -59,8 +59,8 @@ enum GroupRule: String, CaseIterable, Identifiable {
     /// Follows "Ends <time>." on the New group sheet.
     var afterEnd: String {
         switch self {
-        case .everyone: "After that, members stop seeing each other by name."
-        case .anon: "After that, members stop seeing each other's dots."
+        case .everyone: "After that, members who aren't your crew no longer see who you are."
+        case .anon: "After that, members who aren't crew see each other as anyone else would: a grey dot nearby, or nothing."
         case .organiser: "After that, you stop seeing them, and they see their crew again."
         }
     }
