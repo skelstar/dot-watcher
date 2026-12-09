@@ -86,6 +86,19 @@ import nz.skelstar.dotwatcher.groups.groupSignHeader
 import nz.skelstar.dotwatcher.groups.groupSignLine
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.theme.animatedSignColors
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.flow.emptyFlow
+import nz.skelstar.dotwatcher.BuildConfig
 
 // Groups (see .ai/plans/go-and-groups.md, mock-up .ai/mockups/go-and-groups-before-go.html, option B): a group
 // joined from the start screen waits for Go. This card says so, and is where the person leaves it.
@@ -240,6 +253,10 @@ fun GroupSheet(
     error: String? = null,
     organiser: GroupOrganiserActions? = null,
 ) {
+    if (organiser != null) {
+        OrganiserGroupSheet(group = group, time = time, organiser = organiser, onDismiss = onDismiss, error = error)
+        return
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -256,6 +273,281 @@ fun GroupSheet(
             Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Done") }
         }
     }
+}
+
+/**
+ * The organiser's own group, opened from the group tile (mock-up .ai/mockups/group-sheet-tidy.html, as iOS's
+ * `OrganiserGroupForm`): the name and when it ends, then a section for who can join and one for notifications, and
+ * End group on its own at the bottom. Holds what [GroupInCard]'s organiser controls do, grouped; "Your groups" on the
+ * Go map still uses the card. Android has no group rules yet, so there's no "Who sees who" section.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrganiserGroupSheet(
+    group: SessionMembership,
+    time: GroupTime?,
+    organiser: GroupOrganiserActions,
+    onDismiss: () -> Unit,
+    error: String?,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var confirmEnd by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
+    var showCode by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val entryCodeActions = organiser.entryCode
+    var entryCode by remember(group.sessionId) { mutableStateOf<String?>(null) }
+    var codeLoaded by remember(group.sessionId) { mutableStateOf(false) }
+    LaunchedEffect(group.sessionId, entryCodeActions != null) {
+        entryCodeActions?.load()?.onSuccess { entryCode = it }
+        codeLoaded = true
+    }
+    // organiserActions builds new flows on every call, so hold on to the first ones for this group.
+    val area = remember(group.sessionId) { organiser.area }
+    val radiusFlow = remember(group.sessionId) { area?.radiusMeters ?: emptyFlow() }
+    val locationFlow = remember(group.sessionId) { area?.joinLocation ?: emptyFlow() }
+    val radius by radiusFlow.collectAsState(initial = null)
+    val joinLocation by locationFlow.collectAsState(initial = null)
+    val isNearby = group.nearby == true
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Done", fontWeight = FontWeight.SemiBold) }
+            }
+            // The name, and one line for when it ends.
+            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                Text(
+                    text = group.sessionName,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() },
+                )
+                time?.let {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append("Ends ${it.endsAt}") }
+                            append(" · ${it.left}")
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            SectionTitle("Who can join")
+            SectionCard {
+                if (isNearby) {
+                    val shownRadius = radius
+                    joinLocation?.let { fix ->
+                        if (shownRadius != null) JoinRangePreview(JoinRange(fix.latitude, fix.longitude, shownRadius))
+                    }
+                    if (organiser.ping != null || organiser.setJoinLocationAt != null) {
+                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            organiser.ping?.let { ping ->
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            message = ping()
+                                            busy = false
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Use my location") }
+                            }
+                            if (organiser.ping != null && organiser.setJoinLocationAt != null) VerticalDivider()
+                            if (organiser.setJoinLocationAt != null) {
+                                TextButton(
+                                    onClick = { showPicker = true },
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Choose on map") }
+                            }
+                        }
+                    }
+                    area?.let {
+                        HorizontalDivider()
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            GroupAreaSection(group.sessionId, it, showsMap = false)
+                        }
+                    }
+                    entryCodeActions?.let { actions ->
+                        HorizontalDivider()
+                        SheetRow(label = "Entry code", onClick = { showCode = !showCode }) {
+                            when {
+                                !codeLoaded -> Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                entryCode != null -> CodeText(entryCode!!)
+                                else -> Text("Off", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.rotate(if (showCode) 90f else 0f),
+                            )
+                        }
+                        if (showCode) {
+                            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                EntryCodeSection(actions, onChanged = { code -> entryCode = code })
+                            }
+                        }
+                    }
+                }
+                if (group.inviteCode.isNotEmpty()) {
+                    if (isNearby) HorizontalDivider()
+                    SheetRow(label = "Invite code") {
+                        SelectionContainer { CodeText(group.inviteCode) }
+                        Button(
+                            onClick = { context.shareGroupInvite(group.inviteCode) },
+                            contentPadding = ButtonDefaults.TextButtonContentPadding,
+                        ) { Text("Share") }
+                    }
+                }
+            }
+            Text(
+                text = if (isNearby) {
+                    "People in the yellow area see ${group.sessionName} on their start screen" +
+                        (if (entryCode != null) " and need the entry code" else "") +
+                        ". Anyone with the invite code can join from anywhere."
+                } else {
+                    "Only people with the invite code can join."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
+            )
+            message?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                )
+            }
+
+            organiser.alertOnJoin?.let { actions ->
+                SectionTitle("Notifications")
+                SectionCard {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        AlertOnJoinRow(group.sessionId, actions, label = "When someone joins")
+                    }
+                }
+            }
+
+            // On its own at the bottom, so it isn't hit by mistake.
+            SectionCard(modifier = Modifier.padding(top = 28.dp)) {
+                TextButton(
+                    onClick = { confirmEnd = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("End group", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            error?.let {
+                Text(text = it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+    }
+
+    if (showPicker) {
+        JoinLocationPickerDialog(
+            group = group,
+            organiser = organiser,
+            onDismiss = { showPicker = false },
+            onSet = { message = it },
+        )
+    }
+    if (confirmEnd) {
+        AlertDialog(
+            onDismissRequest = { confirmEnd = false },
+            title = { Text("End ${group.sessionName}?") },
+            text = { Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmEnd = false
+                    scope.launch {
+                        busy = true
+                        message = organiser.end()
+                        busy = false
+                    }
+                }) { Text("End group", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Keep it") } },
+        )
+    }
+}
+
+/** A section's small title above its card, as in the organiser's group sheet. */
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp),
+    )
+}
+
+/** A section's rows on one rounded card. */
+@Composable
+private fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.clip(RoundedCornerShape(12.dp))) { content() }
+    }
+}
+
+/** One row of a section: a label on the left, [value] on the right. With [onClick] the whole row is the button. */
+@Composable
+private fun SheetRow(label: String, onClick: (() -> Unit)? = null, value: @Composable () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        value()
+    }
+}
+
+/** A join code, spaced and bold, as in the code boxes. */
+@Composable
+private fun CodeText(code: String) {
+    Text(text = code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp)
+}
+
+/** Shares a group's invite: the same message as iOS's `InviteLink.shareMessage` and the session map's Share. */
+private fun Context.shareGroupInvite(code: String) {
+    val base = BuildConfig.WEB_BASE_URL.trimEnd('/')
+    val message = "Join my DotWatcher session!\n\n" +
+        "Tap to join in the app:\n$base/join/$code\n\n" +
+        "Invite code: $code\n\n" +
+        "Just want to watch?\n$base/code/$code"
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    startActivity(Intent.createChooser(send, "Share invite"))
 }
 
 /**
@@ -466,7 +758,12 @@ private fun CodeBox(label: String, code: String, changeLabel: String?, onChange:
  * set it, by creating the group or Ping here, since the app opened). Matches iOS's `GroupAreaSection`.
  */
 @Composable
-private fun GroupAreaSection(sessionId: String, area: GroupAreaActions) {
+private fun GroupAreaSection(
+    sessionId: String,
+    area: GroupAreaActions,
+    /** False in the organiser's group sheet, which shows the map above its buttons. */
+    showsMap: Boolean = true,
+) {
     val scope = rememberCoroutineScope()
     // organiserActions builds new flows on every call, so hold on to the first ones for this group.
     val flows = remember(sessionId) { area }
@@ -496,7 +793,7 @@ private fun GroupAreaSection(sessionId: String, area: GroupAreaActions) {
                 }
             },
         )
-        joinLocation?.let { JoinRangePreview(JoinRange(it.latitude, it.longitude, shown)) }
+        if (showsMap) joinLocation?.let { JoinRangePreview(JoinRange(it.latitude, it.longitude, shown)) }
         message?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
@@ -599,20 +896,26 @@ fun GroupsOnMapSheet(
 }
 
 /** The organiser's "Get a notification when someone joins (in app)" for their group: a switch that reads and sets the server's
- *  setting. Hidden until it has loaded, and on a server without it. Same as iOS's `AlertOnJoinToggle`. */
+ *  setting. Greyed out until it has loaded, and on a server without it. Same as iOS's `AlertOnJoinToggle`. */
 @Composable
-private fun AlertOnJoinRow(sessionId: String, actions: AlertOnJoinActions) {
+private fun AlertOnJoinRow(
+    sessionId: String,
+    actions: AlertOnJoinActions,
+    label: String = "Get a notification when someone joins (in app)",
+) {
     var enabled by remember(sessionId) { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(sessionId) { enabled = actions.load() }
-    val on = enabled ?: return
+    // Greyed out until it has loaded (and if it can't load), so the row never sits empty. As iOS.
+    val on = enabled ?: false
+    val usable = !busy && enabled != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(
                 value = on,
-                enabled = !busy,
+                enabled = usable,
                 role = Role.Switch,
                 onValueChange = { wanted ->
                     enabled = wanted
@@ -626,8 +929,8 @@ private fun AlertOnJoinRow(sessionId: String, actions: AlertOnJoinActions) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Get a notification when someone joins (in app)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
-        Switch(checked = on, onCheckedChange = null, enabled = !busy)
+        Switch(checked = on, onCheckedChange = null, enabled = usable)
     }
 }
