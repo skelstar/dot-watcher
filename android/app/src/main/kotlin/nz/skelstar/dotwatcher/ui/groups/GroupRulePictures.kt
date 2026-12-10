@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -239,5 +240,22 @@ private fun Captioned(modifier: Modifier, caption: String, picture: @Composable 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         picture()
         Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The rule as a small chip (picture and name), for the join sheet's heading. Matches iOS's `GroupRuleChip`. */
+@Composable
+fun GroupRuleChip(rule: GroupRule, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
+            .clearAndSetSemantics { contentDescription = "Who sees who: ${rule.label}" },
+    ) {
+        GroupRulePicture(rule, Modifier.width(44.dp))
+        Text(rule.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }

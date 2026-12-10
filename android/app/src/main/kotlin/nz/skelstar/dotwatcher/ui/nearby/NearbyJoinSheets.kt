@@ -6,6 +6,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
+import java.time.Instant
+import nz.skelstar.dotwatcher.groups.groupTime
+import nz.skelstar.dotwatcher.groups.GroupRule
+import nz.skelstar.dotwatcher.groups.rule
+import nz.skelstar.dotwatcher.ui.groups.GroupRuleChip
+import nz.skelstar.dotwatcher.ui.groups.GroupRulePicture
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,6 +79,9 @@ import nz.skelstar.dotwatcher.ui.map.JoinRangePreview
  * Joining a group (see .ai/plans/go-and-groups.md) only changes who sees you, and
  * nothing happens until you press Go. When the run asks for an entry code ([NearbyEvent.needsCode]) the sheet
  * has a field for it and [onJoin] gets what was typed.
+ *
+ * The group's rule ([GroupRule], .ai/plans/group-rules.md) shows as a chip, then one line, then the joiner's own map;
+ * Organiser only's line is highlighted, since it hides the joiner from their crew. Matches iOS's `NearbyJoinSheet`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +96,9 @@ fun NearbyJoinSheet(
     val needsCode = event.needsCode == true
     var code by remember { mutableStateOf("") }
     val trimmedCode = code.trim()
+    val rule = event.rule
+    val time = remember(event.endsAt) { groupTime(event.endsAt, Instant.now()) }
+    val ruleLine = rule.joinLine(organiser = event.organiser, until = time?.endsAt)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -101,17 +118,37 @@ fun NearbyJoinSheet(
                 )
                 Text(text = event.title, style = MaterialTheme.typography.headlineSmall)
                 Text(text = event.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (rule != GroupRule.Everyone) GroupRuleChip(rule, Modifier.padding(top = 6.dp))
             }
 
-            InfoRow(
-                Icons.Default.Group,
-                "Everyone in this group sees you by name on their map, wherever they are, while you're out.",
-            )
+            if (rule != GroupRule.Everyone) {
+                // What it means for the joiner, then their own map, small enough that Join stays in reach.
+                val highlight = rule == GroupRule.Organiser
+                Text(
+                    text = ruleLine,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (highlight) OrganiserOnlyTint else Color.Transparent,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .padding(if (highlight) 12.dp else 0.dp),
+                )
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    GroupRulePicture(rule, Modifier.widthIn(max = 220.dp).fillMaxWidth())
+                }
+            }
+
+            if (rule == GroupRule.Everyone) InfoRow(Icons.Default.Group, ruleLine)
             InfoRow(
                 Icons.Default.Flag,
                 "Not out yet? Join now and the group waits. Nobody sees you until you press Go.",
             )
-            InfoRow(Icons.Default.Schedule, "Until the group ends. You can leave any time.")
+            InfoRow(
+                Icons.Default.Schedule,
+                time?.let { "Until the group ends at ${it.endsAt}. You can leave any time." }
+                    ?: "Until the group ends. You can leave any time.",
+            )
             InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
 
             if (needsCode) {
@@ -153,6 +190,9 @@ fun NearbyJoinSheet(
         }
     }
 }
+
+/** Organiser only's line: orange at 14%, as on iOS. */
+private val OrganiserOnlyTint = Color(0xFFFF9500).copy(alpha = 0.14f)
 
 @Composable
 private fun InfoRow(icon: ImageVector, text: String) {
