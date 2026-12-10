@@ -44,15 +44,15 @@
   .seg button:hover { background: var(--soft); }
   .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
   .seg button:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-  .ctls { display: grid; grid-template-columns: 30px minmax(70px, 110px) 92px minmax(56px, 1fr) auto auto; gap: 8px 10px; align-items: center; align-content: start; }
+  .ctls { display: grid; grid-template-columns: minmax(70px, 110px) auto minmax(56px, 1fr) auto auto; gap: 8px 10px; align-items: center; align-content: start; }
   .ctl { display: contents; }
-  .ctl-sw { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line); padding: 0; cursor: pointer; }
+  /* The colour and its hex, one button: it opens the swatch panel, where the hex can be typed. */
+  .ctl-sw { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: 13px ui-monospace, Menlo, Consolas, monospace; cursor: pointer; }
+  .ctl-sw:hover { border-color: var(--ink); }
   .ctl-sw:disabled { opacity: .45; cursor: default; }
   .ctl-sw:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .ctl-dot { width: 26px; height: 26px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); flex: none; }
   .ctl-name { font-size: 14px; }
-  .ctl input[type=text] { font: 13px ui-monospace, Menlo, Consolas, monospace; width: 100%; padding: 5px 8px; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; box-sizing: border-box; }
-  .ctl input[type=text].bad { border-color: var(--danger); }
-  .ctl input[type=text]:disabled { opacity: .5; }
   .ctl .ctl-native { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
   .keep { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; }
   .ctl .tok-reset[hidden] { display: inline; visibility: hidden; }
@@ -99,6 +99,12 @@
   .pk-msg { width: 100%; text-align: center; margin: 0; font-size: 12px; color: var(--muted); }
   /* Swatch panel: opens from a colour row's square instead of the browser's gradient picker. */
   .swp { position: absolute; z-index: 50; width: 300px; max-width: calc(100vw - 24px); max-height: 70vh; overflow-y: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 10px 12px 12px; font-size: 12px; }
+  .swp-hex { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .swp-hex label { font-size: 12px; color: var(--muted); }
+  .swp-hex input { flex: 1; min-width: 0; font: 14px ui-monospace, Menlo, Consolas, monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; }
+  .swp-hex input:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+  .swp-hex input.bad { border-color: var(--danger); }
+  .swp-hex i { width: 30px; height: 30px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); flex: none; }
   .swp h4 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
   .swp h4:first-child { margin-top: 0; }
   .swp .g { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
@@ -253,10 +259,11 @@
     /* The tile above its colours, and each colour on two lines: swatch, name and hex, then contrast, Keep and Reset. */
     .grp { grid-template-columns: 1fr; }
     .ctls { display: flex; flex-direction: column; gap: 14px; }
-    .ctl { display: grid; grid-template-columns: 44px minmax(0, 1fr) 104px; grid-template-areas: "s n h" ". r r" ". k x"; gap: 6px 10px; align-items: center; }
-    .ctl-sw { grid-area: s; width: 44px; height: 44px; }
+    .ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n s" "r r" "k x"; gap: 6px 10px; align-items: center; }
+    .ctl-sw { grid-area: s; min-height: 44px; }
+    .ctl-dot { width: 36px; height: 36px; }
     .ctl-name { grid-area: n; }
-    .ctl input[type=text] { grid-area: h; min-height: 44px; font-size: 16px; }
+    .swp-hex input { font-size: 16px; min-height: 44px; }
     .ctl .ratio { grid-area: r; }
     .ctl .ratio.none { display: none; }
     .ctl .keep { grid-area: k; min-height: 32px; }
@@ -504,22 +511,17 @@
     g.ctl.forEach(function (pair) {
       var k = pair[0], label = g.name + ' ' + pair[1].toLowerCase();
       var el = document.createElement('div'); el.className = 'ctl'; el.dataset.k = k;
-      el.innerHTML = '<button type="button" class="ctl-sw" aria-label="Choose ' + esc(label) + '"></button>'
-        + '<span class="ctl-name">' + pair[1] + '</span>'
-        + '<input type="text" maxlength="7" spellcheck="false" aria-label="' + esc(label) + ' hex">'
+      el.innerHTML = '<span class="ctl-name">' + pair[1] + '</span>'
+        + '<button type="button" class="ctl-sw" aria-haspopup="dialog"><span class="ctl-dot"></span><span class="ctl-hex"></span></button>'
         + '<span class="ratio none"></span>'
         + '<label class="keep" title="Random leaves this colour as it is"><input type="checkbox"> Keep on Random</label>'
         + '<button type="button" class="link tok-reset" hidden title="Put this colour back to how it was when the palette was opened, imported or saved">Reset</button>'
         + '<input type="color" class="ctl-native" tabindex="-1" aria-hidden="true">';
       list.appendChild(el);
-      var c = { k: k, label: label, row: el, tiles: el.querySelector('.ctl-sw'), sw: el.querySelector('.ctl-sw'), hex: el.querySelector('input[type=text]'),
+      var c = { k: k, label: label, row: el, tiles: el.querySelector('.ctl-sw'), sw: el.querySelector('.ctl-sw'), hex: el.querySelector('.ctl-hex'), dot: el.querySelector('.ctl-dot'),
                 ratio: el.querySelector('.ratio'), lock: el.querySelector('.keep input'), reset: el.querySelector('.tok-reset'), color: el.querySelector('.ctl-native') };
       c.lock.addEventListener('change', function () { locked[k] = c.lock.checked; render(); });
       c.color.addEventListener('input', function () { set(k, c.color.value); });
-      c.hex.addEventListener('input', function () {
-        var h = norm(c.hex.value);
-        if (valid(h)) { c.hex.classList.remove('bad'); set(k, h, c); } else c.hex.classList.add('bad');
-      });
       c.reset.addEventListener('click', function () {
         if (!baseline || state[k] === baseline[k]) return;
         checkpoint();
@@ -609,17 +611,17 @@
     if (linked) {
       Object.keys(LINKS).forEach(function (k) { state[k] = state[LINKS[k]]; });
       state.screen = '#ffffff';
-      ['altBg', 'goFg', 'goBar'].forEach(function (k) { rows[k].color.disabled = rows[k].hex.disabled = false; });
+      ['altBg', 'goFg', 'goBar'].forEach(function (k) { rows[k].color.disabled = false; });
     } else {
       var derived = deriveEl.checked && !locked.altBg;
       if (derived) state.altBg = shade50(state.goBg);
-      rows.altBg.color.disabled = rows.altBg.hex.disabled = derived;
+      rows.altBg.color.disabled = derived;
       var derivedGoFg = deriveGoFgEl.checked && !locked.goFg;
       if (derivedGoFg) state.goFg = shade50(state.accent);
-      rows.goFg.color.disabled = rows.goFg.hex.disabled = derivedGoFg;
+      rows.goFg.color.disabled = derivedGoFg;
       var derivedGoBar = deriveGoBarEl.checked && !locked.goBar;
       if (derivedGoBar) state.goBar = state.accent;
-      rows.goBar.color.disabled = rows.goBar.hex.disabled = derivedGoBar;
+      rows.goBar.color.disabled = derivedGoBar;
     }
     document.getElementById('derive-opts').hidden = true;
     document.getElementById('linked-hint').textContent = linked
@@ -630,10 +632,11 @@
     controls.forEach(function (c) {
       var k = c.k, v = state[k], t = TOKENS.filter(function (x) { return x[0] === k; })[0];
       var off = rows[k].color.disabled;   // set automatically (the old "derive" options, now always off)
-      c.color.disabled = c.hex.disabled = c.sw.disabled = off;
+      c.color.disabled = c.sw.disabled = off;
       c.color.value = v;
-      c.sw.style.background = v;
-      if (from !== c) { c.hex.value = v; c.hex.classList.remove('bad'); }
+      c.dot.style.background = v;
+      c.hex.textContent = v;
+      c.sw.setAttribute('aria-label', c.label + ': ' + v + '. Change');
       var partner = TEXT_KEYS[k] ? t[4] : null, r = c.ratio;
       if (partner) {
         var x = ratio(v, state[partner]);
@@ -1595,6 +1598,26 @@
       forRow = r;
       pop = document.createElement('div');
       pop.className = 'swp'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Colours for ' + r.label);
+      // Hex: type or paste a code; each valid one applies straight away (one Undo step for the whole edit).
+      var hexRow = document.createElement('div'), hexLabel = document.createElement('label'), hexIn = document.createElement('input'), hexSw = document.createElement('i');
+      hexRow.className = 'swp-hex';
+      hexLabel.textContent = 'Hex'; hexLabel.htmlFor = 'swp-hex-in';
+      hexIn.id = 'swp-hex-in'; hexIn.type = 'text'; hexIn.maxLength = 7; hexIn.spellcheck = false; hexIn.autocomplete = 'off'; hexIn.value = current;
+      hexSw.style.background = current;
+      hexRow.appendChild(hexLabel); hexRow.appendChild(hexIn); hexRow.appendChild(hexSw);
+      pop.appendChild(hexRow);
+      var hexStarted = false;
+      hexIn.addEventListener('input', function () {
+        var h = norm(hexIn.value);
+        if (!valid(h)) { hexIn.classList.add('bad'); return; }
+        hexIn.classList.remove('bad');
+        if (!hexStarted) { checkpoint(); hexStarted = true; }
+        hexSw.style.background = h;
+        set(k, h);
+      });
+      hexIn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { var h = norm(hexIn.value); if (valid(h)) remember(h); close(); }
+      });
       [['In this palette', KEYS.map(function (x) { return state[x]; })],
        ['Lighter and darker', shades(current)],
        ['From Coolors', coolors()],
@@ -1625,8 +1648,8 @@
       var left = Math.min(box.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 12);
       pop.style.left = Math.max(window.scrollX + 12, left) + 'px';
       pop.style.top = (box.bottom + window.scrollY + 6) + 'px';
-      var first = pop.querySelector('[aria-current="true"]') || pop.querySelector('.g button');
-      if (first) first.focus();
+      hexIn.focus();
+      hexIn.select();
     }
     controls.forEach(function (c) {
       c.sw.addEventListener('click', function () {
