@@ -479,7 +479,7 @@
     { name: 'Go', tiles: ['go'], edges: [['go', 'Border']], ctl: [['goBg', 'Background'], ['goFg', 'Text'], ['goBar', 'Top bar']] },
     { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], edges: [['alt', 'Join, Create border'], ['small', 'Small tiles border']], ctl: [['altBg', 'Background'], ['altFg', 'Text']] },
     { name: 'Groups, nearby, Back to the map', tiles: ['sgn'], edges: [['accent', 'Border']], ctl: [['accent', 'Background'], ['accentInk', 'Text']] },
-    { name: 'Screen', tiles: ['screen'], edges: [], note: 'Behind every tile. A border on Auto shows when its tile is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
+    { name: 'Screen', tiles: ['screen'], edges: [], note: 'Behind every tile. Until you choose, a tile has a border when it is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
   ];
   var TILE_WORD = { go: 'go', alt: 'join', small: '?', sgn: 'group', screen: 'screen' };
   // Contrast badges only on text: a background's ratio with the screen only decides its tile's edge.
@@ -494,7 +494,6 @@
     var edges = g.edges.map(function (e) {
       return '<span class="seg" role="group" aria-label="' + esc(g.name + ': ' + e[1]) + '"><span>' + esc(e[1]) + '</span>'
         + '<button type="button" data-edge="' + e[0] + '" data-v="on" aria-pressed="false">On</button>'
-        + '<button type="button" data-edge="' + e[0] + '" data-v="auto" aria-pressed="false">Auto</button>'
         + '<button type="button" data-edge="' + e[0] + '" data-v="off" aria-pressed="false">Off</button></span>';
     }).join('');
     var tiles = g.tiles.map(function (t) { return '<div class="mt mt-' + t + '" aria-hidden="true">' + TILE_WORD[t] + '</div>'; }).join('');
@@ -707,7 +706,7 @@
     // The Palette section for server/appsettings.json (PaletteProvider reads these keys).
     var label = document.getElementById('palette-label').value.trim();
     var name = document.getElementById('palette-name').value.trim();
-    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).concat(BORDER_KINDS.filter(function (k) { return borders[k] !== null; }).map(function (k) { return '  "' + kt(k) + 'Border": ' + borders[k]; })).join(',\n') + '\n}';
+    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).concat(BORDER_KINDS.map(function (k) { return '  "' + kt(k) + 'Border": ' + borderOn(k); })).join(',\n') + '\n}';
     if (fmt === 'api') out = JSON.stringify(paletteBody(), null, 2);
     document.getElementById('out').textContent = out;
     document.getElementById('fmt-hint').textContent = fmt === 'api'
@@ -1098,7 +1097,7 @@
     if (n) b.name = n;
     if (l) b.label = l;
     ORDER.forEach(function (k) { b[k] = state[k].toLowerCase(); });
-    BORDER_KINDS.forEach(function (k) { if (borders[k] !== null) b[k + 'Border'] = borders[k]; });
+    BORDER_KINDS.forEach(function (k) { b[k + 'Border'] = borderOn(k); });
     return b;
   }
 
@@ -1444,24 +1443,21 @@
   adoptLinking();
   render();
 
-  // Edges: On, Auto or Off for each kind of tile (the palette's goBorder etc.: true, null, false). Auto follows the
-  // 3:1 rule, and its button says which way that comes out right now.
+  // Borders: On or Off for each kind of tile (the palette's goBorder etc.). A palette that hasn't chosen (saved before
+  // borders could be set) shows what the phones draw for it: a border when the tile is under 3:1 against the screen.
+  // Saving writes every border as it shows, so the phones draw exactly what is here.
+  function borderOn(k) { return borders[k] === null ? !!bordersShown[k] : borders[k]; }
   function renderBorders(pv) {
     BORDER_KINDS.forEach(function (k) { bordersShown[k] = pv[EDGE_VAR_OF[k]] !== 'transparent'; });
     document.querySelectorAll('#tokens .seg button[data-edge]').forEach(function (b) {
-      var k = b.dataset.edge, v = borders[k] === true ? 'on' : borders[k] === false ? 'off' : 'auto';
-      b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false');
-      if (b.dataset.v === 'auto') {
-        b.textContent = 'Auto';
-        b.title = 'Auto: ' + (bordersShown[k] ? 'a border now' : 'no border now') + ' (a border when the tile is under 3:1 against the screen)';
-        b.setAttribute('aria-label', 'Auto, ' + (bordersShown[k] ? 'a border now' : 'no border now'));
-      }
+      var on = bordersShown[b.dataset.edge];
+      b.setAttribute('aria-pressed', (b.dataset.v === 'on') === on ? 'true' : 'false');
     });
   }
   document.getElementById('tokens').addEventListener('click', function (e) {
     var b = e.target.closest('.seg button[data-edge]');
     if (!b) return;
-    borders[b.dataset.edge] = b.dataset.v === 'on' ? true : b.dataset.v === 'off' ? false : null;
+    borders[b.dataset.edge] = b.dataset.v === 'on';
     render();
   });
   render();
