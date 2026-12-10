@@ -537,7 +537,7 @@ private fun CodeText(code: String) {
 }
 
 /** Shares a group's invite: the same message as iOS's `InviteLink.shareMessage` and the session map's Share. */
-private fun Context.shareGroupInvite(code: String) {
+internal fun Context.shareGroupInvite(code: String) {
     val base = BuildConfig.WEB_BASE_URL.trimEnd('/')
     val message = "Join my DotWatcher session!\n\n" +
         "Tap to join in the app:\n$base/join/$code\n\n" +

@@ -58,15 +58,6 @@ fun isValidEntryCode(code: String): Boolean =
 fun cleanEntryCode(typed: String): String =
     typed.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }.uppercase().take(ENTRY_CODE_MAX_LENGTH)
 
-/** The session that stopped a new one being created (409), kept with what was being created so ending it
- *  can carry straight on. */
-data class ActiveSessionConflict(
-    val sessionId: String,
-    val sessionName: String?,
-    val nearby: NearbyDraft?,
-    val alertOnJoin: Boolean = false,
-)
-
 /**
  * What the map offers the organiser of a nearby session. Null on the map for everyone else (a joiner, or a
  * session made without nearby).

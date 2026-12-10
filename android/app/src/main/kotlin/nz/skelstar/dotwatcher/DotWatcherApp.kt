@@ -65,7 +65,6 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
     val authState by viewModel.authState.collectAsState()
     val sessionState by viewModel.sessionState.collectAsState()
     val crewState by viewModel.crew.state.collectAsState()
-    val activeSessionConflict by viewModel.activeSessionConflict.collectAsState()
     val pendingAlertTap by viewModel.pendingAlertTap.collectAsState()
     // Holding Go needs "all the time" location, as sharing in a session does.
     var casualNeedsLocationPermission by remember { mutableStateOf(false) }
@@ -102,7 +101,8 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     )
                 } else SessionScreen(
                     state = sessionState,
-                    onCreateSession = viewModel::createSession,
+                    onCreateGroup = viewModel::createGroup,
+                    onEndGroupThenCreate = viewModel::endGroupThenCreate,
                     onJoinSession = viewModel::joinSession,
                     onSignOut = viewModel::signOut,
                     account = viewModel.account,
@@ -118,9 +118,6 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onJoinNearby = viewModel::joinNearby,
                     onBackToMap = viewModel::backToCasualMap,
                     organiserActions = viewModel::organiserActions,
-                    activeSessionConflict = activeSessionConflict,
-                    onEndActiveSessionAndCreate = viewModel::endActiveSessionAndCreate,
-                    onDismissActiveSessionConflict = viewModel::dismissActiveSessionConflict,
                     hasPreciseLocation = viewModel.hasPreciseLocation,
                     loadPreviewFix = viewModel::previewFix,
                     isTileTester = viewModel.repository.hasFeature(TILE_EDIT_FEATURE),
