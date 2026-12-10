@@ -151,7 +151,7 @@
       <li><b>The order you work in:</b> pick a palette (Library), see what you're editing and who has it (Palette), change colours (Colours).</li>
       <li><b>Library rows are one line</b>; the whole row opens the palette. Delete moves into the editor, so it isn't next to Edit on every row.</li>
       <li><b>Taking a release off a palette is a labelled button</b> ("Remove 1.5"), not a pill with a ×.</li>
-      <li><b>Colour rows lose the clutter</b>: Reset only shows after a change; the lock is a "Keep on Random" checkbox; contrast only on text colours; each tile's edge is a labelled On / Auto / Off; swap is a labelled link.</li>
+      <li><b>Colour rows lose the clutter</b>: Reset only shows after a change; the lock is a "Keep on Random" checkbox; contrast only on text colours; each tile's border is a labelled On / Auto / Off; swap is a labelled link.</li>
       <li><b>Coolors, Random and Undo sit on the Colours toolbar</b>, once each (Undo was in two places).</li>
       <li><b>Plain heading</b>: "Palette", not "Landing page: button colour playground", and one line under it.</li>
     </ol>
@@ -240,7 +240,7 @@
             <h3>Go</h3>
             <div class="tools">
               <button class="link">Swap text and background</button>
-              <span class="seg" role="group" aria-label="Go edge"><span>Edge</span><button aria-pressed="false">On</button><button aria-pressed="true">Auto</button><button aria-pressed="false">Off</button></span>
+              <span class="seg" role="group" aria-label="Go border"><span>Border</span><button aria-pressed="false">On</button><button aria-pressed="true">Auto</button><button aria-pressed="false">Off</button></span>
             </div>
           </div>
           <div class="mt mt-go">go</div>
@@ -256,7 +256,7 @@
             <h3>Join, Create and small tiles</h3>
             <div class="tools">
               <button class="link">Swap text and background</button>
-              <span class="seg" role="group" aria-label="Join and Create edge"><span>Edge</span><button aria-pressed="true">On</button><button aria-pressed="false">Auto</button><button aria-pressed="false">Off</button></span>
+              <span class="seg" role="group" aria-label="Join and Create border"><span>Border</span><button aria-pressed="true">On</button><button aria-pressed="false">Auto</button><button aria-pressed="false">Off</button></span>
             </div>
           </div>
           <div class="row" style="align-items:flex-start;gap:6px"><div class="mt mt-alt" style="width:60px;height:60px">join</div><div class="mt mt-small" style="height:28px;width:28px;font-size:12px">?</div></div>
@@ -271,7 +271,7 @@
             <h3>Groups, nearby, Back to the map</h3>
             <div class="tools">
               <button class="link">Swap text and background</button>
-              <span class="seg" role="group" aria-label="Accent edge"><span>Edge</span><button aria-pressed="false">On</button><button aria-pressed="true">Auto</button><button aria-pressed="false">Off</button></span>
+              <span class="seg" role="group" aria-label="Accent border"><span>Border</span><button aria-pressed="false">On</button><button aria-pressed="true">Auto</button><button aria-pressed="false">Off</button></span>
             </div>
           </div>
           <div class="mt mt-acc">group</div>
@@ -282,7 +282,7 @@
         </div>
 
         <div class="grp">
-          <div class="grp-title"><h3>Screen</h3><span class="uses">Behind every tile. Edges set to Auto show when a tile is under 3:1 against it.</span></div>
+          <div class="grp-title"><h3>Screen</h3><span class="uses">Behind every tile. Borders set to Auto show when a tile is under 3:1 against it.</span></div>
           <div class="mt mt-screen">screen</div>
           <div class="ctls">
             <button class="sw" style="background:#ffffff" aria-label="Screen: choose"></button><span class="name">Background</span><input class="field mono" value="#ffffff" aria-label="Screen hex"><span class="ratio none">–</span><label class="keep"><input type="checkbox"> Keep on Random</label><button class="link">Reset</button>

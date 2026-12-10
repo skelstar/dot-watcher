@@ -29,7 +29,7 @@
   .panel-head .aside { color: var(--muted); font-size: 13px; }
   .panel-head .push { margin-left: auto; }
 
-  /* Colours: a block per kind of tile. Its name, swap and edge controls on top; its tile on the left; a row per
+  /* Colours: a block per kind of tile. Its name, swap and border controls on top; its tile on the left; a row per
      colour on the right. */
   .grp { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
   .grp.first { border-top: 0; padding-top: 4px; }
@@ -476,10 +476,10 @@
   // ---- build the colour rows: one per kind of tile, each with its tile and a control per colour it uses.
   // Small tiles and Invite / Create share their two colours, so both rows change the same ones.
   var GROUPS = [
-    { name: 'Go', tiles: ['go'], edges: [['go', 'Edge']], ctl: [['goBg', 'Background'], ['goFg', 'Text'], ['goBar', 'Top bar']] },
-    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], edges: [['alt', 'Join, Create edge'], ['small', 'Small tiles edge']], ctl: [['altBg', 'Background'], ['altFg', 'Text']] },
-    { name: 'Groups, nearby, Back to the map', tiles: ['sgn'], edges: [['accent', 'Edge']], ctl: [['accent', 'Background'], ['accentInk', 'Text']] },
-    { name: 'Screen', tiles: ['screen'], edges: [], note: 'Behind every tile. An edge on Auto shows when its tile is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
+    { name: 'Go', tiles: ['go'], edges: [['go', 'Border']], ctl: [['goBg', 'Background'], ['goFg', 'Text'], ['goBar', 'Top bar']] },
+    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], edges: [['alt', 'Join, Create border'], ['small', 'Small tiles border']], ctl: [['altBg', 'Background'], ['altFg', 'Text']] },
+    { name: 'Groups, nearby, Back to the map', tiles: ['sgn'], edges: [['accent', 'Border']], ctl: [['accent', 'Background'], ['accentInk', 'Text']] },
+    { name: 'Screen', tiles: ['screen'], edges: [], note: 'Behind every tile. A border on Auto shows when its tile is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
   ];
   var TILE_WORD = { go: 'go', alt: 'join', small: '?', sgn: 'group', screen: 'screen' };
   // Contrast badges only on text: a background's ratio with the screen only decides its tile's edge.
@@ -1195,7 +1195,7 @@
     var out = [];
     var n = baseline ? ORDER.filter(function (k) { return state[k] !== baseline[k]; }).length : 0;
     if (n) out.push(n === 1 ? '1 colour' : n + ' colours');
-    if (baselineBorders && BORDER_KINDS.some(function (k) { return borders[k] !== baselineBorders[k]; })) out.push('edges');
+    if (baselineBorders && BORDER_KINDS.some(function (k) { return borders[k] !== baselineBorders[k]; })) out.push('borders');
     if (editing && (nameEl.value.trim() !== editing.name || labelEl.value.trim() !== editing.label)) out.push('title');
     return out;
   }
@@ -1453,8 +1453,8 @@
       b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false');
       if (b.dataset.v === 'auto') {
         b.textContent = 'Auto';
-        b.title = 'Auto: ' + (bordersShown[k] ? 'an edge now' : 'no edge now') + ' (an edge when the tile is under 3:1 against the screen)';
-        b.setAttribute('aria-label', 'Auto, ' + (bordersShown[k] ? 'an edge now' : 'no edge now'));
+        b.title = 'Auto: ' + (bordersShown[k] ? 'a border now' : 'no border now') + ' (a border when the tile is under 3:1 against the screen)';
+        b.setAttribute('aria-label', 'Auto, ' + (bordersShown[k] ? 'a border now' : 'no border now'));
       }
     });
   }
