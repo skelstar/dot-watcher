@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
@@ -30,11 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -47,12 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -114,12 +106,10 @@ import nz.skelstar.dotwatcher.ui.start.shownTiles
 import nz.skelstar.dotwatcher.ui.start.tileGridSquares
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.landing.SignIcon
-import nz.skelstar.dotwatcher.nearby.ActiveSessionConflict
-import nz.skelstar.dotwatcher.nearby.NEARBY_MAX_TITLE_LENGTH
-import nz.skelstar.dotwatcher.nearby.NearbyDraft
+import nz.skelstar.dotwatcher.groups.CreateGroupOutcome
+import nz.skelstar.dotwatcher.groups.NewGroupDraft
+import nz.skelstar.dotwatcher.ui.groups.NewGroupSheet
 import nz.skelstar.dotwatcher.network.NearbyEvent
-import nz.skelstar.dotwatcher.ui.nearby.ActiveSessionDialog
-import nz.skelstar.dotwatcher.ui.nearby.NearbyCreateSection
 import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
@@ -159,7 +149,8 @@ private const val EVENTS_REFRESH_MS = 3 * 60_000L
 @Composable
 fun SessionScreen(
     state: SessionUiState,
-    onCreateSession: (sessionName: String?, nearby: NearbyDraft?, alertOnJoin: Boolean) -> Unit,
+    onCreateGroup: suspend (NewGroupDraft) -> CreateGroupOutcome,
+    onEndGroupThenCreate: suspend (sessionId: String, NewGroupDraft) -> CreateGroupOutcome,
     onJoinSession: (inviteCode: String) -> Unit,
     onSignOut: () -> Unit,
     account: AccountInfo,
@@ -178,9 +169,6 @@ fun SessionScreen(
     onBackToMap: () -> Unit = {},
     /** Groups: the organiser's controls for a group they organised (see [GroupSheet]). */
     organiserActions: ((SessionMembership) -> GroupOrganiserActions)? = null,
-    activeSessionConflict: ActiveSessionConflict?,
-    onEndActiveSessionAndCreate: () -> Unit,
-    onDismissActiveSessionConflict: () -> Unit,
     hasPreciseLocation: Boolean,
     /** Where the person is now, for the Create dialog's map of the join area. */
     loadPreviewFix: (suspend () -> Fix?)? = null,
@@ -578,13 +566,6 @@ fun SessionScreen(
         }
     }
 
-    if (activeSessionConflict != null) {
-        ActiveSessionDialog(
-            onEndAndCreate = onEndActiveSessionAndCreate,
-            onDismiss = onDismissActiveSessionConflict,
-        )
-    }
-
     if (showJoinDialog) {
         JoinSessionDialog(
             enabled = state !is SessionUiState.Loading,
@@ -597,15 +578,16 @@ fun SessionScreen(
     }
 
     if (showCreateDialog) {
-        CreateSessionDialog(
-            enabled = state !is SessionUiState.Loading,
+        NewGroupSheet(
             nearbyAvailable = eventsState.isAvailable,
             hasPreciseLocation = hasPreciseLocation,
-            onCreate = { sessionName, nearby, alertOnJoin ->
+            onCreate = onCreateGroup,
+            onEndThenCreate = onEndGroupThenCreate,
+            onDismiss = { created ->
                 showCreateDialog = false
-                onCreateSession(sessionName, nearby, alertOnJoin)
+                // Made while out on Go: back to the Go map, where the group now sees them (as iOS).
+                if (created != null && outOnGo) onBackToMap()
             },
-            onCancel = { showCreateDialog = false },
             loadPreviewFix = loadPreviewFix,
         )
     }
@@ -777,108 +759,3 @@ private fun JoinSessionDialog(
     }
 }
 
-/** The New group dialog: a name, the join notification, and "Let people nearby join". One name box for every
- *  group, as on iOS (CreateSessionView.swift); the old 8-letter code boxes are gone. With nearby on, the name is
- *  also the title people nearby see. The rest of iOS's sheet (length, tile preview, "Group created") is still to
- *  come: see .ai/plans/create-group-sheet.md.
- *
- * A plain [Dialog] rather than [AlertDialog]: Material3's AlertDialog hard-codes a tinted
- * `surfaceContainerHigh` background and generous title/content padding that read as a stock
- * Android sheet rather than iOS's plain white, tightly-spaced card — using Dialog gives full
- * control over both to match. */
-@Composable
-private fun CreateSessionDialog(
-    enabled: Boolean,
-    nearbyAvailable: Boolean,
-    hasPreciseLocation: Boolean,
-    onCreate: (sessionName: String?, nearby: NearbyDraft?, alertOnJoin: Boolean) -> Unit,
-    onCancel: () -> Unit,
-    loadPreviewFix: (suspend () -> Fix?)? = null,
-) {
-    var name by remember { mutableStateOf("") }
-    var nearby by remember { mutableStateOf(NearbyDraft()) }
-    // "Get a notification when someone joins (in app)": off by default.
-    var alertOnJoin by remember { mutableStateOf(false) }
-    val nearbyIsOn = nearbyAvailable && nearby.isOn
-    val trimmedName = name.trim()
-    // The name has the keyboard as soon as the dialog opens, since a name is the one thing it needs.
-    val nameFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { nameFocus.requestFocus() }
-
-    Dialog(onDismissRequest = onCancel) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-        ) {
-            Text(
-                text = "New group",
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = if (nearbyIsOn) {
-                    "People nearby will see this name. You'll still get an invite code to share."
-                } else {
-                    "Give your group a name. You'll get an invite code to share with others."
-                },
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { if (it.length <= NEARBY_MAX_TITLE_LENGTH) name = it },
-                label = { Text("Name") },
-                placeholder = { Text("Saturday long run") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = alertOnJoin, role = Role.Switch, onValueChange = { alertOnJoin = it }),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Get a notification when someone joins (in app)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
-                Switch(checked = alertOnJoin, onCheckedChange = null)
-            }
-            Text(
-                "You'll get a notification on this phone when someone joins your group.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (nearbyAvailable) {
-                Spacer(modifier = Modifier.height(20.dp))
-                NearbyCreateSection(
-                    draft = nearby,
-                    onChange = { nearby = it },
-                    hasPreciseLocation = hasPreciseLocation,
-                    loadPreviewFix = loadPreviewFix,
-                )
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-            Button(
-                onClick = { onCreate(trimmedName, nearby.copy(title = trimmedName).takeIf { nearbyIsOn }, alertOnJoin) },
-                enabled = enabled && trimmedName.isNotEmpty() &&
-                    (!nearbyIsOn || (hasPreciseLocation && nearby.isEntryCodeValid)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Create group")
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel")
-            }
-        }
-    }
-}

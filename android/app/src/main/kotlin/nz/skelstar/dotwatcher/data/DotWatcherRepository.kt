@@ -1,5 +1,6 @@
 package nz.skelstar.dotwatcher.data
 
+import nz.skelstar.dotwatcher.groups.GroupRule
 import nz.skelstar.dotwatcher.network.AlertOnJoinBody
 import nz.skelstar.dotwatcher.network.AlertSeenRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
@@ -142,11 +143,15 @@ class DotWatcherRepository(
         nearby: NearbyCreate? = null,
         entryCode: String? = null,
         alertOnJoin: Boolean = false,
+        maxLengthHours: Int? = null,
+        rule: GroupRule = GroupRule.Everyone,
     ): Response<SessionMembership> {
         val token = requireToken()
         val request = CreateSessionRequest(
             sessionName = sessionName,
             displayName = displayName,
+            maxLengthHours = maxLengthHours,
+            visibility = rule.serverValue.takeIf { rule != GroupRule.Everyone },
             nearby = nearby?.let { true },
             nearbyRadiusMeters = nearby?.radiusMeters,
             latitude = nearby?.fix?.latitude,
