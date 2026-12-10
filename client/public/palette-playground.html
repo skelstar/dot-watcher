@@ -31,12 +31,13 @@
 
   /* Colours: a block per kind of tile. Its name, swap and border controls on top; its tile on the left; a row per
      colour on the right. */
-  .grp { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .grp { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
   .grp.first { border-top: 0; padding-top: 4px; }
   .grp-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
-  .grp-title .tools { margin-left: auto; display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+  .grp-title .tools { flex: 1 1 auto; min-width: 0; margin-left: auto; display: flex; justify-content: flex-end; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
   .grp-note { color: var(--muted); font-size: 13px; }
-  .grp-tile { display: flex; gap: 6px; align-items: flex-start; }
+  /* The tile as tall as its colour rows, so it reads as a sign rather than a thumbnail. */
+  .grp-tile { display: flex; gap: 8px; align-items: stretch; min-height: 84px; }
   .seg { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; font-size: 12px; }
   .seg > span { padding: 5px 9px; color: var(--muted); border-right: 1px solid var(--line); white-space: nowrap; }
   .seg button { all: unset; box-sizing: border-box; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
@@ -59,13 +60,13 @@
   #tokens.picking .ctl > * { cursor: copy; }
   #tokens.picking .ctls { border-radius: 6px; }
   /* The tile pictures: drawn in the palette's colours, not buttons. */
-  .mt { position: relative; box-sizing: border-box; width: 104px; height: 64px; display: flex; align-items: flex-end; padding: 6px 9px; font: 17px/1 "Space Mono", ui-monospace, Menlo, monospace; overflow: hidden; }
-  .mt-go { background: var(--go-bg); color: var(--go-fg); outline: 1px solid var(--go-edge, transparent); outline-offset: -1px; }
-  .mt-go::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 10px; background: var(--go-bar); }
-  .mt-alt { width: 64px; background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); }
-  .mt-small { width: 34px; height: 34px; padding: 0; justify-content: center; align-items: center; font-size: 15px; background: var(--alt-bg); color: var(--alt-fg); outline: 1px solid var(--small-edge, transparent); outline-offset: -1px; }
+  .mt { position: relative; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 10px 12px; font: 24px/1 "Space Mono", ui-monospace, Menlo, monospace; overflow: hidden; }
+  .mt-go { font-size: 34px; background: var(--go-bg); color: var(--go-fg); outline: 1px solid var(--go-edge, transparent); outline-offset: -1px; }
+  .mt-go::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: var(--go-bar); }
+  .mt-alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); }
+  .mt-small { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center; align-items: center; font-size: 20px; background: var(--alt-bg); color: var(--alt-fg); outline: 1px solid var(--small-edge, transparent); outline-offset: -1px; }
   .mt-sgn { background: var(--accent); color: var(--accent-ink); outline: 1px solid var(--accent-edge, transparent); outline-offset: -1px; }
-  .mt-screen { background: var(--screen); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); align-items: center; justify-content: center; }
+  .mt-screen { font-size: 18px; background: var(--screen); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); align-items: center; justify-content: center; }
   .ratio { justify-self: start; font-size: 12px; text-align: center; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
   .ratio.ok { background: #d8efd9; color: #17501c; }
   .ratio.mid { background: #fbeccb; color: #6b4a00; }
@@ -258,6 +259,7 @@
     .ed-grid { grid-template-columns: 1fr; }
     /* The tile above its colours, and each colour on two lines: swatch, name and hex, then contrast, Keep and Reset. */
     .grp { grid-template-columns: 1fr; }
+    .grp-tile { min-height: 72px; max-width: 280px; }
     .ctls { display: flex; flex-direction: column; gap: 14px; }
     .ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n s" "r r" "k x"; gap: 6px 10px; align-items: center; }
     .ctl-sw { grid-area: s; min-height: 44px; }
