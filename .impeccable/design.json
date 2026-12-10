@@ -1,0 +1,429 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T19:00:26+00:00",
+  "title": "Design System: DotWatcher",
+  "extensions": {
+    "colorMeta": {
+      "sign-navy": {
+        "role": "primary",
+        "displayName": "Sign Navy",
+        "canonical": "#1F3350",
+        "tonalRamp": [
+          "#1C2430",
+          "#243B5C",
+          "#355788",
+          "#4775B8",
+          "#7396C9",
+          "#9FB7DA",
+          "#C8D6EA",
+          "#EFF2F6"
+        ]
+      },
+      "sign-sand": {
+        "role": "neutral",
+        "displayName": "Sign Sand",
+        "canonical": "#F2EFE4",
+        "tonalRamp": [
+          "#2E2B1E",
+          "#564C29",
+          "#7F713D",
+          "#AC9953",
+          "#C0B17C",
+          "#D4CAA5",
+          "#E6E0CB",
+          "#F5F4F0"
+        ]
+      },
+      "sign-cream": {
+        "role": "neutral",
+        "displayName": "Sign Cream",
+        "canonical": "#F6F1E4",
+        "tonalRamp": [
+          "#322B1B",
+          "#604E20",
+          "#8E732F",
+          "#BF9C40",
+          "#CFB46E",
+          "#DECB9C",
+          "#ECE1C6",
+          "#F6F4EE"
+        ]
+      },
+      "sign-orange": {
+        "role": "primary",
+        "displayName": "Sign Orange",
+        "canonical": "#F28C28",
+        "tonalRamp": [
+          "#3B2612",
+          "#783F07",
+          "#B25E0B",
+          "#F07E0F",
+          "#F49D48",
+          "#F7BC82",
+          "#FBD8B7",
+          "#F9F2EB"
+        ]
+      },
+      "sign-ink": {
+        "role": "neutral",
+        "displayName": "Sign Ink",
+        "canonical": "#1F2A3D",
+        "tonalRamp": [
+          "#1F242E",
+          "#2B3A55",
+          "#40567D",
+          "#5674A9",
+          "#7F96BE",
+          "#A7B7D2",
+          "#CCD5E5",
+          "#F0F2F5"
+        ]
+      },
+      "go-green": {
+        "role": "meaning",
+        "displayName": "Go Green",
+        "canonical": "#34C759",
+        "tonalRamp": [
+          "#193420",
+          "#1A652D",
+          "#279643",
+          "#35CA5A",
+          "#65D782",
+          "#96E4A9",
+          "#C2EFCE",
+          "#EEF7F0"
+        ]
+      },
+      "status-green": {
+        "role": "meaning",
+        "displayName": "Status Green",
+        "canonical": "#2E9E5B",
+        "tonalRamp": [
+          "#1A3324",
+          "#1D6339",
+          "#2B9254",
+          "#3AC572",
+          "#69D394",
+          "#98E1B6",
+          "#C4EED5",
+          "#EEF6F1"
+        ]
+      },
+      "status-green-light": {
+        "role": "meaning",
+        "displayName": "Status Green Light",
+        "canonical": "#CDEBD6",
+        "tonalRamp": [
+          "#1C3022",
+          "#245B35",
+          "#36874E",
+          "#49B66A",
+          "#75C88D",
+          "#A0D9B1",
+          "#C8E9D2",
+          "#EFF6F1"
+        ]
+      },
+      "tracking-red": {
+        "role": "meaning",
+        "displayName": "Tracking Red",
+        "canonical": "#D0282F",
+        "tonalRamp": [
+          "#361718",
+          "#6B1518",
+          "#9E1E24",
+          "#D62930",
+          "#E05C62",
+          "#EA9094",
+          "#F3BFC1",
+          "#F7EDED"
+        ]
+      },
+      "tracking-red-deep": {
+        "role": "meaning",
+        "displayName": "Tracking Red Deep",
+        "canonical": "#A81E25",
+        "tonalRamp": [
+          "#361618",
+          "#6C1318",
+          "#A01D23",
+          "#D82730",
+          "#E25B61",
+          "#EB8E93",
+          "#F3BEC1",
+          "#F8EDED"
+        ]
+      },
+      "group-yellow": {
+        "role": "meaning",
+        "displayName": "Group Yellow",
+        "canonical": "#FACC15",
+        "tonalRamp": [
+          "#3C3310",
+          "#7D6403",
+          "#B99404",
+          "#FAC905",
+          "#FBD641",
+          "#FCE37D",
+          "#FDEFB4",
+          "#FAF7EB"
+        ]
+      },
+      "group-yellow-edge": {
+        "role": "meaning",
+        "displayName": "Group Yellow Edge",
+        "canonical": "#CA8A04",
+        "tonalRamp": [
+          "#3C2E10",
+          "#7D5502",
+          "#B97E04",
+          "#FAAB05",
+          "#FBBF41",
+          "#FCD37D",
+          "#FEE6B4",
+          "#FAF5EB"
+        ]
+      },
+      "warning-orange": {
+        "role": "meaning",
+        "displayName": "Warning Orange",
+        "canonical": "#E07800",
+        "tonalRamp": [
+          "#3D280F",
+          "#804400",
+          "#BD6500",
+          "#FF8900",
+          "#FFA53D",
+          "#FFC17A",
+          "#FFDBB2",
+          "#FAF3EB"
+        ]
+      },
+      "stranger-grey": {
+        "role": "meaning",
+        "displayName": "Stranger Grey",
+        "canonical": "#9EA3A8",
+        "tonalRamp": [
+          "#252627",
+          "#3C4043",
+          "#595E63",
+          "#797F86",
+          "#999EA3",
+          "#B9BDC0",
+          "#D7D9DB",
+          "#F2F2F3"
+        ]
+      },
+      "self-blue": {
+        "role": "meaning",
+        "displayName": "Self Blue",
+        "canonical": "#2563EB",
+        "tonalRamp": [
+          "#131F39",
+          "#0B2C75",
+          "#1041AD",
+          "#1558EA",
+          "#4D80EF",
+          "#86A8F4",
+          "#B9CDF9",
+          "#ECF0F9"
+        ]
+      },
+      "system-blue": {
+        "role": "meaning",
+        "displayName": "System Blue",
+        "canonical": "#007AFF",
+        "tonalRamp": [
+          "#0F253D",
+          "#003D80",
+          "#005ABD",
+          "#007AFF",
+          "#3D9AFF",
+          "#7ABAFF",
+          "#B2D7FF",
+          "#EBF2FA"
+        ]
+      },
+      "topo-green": {
+        "role": "meaning",
+        "displayName": "Topo Green",
+        "canonical": "#A6D583",
+        "tonalRamp": [
+          "#25321B",
+          "#3B5F20",
+          "#588D30",
+          "#76BE41",
+          "#97CE6E",
+          "#B8DD9C",
+          "#D6ECC6",
+          "#F2F6EE"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "sign-title-go": {
+        "displayName": "Sign title, Go",
+        "purpose": "The Go sign only."
+      },
+      "sign-title": {
+        "displayName": "Sign title",
+        "purpose": "Every other sign."
+      },
+      "sign-subtitle": {
+        "displayName": "Sign subtitle",
+        "purpose": "One short line under a sign title."
+      },
+      "sign-eyebrow": {
+        "displayName": "Sign eyebrow",
+        "purpose": "A small line above a sign title."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Sheet titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Form labels and section rows."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Sentences."
+      },
+      "footnote": {
+        "displayName": "Footnote",
+        "purpose": "Explanations under a control."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Small labels under pictures and fields."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "palette-fade",
+        "value": "600ms",
+        "purpose": "A new server palette fades in."
+      },
+      {
+        "name": "status-pulse",
+        "value": "pulse between tracking-red and tracking-red-deep; still under Reduce Motion",
+        "purpose": "The Status tile while tracking."
+      },
+      {
+        "name": "go-hold",
+        "value": "a lighter fill sweeps across while held",
+        "purpose": "Go and Stop are holds."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Go Sign",
+      "kind": "custom",
+      "refersTo": "sign-go",
+      "description": "The start screen's Go sign: hold to go.",
+      "html": "<button class=\"ds-sign-go\"><span class=\"ds-sign-title\">Go</span><span class=\"ds-sign-sub\">Hold to start</span><svg viewBox=\"0 0 40 56\" width=\"22\" height=\"31\" aria-hidden=\"true\"><path d=\"M6 8 L22 28 L6 48 M20 8 L36 28 L20 48\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"6.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button>",
+      "css": ".ds-sign-go{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;width:100%;min-height:150px;padding:10px 14px;background:#1F3350;color:#F2EFE4;border:none;border-radius:0;font-family:'Space Mono', ui-monospace, monospace;text-align:left;cursor:pointer} .ds-sign-go .ds-sign-title{font-size:44px;line-height:1} .ds-sign-go .ds-sign-sub{grid-column:1;font-size:13px} .ds-sign-go svg{grid-row:1/3;grid-column:2} .ds-sign-go:hover{background:#26405F} .ds-sign-go:active{background:#2B4767} .ds-sign-go:focus-visible{outline:3px solid #F28C28;outline-offset:2px}"
+    },
+    {
+      "name": "Cream Sign",
+      "kind": "custom",
+      "refersTo": "sign-alt",
+      "description": "Join, Create and small tiles.",
+      "html": "<button class=\"ds-sign-alt\"><span class=\"ds-sign-title\">Create</span><span class=\"ds-sign-sub\">New group</span></button>",
+      "css": ".ds-sign-alt{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:70px;padding:10px;background:#F6F1E4;color:#1F3350;border:1px solid #1F3350;border-radius:0;font-family:'Space Mono', ui-monospace, monospace;cursor:pointer} .ds-sign-alt .ds-sign-title{font-size:28px;line-height:1.05} .ds-sign-alt .ds-sign-sub{font-size:13px} .ds-sign-alt:hover,.ds-sign-alt:active{box-shadow:inset 0 0 0 999px rgba(31,51,80,.08)} .ds-sign-alt:focus-visible{outline:3px solid #F28C28;outline-offset:2px}"
+    },
+    {
+      "name": "Accent Sign",
+      "kind": "custom",
+      "refersTo": "sign-accent",
+      "description": "Groups, nearby events, Back to the map.",
+      "html": "<button class=\"ds-sign-accent\"><span class=\"ds-sign-title\">KP runs</span><span class=\"ds-sign-sub\">Ends 17:58</span></button>",
+      "css": ".ds-sign-accent{display:flex;flex-direction:column;align-items:flex-start;width:100%;min-height:70px;padding:10px;background:#F28C28;color:#1F2A3D;border:none;border-radius:0;font-family:'Space Mono', ui-monospace, monospace;cursor:pointer} .ds-sign-accent .ds-sign-title{font-size:28px;line-height:1.05} .ds-sign-accent .ds-sign-sub{font-size:13px} .ds-sign-accent:hover,.ds-sign-accent:active{box-shadow:inset 0 0 0 999px rgba(31,42,61,.08)} .ds-sign-accent:focus-visible{outline:3px solid #1F3350;outline-offset:2px}"
+    },
+    {
+      "name": "Status Tile",
+      "kind": "custom",
+      "refersTo": "status-tracking",
+      "description": "Ready or tracking; not a button.",
+      "html": "<div class=\"ds-status\"><span class=\"ds-status-ready\">ready</span><span class=\"ds-status-tracking\">tracking</span></div>",
+      "css": ".ds-status{display:flex;gap:8px} .ds-status span{display:flex;align-items:center;justify-content:center;width:120px;height:56px;border-radius:8px;font-family:'Space Mono', ui-monospace, monospace;font-size:20px} .ds-status-ready{background:#CDEBD6;color:#2E9E5B;font-weight:700} .ds-status-tracking{background:#D0282F;color:#fff;animation:ds-pulse 1.6s ease-in-out infinite} @keyframes ds-pulse{50%{background:#A81E25}} @media (prefers-reduced-motion:reduce){.ds-status-tracking{animation:none}}"
+    },
+    {
+      "name": "Go Button",
+      "kind": "button",
+      "refersTo": "button-go",
+      "description": "The Go button at the bottom of Before you go.",
+      "html": "<button class=\"ds-btn-go\">Go</button>",
+      "css": ".ds-btn-go{width:100%;height:48px;background:#34C759;color:#fff;border:none;border-radius:12px;font-family:'Red Hat Text', system-ui, sans-serif;font-size:17px;font-weight:700;cursor:pointer} .ds-btn-go:hover{background:#2FB650} .ds-btn-go:active{background:#28A046} .ds-btn-go:focus-visible{outline:3px solid #1F3350;outline-offset:2px} .ds-btn-go:disabled{opacity:.4;cursor:default}"
+    },
+    {
+      "name": "Create Group Footer",
+      "kind": "button",
+      "refersTo": "button-go",
+      "description": "What's missing above the primary button.",
+      "html": "<div class=\"ds-footer\"><p class=\"ds-missing\">Add a name</p><button class=\"ds-btn-primary\" disabled>Create group</button></div>",
+      "css": ".ds-footer{display:flex;flex-direction:column;gap:10px;font-family:'Red Hat Text', system-ui, sans-serif} .ds-missing{margin:0;text-align:center;font-size:13px;font-weight:600;color:#E07800} .ds-btn-primary{height:50px;background:#007AFF;color:#fff;border:none;border-radius:12px;font-family:inherit;font-size:17px;font-weight:600;cursor:pointer} .ds-btn-primary:hover{background:#006FE6} .ds-btn-primary:active{background:#0062CC} .ds-btn-primary:focus-visible{outline:3px solid #1F3350;outline-offset:2px} .ds-btn-primary:disabled{opacity:.4;cursor:default}"
+    },
+    {
+      "name": "Rule Chip",
+      "kind": "chip",
+      "refersTo": "rule-chip",
+      "description": "The group's rule on the join sheet.",
+      "html": "<span class=\"ds-rule-chip\"><span class=\"ds-rule-pic\"><span></span></span>No names</span>",
+      "css": ".ds-rule-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;background:#F2F2F7;border-radius:999px;font-family:'Red Hat Text', system-ui, sans-serif;font-size:13px;font-weight:600;color:#1C1C1E} .ds-rule-pic{position:relative;width:44px;height:29px;border-radius:9px;background:#E4ECD9;overflow:hidden} .ds-rule-pic span{position:absolute;left:16px;top:8px;width:12px;height:12px;border-radius:50%;background:#9EA3A8;box-shadow:0 0 0 1.5px #CA8A04}"
+    },
+    {
+      "name": "Who Sees You Summary",
+      "kind": "card",
+      "refersTo": "",
+      "description": "Before you go's short box: a line each.",
+      "html": "<div class=\"ds-summary\"><p><i style=\"background:#FF9500\"></i>Your crew see you by name.</p><p><i style=\"background:rgba(250,204,21,.35);box-shadow:0 0 0 1.5px #CA8A04\"></i>KP runs: Everyone in it sees you by name until it ends.</p><p><i style=\"background:#9EA3A8\"></i>People nearby don't see you.</p><button>Change who can see me ›</button></div>",
+      "css": ".ds-summary{display:flex;flex-direction:column;gap:10px;padding:14px;border:1.5px solid #D1D1D6;border-radius:14px;font-family:'Red Hat Text', system-ui, sans-serif;font-size:15px;color:#1C1C1E} .ds-summary p{margin:0;display:flex;gap:10px;align-items:baseline} .ds-summary i{flex:none;width:11px;height:11px;border-radius:50%} .ds-summary button{align-self:flex-start;padding:0;background:none;border:none;color:#007AFF;font:inherit;font-weight:600;cursor:pointer} .ds-summary button:hover{text-decoration:underline} .ds-summary button:focus-visible{outline:2px solid #007AFF;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Signal Post",
+    "overview": "The start screen is a post of a few bold signs, each saying one thing, read at a glance from arm's length by someone\nabout to head off. Signs are square-edged blocks of flat colour, lettered in Space Mono, laid on a fixed grid. They\ndon't decorate; they point. Anything that matters (starting or stopping sharing) is a hold, not a tap, so a pocket\ncan't do it.\n\nPast the start screen the post steps back. Sheets and forms are each platform's own: iOS forms and sheets, Android\nMaterial sections and bottom sheets, in Red Hat Text. Colour there is kept for meaning: group yellow means \"your\ngroup\", orange means \"look at this\", red means \"tracking\". The map and its dots carry the rest.\n\nCalm is the rule for every screen past the signs. The organiser's old group card, with many controls at one level and\nthe same explanation said twice, is the cautionary example: one clear action per screen, details one tap away.",
+    "keyCharacteristics": [
+      "A 6-column grid of square-edged signs with an 8pt gap; every tile is exactly its squares.",
+      "Space Mono for signs, Red Hat Text for everything else.",
+      "Navy, cream and orange signs; the server can swap the whole palette, never part of it.",
+      "Native sheets and forms past the start screen, quiet and sectioned.",
+      "Holds for Go and Stop; taps for everything else."
+    ],
+    "rules": [
+      {
+        "name": "The Whole Palette Rule",
+        "body": "A palette from the server replaces every sign colour at once and fades in over 600ms. A",
+        "section": "colors"
+      },
+      {
+        "name": "The Colour Means Something Rule",
+        "body": "Past the start screen, colour appears only to say group, warning or tracking.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Sentence Rule",
+        "body": "The text under a control is one plain sentence that says what happens and to whom.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "**Do** keep signs square-cornered, flat, and lettered in Space Mono at 44pt (Go) or 28pt (others).",
+      "**Do** use each platform's own sheets, forms, switches and sections past the start screen, in Red Hat Text.",
+      "**Do** put one clear action on each screen and move detail one tap away (a row that opens a page or folds open).",
+      "**Do** say what's missing in Warning Orange (#E07800) just above a disabled primary button.",
+      "**Do** use Group Yellow (#FACC15 at 35%, edge #CA8A04) only for groups, and Self Blue (#2563EB) only for your",
+      "**Do** make Go and Stop holds."
+    ],
+    "donts": [
+      "**Don't** build busy sheets: many controls at one level, the same explanation twice, or a stack of bordered boxes",
+      "**Don't** make look-alike controls: a picture or preview that looks tappable (block taps on the New group tile",
+      "**Don't** change one sign colour on its own; a palette is all or nothing.",
+      "**Don't** carry the signs' navy, cream and Space Mono into sheets and forms."
+    ]
+  }
+}
