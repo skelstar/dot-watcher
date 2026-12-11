@@ -457,6 +457,7 @@ public partial class SessionStore(string connectionString) : IDisposable
             users.Add(new AdminUserSummary(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 ParseFeatures(reader.GetString(4)),
+                BotDots.IsBotDotUsername(reader.GetString(1)),
                 reader.IsDBNull(5) ? null : reader.GetString(5)));
         return users;
     }

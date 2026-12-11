@@ -244,6 +244,8 @@ public record AdminUserSummary(
     string DisplayName,
     string CreatedAt,
     IReadOnlyList<string> Features,
+    // A bot-dot account (see .ai/plans/bot-dot-army.md), so counts of real people can leave them out.
+    bool IsBotDot = false,
     // Last authenticated request or sign-in (to within a few minutes); null if not seen since this was tracked.
     string? LastSeenAt = null
 );
