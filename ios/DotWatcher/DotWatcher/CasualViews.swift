@@ -721,6 +721,7 @@ struct CasualMapScreen: View {
             joinRange: ownedGroupJoinRange(for: location),
             otherJoinRanges: casual.groupJoinRanges,
             route: routeActions,
+            messagePins: messagePinActions,
             // An organiser can drag the map and set their group's join location at the crosshair.
             crosshairActions: MapCrosshairAction.joinLocations(for: location),
             onStop: { casual.stop() },
@@ -815,6 +816,17 @@ struct CasualMapScreen: View {
                 await casual.removeRoute()
                 if casual.routeError != nil { throw takeRouteError() }
             }
+        )
+    }
+
+    /// Pins go on this person's own run; theirs and their crew's show. All go when each run ends.
+    private var messagePinActions: MessagePinActions {
+        MessagePinActions(
+            pins: casual.pins,
+            canDrop: location.isTracking,
+            audience: "Your crew and anyone with your watch link will see it until you stop.",
+            drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
+            delete: { pin in try await casual.deletePin(pin) }
         )
     }
 

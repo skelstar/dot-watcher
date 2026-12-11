@@ -169,6 +169,8 @@ public partial class SessionStore
         DeleteCasualRoute(userId);
 
         using var conn = Connect();
+        // So do its pins.
+        DeleteOpenCasualRunPins(conn, userId);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE casual_runs SET ended_at = @endedAt, stopped_by_user = TRUE
@@ -458,6 +460,7 @@ public partial class SessionStore
             me is null ? null : (me.Position.Latitude, me.Position.Longitude);
 
         using var conn = Connect();
+        var runIds = entries.Select(e => e.RunId).OfType<string>().ToList();
         var crewLabels = new Dictionary<string, string>();
         foreach (var member in GetCrewOverview(conn, viewerId).Crew)
             crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
@@ -474,9 +477,10 @@ public partial class SessionStore
             entries,
             now,
             viewerVisibleToCrew,
-            GetCasualRouteTimes(conn, entries.Select(e => e.RunId).OfType<string>().ToList()),
+            GetCasualRouteTimes(conn, runIds),
             groupTies,
-            organiserOnly);
+            organiserOnly,
+            GetCasualRunPins(conn, runIds));
 
         if (viewerPosition is { } here)
             live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };
@@ -612,6 +616,9 @@ public partial class SessionStore
             cmd.Parameters.AddWithValue("@staleBefore", ToIso(now - CasualHardStaleCap));
             closed = cmd.ExecuteNonQuery();
         }
+
+        // Pins go with the run, including a run closed above as abandoned.
+        DeleteEndedCasualRunPins(conn);
 
         var cutoff = ToIso(now - retention);
 
