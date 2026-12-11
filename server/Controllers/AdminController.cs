@@ -41,7 +41,7 @@ public class AdminController(
         return Ok(store.GetCasualCells(timeProvider.GetUtcNow()));
     }
 
-    /// <summary>Admin/ops: replaces the features granted to an account (e.g. "crew"). An empty list revokes all.</summary>
+    /// <summary>Admin/ops: replaces the features granted to an account (e.g. "tile-edit"). An empty list revokes all.</summary>
     [HttpPut("/admin/users/{userId}/features")]
     [ProducesResponseType(typeof(IReadOnlyList<string>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -55,11 +55,14 @@ public class AdminController(
         if (request?.Features is null)
             return BadRequest(new { error = "features is required." });
 
-        var features = FeatureFlags.Normalize(request.Features);
-        if (features.Any(f => f.Contains(',')))
+        var granted = FeatureFlags.Normalize(request.Features);
+        if (granted.Any(f => f.Contains(',')))
             return BadRequest(new { error = "Feature names can't contain commas." });
 
-        return store.SetUserFeatures(userId, features) ? Ok(features) : NotFound();
+        if (!store.SetUserFeatures(userId, granted))
+            return NotFound();
+
+        return Ok(granted);
     }
 
     /// <summary>Admin/ops: every saved palette, with the app versions each is assigned to.</summary>
@@ -144,7 +147,7 @@ public class AdminController(
         };
     }
 
-    /// <summary>Admin/ops: which palette each app version gets ("fallback" is everyone else).</summary>
+    /// <summary>Admin/ops: which palette each app version gets (other versions get the most recent one at or below them).</summary>
     [HttpGet("/admin/palettes/assignments")]
     [ProducesResponseType(typeof(IReadOnlyList<PaletteAssignment>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -157,9 +160,12 @@ public class AdminController(
     }
 
     /// <summary>
-    /// Admin/ops: gives a saved palette to phones on one app version (for example <c>1.2.2</c>, matched to the part of
-    /// <c>X-App-Version</c> before the build number), or to <c>fallback</c> for every other version. Takes effect
-    /// within a few seconds, on each phone's next launch or return to the front.
+    /// Admin/ops: gives a saved palette to phones on one minor release (for example <c>1.4</c>, which phones on 1.4.0,
+    /// 1.4.6 and so on get), or to <c>fallback</c>. Patch versions such as <c>1.4.6</c> are refused: the palette's name
+    /// is the release name, and releases are named per minor version. Phones on an unassigned version get the most
+    /// recent palette assigned at or below their version, never a newer one; phones older than every assigned
+    /// version get <c>fallback</c>. Takes effect within a few seconds, on each phone's next launch or return to the
+    /// front.
     /// </summary>
     [HttpPut("/admin/palettes/assignments/{appVersion}")]
     [ProducesResponseType(typeof(PaletteAssignment), StatusCodes.Status200OK)]
@@ -171,8 +177,8 @@ public class AdminController(
         if (!auth.IsAuthorized(Request))
             return Unauthorized();
 
-        if (!PaletteProvider.IsValidRoute(appVersion))
-            return BadRequest(new { error = "The app version must be like 1.2.2, or \"fallback\"." });
+        if (!PaletteProvider.IsAssignable(appVersion))
+            return BadRequest(new { error = "The app version must be a minor release like 1.4 (not 1.4.6), or \"fallback\"." });
 
         if (string.IsNullOrWhiteSpace(request?.PaletteId))
             return BadRequest(new { error = "paletteId is required." });
@@ -180,7 +186,7 @@ public class AdminController(
         return palette.Assign(appVersion, request.PaletteId) ? Ok(new PaletteAssignment(appVersion, request.PaletteId)) : NotFound();
     }
 
-    /// <summary>Admin/ops: stops giving a palette to an app version, so those phones fall back to the fallback palette (or the built-in colours).</summary>
+    /// <summary>Admin/ops: stops giving a palette to an app version, so those phones get the nearest older assigned version's palette (or the fallback one, or the built-in colours).</summary>
     [HttpDelete("/admin/palettes/assignments/{appVersion}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -193,7 +199,7 @@ public class AdminController(
         return palette.Unassign(appVersion) ? NoContent() : NotFound();
     }
 
-    /// <summary>Admin/ops: the global kill switch for each feature. A feature is on unless switched off here.</summary>
+    /// <summary>Admin/ops: the features an account can be granted, each with its global switch.</summary>
     [HttpGet("/admin/features")]
     [ProducesResponseType(typeof(IReadOnlyList<FeatureSwitch>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -206,7 +212,7 @@ public class AdminController(
         return Ok(Features.All.Select(f => new FeatureSwitch(f, !off.Contains(f))).ToList());
     }
 
-    /// <summary>Admin/ops: switches a feature on or off for every account. Off makes its endpoints look absent (404).</summary>
+    /// <summary>Admin/ops: switches a feature on or off for every account.</summary>
     [HttpPut("/admin/features/{feature}")]
     [ProducesResponseType(typeof(FeatureSwitch), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -313,6 +319,56 @@ public class AdminController(
 
         var membership = store.CreateSessionForUser(owner.Id, displayName, request.SessionName);
         return Ok(membership);
+    }
+
+    /// <summary>Admin/ops: lists casual ("Go") runs, newest first, for replaying one. Only runs inside
+    /// the casual retention window (Casual:RetentionDays) still exist.</summary>
+    [HttpGet("/admin/casual/runs")]
+    [ProducesResponseType(typeof(IReadOnlyList<AdminCasualRun>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public IActionResult GetCasualRuns(int? limit)
+    {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
+        return Ok(store.GetCasualRunsForAdmin(Math.Clamp(limit ?? 200, 1, 1000)));
+    }
+
+    /// <summary>Admin/ops: a casual run's scrubbable range, the counterpart of a session's
+    /// GET /session-invites/{inviteCode}/recording/meta.</summary>
+    [HttpGet("/admin/casual/runs/{runId}/recording/meta")]
+    [ProducesResponseType(typeof(RecordingMeta), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetCasualRunRecordingMeta(string runId)
+    {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
+        var meta = store.GetCasualRunRecordingMeta(runId);
+        return meta is null ? NotFound() : Ok(meta);
+    }
+
+    /// <summary>Admin/ops: a casual run's positions as recording NDJSON (the runner only - no crew,
+    /// no nearby dots), optionally windowed by since/until like a session recording. Sets
+    /// X-Truncated: true when the window held more rows than one response returns.</summary>
+    [HttpGet("/admin/casual/runs/{runId}/recording")]
+    [Produces("application/x-ndjson")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetCasualRunRecording(string runId, DateTimeOffset? since, DateTimeOffset? until)
+    {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
+        if (store.GetCasualRunRecordingMeta(runId) is null)
+            return NotFound();
+
+        var (ndjson, truncated) = store.GetCasualRunRecordingAsNdjson(runId, since, until);
+        if (truncated)
+            Response.Headers.Append("X-Truncated", "true");
+        return Content(ndjson, "application/x-ndjson");
     }
 
     /// <summary>Admin/ops: gets per-member position counts and last-seen timestamps for a session.</summary>

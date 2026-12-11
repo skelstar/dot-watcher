@@ -1,111 +1,60 @@
 import CoreLocation
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// The full-screen map shown while tracking in a named session: the same layout as the casual map
-/// (`CasualMapScreen`), with the session's runners and route on it. Stopping returns to the session
-/// screen, where the invite code, participants and Leave still live. See `MapChrome.swift`.
+/// The full-screen map shown while tracking in a named session: `TrackingMapScreen` fed with the session's
+/// runners and route. Adds what only a session has: the invite share, the organiser's nearby-join
+/// controls, and the participants row (tap to follow, hold to block). Stopping leaves the session.
 struct SessionMapScreen: View {
     var location: LocationManager
     var crew: CrewStore
 
-    @State private var camera = LinzMapCamera()
-    /// Fixed start for the map's per-second timeline. `.periodic(from: .now, …)` restarts on every body
-    /// update, and each tick's re-frame updates the body, so ticks would fire back to back and hang.
-    @State private var timelineStart = Date()
-    @State private var stopProgress: CGFloat = 0
-    @State private var showExtend = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var map = TrackingMapController()
     @State private var showParticipants = false
-    @State private var showRoutePicker = false
     @State private var isUploadingRoute = false
-    @State private var routeError: String?
-    @State private var showRemoveRoute = false
-    /// Who a touch-and-hold just targeted, showing the block confirmation; nil when none is up.
-    @State private var blockCandidate: String?
-    @State private var blockError: String?
-    @State private var fittedCount = -1
-    /// The runner the map stays centred on, picked by tapping their dot; nil frames everyone.
-    @State private var followedName: String?
-    /// While set, the map re-frames everyone as positions move; fit-all sets it, dragging the map clears it.
-    @State private var fitLocked = true
+    /// Who a touch-and-hold just targeted, showing the block or report choice; nil when none is up.
+    @State private var blockCandidate: BlockOrReportTarget?
     @State private var showNearbySettings = false
     @State private var showEndSession = false
     /// A short confirmation (or error) from the join-location button, cleared after a moment.
     @State private var nearbyNote: String?
 
-    /// What the route picker offers: .gpx files (a type the system may not know by name), or any XML.
-    private static let gpxTypes: [UTType] = [UTType(filenameExtension: "gpx"), .xml].compactMap { $0 }
-
-    private struct Pin: Identifiable {
-        let id: String
-        let coordinate: CLLocationCoordinate2D
-        let heading: Double?
-        let isSelf: Bool
-        /// nil for this device's own live pin, which is never stale.
-        let timestamp: Date?
-    }
-
-    private var pins: [Pin] {
+    private var pins: [MapPin] {
         var result = location.runnerPositions
             .filter { $0.runnerName != location.runnerName }
             .map {
-                Pin(
+                MapPin(
                     id: $0.runnerName,
                     coordinate: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude),
-                    heading: $0.heading, isSelf: false, timestamp: $0.parsedTimestamp)
+                    heading: $0.heading, timestamp: $0.parsedTimestamp)
             }
         // This device's own position straight from CoreLocation, so the dot is current without waiting
         // for the server.
         if let coordinate = location.currentCoordinate {
-            result.append(Pin(
+            result.append(MapPin(
                 id: location.runnerName, coordinate: coordinate,
-                heading: location.currentHeading, isSelf: true, timestamp: nil))
+                heading: location.currentHeading, isSelf: true))
         }
         return result
     }
 
     var body: some View {
-        ZStack {
-            map
-            LinzAttribution()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            VStack {
-                HStack(alignment: .top) {
-                    // Nothing to count down until sharing starts: the map is also the backdrop for
-                    // the "share your location?" dialog.
-                    if location.isTracking {
-                        MapTimerPill(location: location, runnerName: location.runnerName) { showExtend = true }
-                    } else {
-                        MapWordmark(runnerName: location.runnerName)
-                    }
-                    Spacer()
-                    rail
-                }
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-                if location.isUltraConstrained {
-                    SatelliteStatusBadge(lastSent: location.lastSent, nextRetryAt: location.nextRetryAt)
-                        .padding(.horizontal, 12)
-                        .padding(.top, 10)
-                }
-                Spacer()
-                if location.pausedForBattery {
-                    BatteryPausedCard(location: location) { location.stop() }
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 16)
-                } else {
-                    HStack(alignment: .bottom) {
-                        participantsRow
-                        Spacer(minLength: 12)
-                        if location.isTracking {
-                            HoldToStopPill(progress: $stopProgress) { location.stop() }
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 26)
-                }
-            }
-        }
+        TrackingMapScreen(
+            location: location,
+            controller: map,
+            pins: pins,
+            routes: [location.routeCoordinates],
+            joinRange: joinRange,
+            route: routeActions,
+            messagePins: messagePinActions,
+            onStop: { location.stop() },
+            railTop: { inviteShare },
+            railMiddle: {
+                nearbyMenu
+                crewButton
+            },
+            bottomLeading: { participantsRow }
+        )
         .modifier(NearbyOrganiserControls(
             location: location,
             sessionId: nearbySessionId,
@@ -114,139 +63,66 @@ struct SessionMapScreen: View {
             note: nearbyNote,
             onEnd: { await endSession() }
         ))
-        // Who is in the session, so a member who hasn't sent a position yet still gets a dot.
-        .task { await location.loadLatestPositions() }
+        // Who is in the session, so a member who hasn't sent a position yet still gets a dot. Then the
+        // session's message pins, which don't come with this device's own posts, on a slow poll while
+        // the map is on screen.
+        .task {
+            await location.loadLatestPositions()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pinPollInterval)
+                if scenePhase == .active { await location.loadSessionPins() }
+            }
+        }
+        // The crew sheet lives here, not on `ContentView`, because this map is a full-screen cover (as on
+        // the Go map). `CrewHost` stands down while it's up.
+        .sheet(isPresented: Binding(
+            get: { crew.isFlowPresented },
+            set: { crew.isFlowPresented = $0 }
+        )) {
+            CrewFlowView(crew: crew, webBaseURL: location.webBaseURL)
+                .presentationDetents([.large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
         .sheet(isPresented: $showParticipants) {
-            ParticipantsSheet(
-                names: sessionNames,
+            MapPeopleSheet(
+                title: "In this session",
+                people: sessionPeople,
                 me: location.runnerName,
-                followedName: followedName,
-                status: { name in
-                    guard let pin = pins.first(where: { $0.id == name }) else { return nil }
+                followedId: map.followedId,
+                status: { person in
+                    guard let pin = pins.first(where: { $0.id == person.id }) else { return nil }
                     return pin.timestamp.map { Date().timeIntervalSince($0) } ?? 0
                 },
-                onSelect: { name in
-                    followedName = name
+                onSelect: { person in
                     showParticipants = false
-                    followIfNeeded()
+                    map.follow(person.id)
                 },
-                onBlock: { name in
+                onBlock: { person in
                     showParticipants = false
-                    blockCandidate = name
+                    blockCandidate = target(for: person.id)
                 }
             )
             .presentationDetents([.medium, .large])
         }
-        .fileImporter(isPresented: $showRoutePicker, allowedContentTypes: Self.gpxTypes) { result in
-            handlePickedRoute(result)
-        }
-        .alert("Remove route?", isPresented: $showRemoveRoute) {
-            Button("Remove", role: .destructive) {
-                Task {
-                    do { try await location.removeRoute() }
-                    catch { routeError = error.localizedDescription }
-                }
+        .blockOrReportDialog(
+            target: $blockCandidate,
+            place: sessionPlace,
+            blockMessage: { person in
+                let inCrew = person.userId.map { id in crew.members.contains { $0.userId == id } } ?? false
+                return "They'll be removed from this session and won't be able to join any of your sessions again."
+                    + (inCrew ? " They'll also be removed from your crew." : "")
+            },
+            block: { person, userId in
+                try await location.blockUser(userId: userId, displayName: person.name)
+                // The server also ends any crew link with them, so reload rather than show a stale crew.
+                await crew.refresh()
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes the route for everyone in the session.")
-        }
-        .alert("Couldn't update the route", isPresented: Binding(
-            get: { routeError != nil },
-            set: { if !$0 { routeError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            if let routeError { Text(routeError) }
-        }
-        .confirmationDialog(
-            blockCandidate ?? "",
-            isPresented: Binding(get: { blockCandidate != nil }, set: { if !$0 { blockCandidate = nil } }),
-            titleVisibility: .visible
-        ) {
-            if let name = blockCandidate {
-                Button("Block \(name)", role: .destructive) {
-                    Task { await blockParticipant(name: name) }
-                }
-                Button("Cancel", role: .cancel) {}
-            }
-        } message: {
-            let inCrew = blockCandidate
-                .flatMap { location.participantUserIds[$0] }
-                .map { id in crew.members.contains { $0.userId == id } } ?? false
-            Text("They'll be removed from this session and won't be able to join any of your sessions again."
-                + (inCrew ? " They'll also be removed from your crew." : ""))
-        }
-        .alert("Couldn't block user", isPresented: Binding(
-            get: { blockError != nil },
-            set: { if !$0 { blockError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            if let blockError { Text(blockError) }
-        }
-        .sheet(isPresented: $showExtend) {
-            ExtendSheet(
-                onExtend: { location.extendTracking(by: $0) },
-                onStopNow: {
-                    showExtend = false
-                    location.stop()
-                },
-                location: location
-            )
-            .presentationDetents([.height(240)])
-        }
+        )
     }
 
-    // MARK: Map
+    // MARK: Map inputs
 
-    private var map: some View {
-        TimelineView(.periodic(from: timelineStart, by: 1)) { context in
-            LinzMapView(
-                markers: markers(at: context.date),
-                route: location.routeCoordinates,
-                joinRange: joinRange,
-                camera: camera,
-                onUserMovedCamera: { fitLocked = false }
-            )
-            .onChange(of: context.date) { _, _ in
-                followIfNeeded()
-                if fitLocked { frameEveryone() }
-            }
-        }
-        // Dims the frozen last-known frame while on satellite: positions stop refreshing, so the map is
-        // left as it was rather than hidden.
-        .overlay {
-            if location.isUltraConstrained {
-                Color.black.opacity(0.35).allowsHitTesting(false)
-            }
-        }
-        .ignoresSafeArea()
-        .onChange(of: pins.count) { _, count in
-            // Frame everyone whenever someone arrives (not when they leave); the fit-all button does it on demand.
-            let arrived = count > fittedCount
-            fittedCount = count
-            if arrived { fitAll() }
-        }
-        .onAppear { fitAll() }
-    }
-
-    private func markers(at date: Date) -> [LinzMapMarker] {
-        pins.map { pin in
-            let age = pin.timestamp.map { date.timeIntervalSince($0) }
-            return LinzMapMarker(id: pin.id, coordinate: pin.coordinate) {
-                RunnerMapPin(
-                    name: pin.id,
-                    isHighlighted: pin.isSelf,
-                    heading: pin.heading,
-                    isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
-                    isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false
-                )
-            }
-        }
-    }
-
-    /// The organiser's join range: a dotted ring around the join location while nearby is on.
+    /// The organiser's join range: a yellow spot around the join location while nearby is on.
     private var joinRange: LinzJoinRange? {
         guard let id = nearbySessionId, let status = location.nearbyStatuses[id], status.nearby,
               let center = location.nearbyMeetingPoints[id]
@@ -254,104 +130,92 @@ struct SessionMapScreen: View {
         return LinzJoinRange(center: center, radiusMeters: Double(status.radiusMeters))
     }
 
-    /// Keeps the map on the followed runner (their pin moves as new positions land). Frozen on
-    /// satellite, like the rest of the map.
-    private func followIfNeeded() {
-        guard !location.isUltraConstrained, let followedName else { return }
-        fitLocked = false
-        guard let pin = pins.first(where: { $0.id == followedName }) else {
-            self.followedName = nil  // they left, or have no position any more
-            return
-        }
-        camera.move(to: LinzMapRegion(center: pin.coordinate, span: 0.01))
+    /// The session's one route, shared by everyone in it.
+    private var routeActions: RouteActions {
+        RouteActions(
+            hasRoute: location.hasRoute,
+            isUploading: isUploadingRoute,
+            removeMessage: "This removes the route for everyone in the session.",
+            upload: { data in
+                isUploadingRoute = true
+                defer { isUploadingRoute = false }
+                try await location.uploadRoute(gpx: data)
+            },
+            remove: { try await location.removeRoute() }
+        )
     }
 
-    private func fitAll() {
-        followedName = nil
-        fitLocked = true
-        frameEveryone()
-    }
+    private static let pinPollInterval: Duration = .seconds(15)
 
-    private func frameEveryone() {
-        guard !location.isUltraConstrained,
-              let region = LinzMapRegion.fitting(pins.map(\.coordinate))
-        else { return }
-        camera.move(to: region)
+    /// Runners in the session drop pins; everyone in it sees them.
+    private var messagePinActions: MessagePinActions {
+        MessagePinActions(
+            pins: location.sessionPins,
+            canDrop: location.isTracking && location.activeMembership?.role == "runner",
+            audience: "Everyone in this session will see it.",
+            drop: { coordinate, message in try await location.dropSessionPin(at: coordinate, message: message) },
+            delete: { pin in try await location.deleteSessionPin(pin) }
+        )
     }
 
     // MARK: Controls
 
-    private var rail: some View {
-        VStack(spacing: 10) {
-            if let inviteCode = location.activeMembership?.inviteCode {
-                ShareLink(item: InviteLink.shareMessage(base: location.webBaseURL, code: inviteCode)) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .frame(width: 44, height: 44)
-                        .background(Color.white.opacity(0.85), in: Circle())
-                        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Share the invite")
-            }
-            MapRailButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fit all runners") { fitAll() }
-            if let sessionId = nearbySessionId {
-                // Tap: move the join location to here. Touch and hold for the range, switching off and End.
-                Menu {
-                    Button {
-                        Task { await setJoinLocation(sessionId) }
-                    } label: {
-                        Label("Set join location here", systemImage: "mappin.and.ellipse")
-                    }
-                    Button {
-                        showNearbySettings = true
-                    } label: {
-                        Label("Nearby settings…", systemImage: "slider.horizontal.3")
-                    }
-                    Button(role: .destructive) {
-                        showEndSession = true
-                    } label: {
-                        Label("End session", systemImage: "xmark.circle")
-                    }
-                } label: {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.black)
-                        .frame(width: 44, height: 44)
-                        .background(Color.white.opacity(0.85), in: Circle())
-                        .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                } primaryAction: {
-                    Task { await setJoinLocation(sessionId) }
-                }
-                .accessibilityLabel("Set join location")
-            }
-            Menu {
-                Button {
-                    showRoutePicker = true
-                } label: {
-                    Label(
-                        location.hasRoute ? "Replace route (GPX)…" : "Add route (GPX)…",
-                        systemImage: "point.topleft.down.to.point.bottomright.curvepath"
-                    )
-                }
-                if location.hasRoute {
-                    Button(role: .destructive) {
-                        showRemoveRoute = true
-                    } label: {
-                        Label("Remove route", systemImage: "trash")
-                    }
-                }
-            } label: {
-                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-                    .font(.system(size: 18, weight: .semibold))
+    @ViewBuilder
+    private var inviteShare: some View {
+        if let inviteCode = location.activeMembership?.inviteCode {
+            ShareLink(item: InviteLink.shareMessage(base: location.webBaseURL, code: inviteCode)) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.app(size: 18, weight: .semibold))
                     .foregroundStyle(.black)
                     .frame(width: 44, height: 44)
                     .background(Color.white.opacity(0.85), in: Circle())
                     .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
             }
-            .disabled(isUploadingRoute)
-            .accessibilityLabel("Route")
+            .buttonStyle(.plain)
+            .accessibilityLabel("Share the invite")
+        }
+    }
+
+    /// Opens the crew sheet, where "Find new crew" lives. The session map has no crew chip (bottom left is the
+    /// runners), so this is its way in.
+    @ViewBuilder
+    private var crewButton: some View {
+        if crew.isAvailable {
+            MapRailButton(symbol: "person.2", label: "Crew") { crew.isFlowPresented = true }
+        }
+    }
+
+    @ViewBuilder
+    private var nearbyMenu: some View {
+        if let sessionId = nearbySessionId {
+            // Tap: move the join location to here. Touch and hold for the range, switching off and End.
+            Menu {
+                Button {
+                    Task { await setJoinLocation(sessionId) }
+                } label: {
+                    Label("Set join location here", systemImage: "mappin.and.ellipse")
+                }
+                Button {
+                    showNearbySettings = true
+                } label: {
+                    Label("Nearby settings…", systemImage: "slider.horizontal.3")
+                }
+                Button(role: .destructive) {
+                    showEndSession = true
+                } label: {
+                    Label("End session", systemImage: "xmark.circle")
+                }
+            } label: {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(.app(size: 18, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 44, height: 44)
+                    .background(Color.white.opacity(0.85), in: Circle())
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+            } primaryAction: {
+                Task { await setJoinLocation(sessionId) }
+            }
+            .accessibilityLabel("Set join location")
         }
     }
 
@@ -384,40 +248,17 @@ struct SessionMapScreen: View {
         }
     }
 
-    /// Reads the chosen GPX file and uploads it as the session's route.
-    private func handlePickedRoute(_ result: Result<URL, Error>) {
-        switch result {
-        case .failure(let error):
-            routeError = error.localizedDescription
-        case .success(let url):
-            // Files outside the app's sandbox need access opened for the read and closed straight after.
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else {
-                routeError = "Couldn't read that file."
-                return
-            }
-            Task {
-                isUploadingRoute = true
-                defer { isUploadingRoute = false }
-                do { try await location.uploadRoute(gpx: data) }
-                catch { routeError = error.localizedDescription }
-            }
-        }
+    /// Someone in the session, with their account if the session list has loaded it.
+    private func target(for name: String) -> BlockOrReportTarget {
+        BlockOrReportTarget(name: name, userId: location.participantUserIds[name])
     }
 
-    private func blockParticipant(name: String) async {
-        guard let userId = location.participantUserIds[name] else {
-            blockError = "Couldn't find that participant. Try refreshing and blocking again."
-            return
+    /// The session, for a report: its name and invite code.
+    private var sessionPlace: String {
+        guard let session = location.memberships.first(where: { $0.sessionId == location.sessionId }) else {
+            return "a session"
         }
-        do {
-            try await location.blockUser(userId: userId, displayName: name)
-            // The server also ends any crew link with them, so reload rather than show a stale crew.
-            await crew.refresh()
-        } catch {
-            blockError = error.localizedDescription
-        }
+        return "the session \"\(session.sessionName)\" (\(session.inviteCode))"
     }
 
     /// You first, then everyone else in the session: members from the session list plus anyone who has a
@@ -431,140 +272,19 @@ struct SessionMapScreen: View {
         return [me] + others
     }
 
-    /// Up to four people as separate dots, you first, in the pins' colours; a dashed edge means no recent
-    /// position. Tapping a dot centres the map on that runner; tap it again, or the fit-all button, to see
-    /// everyone. With more than four the dots overlap, as in the crew row, and the whole chip opens a list.
+    /// Everyone in the session, you first, as the shared dot chip: tap to follow, hold to block.
+    private var sessionPeople: [MapPerson] { sessionNames.map { MapPerson(id: $0) } }
+
     private var participantsRow: some View {
-        let me = location.runnerName
-        let names = sessionNames
-        let overlapped = names.count > Self.separateDotLimit
-        let shown = names.prefix(overlapped ? Self.overlappedFaces : Self.separateDotLimit)
-        let extra = names.count - shown.count
-        return TimelineView(.periodic(from: .now, by: 1)) { context in
-            let chip = HStack(spacing: overlapped ? -10 : 6) {
-                ForEach(Array(shown), id: \.self) { name in
-                    let pin = pins.first { $0.id == name }
-                    let age = pin?.timestamp.map { context.date.timeIntervalSince($0) }
-                    let dot = RunnerCircle(
-                        name: name,
-                        size: 34,
-                        fontSize: 11,
-                        fillColor: name == me ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: name),
-                        isDisconnected: pin == nil || (age.map { $0 > MapPinAge.disconnectedAfter } ?? false)
-                    )
-                    .overlay(
-                        Circle()
-                            .stroke(Color.black, lineWidth: 2.5)
-                            .opacity(followedName == name ? 1 : 0)
-                            .padding(-3)
-                    )
-                    if overlapped {
-                        // A chip-coloured edge keeps overlapped dots apart.
-                        dot.background(Circle().fill(Color.white)).overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-                    } else {
-                        dot
-                            .onTapGesture {
-                                guard pin != nil else { return }
-                                followedName = followedName == name ? nil : name
-                                if followedName == nil { fitAll() } else { followIfNeeded() }
-                            }
-                            .onLongPressGesture {
-                                if name != me { blockCandidate = name }
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(name == me ? "You" : name)
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHint(pin == nil ? "No recent position" : "Centres the map on them")
-                    }
-                }
-                if extra > 0 {
-                    Text("+\(extra)")
-                        .font(.system(size: 12.5, weight: .bold))
-                        .foregroundStyle(.black.opacity(0.6))
-                        .padding(.leading, overlapped ? 14 : 6)
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 46)
-            .background(Color.white.opacity(0.85), in: Capsule())
-            .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-            if overlapped {
-                Button { showParticipants = true } label: { chip }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(names.count) people in this session")
-                    .accessibilityHint("Opens the list")
-            } else {
-                chip
-            }
-        }
-    }
-
-    private static let separateDotLimit = 4
-    private static let overlappedFaces = 6
-}
-
-/// Everyone in the session, for when there are too many dots to tap one at a time. Tapping someone with a
-/// position closes the list and centres the map on them.
-private struct ParticipantsSheet: View {
-    let names: [String]
-    let me: String
-    let followedName: String?
-    /// Seconds since the person's last position, or nil if they have none.
-    let status: (String) -> TimeInterval?
-    let onSelect: (String) -> Void
-    let onBlock: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("In this session · \(names.count)")
-                .font(.title3.bold())
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(names, id: \.self) { name in
-                        let age = status(name)
-                        Button { onSelect(name) } label: {
-                            HStack(spacing: 14) {
-                                RunnerCircle(
-                                    name: name,
-                                    size: 40,
-                                    fontSize: 13,
-                                    fillColor: name == me ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: name),
-                                    isDisconnected: age == nil || (age ?? 0) > MapPinAge.disconnectedAfter
-                                )
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(name == me ? "You" : name).font(.headline)
-                                    Text(Self.statusText(age)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if followedName == name {
-                                    Image(systemName: "scope").foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(age == nil)
-                        .contextMenu {
-                            if name != me {
-                                Button(role: .destructive) { onBlock(name) } label: {
-                                    Label("Block \(name)", systemImage: "hand.raised")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private static func statusText(_ age: TimeInterval?) -> String {
-        guard let age else { return "No position yet" }
-        if age < 60 { return "Updated just now" }
-        return "Updated \(Int(age / 60)) min ago"
+        MapPeopleChip(
+            people: sessionPeople,
+            me: location.runnerName,
+            pins: pins,
+            controller: map,
+            countLabel: "\(sessionPeople.count) people in this session",
+            onHold: { blockCandidate = target(for: $0.id) },
+            onShowAll: { showParticipants = true }
+        )
     }
 }
 
@@ -584,7 +304,11 @@ struct SessionMapCover: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: Binding(
-                get: { location.activeMembership != nil && (location.isTracking || showShareConsent) && !casualMapPresented },
+                // Never over a Go run: with groups the start screen can show while out, and a group isn't a session map.
+                get: {
+                    location.activeMembership != nil && (location.isTracking || showShareConsent) && !casualMapPresented
+                        && !location.isCasualTracking
+                },
                 set: { _ in }
             )) {
                 SessionMapScreen(location: location, crew: crew)

@@ -42,7 +42,7 @@ struct LinzAttribution: View {
             Text("·")
             Link("Basemaps data attribution", destination: LinzBasemap.dataAttributionURL)
         }
-        .font(.system(size: 9.5))
+        .font(.app(size: 9.5))
         .foregroundStyle(.black.opacity(0.7))
         .tint(.black.opacity(0.7))
         .padding(.horizontal, 6)
@@ -93,19 +93,29 @@ struct LinzMapRegion: Equatable {
     }
 }
 
-/// Where the screen wants the camera. Each `move(to:)` is one request: the map animates there once, then
-/// leaves the camera alone (so the person can drag it) until the next request.
+/// Where the screen wants the camera. Each `move(to:)` or `center(on:)` is one request: the map animates
+/// there once, then leaves the camera alone (so the person can drag it) until the next request.
 struct LinzMapCamera {
     private(set) var region: LinzMapRegion?
+    /// Set by `center(on:)`: only the centre moves and the zoom stays where it is, as when following a runner.
+    private(set) var keepsZoom = false
     private(set) var revision = 0
 
     mutating func move(to region: LinzMapRegion) {
         self.region = region
+        keepsZoom = false
+        revision += 1
+    }
+
+    /// Moves the centre to `coordinate` and keeps the zoom the person chose.
+    mutating func center(on coordinate: CLLocationCoordinate2D) {
+        region = LinzMapRegion(center: coordinate, span: 0)
+        keepsZoom = true
         revision += 1
     }
 }
 
-/// A nearby session's join range: a dotted ring of `radiusMeters` around `center`.
+/// A nearby session's join range: a yellow spot of `radiusMeters` around `center`.
 struct LinzJoinRange: Equatable {
     var center: CLLocationCoordinate2D
     var radiusMeters: Double
@@ -159,9 +169,22 @@ struct LinzMapView: UIViewRepresentable {
     /// More lines drawn the same way as `route`, for a map that shows several people's routes.
     var extraRoutes: [[CLLocationCoordinate2D]] = []
     var joinRange: LinzJoinRange?
+    /// More join ranges drawn the same way: coded groups near the person (`CasualLive.groupAreas`).
+    var otherJoinRanges: [LinzJoinRange] = []
     var camera: LinzMapCamera
-    /// Called when the person pans or zooms the map themselves.
+    /// Called when the person drags the map away: after a gesture, when its centre ends up more than 10% of
+    /// the visible width from where the camera was aimed. A zoom alone, or a small nudge, doesn't count, as on
+    /// Android (RELEASE_THRESHOLD in MapScreen.kt).
     var onUserMovedCamera: () -> Void = {}
+    /// Called with a marker's id when the person taps on or near it. The markers themselves take no
+    /// touches (drags on a pin must still move the map), so the map finds the nearest one to the tap.
+    var onMarkerTap: ((String) -> Void)?
+    /// Called with the map coordinate under the finger when the person presses and holds on the map.
+    /// nil leaves press-and-hold to the map.
+    var onLongPress: ((CLLocationCoordinate2D) -> Void)?
+    /// Called with the map's centre each time the camera settles, for whatever moved it (a drag, a zoom, a
+    /// camera request). The crosshair's point when choosing a join location.
+    var onCenterChanged: ((CLLocationCoordinate2D) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -178,14 +201,32 @@ struct LinzMapView: UIViewRepresentable {
         let coordinator = context.coordinator
         mapView.onLayout = { [weak coordinator] in coordinator?.applyCameraIfNeeded() }
         coordinator.mapView = mapView
+
+        let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.delegate = coordinator
+        // A double tap zooms; it must not also count as a tap on a pin.
+        for recognizer in mapView.gestureRecognizers ?? [] {
+            if let doubleTap = recognizer as? UITapGestureRecognizer, doubleTap.numberOfTapsRequired == 2 {
+                tap.require(toFail: doubleTap)
+            }
+        }
+        mapView.addGestureRecognizer(tap)
+
+        let press = UILongPressGestureRecognizer(target: coordinator, action: #selector(Coordinator.handleLongPress(_:)))
+        press.minimumPressDuration = 0.5
+        press.delegate = coordinator
+        mapView.addGestureRecognizer(press)
         return mapView
     }
 
     func updateUIView(_ mapView: LayoutReportingMapView, context: Context) {
         let coordinator = context.coordinator
         coordinator.onUserMovedCamera = onUserMovedCamera
+        coordinator.onMarkerTap = onMarkerTap
+        coordinator.onLongPress = onLongPress
+        coordinator.onCenterChanged = onCenterChanged
         coordinator.update(markers: markers)
-        coordinator.update(routes: [route] + extraRoutes, joinRange: joinRange)
+        coordinator.update(routes: [route] + extraRoutes, joinRanges: [joinRange].compactMap { $0 } + otherJoinRanges)
         coordinator.requestedCamera = camera
         coordinator.applyCameraIfNeeded()
     }
@@ -193,28 +234,38 @@ struct LinzMapView: UIViewRepresentable {
     final class Coordinator: NSObject {
         weak var mapView: MLNMapView?
         var onUserMovedCamera: () -> Void = {}
+        var onMarkerTap: ((String) -> Void)?
+        var onLongPress: ((CLLocationCoordinate2D) -> Void)?
+        var onCenterChanged: ((CLLocationCoordinate2D) -> Void)?
         var requestedCamera = LinzMapCamera()
+        /// How far from a marker's centre a tap still counts as on it: about a pin's radius plus a margin.
+        private static let tapRadius: CGFloat = 26
 
         private var appliedRevision = 0
         private var appliedRegion: LinzMapRegion?
         /// Set by a pan or zoom, so the next request is applied even if it asks for the same region again.
         private var movedByUser = false
+        /// While a finger is moving the map, camera requests wait, so the per-second re-frame can't pull the map
+        /// out from under it. Cleared when the region settles.
+        private var gestureInProgress = false
+        /// How far the centre must end up from where it was aimed, as a share of the visible width, to count as
+        /// dragging away.
+        private static let releaseThreshold = 0.1
 
         private var entries: [String: MarkerEntry] = [:]
 
         private var style: MLNStyle?
         private var routes: [[CLLocationCoordinate2D]] = []
-        private var joinRange: LinzJoinRange?
+        private var joinRanges: [LinzJoinRange] = []
         /// What the style's sources hold now; `shapesShown` is false until the first upload.
         private var shapesShown = false
         private var shownRoutes: [[CLLocationCoordinate2D]] = []
-        private var shownJoinRange: LinzJoinRange?
+        private var shownJoinRanges: [LinzJoinRange] = []
 
         private static let routeSourceID = "route-source"
         private static let routeLayerID = "route-line"
         private static let joinRangeSourceID = "join-range-source"
         private static let joinRangeFillID = "join-range-fill"
-        private static let joinRangeLineID = "join-range-line"
         /// Room for the largest marker (a 36 pt pin plus its badge), centred on the coordinate.
         private static let markerSize = CGSize(width: 64, height: 64)
 
@@ -223,6 +274,7 @@ struct LinzMapView: UIViewRepresentable {
         func applyCameraIfNeeded() {
             guard let mapView, let region = requestedCamera.region,
                   requestedCamera.revision != appliedRevision,
+                  !gestureInProgress,
                   mapView.bounds.width > 0, mapView.bounds.height > 0
             else { return }
             appliedRevision = requestedCamera.revision
@@ -231,6 +283,10 @@ struct LinzMapView: UIViewRepresentable {
             let isFirst = appliedRegion == nil
             appliedRegion = region
             movedByUser = false
+            if requestedCamera.keepsZoom, !isFirst {
+                mapView.setCenter(region.center, animated: true)
+                return
+            }
             let camera = mapView.cameraThatFitsCoordinateBounds(region.bounds)
             if isFirst {
                 mapView.setCamera(camera, animated: false)
@@ -298,6 +354,34 @@ struct LinzMapView: UIViewRepresentable {
             if !added.isEmpty { mapView.addAnnotations(added) }
         }
 
+        /// The marker nearest the tap within `tapRadius`; a marker drawn on top (higher `zIndex`) wins over
+        /// one underneath, so a runner's pin beats a grey dot beside it.
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended, let mapView, let onMarkerTap else { return }
+            let tapPoint = recognizer.location(in: mapView)
+            var best: (id: String, zIndex: CGFloat, distance: CGFloat)?
+            for (id, entry) in entries {
+                let point = mapView.convert(entry.annotation.coordinate, toPointTo: mapView)
+                let distance = hypot(point.x - tapPoint.x, point.y - tapPoint.y)
+                guard distance <= Self.tapRadius else { continue }
+                let zIndex = entry.view.layer.zPosition
+                if let current = best,
+                   current.zIndex > zIndex || (current.zIndex == zIndex && current.distance <= distance) {
+                    continue
+                }
+                best = (id, zIndex, distance)
+            }
+            if let best { onMarkerTap(best.id) }
+        }
+
+        /// Fires once, as the hold is recognised, with the coordinate under the finger.
+        @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began, let mapView, let onLongPress else { return }
+            let point = recognizer.location(in: mapView)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onLongPress(mapView.convert(point, toCoordinateFrom: mapView))
+        }
+
         fileprivate func annotationView(for annotation: MLNAnnotation) -> MLNAnnotationView? {
             guard let id = markerIDs[ObjectIdentifier(annotation)] else { return nil }
             return entries[id]?.view
@@ -305,10 +389,10 @@ struct LinzMapView: UIViewRepresentable {
 
         // MARK: Route and join range
 
-        func update(routes: [[CLLocationCoordinate2D]], joinRange: LinzJoinRange?) {
+        func update(routes: [[CLLocationCoordinate2D]], joinRanges: [LinzJoinRange]) {
             // A line needs two points; empty ones (no route loaded) are dropped so they compare equal.
             self.routes = routes.filter { $0.count > 1 }
-            self.joinRange = joinRange
+            self.joinRanges = joinRanges
             applyShapes()
         }
 
@@ -326,14 +410,10 @@ struct LinzMapView: UIViewRepresentable {
             let rangeSource = MLNShapeSource(identifier: Self.joinRangeSourceID, shape: nil, options: nil)
             style.addSource(rangeSource)
             let rangeFill = MLNFillStyleLayer(identifier: Self.joinRangeFillID, source: rangeSource)
-            rangeFill.fillColor = NSExpression(forConstantValue: UIColor.black)
-            rangeFill.fillOpacity = NSExpression(forConstantValue: 0.04)
+            // A see-through yellow spot with no outline, matching the phone simulator (#facc15 at 30%).
+            rangeFill.fillColor = NSExpression(forConstantValue: UIColor(red: 0xFA / 255, green: 0xCC / 255, blue: 0x15 / 255, alpha: 1))
+            rangeFill.fillOpacity = NSExpression(forConstantValue: 0.3)
             style.addLayer(rangeFill)
-            let rangeLine = MLNLineStyleLayer(identifier: Self.joinRangeLineID, source: rangeSource)
-            rangeLine.lineColor = NSExpression(forConstantValue: UIColor.black)
-            rangeLine.lineWidth = NSExpression(forConstantValue: 1)
-            rangeLine.lineDashPattern = NSExpression(forConstantValue: [5, 5])
-            style.addLayer(rangeLine)
 
             self.style = style
             shapesShown = false
@@ -357,13 +437,17 @@ struct LinzMapView: UIViewRepresentable {
                 default: source?.shape = MLNShapeCollectionFeature(shapes: lines)
                 }
             }
-            if first || shownJoinRange != joinRange {
-                shownJoinRange = joinRange
+            if first || shownJoinRanges != joinRanges {
+                shownJoinRanges = joinRanges
                 let source = style.source(withIdentifier: Self.joinRangeSourceID) as? MLNShapeSource
-                if let ring = joinRange?.ring {
-                    source?.shape = MLNPolygonFeature(coordinates: ring, count: UInt(ring.count))
-                } else {
-                    source?.shape = nil
+                var spots = joinRanges.map { range in
+                    let ring = range.ring
+                    return MLNPolygonFeature(coordinates: ring, count: UInt(ring.count))
+                }
+                switch spots.count {
+                case 0: source?.shape = nil
+                case 1: source?.shape = spots.removeFirst()
+                default: source?.shape = MLNShapeCollectionFeature(shapes: spots)
                 }
             }
         }
@@ -384,7 +468,28 @@ struct LinzMapView: UIViewRepresentable {
             ]
             guard !reason.isDisjoint(with: gestures) else { return }
             movedByUser = true
-            onUserMovedCamera()
+            gestureInProgress = true
+        }
+
+        /// The map has settled. After a gesture: if it was dragged far enough from where it was aimed, the
+        /// screen lets go (stops following or fitting); otherwise the waiting request puts it back.
+        fileprivate func regionDidChange() {
+            if let mapView, let onCenterChanged {
+                let centre = mapView.centerCoordinate
+                // Reported after this update pass: the callback sets SwiftUI state.
+                DispatchQueue.main.async { onCenterChanged(centre) }
+            }
+            guard gestureInProgress, let mapView else { return }
+            gestureInProgress = false
+            if let aimed = appliedRegion?.center {
+                let visible = mapView.visibleCoordinateBounds
+                let limit = Self.releaseThreshold * abs(visible.ne.longitude - visible.sw.longitude)
+                let centre = mapView.centerCoordinate
+                if abs(centre.longitude - aimed.longitude) > limit || abs(centre.latitude - aimed.latitude) > limit {
+                    onUserMovedCamera()
+                }
+            }
+            applyCameraIfNeeded()
         }
     }
 }
@@ -404,6 +509,20 @@ extension LinzMapView.Coordinator: @preconcurrency MLNMapViewDelegate {
 
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
         regionWillChange(reason: reason)
+    }
+
+    func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+        regionDidChange()
+    }
+}
+
+extension LinzMapView.Coordinator: UIGestureRecognizerDelegate {
+    /// The pin tap runs alongside the map's own single-tap handling rather than replacing it.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 }
 

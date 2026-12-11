@@ -1,5 +1,6 @@
 package nz.skelstar.dotwatcher.ui.map
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -7,7 +8,10 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
+import nz.skelstar.dotwatcher.R
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import java.time.Duration
 import java.time.Instant
@@ -24,6 +28,21 @@ private val DISCONNECTED_AFTER: Duration = Duration.ofSeconds(60)
 /** Granularity of the own-dot send-countdown ring. One cached bitmap per step per color, so this
  *  stays small; 15 matches the 15 s post cadence (one step per second). */
 const val RING_STEPS = 15
+
+/** Red Hat Text Bold for the letters drawn on map pins (which are bitmaps, outside Compose). Loaded once at app start
+ *  by [load]; until then, or if the font can't be read, pins use the system font made bold, as before. */
+object PinTypeface {
+    @Volatile private var bold: Typeface? = null
+
+    fun load(context: Context) {
+        bold = runCatching { ResourcesCompat.getFont(context, R.font.red_hat_text_bold) }.getOrNull()
+    }
+
+    fun applyBold(paint: Paint) {
+        val typeface = bold
+        if (typeface != null) paint.typeface = typeface else paint.isFakeBoldText = true
+    }
+}
 
 enum class PinState { Live, Stale, Disconnected }
 
@@ -46,8 +65,11 @@ data class PinSpec(
     val paused: Boolean = false,
     /** In a named session rather than out casually: a small padlock on the dot. */
     val locked: Boolean = false,
+    /** In a group with the viewer but not crew: a pale, solid version of the colour, with the initials
+     *  in the full colour. Crew keep the bright fill. */
+    val faint: Boolean = false,
 ) {
-    val key: String get() = "pin|$label|$colorIndex|${state.ordinal}|$satellite|${ringStep ?: -1}|$paused|$locked"
+    val key: String get() = "pin|$label|$colorIndex|${state.ordinal}|$satellite|${ringStep ?: -1}|$paused|$locked|$faint"
 }
 
 /** The 1–2 letter tag drawn on a dot. Accounts are meant to carry 2-letter initials, but older
@@ -72,6 +94,7 @@ fun pinSpecFor(
     ringStep: Int?,
     ownPaused: Boolean = false,
     locked: Boolean = false,
+    faint: Boolean = false,
 ): PinSpec {
     val isMe = position.runnerName == currentUserName
     val age = if (isMe) null else runCatching {
@@ -91,7 +114,14 @@ fun pinSpecFor(
         ringStep = if (isMe && !ownPaused) ringStep else null,
         paused = isMe && ownPaused,
         locked = locked,
+        faint = faint && !isMe,
     )
+}
+
+/** A pale but solid version of [color] (ARGB), 70% of the way to white: group members who aren't crew. */
+fun faintColor(color: Int): Int {
+    fun lift(channel: Int) = channel + ((255 - channel) * 0.7f).toInt()
+    return (0xFF shl 24) or (lift((color shr 16) and 0xFF) shl 16) or (lift((color shr 8) and 0xFF) shl 8) or lift(color and 0xFF)
 }
 
 private const val SATELLITE_PATH = "M4 4l5 5M15 15l5 5M9 9l6 6M13 5a6 6 0 0 1 6 6M13 1a10 10 0 0 1 10 10M3 21l4-4"
@@ -112,7 +142,8 @@ fun pinBitmap(spec: PinSpec, density: Float): Bitmap {
     val textColor: Int
     when (spec.state) {
         PinState.Live -> {
-            canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            val fill = if (spec.faint && !spec.paused) faintColor(color) else color
+            canvas.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = fill })
             val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = dp(3f)
@@ -131,7 +162,7 @@ fun pinBitmap(spec: PinSpec, density: Float): Bitmap {
                 val oval = RectF(cx - r, cy - r, cx + r, cy + r)
                 canvas.drawArc(oval, -90f, 360f * step.coerceIn(0, RING_STEPS) / RING_STEPS, false, border)
             }
-            textColor = 0xFFFFFFFF.toInt()
+            textColor = if (spec.faint && !spec.paused) color else 0xFFFFFFFF.toInt()
         }
         PinState.Stale -> {
             val fade = 140
@@ -164,7 +195,7 @@ fun pinBitmap(spec: PinSpec, density: Float): Bitmap {
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = textColor
         textSize = dp(12.5f)
-        isFakeBoldText = true
+        PinTypeface.applyBold(this)
         textAlign = Paint.Align.CENTER
     }
     canvas.drawText(spec.label, cx, cy - (text.descent() + text.ascent()) / 2, text)
@@ -224,7 +255,7 @@ fun pinBitmap(spec: PinSpec, density: Float): Bitmap {
         val bang = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = 0xFFFFFFFF.toInt()
             textSize = dp(11f)
-            isFakeBoldText = true
+            PinTypeface.applyBold(this)
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("!", bx, by - (bang.descent() + bang.ascent()) / 2, bang)
@@ -272,7 +303,7 @@ fun nearbyBitmap(locked: Boolean, density: Float): Bitmap {
     val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
         textSize = dp(12.5f * 0.8f)
-        isFakeBoldText = true
+        PinTypeface.applyBold(this)
         textAlign = Paint.Align.CENTER
     }
     canvas.drawText("?", cx, cy - (text.descent() + text.ascent()) / 2, text)

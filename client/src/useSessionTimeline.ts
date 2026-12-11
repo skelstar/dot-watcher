@@ -16,6 +16,7 @@ import {
   mergeIntoByRunner,
   mergeRange,
   nextPositionAfterMs,
+  previousPositionBeforeMs,
   parseNdjson,
   positionsAtCutoff,
   type RunnerCountdown,
@@ -77,6 +78,8 @@ export interface SessionTimelineState {
   canSkip: boolean
   skipping: boolean
   skipToNextPosition: () => void
+  /** Steps the playhead back to the position before the current one (or the last one, when following). */
+  skipToPreviousPosition: () => void
   dragTo: (ms: number) => void
   dragEnd: () => void
   goLive: () => void
@@ -85,11 +88,38 @@ export interface SessionTimelineState {
   setSpeed: (speed: number) => void
 }
 
-export function useSessionTimeline(
+/**
+ * Where a timeline's positions come from. A session's map uses its invite code (inviteTimelineSource):
+ * live only for watchers, with the recording for a signed-in admin. The admin page replays a Go run
+ * through the admin endpoints instead.
+ */
+export interface TimelineSource {
+  /** `${recordingBase}/recording` (NDJSON, windowed by since/until) and `/recording/meta` must exist.
+   *  Null for a live-only source: nothing is fetched from the past and there is no replay. */
+  recordingBase: string | null
+  /** Polled for the latest positions while following live. Null for a replay-only source, which is
+   *  then never treated as live: it rests at the start and the scrubber ends at the last position. */
+  liveUrl: string | null
+  headers: Record<string, string>
+}
+
+/** `adminToken`: a checked admin token, which adds replay. Null for a watcher, who sees the session live only. */
+export function inviteTimelineSource(
   serverUrl: string,
   inviteCode: string | null,
-): SessionTimelineState {
-  const active = Boolean(inviteCode)
+  adminToken: string | null,
+): TimelineSource | null {
+  if (!inviteCode) return null
+  const base = `${serverUrl}/session-invites/${inviteCode}`
+  return {
+    recordingBase: adminToken ? base : null,
+    liveUrl: `${base}/locations`,
+    headers: adminToken ? apiHeaders(adminToken, 'web-admin') : apiHeaders(),
+  }
+}
+
+export function useSessionTimeline(source: TimelineSource | null): SessionTimelineState {
+  const active = Boolean(source)
   const pageVisible = usePageVisible()
 
   const [byRunner, setByRunner] = useState<Map<string, RunnerPosition[]>>(new Map())
@@ -140,8 +170,9 @@ export function useSessionTimeline(
     }
   }
 
-  const recordingBase = inviteCode ? `${serverUrl}/session-invites/${inviteCode}` : null
-  const headers = apiHeaders()
+  const recordingBase = source?.recordingBase ?? null
+  const liveUrl = source?.liveUrl ?? null
+  const headers = source?.headers ?? {}
 
   // Reset all cached state when switching sessions/invites.
   useEffect(() => {
@@ -153,7 +184,7 @@ export function useSessionTimeline(
     setPlaying(false)
     setError(null)
     setInvalidInvite(false)
-  }, [recordingBase])
+  }, [recordingBase, liveUrl])
 
   // Fetch scrubbable-range metadata once per session/invite so the scrubber can render a real
   // left bound before any position data has been fetched.
@@ -199,14 +230,14 @@ export function useSessionTimeline(
   // aligned to :00/:15/:30/:45 instead of drifting to whatever arbitrary phase this effect
   // happened to first run at.
   useEffect(() => {
-    if (!active || scrubTimeMs !== null || !pageVisible) return
+    if (!active || !liveUrl || scrubTimeMs !== null || !pageVisible) return
     let cancelled = false
     let stopped = false
     let timerId: ReturnType<typeof setTimeout> | undefined
 
     async function fetchAndUpdate() {
       try {
-        const res = await fetch(`${serverUrl}/session-invites/${inviteCode}/locations`, { headers })
+        const res = await fetch(liveUrl!, { headers })
         if (cancelled) return
         if (!res.ok) {
           setError(livePollingError(res.status))
@@ -240,7 +271,7 @@ export function useSessionTimeline(
       cancelled = true
       clearTimeout(timerId)
     }
-  }, [active, scrubTimeMs, pageVisible, serverUrl, inviteCode]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, liveUrl, scrubTimeMs, pageVisible]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function fetchWindow(sinceMs: number, untilMs: number) {
     if (!recordingBase) return
@@ -380,6 +411,44 @@ export function useSessionTimeline(
     }
   }
 
+  // The mirror of skipToNextPosition: steps back to the latest position anyone reported before the
+  // playhead, searching backward in SKIP_LOOKAHEAD_MS steps down to the run start. The search starts
+  // no later than just past the last known position (so following, or a playhead parked after the
+  // run ended, steps straight onto the last position instead of sweeping empty windows back from
+  // now). A cached candidate is only trusted once everything between it and the playhead is loaded,
+  // so a closer position in an unfetched gap can't be stepped over.
+  async function skipToPreviousPosition() {
+    const floor = effectiveRunStartMs
+    if (floor === null || lastActivityMs === null || skippingRef.current) return
+    const from = Math.min(scrubTimeMs ?? Infinity, lastActivityMs + 1)
+    if (from <= floor) return
+    skippingRef.current = true
+    setSkipping(true)
+    try {
+      const fetched: RunnerPosition[] = []
+      let searchedFrom = from
+      for (;;) {
+        const previous = previousPositionBeforeMs(mergeIntoByRunner(byRunnerRef.current, fetched), from)
+        if (previous !== null && (previous >= searchedFrom || isRangeCovered(fetchedRangesRef.current, previous, from))) {
+          ensureCovered(previous)
+          setScrubTimeMs(previous)
+          return
+        }
+        if (searchedFrom <= floor) return
+        const windowEnd = searchedFrom
+        searchedFrom = Math.max(searchedFrom - SKIP_LOOKAHEAD_MS, floor)
+        if (!isRangeCovered(fetchedRangesRef.current, searchedFrom, windowEnd - 1)) {
+          fetched.push(...await fetchForwardWindow(searchedFrom, windowEnd - 1))
+        }
+      }
+    } catch (err) {
+      console.error('[useSessionTimeline] skip back failed', err)
+    } finally {
+      skippingRef.current = false
+      setSkipping(false)
+    }
+  }
+
   // Virtual clock driving playback once scrubbed. Rejoins live when it catches up to "now".
   // Also pauses (without touching `playing`/`scrubTimeMs`) while the page is hidden, so a
   // backgrounded replay doesn't keep ticking and issuing window fetches unseen — it resumes
@@ -416,17 +485,21 @@ export function useSessionTimeline(
 
   const polledLatestMs = useMemo(() => latestActivityMs(byRunner), [byRunner])
   const lastActivityMs = useMemo(() => maxOrNull(polledLatestMs, metaLatestMs), [polledLatestMs, metaLatestMs])
-  const isLive = useMemo(() => isSessionLive(lastActivityMs, nowMs, LIVE_STALE_MS), [lastActivityMs, nowMs])
+  const isLive = useMemo(
+    () => liveUrl !== null && isSessionLive(lastActivityMs, nowMs, LIVE_STALE_MS),
+    [liveUrl, lastActivityMs, nowMs],
+  )
 
   // A finished session's resting view defaults to its start rather than "now" (scrubTimeMs stays
   // null until this fires) — otherwise the scrubber reads as sitting at the end, since "now" for
   // a recording from weeks ago is well past every real position. A still-live session skips this
   // and stays in follow mode instead, tracking the actual live position as it arrives.
   useEffect(() => {
-    if (!active || scrubTimeMs !== null || isLive || effectiveRunStartMs === null) return
+    // A live-only view has no past to rest on, so it always follows.
+    if (!active || !recordingBase || scrubTimeMs !== null || isLive || effectiveRunStartMs === null) return
     ensureCovered(effectiveRunStartMs)
     setScrubTimeMs(effectiveRunStartMs)
-  }, [active, scrubTimeMs, isLive, effectiveRunStartMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, recordingBase, scrubTimeMs, isLive, effectiveRunStartMs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flags runners whose device can't currently determine a heading — CoreLocation reports
   // heading as null when its course confidence is too low, which tends to coincide with the
@@ -502,6 +575,7 @@ export function useSessionTimeline(
     canSkip: scrubTimeMs !== null && lastActivityMs !== null && scrubTimeMs < lastActivityMs,
     skipping,
     skipToNextPosition: () => void skipToNextPosition(),
+    skipToPreviousPosition: () => void skipToPreviousPosition(),
     dragTo,
     dragEnd,
     goLive,

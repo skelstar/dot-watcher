@@ -17,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import nz.skelstar.dotwatcher.crew.CrewLink
+import nz.skelstar.dotwatcher.location.CrewOutAlerts
+import nz.skelstar.dotwatcher.location.ServerAlerts
 
 /**
  * Android's location background-tracking permissions come in a strict sequence a single request
@@ -75,7 +77,11 @@ class MainActivity : ComponentActivity() {
 
         // On a rotation or other recreation the original intent is still attached, and replaying
         // it would pop the same "Add X to your crew?" confirmation again.
-        if (savedInstanceState == null) handleCrewLink(intent)
+        if (savedInstanceState == null) {
+            handleCrewLink(intent)
+            handleCrewOutAlertTap(intent)
+            handleServerAlertTap(intent)
+        }
 
         setContent {
             DotWatcherApp(hasBackgroundLocationPermission = hasBackgroundLocationPermission)
@@ -88,6 +94,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleCrewLink(intent)
+        handleCrewOutAlertTap(intent)
+        handleServerAlertTap(intent)
+    }
+
+    /** A tap on a server notification (see [ServerAlerts]): the Go map, a group's sheet, or a group's join sheet. */
+    private fun handleServerAlertTap(intent: Intent?) {
+        val id = intent?.getStringExtra(ServerAlerts.EXTRA_ALERT_ID) ?: return
+        val tap = intent.getStringExtra(ServerAlerts.EXTRA_TAP)
+        intent.removeExtra(ServerAlerts.EXTRA_ALERT_ID)
+        intent.removeExtra(ServerAlerts.EXTRA_TAP)
+        appViewModel.onServerAlertTap(tap, id)
+    }
+
+    /** A tap on a crew-out alert ("DW: Mia has joined"): the Go map, if the Go run is still going. */
+    private fun handleCrewOutAlertTap(intent: Intent?) {
+        if (intent?.getBooleanExtra(CrewOutAlerts.EXTRA_OPEN_GO_MAP, false) != true) return
+        intent.removeExtra(CrewOutAlerts.EXTRA_OPEN_GO_MAP)
+        appViewModel.openGoMapIfTracking()
     }
 
     /** An Android App Link: https://<web host>/crew/{CODE}, from a tap in a message or from the

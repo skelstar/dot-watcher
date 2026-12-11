@@ -1,10 +1,8 @@
 import SwiftUI
-import UIKit
-import UserNotifications
 
-private let privacyURL = URL(string: "https://dot-watcher.skelstar.io/privacy")!
-private let termsURL = URL(string: "https://dot-watcher.skelstar.io/terms")!
-
+/// Signed in: the Account sheet (who the person is: initials, crew name, blocked users, sign out,
+/// delete account), opened from the person icon on the start screen. Signed out: the sign-in /
+/// create-account screen. App preferences live in `SettingsSheet`.
 struct AuthSheet: View {
     @Bindable var location: LocationManager
     var crew: CrewStore
@@ -18,15 +16,12 @@ struct AuthSheet: View {
     @State private var error: String?
     @State private var isBusy = false
     @State private var showDeleteConfirmation = false
-    @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
 
     private var isValidEmail: Bool {
         username.trimmingCharacters(in: .whitespaces)
             .range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil
     }
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
 
     enum AuthMode: Hashable {
         case signIn
@@ -42,9 +37,14 @@ struct AuthSheet: View {
                         LabeledContent("Initials") {
                             CodeBoxField(text: $location.runnerName, length: 2, lettersOnly: true)
                         }
+                    }
+                    crewSection
+                    Section("Privacy") {
                         NavigationLink("Blocked Users") {
                             BlockedUsersView(location: location)
                         }
+                    }
+                    Section {
                         Button("Sign out", role: .destructive) {
                             Task { await location.signOut() }
                         }
@@ -53,25 +53,6 @@ struct AuthSheet: View {
                         }
                         .disabled(isBusy)
                     }
-                    crewSection
-                    Section("Appearance") {
-                        Picker("Appearance", selection: $location.appearanceMode) {
-                            ForEach(AppearanceMode.allCases) { mode in
-                                Text(mode.label).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
-                    notificationsSection
-                    #if DEBUG
-                    Section {
-                        Toggle("Force satellite mode", isOn: $location.debugForceUltraConstrained)
-                    } footer: {
-                        Text("Simulates being on a carrier satellite (Direct-to-Cell) connection — shows the on-satellite map badge, pauses GET polling, and slows the post interval to 90s. Also reachable in Release/TestFlight builds via a hidden 10-tap gesture on the build/SHA label.")
-                    }
-                    #endif
-                    legalSection
                 } else {
                     Section {
                         Picker("Mode", selection: $mode) {
@@ -83,7 +64,7 @@ struct AuthSheet: View {
                         if mode == .register {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Your initials")
-                                    .font(.caption)
+                                    .font(.app(.caption))
                                     .foregroundStyle(.secondary)
                                 CodeBoxField(text: $displayName, length: 2, lettersOnly: true)
                             }
@@ -97,12 +78,12 @@ struct AuthSheet: View {
                         if mode == .register {
                             if !username.isEmpty && !isValidEmail {
                                 Text("Enter a valid email address")
-                                    .font(.caption)
+                                    .font(.app(.caption))
                                     .foregroundStyle(.orange)
                             }
                         } else if !username.isEmpty && username.count < 3 {
                             Text("Username must be at least 3 characters")
-                                .font(.caption)
+                                .font(.app(.caption))
                                 .foregroundStyle(.orange)
                         }
                         SecureField("Password", text: $password)
@@ -115,7 +96,12 @@ struct AuthSheet: View {
                         }
                         .disabled(isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.count < 8 || (mode == .register && (displayName.count != 2 || !isValidEmail)))
                     }
-                    legalSection
+                    Section {
+                        Link("Privacy Policy", destination: LegalLinks.privacy)
+                        Link("Terms of Use", destination: LegalLinks.terms)
+                    } footer: {
+                        Text(LegalLinks.disclaimer)
+                    }
                 }
 
                 if let error {
@@ -125,18 +111,13 @@ struct AuthSheet: View {
                     }
                 }
             }
-            .navigationTitle(location.isAuthenticated ? "Settings" : "Account")
+            .navigationTitle("Account")
             .toolbar {
                 if location.isAuthenticated {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
                 }
-            }
-            .task { notificationStatus = await SatelliteAlerts.shared.authorizationStatus() }
-            .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
-                Task { notificationStatus = await SatelliteAlerts.shared.authorizationStatus() }
             }
             .alert("Delete account?", isPresented: $showDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
@@ -180,34 +161,6 @@ struct AuthSheet: View {
             }
             .onAppear { nicknameDraft = crew.nickname ?? "" }
             .onChange(of: crew.nickname) { _, new in nicknameDraft = new ?? "" }
-        }
-    }
-
-    private var notificationsSection: some View {
-        Section {
-            Toggle("Satellite alerts", isOn: $location.satelliteAlertsEnabled)
-            Toggle("Play sound", isOn: $location.satelliteAlertSound)
-                .disabled(!location.satelliteAlertsEnabled)
-            if notificationStatus == .denied {
-                Button("Allow notifications in Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-            }
-        } header: {
-            Text("Notifications")
-        } footer: {
-            Text(notificationStatus == .denied
-                 ? "Notifications are turned off for DotWatcher in iOS Settings, so satellite alerts can't be shown."
-                 : "Alerts you when your phone switches to satellite while you're tracking.")
-        }
-    }
-
-    private var legalSection: some View {
-        Section {
-            Link("Privacy Policy", destination: privacyURL)
-            Link("Terms of Use", destination: termsURL)
-        } footer: {
-            Text("Location data can be delayed, inaccurate, or unavailable.")
         }
     }
 

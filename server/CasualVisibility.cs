@@ -10,11 +10,25 @@ namespace DotWatcher.Server;
 /// says, unless they turned <see cref="CasualLiveEntry.VisibleToCrew"/> off. Then they don't appear
 /// to their crew at all, not even as an anonymous dot (which crew could easily tell apart). Like the
 /// non-crew toggle it is reciprocal: a viewer with it off doesn't see their crew either.</item>
+/// <item>Group members (people the viewer shares an active group with, see .ai/plans/go-and-groups.md)
+/// are named at any distance too, but "My crew" doesn't apply to them: joining a group is the consent,
+/// and leaving it is the way out. Someone who is both crew and in the group keeps their crew label
+/// unless the crew rule hides them, and then appears under their group label. Positions shown only
+/// because of a group carry <see cref="RunnerPosition.InGroup"/>, so phones can draw them fainter.</item>
+/// <item>A group's rule (see .ai/plans/group-rules.md and <see cref="GroupVisibility"/>) changes how its
+/// members appear to each other: by name (Everyone), as a nameless dot at any distance (No names), or not
+/// at all (Organiser only). The organiser sees every member by name, and under No names members still see
+/// the organiser by name. Crew are named before the group's rule is looked at, except under Organiser
+/// only. Sharing several groups, the most open one wins, except that Organiser only always does.</item>
+/// <item>Someone in an active Organiser only group, other than its organiser, is hidden from everyone but
+/// that organiser: their crew, other groups and strangers' nearby dots included.</item>
 /// <item>Anyone else is an anonymous dot, only if both they and the viewer have the toggle on, they are
 /// within <see cref="NearbyRadiusMeters"/> of the viewer, and they are not within
 /// <see cref="StartFuzzMeters"/> of where their own run began (unless they turned
 /// <see cref="CasualLiveEntry.HideStartArea"/> off).</item>
 /// <item>Blocked people never appear.</item>
+/// <item>Named dots other than the viewer's own carry <see cref="RunnerPosition.UserId"/>, so the viewer can block
+/// or report them from the Go map.</item>
 /// </list>
 /// </summary>
 public static class CasualVisibility
@@ -55,19 +69,31 @@ public static class CasualVisibility
         IReadOnlyCollection<CasualLiveEntry> live,
         DateTimeOffset now,
         bool viewerVisibleToCrew = true,
-        IReadOnlyDictionary<string, DateTimeOffset>? routeTimes = null)
+        IReadOnlyDictionary<string, DateTimeOffset>? routeTimes = null,
+        IReadOnlyDictionary<string, GroupTie>? groupTies = null,
+        IReadOnlyDictionary<string, IReadOnlySet<string>>? organiserOnly = null,
+        IReadOnlyDictionary<string, List<StoredCasualPin>>? pinsByRun = null)
     {
         var participants = new List<string>();
         var positions = new List<RunnerPosition[]>();
         var nearby = new List<NearbyDot>();
         var routes = new List<CasualRouteRef>();
+        var pins = new List<MapMessagePin>();
 
-        // Routes are offered only for people who appear by name (the viewer and visible crew), never for
-        // anonymous nearby dots.
+        // Routes and message pins are offered only for people who appear by name (the viewer and visible
+        // crew), never for anonymous nearby dots. Only the viewer can delete pins, and only their own.
         void AddRoute(CasualLiveEntry entry, string label)
         {
-            if (entry.RunId is { } runId && routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
+            if (entry.RunId is not { } runId)
+                return;
+            if (routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
                 routes.Add(new CasualRouteRef(label, runId, uploadedAt));
+            if (pinsByRun is not null && pinsByRun.TryGetValue(runId, out var runPins))
+            {
+                var isMine = entry.UserId == viewerId;
+                pins.AddRange(runPins.Select(p => new MapMessagePin(
+                    p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine)));
+            }
         }
 
         foreach (var entry in live)
@@ -86,15 +112,48 @@ public static class CasualVisibility
             if (blockedUserIds.Contains(entry.UserId))
                 continue;
 
-            if (crewLabels.TryGetValue(entry.UserId, out var label))
+            // In an Organiser only group: nobody but its organiser sees them, crew and strangers included.
+            if (organiserOnly is not null && organiserOnly.TryGetValue(entry.UserId, out var organisers)
+                && !organisers.Contains(viewerId))
+                continue;
+
+            GroupTie? tie = null;
+            if (groupTies is not null && groupTies.TryGetValue(entry.UserId, out var found))
+                tie = found;
+
+            // The viewer is a member of an Organiser only group they're both in: they see nobody in it, crew included.
+            if (tie?.Look == GroupLook.Hidden)
+                continue;
+
+            var isCrew = crewLabels.TryGetValue(entry.UserId, out var label);
+            if (isCrew && entry.VisibleToCrew && viewerVisibleToCrew)
             {
-                if (!entry.VisibleToCrew || !viewerVisibleToCrew)
-                    continue;
-                participants.Add(label);
-                positions.Add([ToCasualPosition(entry, label, isSelf: false)]);
-                AddRoute(entry, label);
+                participants.Add(label!);
+                positions.Add([ToCasualPosition(entry, label!, isSelf: false)]);
+                AddRoute(entry, label!);
                 continue;
             }
+
+            if (tie?.Look == GroupLook.Named)
+            {
+                participants.Add(tie.Label);
+                positions.Add([ToCasualPosition(entry, tie.Label, isSelf: false, inGroup: true)]);
+                AddRoute(entry, tie.Label);
+                continue;
+            }
+
+            // No names: a dot without a name or id, at any distance, and no route. An older phone draws it as an
+            // ordinary nearby dot, which shows no more than the rule allows.
+            if (tie?.Look == GroupLook.NoName)
+            {
+                var dot = entry.Position;
+                nearby.Add(new NearbyDot(dot.Latitude, dot.Longitude, dot.Heading, entry.InSession, InGroup: true));
+                continue;
+            }
+
+            // Crew hidden by the crew switch don't show as an anonymous dot either (crew could tell them apart).
+            if (isCrew)
+                continue;
 
             if (!viewerVisibleToNonCrew || !entry.VisibleToNonCrew || viewerPosition is not { } here)
                 continue;
@@ -107,22 +166,72 @@ public static class CasualVisibility
                 && GeoMath.DistanceMeters(startLat, startLon, p.Latitude, p.Longitude) < StartFuzzMeters)
                 continue;
 
-            nearby.Add(new NearbyDot(p.Latitude, p.Longitude, p.Heading, entry.InSession, entry.IsBot));
+            nearby.Add(new NearbyDot(p.Latitude, p.Longitude, p.Heading, entry.InSession, IsBot: entry.IsBot));
         }
 
-        return new CasualLiveResponse(participants, positions, nearby, routes);
+        return new CasualLiveResponse(participants, positions, nearby, routes, pins);
+    }
+
+    /// <summary>
+    /// How the other person looks to the viewer because of one group they're both in, under its rule.
+    /// The organiser sees everyone by name; under No names members see the organiser by name too.
+    /// </summary>
+    public static GroupLook LookInGroup(string rule, bool viewerIsOrganiser, bool otherIsOrganiser) => rule switch
+    {
+        GroupVisibility.Everyone => GroupLook.Named,
+        GroupVisibility.NoNames => viewerIsOrganiser || otherIsOrganiser ? GroupLook.Named : GroupLook.NoName,
+        _ => viewerIsOrganiser ? GroupLook.Named : GroupLook.Hidden,
+    };
+
+    /// <summary>
+    /// The one tie that counts when two people share several active groups, given newest group first: hidden if
+    /// any of them hides (Organiser only wins), else named by the newest group that names them, else a nameless dot.
+    /// Null when there are no shared groups.
+    /// </summary>
+    public static GroupTie? CombineTies(IEnumerable<GroupTie> newestFirst)
+    {
+        GroupTie? named = null, noName = null;
+        foreach (var tie in newestFirst)
+        {
+            switch (tie.Look)
+            {
+                case GroupLook.Hidden:
+                    return tie;
+                case GroupLook.Named:
+                    named ??= tie;
+                    break;
+                default:
+                    noName ??= tie;
+                    break;
+            }
+        }
+
+        return named ?? noName;
     }
 
     /// <summary>The stored position, labelled for this viewer. RunnerName at rest is the account's initials.</summary>
-    private static RunnerPosition ToCasualPosition(CasualLiveEntry entry, string name, bool isSelf) =>
+    private static RunnerPosition ToCasualPosition(CasualLiveEntry entry, string name, bool isSelf, bool inGroup = false) =>
         entry.Position with
         {
             RunnerName = name,
             InSession = entry.InSession,
             IsSelf = isSelf,
             DisplayName = entry.Position.RunnerName,
+            InGroup = inGroup,
+            UserId = isSelf ? null : entry.UserId,
         };
 }
+
+/// <summary>How someone appears to a viewer because of a group they share. See <see cref="CasualVisibility.LookInGroup"/>.</summary>
+public enum GroupLook
+{
+    Named,
+    NoName,
+    Hidden,
+}
+
+/// <summary>A shared group's effect on one person, for one viewer: the name they use in that group, and how they look.</summary>
+public record GroupTie(string Label, GroupLook Look);
 
 public static class GeoMath
 {

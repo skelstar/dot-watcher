@@ -2,7 +2,10 @@ namespace DotWatcher.Server;
 
 /// <summary>
 /// Keeps the never-ending casual session from growing without bound: closes abandoned runs and
-/// deletes positions and finished runs older than <c>Casual:RetentionDays</c> (default 7). Staging
+/// deletes positions and finished runs older than <c>Casual:RetentionDays</c> (default 7). Also deletes
+/// activity events after <c>Activity:RetentionDays</c> (30), finished sessions' positions and routes after
+/// <c>Sessions:RetentionDays</c> (7, imported recordings are kept) and finished groups after
+/// <c>Groups:RetentionDays</c> (7, counted from when the group was over). Staging
 /// and Production both run it against the shared database; it is idempotent, so that is harmless.
 /// </summary>
 public sealed class CasualMaintenanceService(
@@ -50,6 +53,60 @@ public sealed class CasualMaintenanceService(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Casual maintenance failed");
+        }
+
+        // Activity events (the admin Activity tab) are kept on their own schedule, not the runs'.
+        try
+        {
+            var activityRetention = TimeSpan.FromDays(configuration.GetValue<double>("Activity:RetentionDays", 30));
+            var deleted = store.PurgeActivityEvents(timeProvider.GetUtcNow() - activityRetention);
+            if (deleted > 0)
+                logger.LogInformation("Activity maintenance deleted {DeletedActivityEvents} events", deleted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Activity maintenance failed");
+        }
+
+        // Before the groups below, which are only deleted once they hold no positions or route.
+        try
+        {
+            var sessionRetention = TimeSpan.FromDays(configuration.GetValue<double>("Sessions:RetentionDays", 7));
+            var (deletedPositions, deletedRoutes) = store.PurgeSessionData(timeProvider.GetUtcNow(), sessionRetention);
+            if (deletedPositions + deletedRoutes > 0)
+                logger.LogInformation(
+                    "Session maintenance deleted {DeletedPositions} positions and {DeletedRoutes} routes",
+                    deletedPositions, deletedRoutes);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Session maintenance failed");
+        }
+
+        // Server notifications go after Notifications:RetentionDays (7). They're only news for minutes, or until a group ends.
+        try
+        {
+            var notificationRetention = TimeSpan.FromDays(configuration.GetValue<double>("Notifications:RetentionDays", 7));
+            var deleted = store.PurgeNotifications(timeProvider.GetUtcNow() - notificationRetention);
+            if (deleted > 0)
+                logger.LogInformation("Notification maintenance deleted {DeletedNotifications} notifications", deleted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Notification maintenance failed");
+        }
+
+        // Groups that are over (ended or past their end time) go after Groups:RetentionDays, as Go runs do.
+        try
+        {
+            var groupRetention = TimeSpan.FromDays(configuration.GetValue<double>("Groups:RetentionDays", 7));
+            var deleted = store.PurgeFinishedGroups(timeProvider.GetUtcNow(), groupRetention);
+            if (deleted > 0)
+                logger.LogInformation("Group maintenance deleted {DeletedGroups} finished groups", deleted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Group maintenance failed");
         }
     }
 }

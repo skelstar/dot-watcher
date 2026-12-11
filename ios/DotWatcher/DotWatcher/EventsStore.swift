@@ -15,6 +15,15 @@ struct NearbyEvent: Decodable, Identifiable, Equatable {
     let subtitle: String
     /// Set when this is a session the person can join from where they are; nil for the placeholder.
     let sessionId: String?
+    /// The organiser's display name, drawn as a small dot after "Organised by". Nil from servers that don't send
+    /// it, and on the placeholder; the sign then shows `subtitle` as text.
+    let organiser: String?
+    /// Groups: true when joining needs the organiser's entry code. Only sent to accounts with "groups".
+    var needsCode: Bool? = nil
+    /// Groups: ISO-8601 UTC time the group ends. Only sent to accounts with "groups".
+    var endsAt: String? = nil
+    /// The group's rule for who sees whom; nil from older servers. Read it as `rule` (see `GroupRule`).
+    var visibility: String? = nil
 }
 
 /// Shares `LocationManager`'s network stack (headers, token, the 426 version gate), like `CasualStore`.
@@ -104,3 +113,13 @@ struct EventsHost: ViewModifier {
             }
     }
 }
+
+#if DEBUG
+extension EventsStore {
+    /// Demo mode (`DemoMode`): these runs nearby; `available` as if the server has events for the account.
+    func applyDemo(_ events: [NearbyEvent], available: Bool) {
+        self.events = events
+        isAvailable = available
+    }
+}
+#endif

@@ -12,6 +12,8 @@ import kotlinx.serialization.json.JsonObject
 import nz.skelstar.dotwatcher.BuildConfig
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
 import retrofit2.Retrofit
@@ -57,6 +59,10 @@ data class AuthenticatedUser(
     // Server-driven settings, e.g. config.palette (see data/RemotePalette.kt). Kept as raw JSON so an
     // unexpected shape in here can never fail a sign-in; null from a server that does not send it.
     val config: JsonObject? = null,
+    // What the account can use (e.g. "groups"); null from a server that does not send it.
+    val features: List<String>? = null,
+    /** Server notifications waiting (GET /me only); null when none. See [nz.skelstar.dotwatcher.location.ServerAlerts]. */
+    val alerts: Int? = null,
 )
 
 @Serializable
@@ -78,7 +84,37 @@ data class CreateSessionRequest(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val accuracy: Double? = null,
+    /** Groups: the code people need to join (4-8 letters or digits). Nearby sessions only. */
+    val entryCode: String? = null,
+    /** "Get a notification when someone joins (in app)": the organiser gets a notification for each join. Absent means off. */
+    val alertOnJoin: Boolean? = null,
 )
+
+/** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
+@Serializable
+data class AlertOnJoinBody(val enabled: Boolean)
+
+/** A notification the server decided this person should get (see .ai/plans/server-notifications.md). */
+@Serializable
+data class ServerAlert(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val body: String,
+    /** What a tap opens: "go_map", "group:{sessionId}", "join:{sessionId}", or null for just the app. */
+    val tap: String? = null,
+)
+
+@Serializable
+data class TakeAlertsResponse(val alerts: List<ServerAlert> = emptyList())
+
+/** "shown" or "tapped". */
+@Serializable
+data class AlertSeenRequest(val seen: String)
+
+/** A group's entry code, as the organiser sees it; null when it has none. Also the body to change it. */
+@Serializable
+data class EntryCodeBody(val entryCode: String? = null)
 
 @Serializable
 data class JoinSessionRequest(
@@ -96,6 +132,14 @@ data class SessionMembership(
     val ownerDisplayName: String? = null,
     /** ISO-8601 UTC time the session was created; null from older servers. */
     val createdAt: String? = null,
+    /** ISO-8601 UTC time the session (a group) ends; null from older servers. */
+    val endsAt: String? = null,
+    /** Whether this account organised the session; false from older servers. */
+    val isOwner: Boolean = false,
+    /** The organiser's view of whether people nearby can find it; null for everyone else and older servers. */
+    val nearby: Boolean? = null,
+    /** The organiser's nearby radius in metres while it's shown nearby; null for everyone else and older servers. */
+    val nearbyRadiusMeters: Int? = null,
 )
 
 /** Someone who has joined a session, whether or not they are sending positions. Blocking needs the id. */
@@ -136,6 +180,34 @@ data class CrewCodePreview(
     val alreadyCrew: Boolean = false,
 )
 
+// "Find new crew" (server: CrewController /me/crew/finding). Adding crew in person: both people turn it on,
+// see each other within 50 m by name only, and become crew once both have accepted. Two minutes at most.
+
+/** A position for "Find new crew"; accuracy in metres, 100 or better. */
+@Serializable
+data class CrewFindingRequest(val latitude: Double, val longitude: Double, val accuracy: Double? = null)
+
+/** Someone nearby who also has it on. [id] is a token for their current window, not an account id. */
+@Serializable
+data class CrewNearbyPerson(
+    val id: String,
+    val nickname: String? = null,
+    val displayName: String,
+    /** This person tapped them and accepted. */
+    val youAccepted: Boolean = false,
+    /** They tapped this person and accepted; accepting back makes the two crew. */
+    val acceptedYou: Boolean = false,
+)
+
+@Serializable
+data class CrewFindingState(
+    /** ISO-8601 UTC time the window closes by itself. */
+    val expiresAt: String,
+    val people: List<CrewNearbyPerson> = emptyList(),
+    /** People who became crew during this window. */
+    val added: List<CrewMember> = emptyList(),
+)
+
 @Serializable
 data class ProfileResponse(val nickname: String? = null)
 
@@ -170,7 +242,9 @@ data class UpdateCasualSettingsRequest(
 // --- Events near you (server: Controllers/EventsController.cs) --------------------------
 
 /** A public event shown on the start screen. [eyebrow] is the small line above the title. [sessionId] is set
- *  when this is a session the person can join from where they are; null for the placeholder. */
+ *  when this is a session the person can join from where they are; null for the placeholder. [organiser] is the
+ *  organiser's display name, drawn as a small dot after "Organised by"; null from servers that don't send it, and
+ *  on the placeholder, when the sign shows [subtitle] as text. */
 @Serializable
 data class NearbyEvent(
     val id: String,
@@ -178,6 +252,11 @@ data class NearbyEvent(
     val title: String,
     val subtitle: String,
     val sessionId: String? = null,
+    val organiser: String? = null,
+    /** True when joining needs the organiser's entry code. Only sent to accounts with "groups". */
+    val needsCode: Boolean? = null,
+    /** ISO-8601 UTC time the group ends. Only sent to accounts with "groups". */
+    val endsAt: String? = null,
 )
 
 // --- Nearby join (server: Controllers/SessionsController.cs) ---------------------------
@@ -189,6 +268,8 @@ data class JoinNearbyRequest(
     val longitude: Double,
     val accuracy: Double? = null,
     val displayName: String? = null,
+    /** The organiser's entry code, when the tile said one is needed. Case and spaces don't matter. */
+    val entryCode: String? = null,
 )
 
 /** The organiser's Ping: a fresh fix sets the join location; [enabled] and [radiusMeters] change the setting.
@@ -221,6 +302,12 @@ data class CasualPosition(
     /** The account's display name (its initials), for the letters on the dot. [runnerName] can be a crew
      *  nickname, which would be cut down to its first two letters. Absent from older servers. */
     val displayName: String? = null,
+    /** Shown because they share a group with you, not because they're crew: drawn faint. Absent (false)
+     *  from older servers and for crew. */
+    val inGroup: Boolean = false,
+    /** The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
+     *  from older servers. */
+    val userId: String? = null,
 )
 
 /** Someone who is not in your crew: a position and nothing else, so there is no name or id to show. */
@@ -237,11 +324,35 @@ data class NearbyDot(
 @Serializable
 data class CasualWatchLinkResponse(val token: String, val path: String)
 
+/** A GPX route on the run of someone the caller can see (themselves, or crew who are out). Only a
+ *  reference: the file is fetched from GET /casual/runs/{runId}/route, again only when [uploadedAt]
+ *  changes. [runnerName] matches that person's entry in [CasualLiveResponse.positions]. */
+@Serializable
+data class CasualRouteRef(val runnerName: String, val runId: String, val uploadedAt: String)
+
 @Serializable
 data class CasualLiveResponse(
     val participants: List<String> = emptyList(),
     val positions: List<List<CasualPosition>> = emptyList(),
     val nearby: List<NearbyDot> = emptyList(),
+    /** Null or missing on a server from before routes. */
+    val routes: List<CasualRouteRef>? = null,
+    /** Join areas of coded groups near the caller. Only sent to "groups" accounts while they are out;
+     *  null or missing otherwise, and on an older server. */
+    val groupAreas: List<GroupArea>? = null,
+    /** Server notifications waiting; null when none. */
+    val alerts: Int? = null,
+)
+
+/** A group near the caller that asks for an entry code: its join area, drawn as a yellow spot on the
+ *  Go map. Groups without a code keep their meeting point secret, so the server never sends those. */
+@Serializable
+data class GroupArea(
+    val sessionId: String,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusMeters: Int,
 )
 
 @Serializable
@@ -269,6 +380,12 @@ data class RunnerPosition(
     /** The account's display name, for the letters on the dot when [runnerName] is a crew nickname.
      *  Only the casual map sets it; null means draw the letters from [runnerName]. */
     val displayName: String? = null,
+    /** Only in a Go post's reply (a `CasualLiveResponse`): in a named session rather than on a Go run,
+     *  and this account's own position. False in a session reply. Read by crew-out alerts. */
+    val inSession: Boolean = false,
+    val isSelf: Boolean = false,
+    /** Only in a Go post's reply: shown because they share a group with you, not as crew. No crew alert. */
+    val inGroup: Boolean = false,
 )
 
 /** A crash saved by [nz.skelstar.dotwatcher.crash.CrashReporter] and uploaded on the next launch.
@@ -288,6 +405,8 @@ data class ClientErrorReport(
 data class LocationPostResponse(
     val participants: List<String> = emptyList(),
     val positions: List<List<RunnerPosition>> = emptyList(),
+    /** Server notifications waiting (Go posts only); null when none. */
+    val alerts: Int? = null,
 )
 
 /** Shape of every error response body across the API — a bare `{ "error": "..." }`, per every
@@ -299,7 +418,13 @@ data class ApiErrorResponse(
     val error: String? = null,
     /** Only on the 409 for "you already have an active session": that session's id. */
     val sessionId: String? = null,
+    /** Why a request was refused, where the server says: "entry_code" on a nearby join with a missing or
+     *  wrong entry code. */
+    val reason: String? = null,
 )
+
+/** [ApiErrorResponse.reason] on a nearby join refused for a missing or wrong entry code. */
+const val ENTRY_CODE_REASON = "entry_code"
 
 /**
  * The failed response's body as [ApiErrorResponse], or null if it isn't that shape (e.g. a proxy's HTML
@@ -483,6 +608,33 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<CrewMember>
 
+    @POST("me/crew/finding")
+    suspend fun startCrewFinding(
+        @Body request: CrewFindingRequest,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<CrewFindingState>
+
+    @PUT("me/crew/finding")
+    suspend fun refreshCrewFinding(
+        @Body request: CrewFindingRequest,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<CrewFindingState>
+
+    @DELETE("me/crew/finding")
+    suspend fun stopCrewFinding(
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    @POST("me/crew/finding/{id}/accept")
+    suspend fun acceptCrewFinding(
+        @Path("id") id: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<CrewFindingState>
+
     @POST("casual/start")
     suspend fun casualStart(
         @Header("Authorization") bearerToken: String,
@@ -514,6 +666,55 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<CasualLiveResponse>
 
+    /** Sets the GPX route (raw XML) on the caller's current run, replacing any. 409 when they aren't
+     *  out; 400 for a file the server can't read as a route. */
+    @POST("casual/route")
+    suspend fun setCasualRoute(
+        @Header("Authorization") bearerToken: String,
+        @Body gpx: RequestBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** Takes the route off the caller's current run. Safe to repeat. */
+    @DELETE("casual/route")
+    suspend fun deleteCasualRoute(
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** The GPX for a run listed in [CasualLiveResponse.routes]. 404 unless the caller can see that
+     *  person right now and the run has a route. */
+    @GET("casual/runs/{runId}/route")
+    suspend fun getCasualRoute(
+        @Path("runId") runId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<ResponseBody>
+
+    /** Replaces the session's GPX route (raw XML). Any member; 403 for anyone else. */
+    @POST("sessions/{sessionId}/route")
+    suspend fun uploadSessionRoute(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body gpx: RequestBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** Deletes the session's GPX route. 404 when it has none. */
+    @DELETE("sessions/{sessionId}/route")
+    suspend fun deleteSessionRoute(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** The session's GPX route by invite code; no auth. 404 when the session has none. */
+    @GET("session-invites/{inviteCode}/route")
+    suspend fun getSessionRoute(
+        @Path("inviteCode") inviteCode: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<ResponseBody>
+
     /** 404 on a server without events, or for an account that hasn't been given the feature. With [lat]
      *  and [lon] the server lists the runs the person can join from there; without them it sends its
      *  placeholder. 429 after too many lookups. */
@@ -535,6 +736,56 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<SessionMembership>
 
+    /** Takes the server notifications waiting for the caller; each is handed out once. */
+    @POST("me/alerts/take")
+    suspend fun takeAlerts(
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<TakeAlertsResponse>
+
+    /** Reports a notification shown or tapped. 404 unless it is the caller's. */
+    @POST("me/alerts/{id}/seen")
+    suspend fun alertSeen(
+        @Path("id") id: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: AlertSeenRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** Owner only: "Get a notification when someone joins (in app)" for the group. */
+    @GET("sessions/{sessionId}/alert-on-join")
+    suspend fun getAlertOnJoin(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AlertOnJoinBody>
+
+    /** Owner only: turn "Get a notification when someone joins (in app)" on or off. */
+    @PUT("sessions/{sessionId}/alert-on-join")
+    suspend fun setAlertOnJoin(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: AlertOnJoinBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AlertOnJoinBody>
+
+    /** Owner only: the group's entry code (null when none). 404 without the "groups" feature. */
+    @GET("sessions/{sessionId}/entry-code")
+    suspend fun getEntryCode(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<EntryCodeBody>
+
+    /** Owner only: set, change or (null) clear the group's entry code. People already in stay in. */
+    @PUT("sessions/{sessionId}/entry-code")
+    suspend fun setEntryCode(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: EntryCodeBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<EntryCodeBody>
+
     /** Owner only: set the join location and/or change the nearby switch and range. */
     @PUT("sessions/{sessionId}/nearby")
     suspend fun updateNearby(
@@ -544,7 +795,7 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<NearbyStatus>
 
-    /** Owner only: ends the session for everyone. Replay stays. */
+    /** Owner only: ends the session for everyone. */
     @POST("sessions/{sessionId}/end")
     suspend fun endSession(
         @Path("sessionId") sessionId: String,

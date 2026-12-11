@@ -162,8 +162,11 @@ public partial class SessionStore
         return new(CasualSessionId, OpenOrReuseCasualRun(userId, now, honourStop: false)!.Id);
     }
 
-    /// <summary>Ends the caller's open run, if any. They leave everyone's map at once. Idempotent.</summary>
-    public void StopCasualRun(string userId, DateTimeOffset now)
+    /// <summary>
+    /// Ends the caller's open run, if any. They leave everyone's map at once. Idempotent. Returns the
+    /// run that was ended, or null when there was none open.
+    /// </summary>
+    public (string RunId, DateTimeOffset StartedAt)? StopCasualRun(string userId, DateTimeOffset now)
     {
         _casualRuns.TryRemove(userId, out _);
         _casualSuppressedUntil[userId] = now + CasualStopSuppression;
@@ -172,16 +175,25 @@ public partial class SessionStore
         DeleteCasualRoute(userId);
 
         using var conn = Connect();
+        // So do its pins.
+        DeleteOpenCasualRunPins(conn, userId);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE casual_runs SET ended_at = @endedAt, stopped_by_user = TRUE
             WHERE user_id = @userId AND ended_at IS NULL
+            RETURNING id, started_at
             """;
         cmd.Parameters.AddWithValue("@endedAt", ToIso(now));
         cmd.Parameters.AddWithValue("@userId", userId);
-        cmd.ExecuteNonQuery();
+        (string, DateTimeOffset)? stopped = null;
+        using (var reader = cmd.ExecuteReader())
+        {
+            if (reader.Read())
+                stopped = (reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1)));
+        }
 
         InvalidateCasualSnapshot();
+        return stopped;
     }
 
     // The caller's open run, creating one if there isn't a usable one. With honourStop (a copy from a
@@ -330,6 +342,8 @@ public partial class SessionStore
             if (run is null)
                 return new CasualPostResult(CasualPostOutcome.NoRun);
 
+            // The run's first live position is when it "starts" for crew alerts: a signal drop-out doesn't repeat it.
+            var firstOfRun = !historical && run.StartLatitude is null;
             if (!TryInsertCasualPosition(userId, run, update, inSession, historical, now))
             {
                 // Stopped on the other server, or closed as abandoned. Forget it and look again.
@@ -341,6 +355,12 @@ public partial class SessionStore
                 return new CasualPostResult(CasualPostOutcome.Historical);
 
             run.LastSeen = now;
+            // A copy from a named session isn't a Go run starting. A notification must never fail the post.
+            if (firstOfRun && !inSession)
+            {
+                try { NotifyCrewStartedRun(userId, now); }
+                catch (Exception) { /* best effort */ }
+            }
             return new CasualPostResult(
                 CasualPostOutcome.Live,
                 new CasualLiveEntry(
@@ -419,16 +439,18 @@ public partial class SessionStore
     /// built from the viewer's own post, so they see themselves without waiting for the snapshot.
     /// Nearby dots are only returned to someone who is out themselves, and are centred on where the
     /// server last placed them, never on a position the caller supplies: otherwise any opted-in
-    /// account could scan the map for strangers. <paramref name="includeCrew"/> is false for accounts
-    /// without the crew feature, who then see everyone else as a non-crew dot.
+    /// account could scan the map for strangers.
     /// <paramref name="viewerVisibleToCrew"/> is the viewer's own "My crew": off, they don't see
-    /// their crew (as they aren't seen by them).
+    /// their crew (as they aren't seen by them). Groups (see .ai/plans/go-and-groups.md)
+    /// also name people the viewer shares an active named session with,
+    /// at any distance, whatever either side's "My crew" says (same block rule). Crew keep their crew label.
+    /// Each group's rule (see .ai/plans/group-rules.md) can show them without a name or hide them, and an
+    /// Organiser only group hides its members from everyone but its organiser.
     /// </summary>
     public CasualLiveResponse GetCasualLive(
         string viewerId,
         bool viewerVisibleToNonCrew,
         bool viewerVisibleToCrew,
-        bool includeCrew,
         CasualLiveEntry? self,
         DateTimeOffset now)
     {
@@ -444,12 +466,15 @@ public partial class SessionStore
             me is null ? null : (me.Position.Latitude, me.Position.Longitude);
 
         using var conn = Connect();
+        var runIds = entries.Select(e => e.RunId).OfType<string>().ToList();
         var crewLabels = new Dictionary<string, string>();
-        if (includeCrew)
-            foreach (var member in GetCrewOverview(conn, viewerId).Crew)
-                crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
+        foreach (var member in GetCrewOverview(conn, viewerId).Crew)
+            crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
+        var groupTies = GetGroupTies(conn, viewerId, now);
+        var organiserOnly = GetOrganiserOnlyMembers(
+            conn, entries.Select(e => e.UserId).Where(id => id != viewerId).Distinct().ToList(), now);
 
-        return CasualVisibility.ForViewer(
+        var live = CasualVisibility.ForViewer(
             viewerId,
             viewerVisibleToNonCrew,
             viewerPosition,
@@ -458,7 +483,14 @@ public partial class SessionStore
             entries,
             now,
             viewerVisibleToCrew,
-            GetCasualRouteTimes(conn, entries.Select(e => e.RunId).OfType<string>().ToList()));
+            GetCasualRouteTimes(conn, runIds),
+            groupTies,
+            organiserOnly,
+            GetCasualRunPins(conn, runIds));
+
+        if (viewerPosition is { } here)
+            live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };
+        return live;
     }
 
     /// <summary>
@@ -627,6 +659,9 @@ public partial class SessionStore
             cmd.Parameters.AddWithValue("@staleBefore", ToIso(now - CasualHardStaleCap));
             closed = cmd.ExecuteNonQuery();
         }
+
+        // Pins go with the run, including a run closed above as abandoned.
+        DeleteEndedCasualRunPins(conn);
 
         var cutoff = ToIso(now - retention);
 

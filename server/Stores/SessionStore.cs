@@ -157,6 +157,19 @@ public partial class SessionStore(string connectionString) : IDisposable
             """;
         addNearbyColumns.ExecuteNonQuery();
 
+        // Groups entry code (see .ai/plans/go-and-groups.md, step 2). Nullable and additive like the
+        // nearby columns; an older build never reads it, and never lists coded sessions (it can't send
+        // a code). Only ever returned to the session's owner.
+        using var addEntryCode = conn.CreateCommand();
+        addEntryCode.CommandText = "ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS entry_code TEXT;";
+        addEntryCode.ExecuteNonQuery();
+
+        // Group rules (see .ai/plans/group-rules.md): who sees whom in the group while out on Go. Defaulted, so
+        // every existing group and every insert from an older build stays "everyone", as before.
+        using var addVisibility = conn.CreateCommand();
+        addVisibility.CommandText = "ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'everyone';";
+        addVisibility.ExecuteNonQuery();
+
         // Crew (see .ai/plans/crew-management.md). Every foreign key cascades on purpose: Staging
         // and Production share this database, and a Production build that predates crew still does
         // a plain DELETE FROM users when someone deletes their account. With a non-cascading FK that
@@ -195,6 +208,12 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var addFeatures = conn.CreateCommand();
         addFeatures.CommandText = "ALTER TABLE users ADD COLUMN IF NOT EXISTS features TEXT NOT NULL DEFAULT ''";
         addFeatures.ExecuteNonQuery();
+
+        // When the account last used the app (an authenticated request or a sign-in), for the admin
+        // Users list. Nullable: accounts not seen since this column was added have none.
+        using var addLastSeen = conn.CreateCommand();
+        addLastSeen.CommandText = "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TEXT";
+        addLastSeen.ExecuteNonQuery();
 
         // Global kill switches, one row per feature. A feature with no row is on.
         using var addSwitches = conn.CreateCommand();
@@ -267,6 +286,37 @@ public partial class SessionStore(string connectionString) : IDisposable
             );
             """;
         addCasual.ExecuteNonQuery();
+
+        using var addPins = conn.CreateCommand();
+        addPins.CommandText = """
+            -- Message pins dropped on the map (see .ai/plans/session-map-pins.md). A named session's pins
+            -- stay until deleted or the session goes; a casual run's go when the run stops.
+            CREATE TABLE IF NOT EXISTS session_pins (
+                id           TEXT PRIMARY KEY,
+                session_id   TEXT NOT NULL REFERENCES app_sessions(id) ON DELETE CASCADE,
+                user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                display_name TEXT NOT NULL,
+                lat          DOUBLE PRECISION NOT NULL,
+                lon          DOUBLE PRECISION NOT NULL,
+                message      TEXT NOT NULL,
+                created_at   TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_session_pins_session ON session_pins(session_id);
+
+            CREATE TABLE IF NOT EXISTS casual_run_pins (
+                id         TEXT PRIMARY KEY,
+                run_id     TEXT NOT NULL REFERENCES casual_runs(id) ON DELETE CASCADE,
+                lat        DOUBLE PRECISION NOT NULL,
+                lon        DOUBLE PRECISION NOT NULL,
+                message    TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_casual_run_pins_run ON casual_run_pins(run_id);
+            """;
+        addPins.ExecuteNonQuery();
+
+        InitializeActivity(conn);
+        InitializeNotifications(conn);
     }
 
     // Idempotent - safe to call on every startup. Resolves (creating if missing) the permanent
@@ -397,9 +447,9 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT id, username, display_name, created_at, features
+            SELECT id, username, display_name, created_at, features, last_seen_at
             FROM users
-            ORDER BY created_at DESC
+            ORDER BY last_seen_at DESC NULLS LAST, created_at DESC
             """;
         using var reader = cmd.ExecuteReader();
         var users = new List<AdminUserSummary>();
@@ -407,8 +457,29 @@ public partial class SessionStore(string connectionString) : IDisposable
             users.Add(new AdminUserSummary(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 ParseFeatures(reader.GetString(4)),
-                BotDots.IsBotDotUsername(reader.GetString(1))));
+                BotDots.IsBotDotUsername(reader.GetString(1)),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
         return users;
+    }
+
+    // Last time each account's last_seen_at was written, so a phone polling every few seconds
+    // writes the row at most once per LastSeenWriteInterval rather than on every request.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastSeenWritten = new();
+    private static readonly TimeSpan LastSeenWriteInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>Records that the account just used the app. Cheap to call on every request.</summary>
+    public void TouchUserLastSeen(string userId, DateTimeOffset now)
+    {
+        if (_lastSeenWritten.TryGetValue(userId, out var written) && now - written < LastSeenWriteInterval)
+            return;
+        _lastSeenWritten[userId] = now;
+
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE users SET last_seen_at = @now WHERE id = @userId";
+        cmd.Parameters.AddWithValue("@now", now.ToUniversalTime().ToString("O"));
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.ExecuteNonQuery();
     }
 
     private static IReadOnlyList<string> ParseFeatures(string stored) =>
@@ -598,15 +669,14 @@ public partial class SessionStore(string connectionString) : IDisposable
 
     public SessionMembership CreateSessionForUser(
         string userId, string displayName, string? requestedName = null, int? maxLengthHours = null,
-        NearbySettings? nearby = null)
+        NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false,
+        string visibility = GroupVisibility.Everyone)
     {
-        // A nearby session's title is public text and keeps its case; the legacy name is upper-cased.
-        // Neither is the invite code, which is always generated below.
-        var sessionName = nearby is not null
-            ? NearbyJoin.NormalizeTitle(requestedName) ?? "Session"
-            : NormalizeSessionName(requestedName) ?? requestedName?.Trim() ?? "Session";
+        // Every group name is 1-30 characters and keeps its case, nearby or not (older phones send capitals).
+        // It isn't the invite code, which is always generated below.
+        var sessionName = NearbyJoin.NormalizeTitle(requestedName) ?? "Session";
         var sessionId = Guid.NewGuid().ToString();
-        var inviteCode = GenerateCode(6);
+        var inviteCode = GenerateInviteCode();
         var now = DateTimeOffset.UtcNow.ToString("O");
 
         using var conn = Connect();
@@ -614,10 +684,15 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var sessionCmd = conn.CreateCommand();
         sessionCmd.CommandText = """
             INSERT INTO app_sessions (id, session_name, invite_code, owner_user_id, created_at, max_length_hours,
-                                      nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m)
+                                      nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code, alert_on_join,
+                                      visibility)
             VALUES (@sessionId, @sessionName, @inviteCode, @ownerUserId, @createdAt, @maxLengthHours,
-                    @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy)
+                    @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode, @alertOnJoin,
+                    @visibility)
             """;
+        sessionCmd.Parameters.AddWithValue("@visibility", visibility);
+        sessionCmd.Parameters.AddWithValue("@entryCode", NpgsqlTypes.NpgsqlDbType.Text, (object?)entryCode ?? DBNull.Value);
+        sessionCmd.Parameters.AddWithValue("@alertOnJoin", alertOnJoin);
         sessionCmd.Parameters.AddWithValue("@nearby", nearby is not null);
         sessionCmd.Parameters.AddWithValue("@radius", nearby is null ? DBNull.Value : (short)nearby.RadiusMeters);
         sessionCmd.Parameters.AddWithValue("@anchorLat", nearby is null ? DBNull.Value : nearby.Latitude);
@@ -630,11 +705,26 @@ public partial class SessionStore(string connectionString) : IDisposable
         sessionCmd.Parameters.AddWithValue("@ownerUserId", userId);
         sessionCmd.Parameters.AddWithValue("@createdAt", now);
         sessionCmd.Parameters.AddWithValue("@maxLengthHours", (object?)maxLengthHours ?? DBNull.Value);
-        sessionCmd.ExecuteNonQuery();
+        // Invite codes are unique; on the rare clash with an existing one, draw another.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                sessionCmd.ExecuteNonQuery();
+                break;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && attempt < 5)
+            {
+                inviteCode = GenerateInviteCode();
+                sessionCmd.Parameters["@inviteCode"].Value = inviteCode;
+            }
+        }
 
         UpsertMembership(conn, sessionId, userId, "runner", displayName, now);
 
-        return new SessionMembership(sessionId, sessionName, inviteCode, "runner", displayName, displayName, now);
+        return new SessionMembership(sessionId, sessionName, inviteCode, "runner", displayName, displayName, now,
+            GroupEndsAt(DateTimeOffset.Parse(now), maxLengthHours).ToString("O"), IsOwner: true, Nearby: nearby is not null,
+            NearbyRadiusMeters: nearby?.RadiusMeters, Visibility: visibility);
     }
 
     /// <summary>
@@ -674,6 +764,10 @@ public partial class SessionStore(string connectionString) : IDisposable
         // Giving a radius to a session that has nearby off turns it on, as the plan describes.
         var nowOn = enabled ?? (wasOn || radiusMeters is not null);
         var radius = radiusMeters ?? currentRadius;
+
+        // Turning on keeps the old join location only if it was on already; otherwise it needs a fresh one.
+        if (point is null && nowOn && !wasOn)
+            return (NearbyUpdateOutcome.NeedsPosition, null);
 
         using var update = conn.CreateCommand();
         update.CommandText = """
@@ -751,6 +845,18 @@ public partial class SessionStore(string connectionString) : IDisposable
                 return false;
         }
 
+        ArchiveAndEmpty(conn, tx, sessionId, now);
+        tx.Commit();
+        _sessions.TryRemove(sessionId, out _);
+        return true;
+    }
+
+    /// <summary>
+    /// Ends a session for everyone, inside <paramref name="tx"/>: archives it (if it isn't already) and marks
+    /// every current member as having left. Used by <see cref="EndSession"/> and the admin's End group.
+    /// </summary>
+    private static void ArchiveAndEmpty(NpgsqlConnection conn, NpgsqlTransaction tx, string sessionId, string now)
+    {
         using (var archive = conn.CreateCommand())
         {
             archive.Transaction = tx;
@@ -760,18 +866,12 @@ public partial class SessionStore(string connectionString) : IDisposable
             archive.ExecuteNonQuery();
         }
 
-        using (var leave = conn.CreateCommand())
-        {
-            leave.Transaction = tx;
-            leave.CommandText = "UPDATE session_members SET left_at = @now WHERE session_id = @sessionId AND left_at IS NULL";
-            leave.Parameters.AddWithValue("@now", now);
-            leave.Parameters.AddWithValue("@sessionId", sessionId);
-            leave.ExecuteNonQuery();
-        }
-
-        tx.Commit();
-        _sessions.TryRemove(sessionId, out _);
-        return true;
+        using var leave = conn.CreateCommand();
+        leave.Transaction = tx;
+        leave.CommandText = "UPDATE session_members SET left_at = @now WHERE session_id = @sessionId AND left_at IS NULL";
+        leave.Parameters.AddWithValue("@now", now);
+        leave.Parameters.AddWithValue("@sessionId", sessionId);
+        leave.ExecuteNonQuery();
     }
 
     /// <summary>
@@ -791,7 +891,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, owner.display_name, s.nearby_radius_m,
-                   s.anchor_lat, s.anchor_lon, s.anchor_accuracy_m, s.created_at, s.max_length_hours
+                   s.anchor_lat, s.anchor_lon, s.anchor_accuracy_m, s.created_at, s.max_length_hours,
+                   s.entry_code IS NOT NULL, s.visibility
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.nearby
@@ -825,7 +926,9 @@ public partial class SessionStore(string connectionString) : IDisposable
             if (!NearbyJoin.IsWithinRadius(distance, radius, accuracy, anchorAccuracy))
                 continue;
 
-            matches.Add(new NearbySessionMatch(reader.GetString(0), reader.GetString(1), reader.GetString(2), distance));
+            var endsAt = GroupEndsAt(DateTimeOffset.Parse(reader.GetString(7)), maxLengthHours);
+            matches.Add(new NearbySessionMatch(reader.GetString(0), reader.GetString(1), reader.GetString(2), distance, reader.GetBoolean(9), endsAt,
+                GroupVisibility.FromStored(reader.GetString(10))));
         }
 
         return matches.OrderBy(m => m.DistanceMeters).Take(NearbyJoin.MaxListed).ToList();
@@ -835,46 +938,106 @@ public partial class SessionStore(string connectionString) : IDisposable
     /// Joins a nearby session as a runner. The server decides: the caller must be inside the session's
     /// radius right now (same rule as the list). Returns null for every refusal - unknown, not nearby,
     /// switched off, ended, blocked, too far - so a caller can't tell which and can't probe ids.
+    /// The one exception is the entry code: when every other check passes and the code is missing or
+    /// wrong, the result says <c>WrongCode</c>, so the app can ask for it. That tells the caller nothing
+    /// the tile in front of them didn't already.
     /// </summary>
-    public SessionMembership? JoinNearbySession(
+    public NearbyJoinResult JoinNearbySession(
         string sessionId, string userId, string displayName,
-        double latitude, double longitude, double? accuracy, DateTimeOffset now)
+        double latitude, double longitude, double? accuracy, DateTimeOffset now, string? entryCode = null)
     {
         using var conn = Connect();
         using var lookup = conn.CreateCommand();
         lookup.CommandText = """
             SELECT invite_code, owner_user_id, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m,
-                   created_at, max_length_hours
+                   created_at, max_length_hours, entry_code
             FROM app_sessions
             WHERE id = @sessionId AND nearby AND archived_at IS NULL AND anchor_lat IS NOT NULL
             """;
         lookup.Parameters.AddWithValue("@sessionId", sessionId);
 
+        var refused = new NearbyJoinResult(null);
         string inviteCode, ownerUserId;
+        string? storedCode;
         using (var reader = lookup.ExecuteReader())
         {
             if (!reader.Read())
-                return null;
+                return refused;
 
             var maxLengthHours = reader.IsDBNull(7) ? DefaultMaxLengthHours : reader.GetInt16(7);
             if (DateTimeOffset.Parse(reader.GetString(6)).AddHours(maxLengthHours) <= now)
-                return null;
+                return refused;
 
             var radius = reader.IsDBNull(2) ? NearbyJoin.DefaultRadiusMeters : reader.GetInt16(2);
             double? anchorAccuracy = reader.IsDBNull(5) ? null : reader.GetFloat(5);
             var distance = GeoMath.DistanceMeters(latitude, longitude, reader.GetDouble(3), reader.GetDouble(4));
             if (!NearbyJoin.IsWithinRadius(distance, radius, accuracy, anchorAccuracy))
-                return null;
+                return refused;
 
             inviteCode = reader.GetString(0);
             ownerUserId = reader.GetString(1);
+            storedCode = reader.IsDBNull(8) ? null : reader.GetString(8);
         }
 
         if (AreBlocked(conn, ownerUserId, userId))
-            return null;
+            return refused;
+
+        // Last, so a wrong code is only ever reported to someone who could otherwise join.
+        if (!EntryCode.Matches(storedCode, entryCode))
+            return new NearbyJoinResult(null, WrongCode: true);
 
         UpsertMembership(conn, sessionId, userId, "runner", displayName, now.ToString("O"));
-        return GetMembership(conn, sessionId, userId, inviteCode);
+        return new NearbyJoinResult(GetMembership(conn, sessionId, userId, inviteCode));
+    }
+
+    /// <summary>
+    /// The owner reads their group's entry code. Anyone else, an unknown id or the casual session all
+    /// report NotOwner, so ids can't be probed. An ended session still answers (the code is history).
+    /// </summary>
+    public (EntryCodeOutcome Outcome, string? Code) GetEntryCode(string sessionId, string userId)
+    {
+        if (IsCasualSession(sessionId))
+            return (EntryCodeOutcome.NotOwner, null);
+
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT owner_user_id, entry_code FROM app_sessions WHERE id = @sessionId";
+        cmd.Parameters.AddWithValue("@sessionId", sessionId);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read() || reader.GetString(0) != userId)
+            return (EntryCodeOutcome.NotOwner, null);
+
+        return (EntryCodeOutcome.Ok, reader.IsDBNull(1) ? null : reader.GetString(1));
+    }
+
+    /// <summary>
+    /// The owner sets, changes or (with null) clears their group's entry code. People already in stay
+    /// in; only joins from now on need the new code. Same NotOwner rule as <see cref="GetEntryCode"/>;
+    /// an ended session can't be changed.
+    /// </summary>
+    public EntryCodeOutcome SetEntryCode(string sessionId, string userId, string? code)
+    {
+        if (IsCasualSession(sessionId))
+            return EntryCodeOutcome.NotOwner;
+
+        using var conn = Connect();
+        using (var read = conn.CreateCommand())
+        {
+            read.CommandText = "SELECT owner_user_id, archived_at FROM app_sessions WHERE id = @sessionId";
+            read.Parameters.AddWithValue("@sessionId", sessionId);
+            using var reader = read.ExecuteReader();
+            if (!reader.Read() || reader.GetString(0) != userId)
+                return EntryCodeOutcome.NotOwner;
+            if (!reader.IsDBNull(1))
+                return EntryCodeOutcome.Archived;
+        }
+
+        using var update = conn.CreateCommand();
+        update.CommandText = "UPDATE app_sessions SET entry_code = @code WHERE id = @sessionId";
+        update.Parameters.AddWithValue("@code", NpgsqlTypes.NpgsqlDbType.Text, (object?)code ?? DBNull.Value);
+        update.Parameters.AddWithValue("@sessionId", sessionId);
+        update.ExecuteNonQuery();
+        return EntryCodeOutcome.Ok;
     }
 
     public (SessionMembership? Membership, bool Archived, bool Blocked) JoinSessionByInvite(string inviteCode, string userId, string displayName, string role = "viewer")
@@ -954,20 +1117,28 @@ public partial class SessionStore(string connectionString) : IDisposable
         return reader.Read() ? new SessionInfo(reader.GetString(0), reader.GetString(1)) : null;
     }
 
-    public IReadOnlyList<SessionMembership> GetSessionsForUser(string userId)
+    /// <summary>
+    /// The caller's sessions (groups) that aren't over: not ended (archived) and not past their end time
+    /// (<see cref="GroupEndsAt"/>), newest joined first. An expired group is left out even though its
+    /// membership row stays until <see cref="PurgeFinishedGroups"/> deletes it.
+    /// </summary>
+    public IReadOnlyList<SessionMembership> GetSessionsForUser(string userId, DateTimeOffset now)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at
+            SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
-            WHERE m.user_id = @userId AND m.left_at IS NULL
+            WHERE m.user_id = @userId AND m.left_at IS NULL AND s.archived_at IS NULL
             ORDER BY m.joined_at DESC
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
-        return ReadMemberships(cmd);
+        return ReadMemberships(cmd)
+            .Where(membership => membership.EndsAt is null || DateTimeOffset.Parse(membership.EndsAt) > now)
+            .ToList();
     }
 
     private static readonly TimeSpan RecentSessionActiveWindow = TimeSpan.FromSeconds(45);
@@ -977,7 +1148,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at
+            SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1007,10 +1179,22 @@ public partial class SessionStore(string connectionString) : IDisposable
                 reader.GetString(3),
                 reader.GetString(4),
                 reader.GetString(5),
-                reader.GetString(6)));
+                reader.GetString(6),
+                EndsAtIso(reader, 6, 7),
+                reader.GetBoolean(8),
+                reader.GetBoolean(8) ? reader.GetBoolean(9) : null,
+                OwnerRadius(reader),
+                GroupVisibility.FromStored(reader.GetString(11))));
 
         return sessions;
     }
+
+    /// <summary>The owner's nearby radius (column 10), for the group card's area size; null for anyone else
+    /// and for a session that isn't shown nearby.</summary>
+    private static int? OwnerRadius(NpgsqlDataReader reader) =>
+        reader.GetBoolean(8) && reader.GetBoolean(9)
+            ? (reader.IsDBNull(10) ? NearbyJoin.DefaultRadiusMeters : reader.GetInt16(10))
+            : null;
 
     public SessionMembership? GetMembership(string sessionId, string userId)
     {
@@ -1026,7 +1210,8 @@ public partial class SessionStore(string connectionString) : IDisposable
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at
+            SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1036,7 +1221,9 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.Parameters.AddWithValue("@userId", userId);
         using var reader = cmd.ExecuteReader();
         return reader.Read()
-            ? new SessionMembership(reader.GetString(0), reader.GetString(1), inviteCode ?? reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6))
+            ? new SessionMembership(reader.GetString(0), reader.GetString(1), inviteCode ?? reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6), EndsAtIso(reader, 6, 7),
+                reader.GetBoolean(8), reader.GetBoolean(8) ? reader.GetBoolean(9) : null, OwnerRadius(reader),
+                GroupVisibility.FromStored(reader.GetString(11)))
             : null;
     }
 
@@ -1409,7 +1596,8 @@ public partial class SessionStore(string connectionString) : IDisposable
     // Redeeming makes the two people crew immediately (the owner consented by sending the code).
     // The claim is a single conditional UPDATE, so if several people hold the same code exactly one
     // wins and the rest see the same answer as for an unknown code. Redeeming a code for someone
-    // who is already crew succeeds without using the code up.
+    // who is already crew succeeds and still uses the code up: two people who swap codes would
+    // otherwise each be left with a live code that shows as an invite waiting.
     public (CrewCodeOutcome Outcome, CrewMember? Owner) RedeemCrewCode(
         string redeemerUserId, string? rawCode, DateTimeOffset now)
     {
@@ -1433,6 +1621,20 @@ public partial class SessionStore(string connectionString) : IDisposable
         var (low, high) = OrderedPair(ownerId, redeemerUserId);
         if (IsCrew(conn, ownerId, redeemerUserId))
         {
+            // If someone else claims it first, that's fine: these two are crew either way.
+            using (var use = conn.CreateCommand())
+            {
+                use.CommandText = """
+                    UPDATE crew_codes
+                    SET redeemed_by_user_id = @redeemer, redeemed_at = @now
+                    WHERE code = @code AND redeemed_at IS NULL AND expires_at > @now
+                    """;
+                use.Parameters.AddWithValue("@redeemer", redeemerUserId);
+                use.Parameters.AddWithValue("@now", nowText);
+                use.Parameters.AddWithValue("@code", code);
+                use.ExecuteNonQuery();
+            }
+
             return (CrewCodeOutcome.Ok, new CrewMember(
                 ownerId, owner.Value.Nickname, owner.Value.DisplayName, GetCrewSince(conn, low, high) ?? nowText));
         }
@@ -1473,6 +1675,79 @@ public partial class SessionStore(string connectionString) : IDisposable
 
         tx.Commit();
         return (CrewCodeOutcome.Ok, new CrewMember(ownerId, owner.Value.Nickname, owner.Value.DisplayName, nowText));
+    }
+
+    /// <summary>
+    /// Makes two people crew without a code: both accepted each other in "Find new crew" (see
+    /// <see cref="CrewFinder"/>), which is the consent a code otherwise stands for. Same rules as
+    /// redeeming: blocked pairs are refused (as <see cref="CrewLinkOutcome.Blocked"/>), a full crew
+    /// is refused, and two people who are already crew succeed without a second row. Returns each
+    /// person as the other sees them.
+    /// </summary>
+    public (CrewLinkOutcome Outcome, CrewMember? AsSeenByA, CrewMember? AsSeenByB) AddCrewLink(
+        string userA, string userB, DateTimeOffset now)
+    {
+        if (userA == userB)
+            return (CrewLinkOutcome.Blocked, null, null);
+
+        var nowText = ToIso(now);
+        using var conn = Connect();
+        if (AreBlocked(conn, userA, userB))
+            return (CrewLinkOutcome.Blocked, null, null);
+
+        var a = LoadCrewIdentity(conn, userA);
+        var b = LoadCrewIdentity(conn, userB);
+        if (a is null || b is null)
+            return (CrewLinkOutcome.Blocked, null, null);
+
+        var (low, high) = OrderedPair(userA, userB);
+        var since = GetCrewSince(conn, low, high);
+        if (since is null)
+        {
+            if (CountCrew(conn, userA) >= MaxCrewSize || CountCrew(conn, userB) >= MaxCrewSize)
+                return (CrewLinkOutcome.CrewFull, null, null);
+
+            using var link = conn.CreateCommand();
+            link.CommandText = """
+                INSERT INTO crew_links (user_low_id, user_high_id, created_at)
+                VALUES (@low, @high, @createdAt)
+                ON CONFLICT DO NOTHING
+                """;
+            link.Parameters.AddWithValue("@low", low);
+            link.Parameters.AddWithValue("@high", high);
+            link.Parameters.AddWithValue("@createdAt", nowText);
+            link.ExecuteNonQuery();
+            since = GetCrewSince(conn, low, high) ?? nowText;
+        }
+
+        return (CrewLinkOutcome.Ok,
+            new CrewMember(userB, b.Value.Nickname, b.Value.DisplayName, since),
+            new CrewMember(userA, a.Value.Nickname, a.Value.DisplayName, since));
+    }
+
+    /// <summary>The name a crew sees for someone (nickname, else initials), or null for an unknown account.</summary>
+    public (string? Nickname, string DisplayName)? GetCrewIdentity(string userId)
+    {
+        using var conn = Connect();
+        return LoadCrewIdentity(conn, userId);
+    }
+
+    /// <summary>The ids of everyone in the user's crew, blocked pairs included (callers filter those separately).</summary>
+    public IReadOnlySet<string> GetCrewIds(string userId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT CASE WHEN user_low_id = @userId THEN user_high_id ELSE user_low_id END
+            FROM crew_links
+            WHERE user_low_id = @userId OR user_high_id = @userId
+            """;
+        cmd.Parameters.AddWithValue("@userId", userId);
+        using var reader = cmd.ExecuteReader();
+        var ids = new HashSet<string>();
+        while (reader.Read())
+            ids.Add(reader.GetString(0));
+        return ids;
     }
 
     private static string? FindLiveCrewCodeOwner(NpgsqlConnection conn, string code, string nowText)
@@ -1671,6 +1946,45 @@ public partial class SessionStore(string connectionString) : IDisposable
             byUserId.TryAdd(userId, position);
 
         return byUserId.Values.Select(p => new[] { p }).ToList();
+    }
+
+    /// <summary>How far back the trail a watcher can turn on goes.</summary>
+    public static readonly TimeSpan TrailLength = TimeSpan.FromMinutes(30);
+
+    // Going past a session's end time doesn't stop anyone tracking, so it only counts as over once nobody
+    // has been heard from for this long.
+    private static readonly TimeSpan OverAfterQuiet = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// Whether watchers should stop seeing a session: it was ended (archived), or it is past its end time and
+    /// nobody has sent a position for a while. Never true for the demo session.
+    /// </summary>
+    public bool IsSessionOver(string sessionId, DateTimeOffset now)
+    {
+        if (IsDemoSession(sessionId))
+            return false;
+
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT s.created_at, s.max_length_hours, s.archived_at,
+                   (SELECT MAX(l.timestamp) FROM location_updates l WHERE l.session_id = s.id)
+            FROM app_sessions s
+            WHERE s.id = @sessionId
+            """;
+        cmd.Parameters.AddWithValue("@sessionId", sessionId);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            return false;
+
+        if (!reader.IsDBNull(2))
+            return true;
+
+        int? maxLengthHours = reader.IsDBNull(1) ? null : reader.GetInt16(1);
+        if (IsGroupActive(DateTimeOffset.Parse(reader.GetString(0)), maxLengthHours, now))
+            return false;
+
+        return reader.IsDBNull(3) || DateTimeOffset.Parse(reader.GetString(3)) < now - OverAfterQuiet;
     }
 
     private Dictionary<string, RunnerPosition> LoadLatestPositionsByRunner(string sessionId)
@@ -2269,8 +2583,18 @@ public partial class SessionStore(string connectionString) : IDisposable
             : null;
     }
 
-    private static string GenerateCode(int bytes) =>
-        Convert.ToHexString(RandomNumberGenerator.GetBytes(bytes / 2)).ToUpperInvariant();
+    /// <summary>
+    /// The letters a new invite code is made from: consonants only. Letters only, so the phone's letter keyboard is
+    /// all anyone needs; no vowels, so a code can't spell a word and there's no I or O to mistake for 1 or 0.
+    /// 20 letters, 6 long: 64 million codes. Codes made before this were hex (0-9, A-F) and still work.
+    /// </summary>
+    internal const string InviteCodeLetters = "BCDFGHJKLMNPQRSTVWXZ";
+    internal const int InviteCodeLength = 6;
+
+    private static string GenerateInviteCode() =>
+        new(Enumerable.Range(0, InviteCodeLength)
+            .Select(_ => InviteCodeLetters[RandomNumberGenerator.GetInt32(InviteCodeLetters.Length)])
+            .ToArray());
 
     private sealed record SessionMemberForAccountDeletion(
         string SessionId);

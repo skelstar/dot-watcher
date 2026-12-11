@@ -77,6 +77,7 @@
 | `AuthMaxTrackedAttempts` | `10000` | Maximum username/IP failed-login keys retained by the process-local limiter |
 | `ConnectionString` | *(required)* | Npgsql connection string for the shared Postgres database — see [Local Postgres](#local-postgres) |
 | `RecordingsPath` | `recordings` | Directory scanned on startup for legacy NDJSON recordings to import |
+| `Sessions:RetentionDays` | `7` | Days after a session is over before its positions and route are deleted. Imported recordings are never deleted |
 | `MinimumApiVersion` | `1` | Minimum `X-Api-Version` a client must send. See [Client compatibility](#client-compatibility-x-api-version) |
 
 The server requires two separate secrets:
@@ -127,16 +128,16 @@ dotnet run --urls "http://localhost:8080"
 
 Or set `ASPNETCORE_URLS=http://localhost:8080` as an environment variable.
 
-**Physical device testing:** When testing with an iOS device on the same WiFi network (using the `DotWatcher (Device)` Xcode scheme), the server must bind on all interfaces rather than just loopback:
+**Physical device testing:** When testing with an iOS device on the same WiFi network (using the `DotWatcher (Device Local)` Xcode scheme), the server must bind on all interfaces rather than just loopback. `start-local.ps1` does this; by hand:
 
 ```bash
-dotnet run --urls "http://0.0.0.0:8080"
+dotnet run --urls "http://*:8080"
 ```
 
 The device reaches the server via `http://jakkuu.local:8080`. If `dotnet run` picks up cached binaries after code changes, use `--no-incremental` to force a full rebuild:
 
 ```bash
-dotnet build --no-incremental && dotnet run --no-build --urls "http://0.0.0.0:8080"
+dotnet build --no-incremental && dotnet run --no-build --urls "http://*:8080"
 ```
 
 > If `launchSettings.json` is not present (e.g. after a manual copy), set the environment explicitly:
@@ -318,7 +319,7 @@ Authenticates a local app user and returns a user access token.
 
 Returns the caller's account (`userId`, `username`, `displayName`, `features`, `config`). Login and register return the same `user` object.
 
-`config.palette` carries the start-screen colours (`version`, `goBg`, `goFg`, `goBar`, `altBg`, `altFg`, `accent`, `accentInk`, `screen`, each a `#rrggbb` string). It comes from the `Palette` section of `appsettings.json` and is omitted when that section is missing or invalid (a bad hex value or an unknown `Version` logs a warning at start-up and serves no palette). Clients treat a missing palette as "use the built-in colours". See `.ai/plans/remote-palette.md`.
+`config.palette` carries the start-screen colours (`version`, `goBg`, `goFg`, `goBar`, `altBg`, `altFg`, `accent`, `accentInk`, `screen`; optionally `goBorder`, `accentBorder`, `altBorder` and `smallBorder`, true or false, which say whether those tiles get an edge, left out to decide by contrast with the screen; each a `#rrggbb` string). It comes from the `Palette` section of `appsettings.json` and is omitted when that section is missing or invalid (a bad hex value or an unknown `Version` logs a warning at start-up and serves no palette). Clients treat a missing palette as "use the built-in colours". See `.ai/plans/remote-palette.md`.
 
 **Auth:** User access token required.
 
@@ -446,7 +447,7 @@ as `features` on `AuthenticatedUser`, but nothing gates on it. History: `.ai/pla
 If several people hold the same code the first to redeem wins; the claim is a single conditional `UPDATE`, so
 simultaneous redemptions still produce exactly one winner. Everyone else gets the same `404` as for an unknown,
 expired, used, malformed or blocked code. Redeeming your own code is a `400`; redeeming for someone who is already
-crew succeeds without using the code up. A user holds at most three live codes (a fourth retires the oldest).
+crew succeeds and still uses the code up, so two people who swap codes aren't each left with an invite waiting. A user holds at most three live codes (a fourth retires the oldest).
 Previews and redemptions are limited to 20 per user per hour (`429`). Crew is capped at 50 people (`409`).
 
 **Blocking** removes the crew link, and `GET /me/crew` also hides blocked pairs at read time.
@@ -455,6 +456,49 @@ Previews and redemptions are limited to 20 per user per hour (`429`). Crew is ca
 build that predates crew still does a plain `DELETE FROM users` when someone deletes their account; non-cascading
 keys would make that fail for any user with crew data. Deploy this server to Production before shipping app builds
 that use it.
+
+---
+
+### Notifications (`/me/alerts`)
+
+The server decides which notifications a phone shows (see `.ai/plans/server-notifications.md`). There's no push
+service. The Go `POST /location` reply, `GET /casual/live` and `GET /me` carry `alerts`, the number waiting, left out
+when none. The phone then takes them and shows each as a local notification, using `id` as the notification's
+identifier so it can't show twice. All need a user token.
+
+| Method | Path | Does |
+|--------|------|------|
+| `POST` | `/me/alerts/take` | `{ alerts: [{ id, kind, title, body, tap, createdAt }] }`, oldest first, marked taken |
+| `POST` | `/me/alerts/{id}/seen` | Body `{ "seen": "shown" }` or `"tapped"`; `204`, `404` if it isn't yours |
+| `GET`, `PUT` | `/sessions/{id}/alert-on-join` | The organiser's "Get a notification when someone joins (in app)" for a group: `{ enabled }`. Owner only (`403`) |
+
+`tap` is `go_map`, `group:{sessionId}`, `join:{sessionId}` or null (open the app). Kinds:
+
+- `crew_joined`: "DW: Mia started tracking" when a crew member starts on Go, sent to their crew who are out (both with crew visibility on, not
+  blocked). Not again about the same person within 30 minutes. Lasts 10 minutes.
+- `group_joined`: someone joined a group whose organiser chose `alertOnJoin` (on `POST /sessions`, or the endpoint
+  above). Several waiting joins come back as one: "Aroha and 2 others joined Hill reps". Lasts until the group ends.
+- `group_nearby`: while out on Go, you walked into a group's join zone (the groups the nearby list would show you).
+  Once per group; checked at most once a minute. Lasts 10 minutes.
+
+Settings stay on the phone: it drops the kinds its person has switched off. `server-alerts` is in every account's
+features, so a phone knows to take alerts here and stop working out crew alerts itself. Rows are deleted after
+`Notifications:RetentionDays` (7).
+
+---
+
+### Go run replay (`/admin/casual/runs`)
+
+Admin-only replay of casual ("Go") runs. Every position a run stores carries its run id, so a replay is exactly that
+run's rows: the runner only, never crew or anonymous nearby dots. Runs and positions are deleted after
+`Casual:RetentionDays` (default 7), so only recent runs can be replayed. All need the admin bearer token (`401`
+otherwise). The web admin page's **Go runs** tab lists them and opens `/admin/go/{runId}` with the session map's player.
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| `GET` | `/admin/casual/runs?limit=` | Runs, newest first (default 200, max 1000): runner, `startedAt`/`endedAt`, `stoppedByUser`, `positionCount`, first/last position time |
+| `GET` | `/admin/casual/runs/{runId}/recording/meta` | `{ runStartTimestamp, latestTimestamp }` like a session's; `404` if the run is gone |
+| `GET` | `/admin/casual/runs/{runId}/recording?since=&until=` | The run's positions as recording NDJSON, windowed by the phone's `timestamp`; `X-Truncated: true` past 20,000 rows |
 
 ---
 
@@ -477,12 +521,19 @@ these need the admin bearer token (`401` otherwise).
 
 The body of `POST` and `PUT` is the eight colours plus `version` (camelCase JSON, validated like the `Palette` config
 section: `#rrggbb` colours; contrast is not checked) and a required `name` (up to 30 characters). An
-optional `label` (up to 32, for example `1.2.2`) is informational. Both are trimmed and returned in `config.palette`;
+optional `label` (up to 32, for example `1.4`) is informational. Both are trimmed and returned in `config.palette`;
 neither changes what is served. `version` is the schema version and stays `1`.
 
-**Who gets which palette.** Phones send `X-App-Version` (for example `1.2.2 (20)`). The part before the space is
-matched exactly against the assignment key. A phone gets, in order: the palette assigned to its version, the palette
-assigned to `fallback`, the `Palette` config section, then none (the built-in colours). Assignments and palettes are
+**Who gets which palette.** Palettes are assigned to a minor release such as `1.4`, or to `fallback`. Patch
+versions such as `1.4.6` are refused (`400`), because the palette's name is shown on the phones as the release name,
+and releases are named per minor version. (A token that is not a version number, like the Bruno run's `bruno-test`,
+is also accepted.) Phones send `X-App-Version` (for example `1.4.6 (20)`); the part before the space is the phone's
+version. A phone gets, in order: the palette assigned to exactly that version (patch-level assignments saved before
+the rule, or a test token), the palette for its minor version (`1.4`), the most recent palette assigned at or below
+its version (compared number by number, so `1.10` beats `1.9`), the palette assigned to `fallback`, the `Palette`
+config section, then none (the built-in colours). Never a newer version's palette, which may rely on start-screen
+changes an older app doesn't have: a phone older than every assigned version gets `fallback`. A phone that sends no
+version header gets the highest assigned version's palette. Assignments and palettes are
 cached for about five seconds. Apps pick the change up on their next launch or return to the front.
 
 Editing a palette that is assigned changes what those phones get straight away. To stage a change, save it as a new
@@ -514,7 +565,9 @@ Lists all session codes that have a recording on disk, ordered newest first. Thi
 
 Downloads the full NDJSON recording for a session. Each line is one `LocationUpdate` JSON object in the order it was received.
 
-**Auth:** User access token with session membership, or admin bearer token.
+**Auth:** Admin bearer token. The same goes for `GET /session-invites/{inviteCode}/recording` and `/recording/meta`.
+Watchers get `GET /session-invites/{inviteCode}/locations` (live) and `/trail` (the last 30 minutes), both empty once
+the session is over.
 
 Admin recording uploads use the same `LocationUpdate` validation as live posts. The URL session code overrides any session code inside each NDJSON row, and failed validation preserves the previous recording.
 
@@ -531,7 +584,6 @@ Admin recording uploads use the same `LocationUpdate` validation as live posts. 
 | ------ | ------- |
 | 200    | File download |
 | 401    | Missing or invalid token |
-| 403    | Authenticated user is not a session member |
 | 404    | No recording exists for this session code |
 
 ---
@@ -683,7 +735,7 @@ JwtSigningKey=your-long-random-jwt-signing-key
 ## Notes
 
 - `tests/DotWatcher.Server.Tests/ContractTests.cs` locks the exact JSON field names of client-facing requests/responses by reading and writing raw JSON, not the shared C# record types. The rest of the test suite round-trips through those shared types, so a renamed property recompiles cleanly on both sides and passes silently — it only breaks real clients that hardcode the field name as a string. This file exists specifically to catch that.
-- Restarting the server clears live session state (in-memory), but recordings in Postgres survive. After a restart, admin-authenticated `GET /sessions` calls will still list past sessions and their recordings will still be downloadable.
+- Restarting the server clears live session state (in-memory), but recordings in Postgres survive. They are deleted later, `Sessions:RetentionDays` after the session is over (imported recordings are kept). After a restart, admin-authenticated `GET /sessions` calls will still list past sessions and their recordings will still be downloadable.
 - The `timestamp` field in a `POST /location` request should be the **GPS capture time**, not the time the request was sent. Phone apps record the timestamp when the position fix is taken; the POST may be delayed or retried. Storing the capture time means the viewer always reflects where runners actually were at a given moment.
 - Full position history is stored in Postgres per runner per session, as an ISO-8601 `TEXT` column rather than native `timestamptz` (a deliberate scope-limiting choice made when `SessionStore` was ported off SQLite, which had no native datetime type — safe today because every write normalizes to UTC first, but a tracked follow-up, not a neutral default). The `GET /locations/{sessionCode}` endpoint returns only each runner's latest live position.
 - **This build has no SQLite fallback** — `SessionStore` requires `ConnectionString` to point at a reachable Postgres instance to start at all. Staging and Production were cut over to one shared Postgres instance on 2026-07-22 (see [`.ai/plans/shared-database-cutover.md`](../.ai/plans/shared-database-cutover.md) for the full rollout history) — both environments' `dot-watcher-server-secrets` now include `ConnectionString`, wired into each Deployment's pod spec as an explicit `secretKeyRef` env var (this had to be added manually via `kubectl patch`; `server/.deploy.yaml` doesn't express it yet — see the plan doc's follow-up note before doing a from-scratch redeploy).

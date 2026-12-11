@@ -29,6 +29,14 @@ enum RunnerColorPalette {
         return index == 0 ? colors[1] : colors[index]
     }
 
+    /// A pale but solid version of `color` (70% of the way to white), for group members who aren't crew.
+    static func faint(_ color: Color) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func lift(_ value: CGFloat) -> Double { Double(value + (1 - value) * 0.7) }
+        return Color(red: lift(red), green: lift(green), blue: lift(blue))
+    }
+
     /// Matches the web's `h = (h * 31 + charCode) >>> 0` string hash exactly, so the same name
     /// hashes to the same palette index on both platforms.
     private static func hash(_ name: String) -> UInt32 {

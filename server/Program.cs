@@ -38,9 +38,14 @@ builder.Services.AddSingleton<ClientErrorLimiter>();
 builder.Services.AddSingleton<CrewCodeLimiter>();
 builder.Services.AddSingleton<WatchLinkLimiter>();
 builder.Services.AddSingleton<NearbyLimiter>();
+builder.Services.AddSingleton<CrewFinder>();
 builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<PaletteProvider>();
 builder.Services.AddHostedService<CasualMaintenanceService>();
+builder.Services.AddSingleton<ActivityRecorder>();
+builder.Services.AddHostedService<ActivityWriterService>();
+builder.Services.AddSingleton<WatchViewingTracker>();
+builder.Services.AddHostedService<WatchViewingSweepService>();
 builder.Services.AddSingleton(sp =>
 {
     var connectionString = sp.GetRequiredService<IConfiguration>()["ConnectionString"]
@@ -100,9 +105,10 @@ app.UseCors();
 
 // Environment isn't set via ASPNETCORE_ENVIRONMENT in deployed containers, so it's derived from the
 // request host instead, matching the "main" -> dot-watcher-server / "staging" -> dot-watcher-server-staging
-// deployment naming convention.
+// deployment naming convention. A ".local" host is this Mac reached by name from a phone on the same WiFi.
 static string ResolveEnvironment(string host) =>
     host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host.StartsWith("127.0.0.1")
+        || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
         ? "Local"
         : host.Contains("staging", StringComparison.OrdinalIgnoreCase)
             ? "Staging"
@@ -199,6 +205,9 @@ app.Use(async (ctx, next) =>
             log = log.ForContext("Username", user.Username);
         }
 
+        // The admin Activity tab's flow (see .ai/plans/activity-flow.md and Activity/activity-events.json).
+        ActivityCapture.Capture(ctx, status, isSignedIn ? user.UserId : null);
+
         foreach (var (key, value) in ctx.Items)
             if (key is string k && k.StartsWith("Log:") && value is not null)
                 log = log.ForContext(k[4..], value);
@@ -225,9 +234,12 @@ app.Use(async (ctx, next) =>
             var message = hasRunner
                 ? hasCode ? $"{method} {path} - {logRunner} - {logCode}" : $"{method} {path} - {logRunner}"
                 : $"{method} {path}";
-            if (status >= 500) log.Error(message);
-            else if (status >= 400) log.Warning(message);
-            else log.Information(message);
+            // The message is passed as a Serilog template, so braces in it (the "{token}" of a watch
+            // link's path) would read as a missing property; doubling them logs them as plain text.
+            var template = message.Replace("{", "{{").Replace("}", "}}");
+            if (status >= 500) log.Error(template);
+            else if (status >= 400) log.Warning(template);
+            else log.Information(template);
 
             // Write directly to the DI-scoped LogBuffer — avoids global Log.Logger isolation issues in tests
             var buffer = ctx.RequestServices.GetRequiredService<LogBuffer>();
@@ -263,9 +275,9 @@ app.Use(async (ctx, next) =>
 
 // The server's root is what the front proxy exposes as /api/ (the proxy strips that prefix), so a
 // browser landing there is sent to the site's landing page instead. Locally the proxy is the Vite dev
-// server, which the server only sees as Host "localhost"; redirecting to "/" there would loop.
+// server on the same host; redirecting to "/" there would loop.
 app.MapGet("/", (HttpContext ctx) =>
-    Results.Redirect(ResolveEnvironment(ctx.Request.Host.Host) == "Local" ? "http://localhost:5173/" : "/"))
+    Results.Redirect(ResolveEnvironment(ctx.Request.Host.Host) == "Local" ? $"http://{ctx.Request.Host.Host}:5173/" : "/"))
     .ExcludeFromDescription();
 
 app.MapControllers();

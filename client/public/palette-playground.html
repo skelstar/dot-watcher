@@ -3,93 +3,178 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Landing page: button colour playground</title>
+<title>Palette</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@700;800&family=Red+Hat+Text:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --go-bg: #6f1a07; --go-fg: #f7f3e3; --go-bar: #af9164;
     --alt-bg: #f7f3e3; --alt-fg: #2b2118;
     --accent: #af9164; --accent-ink: #2b2118;
     --screen: #ffffff;
-    --page: #e9e6dd; --ink: #1d2a24; --muted: #5d675f; --card: #fff; --line: #b9b5a8;
+    --page: #e9e6dd; --ink: #1d2a24; --muted: #5d675f; --card: #fff; --line: #b9b5a8; --soft: #f3f1ea; --danger: #a3271b;
     --font-sign: "EB Garamond", Georgia, serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
-  h1 { font-family: var(--font-sign); font-size: 34px; margin: 0 0 4px; }
-  h2 { font-family: var(--font-sign); font-size: 22px; margin: 0 0 8px; }
-  h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  p.lede { color: var(--muted); max-width: 70ch; margin: 0 0 24px; }
+  h1 { font-size: 24px; margin: 0 0 2px; }
+  h2 { font-size: 16px; margin: 0; }
+  h3 { margin: 0; font-size: 14px; }
+  p.lede { color: var(--muted); max-width: 75ch; margin: 0 0 20px; }
   .layout { display: grid; grid-template-columns: minmax(300px, 1fr) 360px; gap: 28px; align-items: start; }
-  .panel { background: var(--card); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+  .panel { background: var(--card); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .panel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .panel-head h2 { font-size: 16px; margin: 0; }
+  .panel-head .aside { color: var(--muted); font-size: 13px; }
+  .panel-head .push { margin-left: auto; }
 
-  /* token rows */
-  .tok { display: grid; grid-template-columns: 40px 1fr 92px 64px 34px; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(0,0,0,.07); }
-  .lock { font-size: 16px; line-height: 1; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; opacity: .55; }
-  .lock:hover { opacity: 1; border-color: var(--ink); }
-  .lock[aria-pressed="true"] { opacity: 1; background: var(--ink); border-color: var(--ink); }
-  .tok:first-of-type { border-top: 0; }
-  .tok input[type=color] { width: 40px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
-  .tok label { font-size: 14px; line-height: 1.25; }
-  .tok label small { display: block; color: var(--muted); font-size: 12px; }
-  .tok input[type=text] { font: 13px ui-monospace, Menlo, monospace; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
-  .tok input[type=text].bad { border-color: #c0392b; }
-  .ratio { font-size: 12px; text-align: center; border-radius: 999px; padding: 2px 6px; white-space: nowrap; }
+  /* Colours: a block per kind of tile. Its name, swap and border controls on top; its tile on the left; a row per
+     colour on the right. */
+  .grp { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .grp.first { border-top: 0; padding-top: 4px; }
+  .grp-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+  .grp-title .tools { flex: 1 1 auto; min-width: 0; margin-left: auto; display: flex; justify-content: flex-end; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+  .grp-note { color: var(--muted); font-size: 13px; }
+  /* The tile as tall as its colour rows, so it reads as a sign rather than a thumbnail. */
+  .grp-tile { display: flex; gap: 8px; align-items: stretch; min-height: 84px; }
+  .seg { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; font-size: 12px; }
+  .seg > span { padding: 5px 9px; color: var(--muted); border-right: 1px solid var(--line); white-space: nowrap; }
+  .seg button { all: unset; box-sizing: border-box; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button:hover { background: var(--soft); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+  .seg button:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+  .ctls { display: grid; grid-template-columns: minmax(70px, 110px) auto minmax(56px, 1fr) auto auto; gap: 8px 10px; align-items: center; align-content: start; }
+  .ctl { display: contents; }
+  /* The colour and its hex, one button: it opens the swatch panel, where the hex can be typed. */
+  .ctl-sw { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: 13px ui-monospace, Menlo, Consolas, monospace; cursor: pointer; }
+  .ctl-sw:hover { border-color: var(--ink); }
+  .ctl-sw:disabled { opacity: .45; cursor: default; }
+  .ctl-sw:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .ctl-dot { width: 26px; height: 26px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); flex: none; }
+  .ctl-name { font-size: 14px; }
+  .ctl .ctl-native { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+  .keep { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+  .ctl .tok-reset[hidden] { display: inline; visibility: hidden; }
+  #tokens.picking .ctl > * { cursor: copy; }
+  #tokens.picking .ctls { border-radius: 6px; }
+  /* The tile pictures: drawn in the palette's colours, not buttons. */
+  .mt { position: relative; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 10px 12px; font: 24px/1 "Space Mono", ui-monospace, Menlo, monospace; overflow: hidden; }
+  .mt-go { font-size: 34px; background: var(--go-bg); color: var(--go-fg); outline: 1px solid var(--go-edge, transparent); outline-offset: -1px; }
+  .mt-go::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px; background: var(--go-bar); }
+  .mt-alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); }
+  .mt-small { flex: none; width: 44px; height: 44px; padding: 0; justify-content: center; align-items: center; font-size: 20px; background: var(--alt-bg); color: var(--alt-fg); outline: 1px solid var(--small-edge, transparent); outline-offset: -1px; }
+  .mt-sgn { background: var(--accent); color: var(--accent-ink); outline: 1px solid var(--accent-edge, transparent); outline-offset: -1px; }
+  .mt-screen { font-size: 18px; background: var(--screen); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); align-items: center; justify-content: center; }
+  .ratio { justify-self: start; font-size: 12px; text-align: center; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
   .ratio.ok { background: #d8efd9; color: #17501c; }
   .ratio.mid { background: #fbeccb; color: #6b4a00; }
   .ratio.low { background: #f6d4d0; color: #7a1a10; }
   .ratio.none { visibility: hidden; }
 
-  .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  .btn { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { font: inherit; font-size: 14px; min-height: 34px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
   .btn:hover { border-color: var(--ink); }
+  .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+  .btn:focus-visible, .link:focus-visible, .lib-row:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   .btn.primary { background: var(--ink); color: var(--card); border-color: var(--ink); }
-
-  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  .preset { text-align: left; font: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
-  .preset:hover { border-color: var(--ink); }
-  .preset .chips { display: flex; height: 18px; margin-bottom: 4px; border-radius: 3px; overflow: hidden; border: 1px solid rgba(0,0,0,.15); }
-  .preset .chips i { flex: 1; }
+  .btn[hidden], .link[hidden] { display: none; }
+  .link { font: inherit; font-size: 13px; background: none; border: 0; padding: 2px 0; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .link:disabled { opacity: .45; cursor: default; }
+  .link.danger { color: var(--danger); }
 
   pre { margin: 0; padding: 10px 12px; background: #1d2420; color: #e8e6da; border-radius: 8px; font: 12px/1.5 ui-monospace, Menlo, monospace; overflow: auto; white-space: pre; }
 
   /* phone preview */
   .sticky { position: sticky; top: 16px; }
-  .phone-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
-  .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 56px 16px 24px; min-height: 640px; display: flex; flex-direction: column; gap: 14px; position: relative; }
+  .phone-opt { display: flex; justify-content: center; margin-top: 10px; font-size: 14px; }
+  .phone-note { text-align: center; margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+  .phone-opt label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  /* Pick colour: the browser's eyedropper, then copy the colour or apply it to one of the palette's colours. */
+  .picker { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+  .picker .pk-sw { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); flex: none; }
+  .picker code { font: 13px ui-monospace, Menlo, monospace; }
+  .picker select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; max-width: 190px; }
+  .picker [hidden] { display: none !important; }
+  .pk-msg { width: 100%; text-align: center; margin: 0; font-size: 12px; color: var(--muted); }
+  /* Swatch panel: opens from a colour row's square instead of the browser's gradient picker. */
+  .swp { position: absolute; z-index: 50; width: 300px; max-width: calc(100vw - 24px); max-height: 70vh; overflow-y: auto; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 10px 12px 12px; font-size: 12px; }
+  .swp-hex { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .swp-hex label { font-size: 12px; color: var(--muted); }
+  .swp-hex input { flex: 1; min-width: 0; font: 14px ui-monospace, Menlo, Consolas, monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: inherit; }
+  .swp-hex input:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+  .swp-hex input.bad { border-color: var(--danger); }
+  .swp-hex i { width: 30px; height: 30px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); flex: none; }
+  .swp h4 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .swp h4:first-child { margin-top: 0; }
+  .swp .g { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+  .swp .g button { all: unset; box-sizing: border-box; aspect-ratio: 1; border-radius: 4px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .swp .g button:hover, .swp .g button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .swp .g button[aria-current="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .swp .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .tile.opt[hidden] { display: none; }
+  .phone { width: 100%; max-width: 340px; margin: 0 auto; background: var(--screen); border: 8px solid #111; border-radius: 36px; padding: 48px 14px 22px; min-height: 640px; position: relative; }
   .phone::before { content: ""; position: absolute; top: 12px; left: 50%; width: 90px; height: 22px; margin-left: -45px; background: #111; border-radius: 12px; }
-  .brand { font: 700 28px/1.1 -apple-system, system-ui, sans-serif; color: #000; margin: 0; }
-  .brand .dot { display: inline-grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: var(--go-bg); color: var(--alt-bg); font-size: 13px; vertical-align: middle; margin: 0 2px; }
-  .brand small { display: block; font-size: 10px; font-weight: 400; color: #8a8a8e; margin-top: 4px; }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; }
-  .top svg { width: 28px; height: 28px; color: #000; }
-  .stack { display: flex; flex-direction: column; gap: 14px; flex: 1; justify-content: flex-end; }
-  .crew { display: flex; align-items: center; gap: 12px; background: #e5e5ea; border-radius: 14px; padding: 10px 16px; color: #000; margin-bottom: auto; }
-  .crew .faces { display: flex; }
-  .crew .faces i { width: 30px; height: 30px; border-radius: 50%; margin-left: -10px; border: 2px solid #e5e5ea; display: grid; place-items: center; font: 700 11px/1 system-ui; color: #fff; font-style: normal; }
-  .crew .faces i:first-child { margin-left: 0; }
-  .crew .more { font-size: 12px; font-weight: 700; color: #6c6c70; }
-  .crew .txt { flex: 1; }
-  .crew .txt b { display: block; font-size: 17px; font-weight: 600; }
-  .crew .txt span { font-size: 12px; color: #6c6c70; }
+  /* The start screen as the apps draw it: 6 columns of squares 8px apart, starting layout
+     (android ui/start/TileLibrary.kt, iOS TileLibrary.swift; .ai/mockups/tile-library.html). */
+  .screen { container-type: inline-size; }
+  .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: calc((100cqw - 40px) / 6); gap: 8px; }
+  .tile { position: relative; overflow: hidden; display: flex; min-width: 0; font-family: "Space Mono", ui-monospace, Menlo, monospace; --small: var(--alt-bg); }
+  .tile svg { display: block; flex: none; }
+  /* Pressed: the tile's text colour laid over it at 8%, so a light tile darkens and a dark one lightens. The Go
+     sign instead fills with it from the left over 0.9 s, as it does while held in the apps. */
+  .tile:not(.wm)::after { content: ""; position: absolute; inset: 0; background: currentColor; opacity: 0; pointer-events: none; }
+  .tile.pressed:not(.go)::after { opacity: .08; }
+  .go::after { opacity: .28; transform-origin: left; transform: scaleX(0); }
+  .go.pressed::after { transform: scaleX(1); transition: transform .9s linear; }
+  .wm { flex-direction: column; justify-content: center; font-family: "Red Hat Text", system-ui, sans-serif; color: #000; }
+  .wm .w { font: 700 27px/1 "Red Hat Text", system-ui, sans-serif; letter-spacing: -.5px; display: flex; align-items: center; white-space: nowrap; }
+  .adot { display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: var(--accent); color: var(--dot-ink, var(--accent-ink)); font: 700 11px/1 "Red Hat Text", system-ui, sans-serif; letter-spacing: 0; }
+  .wm .adot { width: 25px; height: 25px; margin: 0 1px; font-size: 10px; }
+  .brand small { display: block; font-size: 9px; color: #8a8a8e; text-align: right; padding-right: 30%; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat { background: #cdebd6; color: #2e9e5b; border-radius: 8px; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+  .small { background: var(--small); color: var(--alt-fg); align-items: center; justify-content: center; }
+  .small .adot { width: 70%; height: 70%; font-size: 11px; }
+  .crewt { background: var(--small); color: var(--alt-fg); align-items: center; gap: 10px; padding: 0 10px; }
+  .faces { display: flex; }
+  .faces i { width: 26px; height: 26px; border-radius: 50%; margin-left: -7px; border: 2px solid var(--small); display: grid; place-items: center; font: 700 9px/1 "Red Hat Text", system-ui, sans-serif; color: #fff; font-style: normal; }
+  .faces i:first-child { margin-left: 0; }
+  .faces i.more { background: var(--alt-fg); color: var(--alt-bg); }
+  .crewt b { flex: 1; font-weight: 400; font-size: 15px; white-space: nowrap; }
+  .crewt .chev { color: var(--alt-fg); }
+  .sgn { background: var(--accent); color: var(--accent-ink); align-items: center; gap: 10px; padding: 0 10px 0 12px; }
+  .sgn .txt { flex: 1; min-width: 0; display: grid; }
+  .sgn em { font-style: normal; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+  .sgn b { font-weight: 400; font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sgn .odot { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent-ink); color: var(--org-ink, var(--alt-bg)); font: 700 7px/1 "Red Hat Text", system-ui, sans-serif; flex: none; }
+  .go { background: var(--go-bg); color: var(--go-fg); flex-direction: column; }
+  /* A tile too close to the screen colour (under 3:1) gets a 1px edge, as the apps draw it (phoneVars sets the colours). */
+  .go { outline: 1px solid var(--go-edge, transparent); outline-offset: -1px; }
+  .sgn { outline: 1px solid var(--accent-edge, transparent); outline-offset: -1px; }
+  .small, .crewt { outline: 1px solid var(--small-edge, transparent); outline-offset: -1px; }
+  .go .bar { height: 12px; background: var(--go-bar); flex: none; }
+  .go .body { flex: 1; display: flex; align-items: flex-end; gap: 10px; padding: 10px 14px 14px 18px; }
+  .go .txt { flex: 1; }
+  .go b { display: block; font-weight: 400; font-size: 44px; line-height: 1; }
+  .go span { display: block; font-size: 12px; margin-top: 6px; }
+  .go .gb { position: absolute; top: 22px; right: 12px; display: flex; gap: 4px; align-items: center; color: var(--go-badge, var(--go-fg)); font: 700 13px/1 "Red Hat Text", system-ui, sans-serif; }
+  .alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2.5px var(--alt-edge, transparent); flex-direction: column; justify-content: space-between; padding: 10px 12px 12px 14px; }
+  .alt svg { align-self: flex-end; }
+  .alt b { display: block; font-weight: 400; font-size: 26px; line-height: 1; }
+  .alt span { display: block; font-size: 11px; margin-top: 6px; white-space: nowrap; }
 
-  .sign { all: unset; box-sizing: border-box; display: flex; align-items: center; width: 100%; cursor: pointer; font-family: var(--font-sign); position: relative; padding: 14px 16px; border-radius: 0; }
-  .sign .t { flex: 1; min-width: 0; }
-  .sign .t b { display: block; font-weight: 800; font-size: 30px; line-height: 1.05; }
-  .sign .t span { display: block; font-weight: 700; font-size: 15px; line-height: 1.2; margin-top: 3px; }
-  .sign .arrow { flex: none; width: 30px; height: 30px; }
-  .sign:active { transform: translateY(1px); }
-  .sign.go { background: var(--go-bg); color: var(--go-fg); min-height: 120px; border-top: 12px solid var(--go-bar); align-items: flex-end; }
-  .sign.go .t b { font-size: 44px; }
-  .sign.go .t span { font-size: 17px; }
-  .sign.go .arrow { width: 36px; height: 36px; }
-  .sign.alt { background: var(--alt-bg); color: var(--alt-fg); box-shadow: inset 0 0 0 2px var(--alt-fg); }
-  .sign.alt .t b { font-size: 26px; }
-  .sign.event { background: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 2px var(--accent-ink); border-top: 12px solid var(--accent-ink); padding: 12px 16px; }
-  .sign.event .t b { font-size: 28px; }
-  .sign.event .t em { display: block; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 2px; }
+  /* Colours toolbar: Coolors import, Random, Undo; the imported colours under it. */
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .toolbar .field { flex: 1; min-width: 220px; margin: 0; }
+  .coolors-after { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .coolors-after[hidden] { display: none; }
+  .sw { display: flex; gap: 4px; }
+  .sw:empty { display: none; }
+  .sw button { all: unset; box-sizing: border-box; width: 44px; height: 32px; border-radius: 5px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; font: 9px ui-monospace, Menlo, monospace; }
+  .sw button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .sw button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
   /* saved snapshots */
   .snaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
@@ -100,28 +185,63 @@
   .snap .mini i:first-child { height: 26px; }
   .snap .x { position: absolute; top: 2px; right: 4px; border: 0; background: none; font-size: 16px; line-height: 1; cursor: pointer; color: #555; }
   .snap .cap { font-size: 11px; color: #555; margin-top: 4px; }
-  .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  .hint:empty { display: none; }
+  .hint a { color: inherit; }
 
   /* copy format switch */
-  .fmt { display: flex; gap: 6px; margin-bottom: 8px; }
-  .fmt .btn[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+  .fmt { margin: 0; }
 
-  .field-label { display: block; font-size: 14px; margin: 8px 0 4px; }
-  .field { font: 16px ui-monospace, Menlo, monospace; width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
-  .lib-count { font-weight: 400; letter-spacing: 0; text-transform: none; }
-  /* palette library (admin only) */
-  .lib-list { display: flex; flex-direction: column; gap: 8px; }
-  .lib-row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
-  .lib-row.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-  .lib-chips { display: flex; height: 16px; border-radius: 3px; overflow: hidden; border: 1px solid rgba(0,0,0,.15); }
-  .lib-chips i { flex: 1; }
-  .lib-label { color: var(--muted); font-size: 13px; }
-  .lib-assigned { display: flex; gap: 6px; flex-wrap: wrap; }
-  .lib-pill { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: #d8efd9; color: #17501c; cursor: pointer; }
-  @media (prefers-color-scheme: dark) { .lib-pill { background: #1f4a23; color: #cdeccf; } }
+  .field-label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  .field { font: inherit; font-size: 14px; width: 100%; box-sizing: border-box; padding: 7px 10px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
+  .field.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .field:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+
+  /* Library (admin only): one line per palette; the row is the button that opens it. */
+  .lib-group { font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  .lib-group:first-child { margin-top: 0; }
+  .lib-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto 14px; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .lib-row + .lib-row { margin-top: 2px; }
+  .lib-row:hover { background: var(--soft); }
+  .lib-row[aria-current="true"] { background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .lib-chips { display: grid; grid-template-columns: repeat(4, 1fr); height: 18px; border-radius: 3px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+  .lib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lib-name b { font-weight: 600; }
+  .lib-name small { color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .lib-where { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .lib-where b { color: var(--ink); font-weight: 600; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .lib-chev { color: var(--muted); }
+  .lib-empty { color: var(--muted); font-size: 14px; margin: 0; }
+
+  /* The palette being edited */
+  .ed-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
+  .status { display: flex; gap: 8px; align-items: baseline; font-size: 13px; margin: 12px 0; padding: 8px 10px; border-radius: 8px; background: var(--soft); }
+  .status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2e9e5b; transform: translateY(-1px); }
+  .status.dirty::before { background: #c27c00; }
+  .status.new::before { background: var(--muted); }
+  .phones { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+  .phones h3 { margin-bottom: 6px; }
+  .given { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 0 10px; font-size: 14px; }
+  .given b { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .give { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .give label { font-size: 14px; }
+  .give .field { width: 160px; }
+  #save-status:not(:empty) { margin-top: 10px; }
+  #save-status.bad, #io-msg.bad, #coolors-msg.bad { color: var(--danger); }
+
+  /* More: closed by default */
+  details.panel > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; font-weight: 600; font-size: 16px; }
+  details.panel > summary::-webkit-details-marker { display: none; }
+  details.panel > summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(-45deg); transition: transform .15s; }
+  details[open].panel > summary::before { transform: translateY(-4px) rotate(45deg); }
+  details.panel > summary .aside { font-weight: 400; color: var(--muted); font-size: 13px; }
+  details.panel > summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
+  .more-sec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+  .more-sec h3 { margin-bottom: 8px; }
+  .more-sec pre { margin: 8px 0 0; }
 
   @media (prefers-color-scheme: dark) {
-    :root { --page: #1a1f1c; --ink: #ece8da; --muted: #a2aaa2; --card: #232a26; --line: #44504a; }
+    :root { --page: #1a1f1c; --ink: #ece8da; --muted: #a2aaa2; --card: #232a26; --line: #44504a; --soft: #2c3430; --danger: #ff8a7a; }
     .snap { background: #fff; }
     .ratio.ok { background: #1f4a23; color: #cdeccf; }
     .ratio.mid { background: #5a4208; color: #fbeccb; }
@@ -133,116 +253,174 @@
     /* Phone first, so the preview sits at the top of the screen with the controls below it. */
     .sticky { order: -1; position: static; }
     main { padding-top: 12px; }
-    h1 { font-size: 24px; }
     p.lede { display: none; }
     .phone { padding-top: 48px; }
     .btn { min-height: 44px; padding: 8px 16px; }
-    /* Colour row on two lines: swatch | name + lock, then hex + contrast badge. */
-    .tok { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "c l k" "c h r"; gap: 6px 10px; }
-    .tok > * { min-width: 0; }
-    .tok input[type=color] { grid-area: c; width: 44px; height: 100%; min-height: 44px; }
-    .tok label { grid-area: l; }
-    .tok .lock { grid-area: k; width: 44px; height: 44px; }
-    .tok input[type=text] { grid-area: h; min-height: 44px; font-size: 16px; }
-    .tok .ratio { grid-area: r; }
+    .ed-grid { grid-template-columns: 1fr; }
+    /* The tile above its colours, and each colour on two lines: swatch, name and hex, then contrast, Keep and Reset. */
+    .grp { grid-template-columns: 1fr; }
+    .grp-tile { min-height: 72px; max-width: 280px; }
+    .ctls { display: flex; flex-direction: column; gap: 14px; }
+    .ctl { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n s" "r r" "k x"; gap: 6px 10px; align-items: center; }
+    .ctl-sw { grid-area: s; min-height: 44px; }
+    .ctl-dot { width: 36px; height: 36px; }
+    .ctl-name { grid-area: n; }
+    .swp-hex input { font-size: 16px; min-height: 44px; }
+    .ctl .ratio { grid-area: r; }
+    .ctl .ratio.none { display: none; }
+    .ctl .keep { grid-area: k; min-height: 32px; }
+    .ctl .tok-reset { grid-area: x; justify-self: end; }
+    .lib-row { grid-template-columns: 48px minmax(0, 1fr) 14px; }
+    .lib-where { grid-column: 2; grid-row: 2; }
   }
 </style>
 </head>
 <body>
 <main>
-  <h1>Landing page: button colour playground</h1>
-  <p class="lede">Change any colour on the left and the phone updates immediately. Contrast badges show WCAG ratios for each text-on-background pair (green is 4.5:1 or better, amber is 3:1 or better, red is below that). Colours are kept in the URL, so you can bookmark or send a link to a state. Use <b>Save snapshot</b> to keep a variant and compare it later. When you're happy, copy the palette as JSON for the server's <code>Palette</code> config.</p>
+  <h1>Palette</h1>
+  <p class="lede">The phones' start-screen colours. Open or make a palette, change its colours, save it, then give it to a release.</p>
 
+  <datalist id="contrast-ticks"><option value="3"></option><option value="4.5"></option></datalist>
   <div class="layout">
     <div>
-      <div class="panel">
-        <h3>Presets</h3>
-        <div class="presets" id="presets"></div>
-      </div>
+      <section class="panel" id="library" aria-labelledby="lib-h" hidden>
+        <div class="panel-head">
+          <h2 id="lib-h">Library</h2><span class="aside" id="lib-count"></span>
+          <button class="link" id="lib-refresh">Refresh</button>
+          <button class="btn push" id="new-palette">New palette</button>
+        </div>
+        <div id="lib-list"></div>
+      </section>
 
-      <div class="panel" id="library" hidden>
-        <h3>Library (on the server) <span class="lib-count" id="lib-count"></span></h3>
-        <div class="lib-list" id="lib-list"></div>
-        <div class="row" style="margin-top:8px"><button class="btn" id="lib-refresh">Refresh</button></div>
-      </div>
-
-      <div class="panel" id="editor">
-        <h3>Palette</h3>
-        <label for="palette-name" class="field-label">Title</label>
-        <input type="text" class="field" id="palette-name" maxlength="30" placeholder="Navy and orange" autocomplete="off">
-        <label for="palette-label" class="field-label">Label (optional, e.g. an app version like 1.2.2)</label>
-        <input type="text" class="field" id="palette-label" maxlength="32" placeholder="1.2.2" autocomplete="off">
+      <section class="panel" id="editor" aria-labelledby="editor-title">
+        <div class="panel-head">
+          <h2 id="editor-title">Palette</h2>
+          <button class="link danger push" id="delete-palette" hidden>Delete palette</button>
+        </div>
+        <div class="ed-grid">
+          <div>
+            <label for="palette-name" class="field-label">Title, shown on the phones beside the version</label>
+            <input type="text" class="field" id="palette-name" maxlength="30" placeholder="Navy and orange" autocomplete="off">
+          </div>
+          <div>
+            <label for="palette-label" class="field-label">Label (optional)</label>
+            <input type="text" class="field mono" id="palette-label" maxlength="32" placeholder="1.4" autocomplete="off">
+          </div>
+        </div>
         <div id="save-row" hidden>
-          <p class="hint" id="editing-line"></p>
-          <div class="row" style="margin-top:8px">
+          <p class="status new" id="editing-line" role="status"></p>
+          <div class="row">
             <button class="btn primary" id="save-palette" disabled>Save to library</button>
-            <button class="btn" id="new-palette">New</button>
+            <button class="btn" id="save-new" hidden>Save as a new palette</button>
+            <button class="link" id="discard" hidden>Discard changes</button>
           </div>
           <p class="hint" id="save-hint"></p>
-          <p class="hint" id="save-status"></p>
-          <div id="assign-row" hidden>
-            <p class="hint">Give <span id="assign-name"></span> (as saved) to phones on an app version:</p>
-            <div class="row" style="margin-top:4px;align-items:center">
-              <input type="text" class="field" id="assign-version" placeholder="1.2.2 or fallback" autocomplete="off" spellcheck="false" style="flex:1;min-width:140px;margin:0">
-              <button class="btn" id="assign-palette">Assign</button>
+          <p class="hint" id="save-status" role="status"></p>
+          <div class="phones" id="assign-row" hidden>
+            <h3>Phones</h3>
+            <p class="given" id="given"></p>
+            <div class="give">
+              <label for="assign-version">Give to</label>
+              <input type="text" class="field mono" id="assign-version" placeholder="1.6 or fallback" autocomplete="off" spellcheck="false">
+              <button class="btn" id="assign-palette">Give</button>
             </div>
-            <p class="hint">Saving reaches no phone until the palette is assigned. Replacing an assigned palette is live within a few seconds.</p>
+            <p class="hint">A minor release (every patch of it) or "fallback". Its phones get the saved palette within a few seconds. A release with no palette of its own gets the newest one given before it.</p>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="panel" id="tokens">
-        <h3>Colours</h3>
-      </div>
-
-      <div class="panel">
-        <h3>Actions</h3>
-        <label style="display:block;margin-bottom:10px;font-size:14px"><input type="checkbox" id="derive-alt" checked> Invite / Create background = 50 shade of Go background (also the colour of the initials in the dot)</label>
-<label style="display:block;margin-bottom:10px;font-size:14px"><input type="checkbox" id="derive-gofg" checked> Go text + arrow = 50 shade of Event background</label>
-<label style="display:block;margin-bottom:10px;font-size:14px"><input type="checkbox" id="derive-gobar" checked> Go top bar = Event background</label>
-        <div class="row">
-          <button class="btn primary" id="save">Save snapshot</button>
-          <button class="btn" id="swap-go">Swap Go text/background</button>
-          <button class="btn" id="mirror-event">Event = Go colours</button>
-          <button class="btn" id="reset">Reset</button>
+      <section class="panel" id="tokens" aria-labelledby="col-h">
+        <div class="panel-head"><h2 id="col-h">Colours</h2><span class="aside">Text contrast: 4.5:1 good, 3:1 fair</span></div>
+        <div class="toolbar">
+          <input type="text" class="field mono" id="coolors-in" placeholder="Paste a coolors.co link or hex codes" aria-label="Coolors link or hex codes" autocomplete="off" spellcheck="false">
+          <button class="btn" id="coolors-go">Import</button>
+          <button class="btn" id="random">Random</button>
+          <button class="btn undo-btn" disabled title="Undo the last colour change (Cmd/Ctrl+Z)">Undo</button>
+          <a class="link" id="coolors-open" href="https://coolors.co/generate" target="_blank" rel="noopener">Open in Coolors</a>
         </div>
-        <p class="hint">Snapshots are stored in this browser only.</p>
-      </div>
-
-      <div class="panel">
-        <h3>Saved snapshots</h3>
-        <div class="snaps" id="snaps"></div>
-        <p class="hint" id="snaps-empty">Nothing saved yet.</p>
-      </div>
-
-      <div class="panel">
-        <h3>Copy palette JSON</h3>
-        <div class="fmt" id="fmt">
-          <button class="btn" data-f="config" aria-pressed="true">Config</button>
-          <button class="btn" data-f="api" aria-pressed="false">API body</button>
+        <div class="coolors-after" id="coolors-after" hidden>
+          <div class="sw" id="coolors-sw"></div>
+          <span>Click a colour, then the row it should go to.</span>
+          <button class="link" id="coolors-shuffle" disabled>Shuffle roles</button>
         </div>
-        <pre id="out"></pre>
-        <p class="hint" id="fmt-hint"></p>
-        <div class="row" style="margin-top:8px"><button class="btn" id="copy">Copy</button></div>
+        <p class="hint" id="coolors-msg" role="status"></p>
+        <input type="checkbox" id="linked" hidden>
+        <p class="hint" id="linked-hint" hidden></p>
+      </section>
+
+      <!-- The old "derive" options, kept off and out of sight: every colour is set on its own now. -->
+      <div id="derive-opts" hidden>
+        <input type="checkbox" id="derive-alt"><input type="checkbox" id="derive-gofg"><input type="checkbox" id="derive-gobar">
       </div>
+
+      <details class="panel" id="more">
+        <summary>More <span class="aside">snapshots, copy as config, files</span></summary>
+        <div class="more-sec">
+          <h3>Snapshots in this browser</h3>
+          <div class="row"><button class="btn" id="save">Take a snapshot</button><span class="hint" id="snaps-empty" style="margin:0">None yet. Only this browser keeps them.</span></div>
+          <div class="snaps" id="snaps" style="margin-top:10px"></div>
+        </div>
+        <div class="more-sec">
+          <h3>Copy</h3>
+          <div class="row">
+            <span class="seg fmt" id="fmt" role="group" aria-label="Format"><button data-f="config" aria-pressed="true">Config</button><button data-f="api" aria-pressed="false">API body</button></span>
+            <button class="btn" id="copy">Copy</button>
+          </div>
+          <pre id="out"></pre>
+          <p class="hint" id="fmt-hint"></p>
+        </div>
+        <div class="more-sec">
+          <h3>Files</h3>
+          <div class="row">
+            <button class="btn" id="export-file">Export file</button>
+            <button class="btn" id="import-file">Import file</button>
+            <input type="file" id="import-input" accept=".json,application/json,text/plain" hidden>
+          </div>
+          <p class="hint" id="io-msg" role="status"></p>
+        </div>
+      </details>
     </div>
 
     <div class="sticky">
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
-        <symbol id="i-menu" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="17" cy="12" r="1.3" fill="currentColor"/></symbol>
+        <!-- One arrow, for the crew tile (the apps draw a single chevron there). -->
+        <symbol id="i-chev1" viewBox="0 0 24 24"><path d="M9 4l7 8-7 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-chev" viewBox="0 0 24 24"><path d="M5 4l6 8-6 8M12 4l6 8-6 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-in" viewBox="0 0 24 24"><path d="M3 12h12M10 7l5 5-5 5M15 3h5v18h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 1.5C12.8 8 16 11.2 22.5 12 16 12.8 12.8 16 12 22.5 11.2 16 8 12.8 1.5 12 8 11.2 11.2 8 12 1.5z" fill="currentColor"/></symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5l1.6 2.3 2.7-.8.6 2.8 2.8.6-.8 2.7 2.3 1.6-2.3 1.6.8 2.7-2.8.6-.6 2.8-2.7-.8L12 21.5l-1.6-2.3-2.7.8-.6-2.8-2.8-.6.8-2.7L2.5 12l2.3-1.6-.8-2.7 2.8-.6.6-2.8 2.7.8z" stroke-linejoin="round"/></g></symbol>
+        <symbol id="i-grp" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="8" cy="8" r="3.6"/><path d="M1.5 20c0-4 2.9-6.5 6.5-6.5s6.5 2.5 6.5 6.5z"/><circle cx="16.5" cy="7.5" r="3.2"/><path d="M15.5 13.2c4 0 7 2.4 7 6.8h-6.4c0-2.6-.3-4.9-.6-6.8z"/></g></symbol>
       </svg>
       <div class="phone">
-        <div class="top"><div class="brand">d<span class="dot">SK</span>t-watchr<small>build 123 · a1b2c3d</small></div><svg viewBox="0 0 24 24" aria-label="Menu"><use href="#i-menu"/></svg></div>
-        <div class="stack">
-          <div class="crew"><div class="faces"><i style="background:#34c759">AB</i><i style="background:#ff9500">JT</i><i style="background:#af52de">MR</i></div><span class="more">+2</span><div class="txt"><b>Your crew</b><span>5 people</span></div></div>
-          <button class="sign go"><div class="t"><b>Go</b><span>Start tracking your run</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign event"><div class="t"><em>Happening near you · 2.3 km</em><b>Rogaine event</b><span>Sat 9am · Hunua Ranges · 14 joined</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign alt"><div class="t"><b>Invite code</b><span>Join a run you've been invited to</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
-          <button class="sign alt"><div class="t"><b>Create</b><span>Set up a new run for others</span></div><svg class="arrow"><use href="#arrow"/></svg></button>
+        <div class="screen">
+          <div class="grid6">
+            <div class="tile wm brand" style="grid-area:1/1/2/5"><div class="w">d<span class="adot">SK</span>t-watchr</div><small>v1.5.0 · Navy and orange</small></div>
+            <div class="tile stat" style="grid-area:1/5/2/7">ready</div>
+            <div class="tile small" style="grid-area:2/3"><svg width="22" height="22"><use href="#i-spark"/></svg></div>
+            <div class="tile small" style="grid-area:2/4;font-size:24px">?</div>
+            <div class="tile small" style="grid-area:2/5"><span class="adot">SK</span></div>
+            <div class="tile small" style="grid-area:2/6"><svg width="24" height="24"><use href="#i-gear"/></svg></div>
+            <div class="tile crewt" style="grid-area:3/1/4/7"><div class="faces"><i style="background:#2e7d32">PP</i><i style="background:#e91e8c">AD</i><i style="background:#6d4c41">CM</i><i class="more">+2</i></div><b>Your crew</b><svg class="chev" width="16" height="16"><use href="#i-chev1"/></svg></div>
+            <div class="tile sgn opt" style="grid-area:4/1/5/7"><svg width="24" height="24"><use href="#i-grp"/></svg><div class="txt"><em>Your group · 3 out</em><b>trail crew</b></div><svg width="22" height="22"><use href="#i-chev"/></svg></div>
+            <div class="tile go" style="grid-area:5/1/8/7"><div class="bar"></div><span class="gb"><svg width="16" height="16"><use href="#i-grp"/></svg>2</span><div class="body"><div class="txt"><b>go</b><span>Hold to start</span></div><svg width="34" height="34"><use href="#i-chev"/></svg></div></div>
+            <div class="tile sgn opt" style="grid-area:8/1/9/7"><div class="txt"><em>Near you · 1.2 km</em><b>sunday long run</b></div><span class="odot">AD</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
+            <div class="tile sgn opt" style="grid-area:9/1/10/7"><div class="txt"><em>Near you · 3.4 km · code needed</em><b>hill reps</b></div><span class="odot">MB</span><svg width="22" height="22"><use href="#i-in"/></svg></div>
+            <div class="tile alt" style="grid-area:10/1/12/4"><svg width="22" height="22"><use href="#i-in"/></svg><div><b>join</b><span>Invite code</span></div></div>
+            <div class="tile alt" style="grid-area:10/4/12/7"><svg width="22" height="22"><use href="#i-plus"/></svg><div><b>create</b><span>New group</span></div></div>
+          </div>
         </div>
       </div>
-      <div class="phone-actions"><button class="btn primary" id="random">Random palette</button><button class="btn" id="to-save">Save</button></div>
+      <p class="phone-note" id="phone-note">Showing the colours being edited.</p>
+      <div class="phone-opt"><label><input type="checkbox" id="show-optional" checked> Show group and nearby tiles</label></div>
+      <div class="picker" id="picker">
+        <button class="btn" id="pk-pick" title="Then click anywhere on the screen, including the phone">Pick a colour from the screen</button>
+        <span class="pk-sw" id="pk-sw" hidden></span><code id="pk-hex" hidden></code>
+        <button class="btn" id="pk-copy" hidden>Copy</button>
+        <select id="pk-role" hidden aria-label="Palette colour to set"></select>
+        <button class="btn" id="pk-apply" hidden>Apply</button>
+        <p class="pk-msg" id="pk-msg" role="status"></p>
+      </div>
     </div>
   </div>
 </main>
@@ -250,35 +428,45 @@
 (function () {
   // key, label, hint, css var, contrast partner (key) or null
   var TOKENS = [
-    ['goBg',     'Go background',     'Solid fill of the hero button',        '--go-bg',     null],
+    ['goBg',     'Go background',     'Solid fill of the hero button',        '--go-bg',     'screen'],
     ['goFg',     'Go text + arrow',   'On Go background',                     '--go-fg',     'goBg'],
-    ['goBar',    'Go top bar',        'Decorative, 12px strip',               '--go-bar',    null],
-    ['altBg',    'Invite / Create background', '',                            '--alt-bg',    null],
+    ['goBar',    'Go top bar',        'Decorative, 12px strip',               '--go-bar',    'goBg'],
+    ['altBg',    'Invite / Create background', '',                            '--alt-bg',    'screen'],
     ['altFg',    'Invite / Create text + frame', 'On alt background',         '--alt-fg',    'altBg'],
-    ['accent',   'Event background',  'Rogaine / event button',               '--accent',    null],
-    ['accentInk','Event text + frame + bar', 'On event background',           '--accent-ink','accent'],
-    ['screen',   'Screen background', 'Behind the buttons',                   '--screen',    null]
+    ['accent',   'Event background',  'Rogaine / event button',               '--accent',    'screen'],
+    ['accentInk','Event text',        'On event background (older app versions also draw a bar along the top in it)', '--accent-ink','accent'],
+    ['screen',   'Screen background', 'Behind the buttons',                   '--screen',    'goBg']
   ];
   var KEYS = TOKENS.map(function (t) { return t[0]; });
   var ORDER = ['goBg','goFg','goBar','altBg','altFg','accent','accentInk','screen'];
 
-  function P(name, goBg, goFg, goBar, altBg, altFg, accent, accentInk, screen) {
-    return { name: name, v: { goBg: goBg, goFg: goFg, goBar: goBar, altBg: altBg, altFg: altFg, accent: accent, accentInk: accentInk, screen: screen || '#ffffff' } };
+  // Starting (and Reset) palette: Lava Go.
+  var DEFAULT = { goBg: '#6f1a07', goFg: '#f7f3e3', goBar: '#af9164', altBg: '#f7f3e3', altFg: '#6f1a07', accent: '#af9164', accentInk: '#6f1a07', screen: '#ffffff' };
+
+  // ---- linked colours: four to pick (Go background, Invite / Create background, Event background, Event text), the others follow
+  // and the screen is white. The server and apps still get all eight values; only this editor links them.
+  var LINKS = { altFg: 'goBg', goBar: 'accent', goFg: 'altBg' };
+  var LINKED_ALSO = {
+    goBg: 'Also Invite / Create text + frame',
+    accent: 'Also the Go top bar',
+    altBg: 'Also Go text + arrow'
+  };
+  // Contrast badges and sliders: a background against its text (or the screen behind it), event text against its background.
+  var LINKED_PARTNER = { goBg: 'screen', altBg: 'goBg', accent: 'screen', accentInk: 'accent' };
+  // The short names the sliders say they compare with.
+  var SHORT = { goBg: 'Go background', goFg: 'Go text', goBar: 'Go top bar', altBg: 'Invite / Create background', altFg: 'Invite / Create text', accent: 'Event background', accentInk: 'Event text', screen: 'the screen' };
+  function fitsLinks(p) {
+    return Object.keys(LINKS).every(function (k) { return (p[k] || '').toLowerCase() === (p[LINKS[k]] || '').toLowerCase(); })
+      && (p.screen || '').toLowerCase() === '#ffffff';
   }
-  var PRESETS = [
-    P('Lava Go (swatches A)',   '#6f1a07','#f7f3e3','#af9164','#f7f3e3','#2b2118','#af9164','#2b2118'),
-    P('Coffee Go (swatches B)', '#2b2118','#af9164','#6f1a07','#f7f3e3','#2b2118','#6f1a07','#f7f3e3'),
-    P('Camel Go (swatches C)',  '#af9164','#2b2118','#6f1a07','#b3b6b7','#2b2118','#2b2118','#f7f3e3'),
-    P('Sign: green + yellow',   '#243a30','#efbf3f','#efbf3f','#f6efd9','#243a30','#efbf3f','#243a30'),
-    P('Forest + coral',         '#243a30','#efbf3f','#efbf3f','#f6efd9','#243a30','#f08a5d','#2a1a12'),
-    P('Navy + orange',          '#1f3350','#f2efe4','#f2efe4','#f6f1e4','#1f3350','#f28c28','#1f2a3d'),
-    P('Forest + teal',          '#243a30','#efbf3f','#efbf3f','#f6efd9','#243a30','#8fd0d6','#173a3a'),
-    P('Charcoal + orange',      '#2a2d2f','#ffb81c','#ffb81c','#f4f1ea','#2a2d2f','#ff6a2b','#2a2d2f'),
-    P('Berry + cream',          '#5a1f3a','#f6d58a','#f6d58a','#f8efe2','#5a1f3a','#e9b949','#3d1226')
-  ];
-  var DEFAULT = PRESETS[0].v;
   var state = Object.assign({}, DEFAULT);
   var locked = {};
+  // Per kind of tile: true always a border, false never, null automatic (by contrast with the screen).
+  var BORDER_KINDS = ['go', 'accent', 'alt', 'small'];
+  var borders = { go: null, accent: null, alt: null, small: null };
+  // The phone variable each kind's edge is drawn from, and whether each one has a border right now (for clicks).
+  var EDGE_VAR_OF = { go: '--go-edge', accent: '--accent-edge', alt: '--alt-edge', small: '--small-edge' };
+  var bordersShown = {};
   var root = document.documentElement;
 
   // ---- colour maths
@@ -294,28 +482,93 @@
     return h.toLowerCase();
   }
 
-  // ---- build token rows
+  // ---- build the colour rows: one per kind of tile, each with its tile and a control per colour it uses.
+  // Small tiles and Invite / Create share their two colours, so both rows change the same ones.
+  var GROUPS = [
+    { name: 'Go', tiles: ['go'], edges: [['go', 'Border']], ctl: [['goBg', 'Background'], ['goFg', 'Text'], ['goBar', 'Top bar']] },
+    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], edges: [['alt', 'Join, Create border'], ['small', 'Small tiles border']], ctl: [['altBg', 'Background'], ['altFg', 'Text']] },
+    { name: 'Groups, nearby, Back to the map', tiles: ['sgn'], edges: [['accent', 'Border']], ctl: [['accent', 'Background'], ['accentInk', 'Text']] },
+    { name: 'Screen', tiles: ['screen'], edges: [], note: 'Behind every tile. Until you choose, a tile has a border when it is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
+  ];
+  var TILE_WORD = { go: 'go', alt: 'join', small: '?', sgn: 'group', screen: 'screen' };
+  // Contrast badges only on text: a background's ratio with the screen only decides its tile's edge.
+  var TEXT_KEYS = { goFg: 1, altFg: 1, accentInk: 1 };
   var tokensEl = document.getElementById('tokens');
-  var rows = {};
-  TOKENS.forEach(function (t) {
-    var row = document.createElement('div'); row.className = 'tok';
-    row.innerHTML = '<input type="color" aria-label="' + t[1] + '"><label>' + t[1] + (t[2] ? '<small>' + t[2] + '</small>' : '') + '</label><input type="text" maxlength="7" spellcheck="false" aria-label="' + t[1] + ' hex"><span class="ratio none"></span><button class="lock" aria-pressed="false" title="Lock: keep this colour when using Random">🔓</button>';
-    tokensEl.appendChild(row);
-    var color = row.children[0], hex = row.children[2], lock = row.children[4];
-    lock.addEventListener('click', function () {
-      locked[t[0]] = !locked[t[0]];
-      lock.setAttribute('aria-pressed', locked[t[0]]);
-      lock.textContent = locked[t[0]] ? '🔒' : '🔓';
+  var rows = {};       // the control for each colour (what Pick colour, derive and Undo read)
+  var controls = [];   // every control
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  GROUPS.forEach(function (g, gi) {
+    var grp = document.createElement('div'); grp.className = 'grp' + (gi ? '' : ' first');
+    var swap = g.ctl.length > 1 ? '<button type="button" class="link grp-swap">Swap text and background</button>' : '';
+    var edges = g.edges.map(function (e) {
+      return '<span class="seg" role="group" aria-label="' + esc(g.name + ': ' + e[1]) + '"><span>' + esc(e[1]) + '</span>'
+        + '<button type="button" data-edge="' + e[0] + '" data-v="on" aria-pressed="false">On</button>'
+        + '<button type="button" data-edge="' + e[0] + '" data-v="off" aria-pressed="false">Off</button></span>';
+    }).join('');
+    var tiles = g.tiles.map(function (t) { return '<div class="mt mt-' + t + '" aria-hidden="true">' + TILE_WORD[t] + '</div>'; }).join('');
+    grp.innerHTML = '<div class="grp-title"><h3>' + esc(g.name) + '</h3>' + (g.note ? '<span class="grp-note">' + esc(g.note) + '</span>' : '')
+      + '<div class="tools">' + swap + edges + '</div></div><div class="grp-tile">' + tiles + '</div><div class="ctls"></div>';
+    tokensEl.appendChild(grp);
+    var list = grp.querySelector('.ctls');
+    g.ctl.forEach(function (pair) {
+      var k = pair[0], label = g.name + ' ' + pair[1].toLowerCase();
+      var el = document.createElement('div'); el.className = 'ctl'; el.dataset.k = k;
+      el.innerHTML = '<span class="ctl-name">' + pair[1] + '</span>'
+        + '<button type="button" class="ctl-sw" aria-haspopup="dialog"><span class="ctl-dot"></span><span class="ctl-hex"></span></button>'
+        + '<span class="ratio none"></span>'
+        + '<label class="keep" title="Random leaves this colour as it is"><input type="checkbox"> Keep on Random</label>'
+        + '<button type="button" class="link tok-reset" hidden title="Put this colour back to how it was when the palette was opened, imported or saved">Reset</button>'
+        + '<input type="color" class="ctl-native" tabindex="-1" aria-hidden="true">';
+      list.appendChild(el);
+      var c = { k: k, label: label, row: el, tiles: el.querySelector('.ctl-sw'), sw: el.querySelector('.ctl-sw'), hex: el.querySelector('.ctl-hex'), dot: el.querySelector('.ctl-dot'),
+                ratio: el.querySelector('.ratio'), lock: el.querySelector('.keep input'), reset: el.querySelector('.tok-reset'), color: el.querySelector('.ctl-native') };
+      c.lock.addEventListener('change', function () { locked[k] = c.lock.checked; render(); });
+      c.color.addEventListener('input', function () { set(k, c.color.value); });
+      c.reset.addEventListener('click', function () {
+        if (!baseline || state[k] === baseline[k]) return;
+        checkpoint();
+        set(k, baseline[k]);
+      });
+      controls.push(c);
+      if (!rows[k]) rows[k] = c;
     });
-    color.addEventListener('input', function () { set(t[0], color.value); });
-    hex.addEventListener('input', function () {
-      var h = norm(hex.value);
-      if (valid(h)) { hex.classList.remove('bad'); set(t[0], h, true); } else hex.classList.add('bad');
+    // Swap: the background and text change places (one Undo step).
+    var swapBtn = grp.querySelector('.grp-swap');
+    if (swapBtn) swapBtn.addEventListener('click', function () {
+      var a = g.ctl[0][0], b = g.ctl[1][0];
+      if (rows[a].color.disabled || rows[b].color.disabled) return;
+      checkpoint();
+      var t = state[a]; state[a] = state[b]; state[b] = t;
+      render();
     });
-    rows[t[0]] = { color: color, hex: hex, ratio: row.children[3] };
   });
 
-  function set(k, v, fromHex) { state[k] = v; render(fromHex ? k : null); }
+  // Reset: back to the colour as it was when the palette was opened, imported or saved (`baseline`).
+  var baseline = null, baselineBorders = null;
+  function resetBaseline() { baseline = Object.assign({}, state); baselineBorders = Object.assign({}, borders); }
+
+  function set(k, v, from) { state[k] = v; render(from || null); }
+
+  // The colour a row's contrast badge and slider compare it with (null: no badge).
+  function partnerOf(t) { return linkedEl.checked ? LINKED_PARTNER[t[0]] : t[4]; }
+  // The most contrast possible against [partner], going lighter (side 1, to white) or darker (-1, to black).
+  function maxRatio(partner, side) { return ratio(side > 0 ? '#ffffff' : '#000000', partner); }
+  // [base]'s hue and chroma at the lightness that gives [target]:1 against [partner], on [side].
+  function hexForRatio(base, partner, side, target) {
+    if (target >= maxRatio(partner, side) - .05) return side > 0 ? '#ffffff' : '#000000';
+    var yp = lum(partner);
+    var y = side > 0 ? target*(yp + .05) - .05 : (yp + .05)/target - .05;
+    y = Math.min(1, Math.max(0, y));
+    var o = hexToOklch(base), lo = 0, hi = 1, hex = base;
+    for (var i = 0; i < 30; i++) {
+      var mid = (lo + hi)/2;
+      hex = oklchToHex(mid, o[0], o[1]);
+      if (lum(hex) < y) lo = mid; else hi = mid;
+    }
+    // The nearest of the last step's two ends, so the badge doesn't read a hair under the slider.
+    var a = oklchToHex(lo, o[0], o[1]), b = oklchToHex(hi, o[0], o[1]);
+    return Math.abs(ratio(a, partner) - target) <= Math.abs(ratio(b, partner) - target) ? a : b;
+  }
 
   // ---- "50 shade": the Go colour's hue, very light, a little of its chroma (OKLCH)
   function hexToRgb(h) { return [1,3,5].map(function (i) { return parseInt(h.substr(i,2),16)/255; }); }
@@ -341,7 +594,7 @@
         return '#' + rgb.map(function (v) { return Math.round(Math.min(1, Math.max(0, unlin(Math.max(0, v))))*255).toString(16).padStart(2,'0'); }).join('');
       C *= .93;
     }
-    return '#f7f7f7';
+    return oklchToHex(L, 0, H);   // still out of range: the grey of the same lightness
   }
   function shade50(hex) { var o = hexToOklch(hex); return oklchToHex(.97, Math.min(o[0]*.22, .04), o[1]); }
   function shade100(hex) { var o = hexToOklch(hex); return oklchToHex(.93, Math.min(o[0]*.35, .06), o[1]); }
@@ -352,31 +605,89 @@
   deriveGoFgEl.addEventListener('change', function () { render(); });
   var deriveGoBarEl = document.getElementById('derive-gobar');
   deriveGoBarEl.addEventListener('change', function () { render(); });
+  var linkedEl = document.getElementById('linked');
+  linkedEl.addEventListener('change', function () { render(); refreshArrangements(); });
 
-  function render(skipHexFor) {
-    var derived = deriveEl.checked && !locked.altBg;
-    if (derived) state.altBg = shade50(state.goBg);
-    rows.altBg.color.disabled = rows.altBg.hex.disabled = derived;
-    var derivedGoFg = deriveGoFgEl.checked && !locked.goFg;
-    if (derivedGoFg) state.goFg = shade50(state.accent);
-    rows.goFg.color.disabled = rows.goFg.hex.disabled = derivedGoFg;
-    var derivedGoBar = deriveGoBarEl.checked && !locked.goBar;
-    if (derivedGoBar) state.goBar = state.accent;
-    rows.goBar.color.disabled = rows.goBar.hex.disabled = derivedGoBar;
-    TOKENS.forEach(function (t) {
-      var k = t[0], v = state[k];
-      root.style.setProperty(t[3], v);
-      rows[k].color.value = v;
-      if (skipHexFor !== k) { rows[k].hex.value = v; rows[k].hex.classList.remove('bad'); }
-      var r = rows[k].ratio;
-      if (t[4]) {
-        var x = ratio(v, state[t[4]]);
+  function render(from) {
+    var linked = linkedEl.checked;
+    if (linked) {
+      Object.keys(LINKS).forEach(function (k) { state[k] = state[LINKS[k]]; });
+      state.screen = '#ffffff';
+      ['altBg', 'goFg', 'goBar'].forEach(function (k) { rows[k].color.disabled = false; });
+    } else {
+      var derived = deriveEl.checked && !locked.altBg;
+      if (derived) state.altBg = shade50(state.goBg);
+      rows.altBg.color.disabled = derived;
+      var derivedGoFg = deriveGoFgEl.checked && !locked.goFg;
+      if (derivedGoFg) state.goFg = shade50(state.accent);
+      rows.goFg.color.disabled = derivedGoFg;
+      var derivedGoBar = deriveGoBarEl.checked && !locked.goBar;
+      if (derivedGoBar) state.goBar = state.accent;
+      rows.goBar.color.disabled = derivedGoBar;
+    }
+    document.getElementById('derive-opts').hidden = true;
+    document.getElementById('linked-hint').textContent = linked
+      ? 'Four colours. Untick to set all eight separately.'
+      : 'All eight colours set separately' + (fitsLinks(state) ? '.' : ': this palette doesn\'t fit the links, so ticking the box would replace five of its colours (Undo brings them back).');
+    TOKENS.forEach(function (t) { root.style.setProperty(t[3], state[t[0]]); });
+    if (!baseline) resetBaseline();
+    controls.forEach(function (c) {
+      var k = c.k, v = state[k], t = TOKENS.filter(function (x) { return x[0] === k; })[0];
+      var off = rows[k].color.disabled;   // set automatically (the old "derive" options, now always off)
+      c.color.disabled = c.sw.disabled = off;
+      c.color.value = v;
+      c.dot.style.background = v;
+      c.hex.textContent = v;
+      c.sw.setAttribute('aria-label', c.label + ': ' + v + '. Change');
+      var partner = TEXT_KEYS[k] ? t[4] : null, r = c.ratio;
+      if (partner) {
+        var x = ratio(v, state[partner]);
         r.className = 'ratio ' + (x >= 4.5 ? 'ok' : x >= 3 ? 'mid' : 'low');
         r.textContent = x.toFixed(1) + ':1';
-        r.title = 'Contrast against ' + t[4];
-      } else r.className = 'ratio none';
+        r.title = 'Contrast with ' + SHORT[partner];
+      } else { r.className = 'ratio none'; }
+      c.lock.checked = !!locked[k];
+      c.reset.hidden = state[k] === baseline[k] || off;
     });
-    writeHash(); writeOut();
+    var pv = phoneVars(state); Object.keys(pv).forEach(function (k) { root.style.setProperty(k, pv[k]); });
+    renderBorders(pv);
+    writeHash(); writeOut(); updateCoolorsLink(); if (undoBtns) updateUndo();
+    updateSaveUi();
+  }
+
+  // The initials on the organiser dot of a nearby tile. The dot is the tile's ink (accentInk); the initials are the
+  // Join / Create background (altBg) when that reads on it, else the tile's own background (accent), which the
+  // editor already checks against accentInk. The apps use the same rule.
+  function orgInk(p) {
+    return ratio(p.altBg, p.accentInk) >= 4.5 ? p.altBg : p.accent; // 4.5:1, the bar for small text
+  }
+  // Colours the apps pick by contrast: initials on the accent (account and wordmark dots) and the Go tile's group
+  // count are white where white stands out by 3:1, else the palette's own ink (SmallTiles.kt accentDotInk, SignButton.kt).
+  // The small tiles' colour: the same as Join and Create's.
+  function smallBg(p) { return p.altBg; }
+  // A tile's edge colour when it is too close to the screen to stand out (under 3:1), else none.
+  function edge(bg, ink, screen, choice) {
+    if (choice === true) return ink;
+    if (choice === false) return 'transparent';
+    return ratio(bg, screen) < 3 ? ink : 'transparent';
+  }
+  // A palette's choice for a kind of tile (true, false or null): the editor's own, or a saved palette's goBorder etc.
+  function borderChoice(p, k) {
+    if (p === state) return borders[k];
+    var v = p[k + 'Border'];
+    return typeof v === 'boolean' ? v : null;
+  }
+  function phoneVars(p) {
+    var screen = valid(p.screen || '') ? p.screen : '#ffffff';
+    return {
+      '--go-edge': edge(p.goBg, valid(p.goBar || '') ? p.goBar : p.goFg, screen, borderChoice(p, 'go')),
+      '--accent-edge': edge(p.accent, p.accentInk, screen, borderChoice(p, 'accent')),
+      '--alt-edge': edge(p.altBg, p.altFg, screen, borderChoice(p, 'alt')),
+      '--small-edge': valid(p.altFg || '') ? edge(smallBg(p), p.altFg, screen, borderChoice(p, 'small')) : 'transparent',
+      '--org-ink': orgInk(p),
+      '--dot-ink': ratio('#ffffff', p.accent) >= 3 ? '#ffffff' : p.accentInk,
+      '--go-badge': ratio('#ffffff', p.goBg) >= 3 ? '#ffffff' : p.goFg
+    };
   }
 
   // ---- URL hash
@@ -400,7 +711,7 @@
     // The Palette section for server/appsettings.json (PaletteProvider reads these keys).
     var label = document.getElementById('palette-label').value.trim();
     var name = document.getElementById('palette-name').value.trim();
-    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).join(',\n') + '\n}';
+    var out = '"Palette": {\n  "Version": 1,\n' + (name ? '  "Name": ' + JSON.stringify(name) + ',\n' : '') + (label ? '  "Label": ' + JSON.stringify(label) + ',\n' : '') + ORDER.map(function (k) { return '  "' + kt(k) + '": "' + state[k].toLowerCase() + '"'; }).concat(BORDER_KINDS.map(function (k) { return '  "' + kt(k) + 'Border": ' + borderOn(k); })).join(',\n') + '\n}';
     if (fmt === 'api') out = JSON.stringify(paletteBody(), null, 2);
     document.getElementById('out').textContent = out;
     document.getElementById('fmt-hint').textContent = fmt === 'api'
@@ -408,8 +719,8 @@
       : 'The Palette section for server/appsettings.json.';
   }
   document.getElementById('fmt').addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    var b = e.target.closest('button[data-f]'); if (!b) return;
+    this.querySelectorAll('button[data-f]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
     fmt = b.dataset.f; writeOut();
   });
   document.getElementById('palette-name').addEventListener('input', writeOut);
@@ -424,25 +735,56 @@
     });
   });
 
-  // ---- presets
-  var presetsEl = document.getElementById('presets');
-  PRESETS.forEach(function (p) {
-    var b = document.createElement('button'); b.className = 'preset';
-    b.innerHTML = '<div class="chips">' + ['goBg','goFg','altBg','altFg','accent'].map(function (k) { return '<i style="background:' + p.v[k] + '"></i>'; }).join('') + '</div>' + p.name;
-    b.addEventListener('click', function () { Object.assign(state, p.v); render(); });
-    presetsEl.appendChild(b);
+  // ---- undo: whole-palette snapshots (the colours and the three derive options) taken before each change.
+  // checkpoint() skips a snapshot equal to the last one, and undo() skips any equal to what's shown, so taking one
+  // when a colour row is focused (in case it gets edited) costs nothing if it isn't.
+  var undoStack = [];
+  var undoBtns = document.querySelectorAll('.undo-btn');
+  function snapshot() {
+    return { state: Object.assign({}, state), derive: [deriveEl.checked, deriveGoFgEl.checked, deriveGoBarEl.checked], linked: linkedEl.checked };
+  }
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function updateUndo() {
+    var can = undoStack.some(function (h) { return !same(h, snapshot()); });
+    undoBtns.forEach(function (b) { b.disabled = !can; });
+  }
+  function checkpoint(adjust) {
+    var now = snapshot();
+    if (adjust) adjust(now);
+    if (!undoStack.length || !same(undoStack[undoStack.length - 1], now)) undoStack.push(now);
+    if (undoStack.length > 100) undoStack.shift();
+    updateUndo();
+  }
+  function undo() {
+    var now = snapshot();
+    while (undoStack.length && same(undoStack[undoStack.length - 1], now)) undoStack.pop();
+    var prev = undoStack.pop();
+    if (!prev) { updateUndo(); return; }
+    Object.assign(state, prev.state);
+    deriveEl.checked = prev.derive[0]; deriveGoFgEl.checked = prev.derive[1]; deriveGoBarEl.checked = prev.derive[2];
+    var relink = linkedEl.checked !== prev.linked;
+    linkedEl.checked = prev.linked;
+    render();
+    if (relink) refreshArrangements();
+  }
+  undoBtns.forEach(function (b) { b.addEventListener('click', undo); });
+  document.addEventListener('keydown', function (e) {
+    if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+    var el = document.activeElement;
+    if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text'))) return; // the field's own undo
+    e.preventDefault();
+    undo();
   });
+  // Typing or picking in a colour row, and the derive options: snapshot first.
+  // Contrast sliders take their own, when a drag begins (focus can arrive after the first move).
+  tokensEl.addEventListener('focusin', function (e) { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') checkpoint(); });
+  // A checkbox has already changed when its click arrives, so the snapshot takes back that one change.
+  [deriveEl, deriveGoFgEl, deriveGoBarEl].forEach(function (el, i) {
+    el.addEventListener('click', function () { checkpoint(function (snap) { snap.derive[i] = !el.checked; }); });
+  });
+  linkedEl.addEventListener('click', function () { checkpoint(function (snap) { snap.linked = !linkedEl.checked; }); });
 
   // ---- actions
-  document.getElementById('swap-go').addEventListener('click', function () { var t = state.goBg; state.goBg = state.goFg; state.goFg = t; render(); });
-  document.getElementById('mirror-event').addEventListener('click', function () { state.accent = state.goBg; state.accentInk = state.goFg; render(); });
-  document.getElementById('reset').addEventListener('click', function () { Object.assign(state, DEFAULT); render(); });
-  // Save: jump to the Palette form (title, label, save to library).
-  document.getElementById('to-save').addEventListener('click', function () {
-    var name = document.getElementById('palette-name');
-    document.getElementById('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    name.focus({ preventScroll: true });
-  });
   document.getElementById('random').addEventListener('click', function () {
     // pick a hue, then build a dark Go, a light alt, and a contrasting event
     var h = Math.random()*360, h2 = (h + 150 + Math.random()*60) % 360;
@@ -456,9 +798,223 @@
       altBg: hsl(h, 30, 94), altFg: hsl(h, 45, 18),
       accent: hsl(h2, 65, 62), accentInk: hsl(h2, 60, 12), screen: '#ffffff'
     };
+    checkpoint();
     KEYS.forEach(function (k) { if (!locked[k]) state[k] = next[k]; });
     render();
   });
+
+  // ---- From Coolors: import a coolors.co link (or any list of hex codes), give the colours roles, shuffle them.
+  // Roles are picked as three readable text-on-background pairs (Go, event sign, Invite / Create), a screen light
+  // enough for the black wordmark, and a Go bar. Arrangements are scored on contrast and on how many of the imported
+  // colours they use, then ordered so that each Shuffle changes the Go colour where it can.
+  var coolorsIn = document.getElementById('coolors-in');
+  var coolorsMsg = document.getElementById('coolors-msg');
+  var coolorsSw = document.getElementById('coolors-sw');
+  var shuffleBtn = document.getElementById('coolors-shuffle');
+  var coolorsOpen = document.getElementById('coolors-open');
+  var coolorsAfter = document.getElementById('coolors-after');
+  var imported = [];      // hex strings with '#'
+  var arrangementsList = [];
+  var arrangementAt = -1;
+  var picked = null;      // a swatch's hex while placing by hand
+
+  function parseColours(text) {
+    var found = [], re = /(?:^|[^0-9a-f])#?([0-9a-f]{6})(?=$|[^0-9a-f])/gi, m;
+    while ((m = re.exec(text))) {
+      var h = '#' + m[1].toLowerCase();
+      if (found.indexOf(h) < 0) found.push(h);
+    }
+    return found.slice(0, 10);
+  }
+
+  function pairScore(p) { return Math.min(p.c, 7) + (p.c >= 4.5 ? 2 : 0); }
+
+  // Linked: a main colour (Go fill, Invite / Create text), a light one (Invite / Create fill, Go text), an accent
+  // (event fill, Go bar) and the event text, which may be the main or light colour again. Each text has to read on
+  // its fill.
+  function arrangements3(cols) {
+    var n = cols.length, chroma = cols.map(function (c) { return hexToOklch(c)[0]; }), out = [];
+    for (var m = 0; m < n; m++) for (var a = 0; a < n; a++) for (var l = 0; l < n; l++) {
+      if (m === a || m === l || a === l) continue;
+      var lm = ratio(cols[l], cols[m]);
+      for (var i = 0; i < n; i++) {
+        if (i === a) continue;
+        var ia = ratio(cols[i], cols[a]);
+        out.push({
+          ok: lm >= 3 && ia >= 3,
+          score: 1.5*pairScore({ c: lm }) + pairScore({ c: ia }) + 20*chroma[a] + Math.min(ratio(cols[a], cols[l]), 3)
+            + (i !== m && i !== l ? 1 : 0),   // a fourth colour from the palette, when it reads
+          goBg: cols[m], altFg: cols[m],
+          accent: cols[a], goBar: cols[a], accentInk: cols[i],
+          altBg: cols[l], goFg: cols[l],
+          screen: '#ffffff'
+        });
+      }
+    }
+    var good = out.filter(function (x) { return x.ok; });
+    if (good.length) out = good;   // a palette with little contrast: keep them all, best first
+    out.sort(function (x, y) { return y.score - x.score; });
+    return interleaveByGo(out.slice(0, 80));
+  }
+
+  function interleaveByGo(out) {
+    var groups = [], byGo = {};
+    out.forEach(function (a) {
+      if (!byGo[a.goBg]) { byGo[a.goBg] = []; groups.push(byGo[a.goBg]); }
+      byGo[a.goBg].push(a);
+    });
+    var mixed = [];
+    for (var round = 0; mixed.length < out.length; round++)
+      groups.forEach(function (g) { if (g[round]) mixed.push(g[round]); });
+    return mixed;
+  }
+
+  function arrangements(cols) {
+    var n = cols.length, pairs = [];
+    for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) if (i !== j) pairs.push({ bg: i, fg: j, c: ratio(cols[i], cols[j]) });
+    pairs.sort(function (a, b) { return b.c - a.c; });
+    // 3:1 is allowed (contrast is advice here, and vivid colours often sit between 3 and 4.5); 4.5:1 scores more.
+    var good = pairs.filter(function (p) { return p.c >= 3; });
+    if (good.length < 6) good = pairs.slice(0, 8);   // a palette with little contrast: take the best there is
+    good = good.slice(0, 30);
+    var chroma = cols.map(function (c) { return hexToOklch(c)[0]; });   // colourful fills make a livelier screen
+    // Screens: imported colours light enough for the black wordmark, or white.
+    var screens = [];
+    cols.forEach(function (c, i) { if (ratio(c, '#000000') >= 10) screens.push(i); });
+    screens.push(-1);
+    var out = [], seen = {};
+    good.forEach(function (go) { good.forEach(function (ac) {
+      if (ac.bg === go.bg) return;
+      good.forEach(function (al) {
+        if (al.bg === go.bg || al.bg === ac.bg) return;
+        var base = 1.5*pairScore(go) + pairScore(ac) + pairScore(al) + 20*(chroma[go.bg] + chroma[ac.bg]);
+        var used = [go.bg, go.fg, ac.bg, ac.fg, al.bg, al.fg];
+        // Go bar: a colour not used elsewhere that shows against the Go fill, else the event colour.
+        var bar = ac.bg, best = 0;
+        cols.forEach(function (c, k) {
+          if (used.indexOf(k) >= 0) return;
+          var r = ratio(c, cols[go.bg]);
+          if (r >= 1.4 && r > best) { best = r; bar = k; }
+        });
+        screens.forEach(function (s) {
+          if (s === go.bg || s === ac.bg) return;
+          var all = used.concat([bar, s]), distinct = 0;
+          for (var k = 0; k < n; k++) if (all.indexOf(k) >= 0) distinct++;
+          var a = {
+            goBg: cols[go.bg], goFg: cols[go.fg], goBar: cols[bar],
+            altBg: cols[al.bg], altFg: cols[al.fg],
+            accent: cols[ac.bg], accentInk: cols[ac.fg],
+            screen: s < 0 ? '#ffffff' : cols[s]
+          };
+          var key = ORDER.map(function (k) { return a[k]; }).join();
+          if (seen[key]) return;
+          seen[key] = 1;
+          a.score = base + 6*distinct/n + (s === al.bg ? -0.5 : 0);
+          out.push(a);
+        });
+      });
+    }); });
+    out.sort(function (a, b) { return b.score - a.score; });
+    // Interleave by Go colour so successive shuffles look different.
+    return interleaveByGo(out.slice(0, 80));
+  }
+
+  // The arrangements for the imported colours in the current mode (linked: four colours, else all eight).
+  function refreshArrangements() {
+    if (!imported.length) return;
+    arrangementsList = linkedEl.checked ? arrangements3(imported) : arrangements(imported);
+    arrangementAt = -1;
+    shuffleBtn.disabled = !arrangementsList.length;
+    coolorsMsg.textContent = arrangementsList.length + ' arrangements. Shuffle roles to apply one.';
+  }
+
+  // After loading colours from a snapshot or the library: linked only if they fit the links, so none are replaced.
+  // Link colours is gone: every colour is set on its own.
+  function adoptLinking() { linkedEl.checked = false; }
+
+  function untickDerived() { deriveEl.checked = deriveGoFgEl.checked = deriveGoBarEl.checked = false; }
+  var DERIVE_FOR = { altBg: deriveEl, goFg: deriveGoFgEl, goBar: deriveGoBarEl };
+
+  function applyArrangement(i) {
+    if (!arrangementsList.length) return;
+    arrangementAt = i % arrangementsList.length;
+    var a = arrangementsList[arrangementAt];
+    checkpoint();
+    untickDerived();
+    KEYS.forEach(function (k) { if (!locked[k]) state[k] = a[k]; });
+    render();
+    coolorsMsg.textContent = 'Arrangement ' + (arrangementAt + 1) + ' of ' + arrangementsList.length + '.';
+  }
+
+  function renderSwatches() {
+    coolorsSw.textContent = '';
+    imported.forEach(function (h) {
+      var b = document.createElement('button');
+      b.style.background = h;
+      b.style.color = ratio(h, '#000000') >= ratio(h, '#ffffff') ? '#000' : '#fff';
+      b.textContent = h.slice(1);
+      b.title = 'Place ' + h + ' by hand: click, then click a colour row';
+      b.setAttribute('aria-pressed', picked === h);
+      b.addEventListener('click', function () { setPicked(picked === h ? null : h); });
+      coolorsSw.appendChild(b);
+    });
+    shuffleBtn.disabled = !arrangementsList.length;
+    coolorsAfter.hidden = !imported.length;
+  }
+
+  function setPicked(h) {
+    picked = h;
+    tokensEl.classList.toggle('picking', !!h);
+    renderSwatches();
+  }
+
+  function importColours(text, apply) {
+    var cols = parseColours(text);
+    if (cols.length < 3) {
+      coolorsMsg.textContent = 'Need at least 3 hex colours (found ' + cols.length + ').';
+      coolorsMsg.classList.add('bad');
+      return;
+    }
+    coolorsMsg.classList.remove('bad');
+    imported = cols;
+    arrangementsList = linkedEl.checked ? arrangements3(cols) : arrangements(cols);
+    picked = null; tokensEl.classList.remove('picking');
+    try { localStorage.setItem('dw-coolors-import', cols.join('-')); } catch (e) {}
+    renderSwatches();
+    if (apply) applyArrangement(0);
+    else coolorsMsg.textContent = arrangementsList.length + ' arrangements. Shuffle roles to apply one.';
+  }
+
+  document.getElementById('coolors-go').addEventListener('click', function () { importColours(coolorsIn.value, true); });
+  coolorsIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') importColours(coolorsIn.value, true); });
+  shuffleBtn.addEventListener('click', function () { applyArrangement(arrangementAt + 1); });
+
+  tokensEl.addEventListener('click', function (e) {
+    if (!picked) return;
+    var row = e.target.closest('.ctl');
+    if (!row) return;
+    e.preventDefault();
+    var k = row.dataset.k;
+    checkpoint();
+    if (DERIVE_FOR[k]) DERIVE_FOR[k].checked = false;
+    state[k] = picked;
+    render();
+    setPicked(null);   // one placement per pick
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && picked) setPicked(null); });
+
+  function updateCoolorsLink() {
+    var cols = [];
+    ORDER.forEach(function (k) { var h = state[k].slice(1).toLowerCase(); if (cols.indexOf(h) < 0) cols.push(h); });
+    coolorsOpen.href = 'https://coolors.co/' + cols.join('-');
+    coolorsOpen.title = 'Open these colours in Coolors, generate there, then paste the link back here';
+  }
+
+  (function restoreImport() {
+    var saved = null;
+    try { saved = localStorage.getItem('dw-coolors-import'); } catch (e) {}
+    if (saved) { coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, ''); importColours(saved, false); }
+  })();
 
   // ---- snapshots (localStorage, best-effort)
   var snaps = [];
@@ -466,13 +1022,13 @@
   function saveSnaps() { try { localStorage.setItem('dw-button-snaps', JSON.stringify(snaps)); } catch (e) {} }
   function renderSnaps() {
     var el = document.getElementById('snaps'); el.innerHTML = '';
-    document.getElementById('snaps-empty').style.display = snaps.length ? 'none' : '';
+    document.getElementById('snaps-empty').textContent = snaps.length ? 'Only this browser keeps them. Click one to load it.' : 'None yet. Only this browser keeps them.';
     snaps.forEach(function (s, i) {
       var d = document.createElement('div'); d.className = 'snap'; d.style.background = s.screen;
-      d.innerHTML = '<div class="mini"><i style="background:' + s.goBg + ';border-top:5px solid ' + s.goBar + '"></i><i style="background:' + s.accent + ';border-top:3px solid ' + s.accentInk + '"></i><i style="background:' + s.altBg + ';box-shadow:inset 0 0 0 1px ' + s.altFg + '"></i><i style="background:' + s.altBg + ';box-shadow:inset 0 0 0 1px ' + s.altFg + '"></i></div><div class="cap">#' + (i+1) + ' · click to load</div><button class="x" aria-label="Delete snapshot">×</button>';
+      d.innerHTML = '<div class="mini"><i style="background:' + s.goBg + ';border-top:5px solid ' + s.goBar + '"></i><i style="background:' + s.accent + ';border-top:3px solid ' + s.accentInk + '"></i><i style="background:' + s.altBg + ';box-shadow:inset 0 0 0 1px ' + s.altFg + '"></i><i style="background:' + s.altBg + ';box-shadow:inset 0 0 0 1px ' + s.altFg + '"></i></div><div class="cap">#' + (i+1) + '</div><button class="x" aria-label="Delete snapshot">×</button>';
       d.addEventListener('click', function (e) {
         if (e.target.classList.contains('x')) { snaps.splice(i, 1); saveSnaps(); renderSnaps(); return; }
-        Object.assign(state, s); render();
+        checkpoint(); Object.assign(state, s); adoptLinking(); render();
       });
       el.appendChild(d);
     });
@@ -481,13 +1037,13 @@
 
   // ---- library on the server (GET/POST/PUT/DELETE /admin/palettes and /admin/palettes/assignments/{appVersion}).
   // Only usable inside /admin, which sends the server address and admin token with postMessage; opened on its own
-  // this page has neither, so the library and the Save button stay hidden and nothing here runs.
+  // this page has neither, so the library and saving stay hidden and nothing here runs.
   //
-  // Saving goes by the title: a title already in the library replaces that palette (after an "are you sure"),
-  // any other title is saved as a new palette.
+  // Opening a palette from the library makes it the one being edited: Save changes updates it, Save as a new palette
+  // makes a copy. With none open, Save adds a new one, or replaces the palette with the same title (after asking).
   var libApi = null;
   var libEntries = [];  // the library as last fetched
-  var editing = null;   // { id, name, assignedTo }: the saved palette the editor was loaded from or last saved to
+  var editing = null;   // { id, name, label, assignedTo }: the saved palette being edited
   var libraryEl = document.getElementById('library');
   var libCount = document.getElementById('lib-count');
   var libList = document.getElementById('lib-list');
@@ -495,11 +1051,17 @@
   var labelEl = document.getElementById('palette-label');
   var saveRow = document.getElementById('save-row');
   var saveBtn = document.getElementById('save-palette');
+  var saveNewBtn = document.getElementById('save-new');
+  var discardBtn = document.getElementById('discard');
+  var deleteBtn = document.getElementById('delete-palette');
+  var editorTitle = document.getElementById('editor-title');
+  var statusEl = document.getElementById('editing-line');
   var saveHint = document.getElementById('save-hint');
   var saveStatus = document.getElementById('save-status');
   var assignRow = document.getElementById('assign-row');
+  var givenEl = document.getElementById('given');
 
-  function say(msg, bad) { saveStatus.textContent = msg; saveStatus.style.color = bad ? '#c0392b' : ''; }
+  function say(msg, bad) { saveStatus.textContent = msg; saveStatus.classList.toggle('bad', !!bad); }
   function fail(e) { say(e.message, true); }
   function node(tag, cls, text) {
     var e = document.createElement(tag);
@@ -511,9 +1073,13 @@
   function entriesNamed(name) {
     return libEntries.filter(function (e) { return e.palette.name && sameName(e.palette.name, name); });
   }
+  function entryById(id) { return libEntries.filter(function (e) { return e.id === id; })[0] || null; }
   function liveFor(entry) {
     var v = entry.assignedTo || [];
-    return v.length ? ' It is live for ' + v.join(', ') + ', so phones get the change within a few seconds.' : '';
+    return v.length ? ' Phones on ' + v.join(', ') + ' get the change within a few seconds.' : '';
+  }
+  function editingFrom(entry) {
+    return { id: entry.id, name: entry.palette.name || '', label: entry.palette.label || '', assignedTo: entry.assignedTo || [] };
   }
 
   function call(method, path, body) {
@@ -536,6 +1102,7 @@
     if (n) b.name = n;
     if (l) b.label = l;
     ORDER.forEach(function (k) { b[k] = state[k].toLowerCase(); });
+    BORDER_KINDS.forEach(function (k) { b[k + 'Border'] = borderOn(k); });
     return b;
   }
 
@@ -543,144 +1110,296 @@
     return call('GET', '/admin/palettes').then(function (list) {
       libEntries = list;
       if (editing) {
-        var cur = list.filter(function (e) { return e.id === editing.id; })[0];
-        editing = cur ? { id: cur.id, name: cur.palette.name || '', assignedTo: cur.assignedTo || [] } : null;
+        var cur = entryById(editing.id);
+        editing = cur ? editingFrom(cur) : null;
       }
       renderLibrary();
       updateSaveUi();
     }).catch(function (e) { say('Could not load the library: ' + e.message, true); });
   }
 
+  // "1.4" as [1, 4]; null for anything that isn't a version number ("fallback", "bruno-test").
+  function versionParts(v) { return /^[0-9]+(\.[0-9]+)*$/.test(v) ? v.split('.').map(Number) : null; }
+  function compareVersions(a, b) {
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+      var d = (a[i] || 0) - (b[i] || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+  // An entry's highest assigned version number, as [text, parts], or null when it has none.
+  function topVersion(entry) {
+    var best = null;
+    (entry.assignedTo || []).forEach(function (v) {
+      var parts = versionParts(v);
+      if (parts && (!best || compareVersions(parts, best[1]) > 0)) best = [v, parts];
+    });
+    return best;
+  }
+
+  // Newest release first, then palettes only on "fallback" or a test token, then ones given to nothing; by name within each.
+  function sortedLibrary() {
+    var byName = function (a, b) { return (a.palette.name || '').localeCompare(b.palette.name || '', undefined, { sensitivity: 'base' }); };
+    var numbered = [], other = [], unassigned = [];
+    libEntries.forEach(function (e) {
+      var top = topVersion(e);
+      if (top) numbered.push({ entry: e, top: top });
+      else ((e.assignedTo || []).length ? other : unassigned).push(e);
+    });
+    numbered.sort(function (a, b) { return compareVersions(b.top[1], a.top[1]) || byName(a.entry, b.entry); });
+    other.sort(byName); unassigned.sort(byName);
+    return [
+      { title: 'Given to releases, newest first', items: numbered.map(function (n, i) { return { entry: n.entry, latest: i === 0 }; }) },
+      { title: 'Fallback and test', items: other.map(function (e) { return { entry: e }; }) },
+      { title: 'Not given to any release', items: unassigned.map(function (e) { return { entry: e }; }) },
+    ].filter(function (g) { return g.items.length; });
+  }
+
   function renderLibrary() {
-    libCount.textContent = libEntries.length + ' saved';
+    libCount.textContent = libEntries.length === 1 ? '1 on the server' : libEntries.length + ' on the server';
     libList.innerHTML = '';
-    libEntries.forEach(function (entry) {
-      var p = entry.palette;
-      var row = node('div', 'lib-row' + (editing && editing.id === entry.id ? ' on' : ''));
-      var chips = node('div', 'lib-chips');
-      ['goBg', 'goFg', 'altBg', 'accent'].forEach(function (k) { var i = node('i'); i.style.background = p[k]; chips.appendChild(i); });
-      var title = node('div', 'lib-title');
-      title.appendChild(node('b', null, p.name || '(unnamed)'));
-      if (p.label) title.appendChild(node('span', 'lib-label', '  ' + p.label));
-      var assigned = node('div', 'lib-assigned');
-      (entry.assignedTo || []).forEach(function (v) {
-        var pill = node('button', 'lib-pill', v + ' ×');
-        pill.title = 'Stop giving this palette to ' + v;
-        pill.addEventListener('click', function () { unassign(v); });
-        assigned.appendChild(pill);
-      });
-      var btns = node('div', 'row');
-      var edit = node('button', 'btn primary', 'Edit');
-      edit.addEventListener('click', function () { editEntry(entry); });
-      var del = node('button', 'btn', 'Delete');
-      del.addEventListener('click', function () { removeEntry(entry); });
-      btns.appendChild(edit); btns.appendChild(del);
-      row.appendChild(chips); row.appendChild(title); row.appendChild(assigned); row.appendChild(btns);
-      libList.appendChild(row);
+    if (!libEntries.length) { libList.appendChild(node('p', 'lib-empty', 'Nothing saved yet. Give the palette a title below and save it.')); return; }
+    sortedLibrary().forEach(function (group) {
+      libList.appendChild(node('div', 'lib-group', group.title));
+      group.items.forEach(function (item) { renderEntry(item); });
     });
   }
 
-  // What Save will do, said before it is pressed, and whether the saved palette can be assigned.
+  function renderEntry(item) {
+    var entry = item.entry, p = entry.palette, assignedTo = entry.assignedTo || [];
+    var row = node('button', 'lib-row');
+    row.type = 'button';
+    if (editing && editing.id === entry.id) row.setAttribute('aria-current', 'true');
+    var chips = node('span', 'lib-chips');
+    ['goBg', 'goFg', 'altBg', 'accent'].forEach(function (k) { var i = node('i'); i.style.background = p[k]; chips.appendChild(i); });
+    var name = node('span', 'lib-name');
+    name.appendChild(node('b', null, p.name || '(unnamed)'));
+    if (p.label) name.appendChild(node('small', null, p.label));
+    var where = node('span', 'lib-where');
+    if (assignedTo.length) {
+      assignedTo.forEach(function (v, i) { if (i) where.appendChild(document.createTextNode(', ')); where.appendChild(node('b', null, v)); });
+      if (item.latest) {
+        where.appendChild(document.createTextNode(' · newest'));
+        where.title = 'Phones on newer releases get this one too, until a release has its own palette';
+      }
+    } else {
+      where.textContent = 'not on any phone';
+    }
+    var chev = node('span', 'lib-chev');
+    chev.setAttribute('aria-hidden', 'true');
+    chev.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    row.appendChild(chips); row.appendChild(name); row.appendChild(where); row.appendChild(chev);
+    row.setAttribute('aria-label', 'Open ' + (p.name || 'unnamed') + (assignedTo.length ? ', given to ' + assignedTo.join(', ') : ', not on any phone'));
+    row.addEventListener('click', function () { openEntry(entry); });
+    libList.appendChild(row);
+  }
+
+  // What has changed since the palette was opened, saved or started.
+  function changes() {
+    var out = [];
+    var n = baseline ? ORDER.filter(function (k) { return state[k] !== baseline[k]; }).length : 0;
+    if (n) out.push(n === 1 ? '1 colour' : n + ' colours');
+    if (baselineBorders && BORDER_KINDS.some(function (k) { return borders[k] !== baselineBorders[k]; })) out.push('borders');
+    if (editing && (nameEl.value.trim() !== editing.name || labelEl.value.trim() !== editing.label)) out.push('title');
+    return out;
+  }
+  function isDirty() { return changes().length > 0; }
+
+  // The palette panel: its heading, what's saved and who has it, and what each button will do.
   function updateSaveUi() {
     if (!libApi) return;
     var name = nameEl.value.trim();
-    var matches = name ? entriesNamed(name) : [];
-    if (!name) {
-      saveHint.textContent = 'Give it a title to save it.';
-      saveBtn.textContent = 'Save to library';
-      saveBtn.disabled = true;
-    } else if (matches.length > 1) {
-      saveHint.textContent = 'More than one palette is called "' + name + '". Delete the duplicate first.';
-      saveBtn.textContent = 'Save to library';
-      saveBtn.disabled = true;
-    } else if (matches.length === 1) {
-      saveHint.textContent = '"' + matches[0].palette.name + '" is already in the library. Saving replaces it.' + liveFor(matches[0]);
-      saveBtn.textContent = 'Replace in library';
-      saveBtn.disabled = false;
+    var named = name ? entriesNamed(name) : [];
+    var others = named.filter(function (e) { return !editing || e.id !== editing.id; });
+    var changed = changes();
+    var where = editing && editing.assignedTo.length ? editing.assignedTo.join(', ') : '';
+
+    editorTitle.textContent = editing ? (editing.name || 'unnamed') : 'New palette';
+    deleteBtn.hidden = !editing;
+
+    if (!editing) {
+      statusEl.className = 'status new';
+      statusEl.textContent = 'A new palette, not saved yet.';
+    } else if (changed.length) {
+      var what = changed.join(', ').replace(/, ([^,]*)$/, ' and $1');
+      statusEl.className = 'status dirty';
+      statusEl.textContent = what.charAt(0).toUpperCase() + what.slice(1) + ' changed since it was saved.'
+        + (where ? ' Phones on ' + where + ' still have the saved palette.' : '');
     } else {
-      saveHint.textContent = '"' + name + '" is a new palette.';
-      saveBtn.textContent = 'Save to library';
-      saveBtn.disabled = false;
+      statusEl.className = 'status';
+      statusEl.textContent = 'Saved.' + (where ? ' Phones on ' + where + ' have it.' : ' Not given to any release yet.');
     }
+
+    var hint = '';
+    if (editing) {
+      saveBtn.textContent = 'Save changes';
+      saveBtn.disabled = !changed.length || !name || others.length > 0;
+      saveNewBtn.hidden = false;
+      saveNewBtn.disabled = !name || named.length > 0;
+      saveNewBtn.title = saveNewBtn.disabled ? 'Change the title first: a new palette needs a title no other palette has.' : '';
+      if (!name) hint = 'Give it a title to save it.';
+      else if (others.length) hint = 'Another palette is called "' + others[0].palette.name + '". Choose another title.';
+    } else {
+      saveNewBtn.hidden = true;
+      saveBtn.disabled = !name || named.length > 1;
+      saveBtn.textContent = named.length === 1 ? 'Replace "' + named[0].palette.name + '"' : 'Save to library';
+      if (!name) hint = 'Give it a title to save it.';
+      else if (named.length > 1) hint = 'More than one palette is called "' + name + '". Delete the duplicate first.';
+      else if (named.length === 1) hint = '"' + named[0].palette.name + '" is already in the library. Saving replaces it.' + liveFor(named[0]);
+    }
+    saveHint.textContent = hint;
+    discardBtn.hidden = !(editing ? changed.length : (baseline && changed.length));
+
     assignRow.hidden = !editing;
-    document.getElementById('assign-name').textContent = editing ? '"' + (editing.name || 'unnamed') + '"' : '';
-    document.getElementById('editing-line').textContent = editing
-      ? 'Editing "' + (editing.name || 'unnamed') + '"' + (editing.assignedTo.length ? ' (live for ' + editing.assignedTo.join(', ') + ')' : ' (not assigned to any version)')
-      : 'A new palette: not saved yet.';
+    givenEl.textContent = '';
+    if (editing) {
+      if (editing.assignedTo.length) {
+        givenEl.appendChild(document.createTextNode('Given to'));
+        editing.assignedTo.forEach(function (v) {
+          givenEl.appendChild(node('b', null, v));
+          var rm = node('button', 'link', 'Remove ' + v);
+          rm.type = 'button';
+          rm.addEventListener('click', function () { unassign(v); });
+          givenEl.appendChild(rm);
+        });
+      } else {
+        givenEl.textContent = 'Not given to any release, so no phone has it.';
+      }
+    }
+    renderPhoneNote();
   }
 
-  function editEntry(entry) {
+  function renderPhoneNote() {
+    var note = document.getElementById('phone-note');
+    if (!libApi) { note.textContent = ''; return; }
+    note.textContent = editing
+      ? 'Showing "' + (editing.name || 'unnamed') + '"' + (isDirty() ? ', with your changes.' : '.')
+      : 'Showing the new palette.';
+  }
+
+  // Loads a saved palette into the editor, exactly as saved.
+  function loadEntry(entry) {
     var p = entry.palette;
+    checkpoint();
     // Keep the saved colours exactly: the "derived" boxes would recompute two of them on the next render.
     deriveEl.checked = false;
     deriveGoFgEl.checked = false;
     deriveGoBarEl.checked = false;
     ORDER.forEach(function (k) { if (valid(p[k] || '')) state[k] = p[k].toLowerCase(); });
+    BORDER_KINDS.forEach(function (k) { borders[k] = typeof p[k + 'Border'] === 'boolean' ? p[k + 'Border'] : null; });
+    adoptLinking();
     nameEl.value = p.name || '';
     labelEl.value = p.label || '';
-    editing = { id: entry.id, name: p.name || '', assignedTo: entry.assignedTo || [] };
+    editing = editingFrom(entry);
+    resetBaseline();
     render();
     renderLibrary();
     updateSaveUi();
-    say('Editing "' + (p.name || 'unnamed') + '".');
-    document.querySelector('.phone').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  function removeEntry(entry) {
-    if (!window.confirm('Delete "' + (entry.palette.name || 'unnamed') + '" from the library? This cannot be undone.')) return;
-    call('DELETE', '/admin/palettes/' + encodeURIComponent(entry.id)).then(function () {
-      if (editing && editing.id === entry.id) editing = null;
-      return refreshLibrary();
-    }).then(function () { say('Deleted.'); }).catch(fail);
+  function openEntry(entry) {
+    if (editing && editing.id === entry.id && !isDirty()) return;
+    if (isDirty() && !window.confirm('Drop your unsaved changes' + (editing ? ' to "' + (editing.name || 'unnamed') + '"' : '') + ' and open "' + (entry.palette.name || 'unnamed') + '"?')) return;
+    loadEntry(entry);
+    say('');
   }
+
+  deleteBtn.addEventListener('click', function () {
+    if (!editing) return;
+    var gone = editing;
+    if (gone.assignedTo.length) { say('Remove it from ' + gone.assignedTo.join(', ') + ' first: phones on that release would lose their palette.', true); return; }
+    if (!window.confirm('Delete "' + (gone.name || 'unnamed') + '" from the library? This cannot be undone. Its colours stay here as a new palette.')) return;
+    call('DELETE', '/admin/palettes/' + encodeURIComponent(gone.id)).then(function () {
+      editing = null;
+      return refreshLibrary();
+    }).then(function () { say('Deleted "' + (gone.name || 'unnamed') + '".'); }).catch(fail);
+  });
 
   function unassign(version) {
+    if (!editing) return;
+    if (!window.confirm('Stop giving "' + (editing.name || 'unnamed') + '" to phones on ' + version + '? They get the newest palette given before it instead.')) return;
     call('DELETE', '/admin/palettes/assignments/' + encodeURIComponent(version)).then(function () {
       return refreshLibrary();
     }).then(function () { say('Phones on ' + version + ' no longer get it.'); }).catch(fail);
   }
 
+  // After a save: the saved palette is the one being edited, and what's on screen is its saved state.
+  function saved(entry, verb) {
+    editing = editingFrom(entry);
+    resetBaseline();
+    render();
+    return refreshLibrary().then(function () { say(verb + ' "' + (entry.palette.name || 'unnamed') + '".'); });
+  }
+
   saveBtn.addEventListener('click', function () {
     var name = nameEl.value.trim();
-    var matches = name ? entriesNamed(name) : [];
-    if (!name || matches.length > 1) return;
-    var target = matches[0];
-    if (target && !window.confirm('Replace "' + target.palette.name + '" in the library with what is on screen?' + liveFor(target))) return;
-    var request = target
-      ? call('PUT', '/admin/palettes/' + encodeURIComponent(target.id), paletteBody())
-      : call('POST', '/admin/palettes', paletteBody());
-    request.then(function (entry) {
-      // Saved: clear the Palette section ready for the next one. The colours stay on the phone.
-      editing = null;
-      nameEl.value = '';
-      labelEl.value = '';
-      writeOut();
-      return refreshLibrary().then(function () { say(target ? 'Replaced "' + entry.palette.name + '".' : 'Saved "' + entry.palette.name + '".'); });
-    }).catch(fail);
+    if (!name) return;
+    var named = entriesNamed(name);
+    var request;
+    if (editing) {
+      if (named.some(function (e) { return e.id !== editing.id; })) return;
+      var live = entryById(editing.id);
+      if (live && (live.assignedTo || []).length && !window.confirm('Save "' + name + '"?' + liveFor(live))) return;
+      request = call('PUT', '/admin/palettes/' + encodeURIComponent(editing.id), paletteBody()).then(function (e) { return saved(e, 'Saved'); });
+    } else if (named.length === 1) {
+      var target = named[0];
+      if (!window.confirm('Replace "' + target.palette.name + '" in the library with what is on screen?' + liveFor(target))) return;
+      request = call('PUT', '/admin/palettes/' + encodeURIComponent(target.id), paletteBody()).then(function (e) { return saved(e, 'Replaced'); });
+    } else if (!named.length) {
+      request = call('POST', '/admin/palettes', paletteBody()).then(function (e) { return saved(e, 'Saved'); });
+    } else return;
+    request.catch(fail);
+  });
+
+  saveNewBtn.addEventListener('click', function () {
+    var name = nameEl.value.trim();
+    if (!name || entriesNamed(name).length) return;
+    call('POST', '/admin/palettes', paletteBody()).then(function (e) { return saved(e, 'Saved a new palette,'); }).catch(fail);
+  });
+
+  discardBtn.addEventListener('click', function () {
+    var entry = editing && entryById(editing.id);
+    if (entry) { loadEntry(entry); say('Changes discarded.'); return; }
+    if (!baseline) return;
+    checkpoint();
+    Object.assign(state, baseline);
+    Object.assign(borders, baselineBorders);
+    render();
+    say('Changes discarded.');
   });
 
   document.getElementById('new-palette').addEventListener('click', function () {
+    if (isDirty() && !window.confirm('Drop your unsaved changes' + (editing ? ' to "' + (editing.name || 'unnamed') + '"' : '') + ' and start a new palette?')) return;
     editing = null;
     nameEl.value = '';
     labelEl.value = '';
+    resetBaseline();
     writeOut();
     renderLibrary();
     updateSaveUi();
-    say('');
+    say('A new palette, starting from the colours on screen.');
     nameEl.focus();
   });
 
   document.getElementById('assign-palette').addEventListener('click', function () {
     var version = document.getElementById('assign-version').value.trim();
     if (!editing) return;
-    if (!version) { say('Type an app version like 1.2.2, or "fallback" for every other version.', true); return; }
-    if (!window.confirm('Give "' + editing.name + '" (as saved) to phones on ' + version + '? They get it within a few seconds, replacing any palette that version has now.')) return;
+    if (!version) { say('Type a minor release like 1.6, or "fallback" for every other version.', true); return; }
+    // Releases are named per minor version (the palette name is the release name), so no patch versions.
+    if (version !== 'fallback' && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)) {
+      var minor = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\./.exec(version);
+      say('Give it to a minor release like ' + (minor ? minor[1] + '.' + minor[2] : '1.6') + ', not a patch version, or "fallback".', true);
+      return;
+    }
+    if (!window.confirm('Give "' + editing.name + '" (as saved) to phones on ' + version + (version === 'fallback' ? '' : '.x') + '? They get it within a few seconds, replacing any palette that version has now.')) return;
     call('PUT', '/admin/palettes/assignments/' + encodeURIComponent(version), { paletteId: editing.id }).then(function () {
-      return refreshLibrary().then(function () { say('Assigned to ' + version + '.'); });
+      document.getElementById('assign-version').value = '';
+      return refreshLibrary().then(function () { say('Given to ' + version + '.'); });
     }).catch(fail);
   });
 
   nameEl.addEventListener('input', updateSaveUi);
+  labelEl.addEventListener('input', updateSaveUi);
   document.getElementById('lib-refresh').addEventListener('click', refreshLibrary);
 
   window.addEventListener('message', function (e) {
@@ -688,7 +1407,7 @@
     if (e.origin !== location.origin || !d || d.type !== 'dw-admin') return;
     libApi = { base: String(d.serverUrl || '').replace(/\/+$/, ''), token: d.token || '' };
     libraryEl.hidden = saveRow.hidden = !libApi.token;
-    if (libApi.token) refreshLibrary();
+    if (libApi.token) { updateSaveUi(); refreshLibrary(); }
   });
 
   // ---- keep the phone in view while the /admin page scrolls (wide layout only).
@@ -726,7 +1445,286 @@
   // ---- init
   loadSnaps(); renderSnaps();
   readHash();
+  adoptLinking();
   render();
+
+  // Borders: On or Off for each kind of tile (the palette's goBorder etc.). A palette that hasn't chosen (saved before
+  // borders could be set) shows what the phones draw for it: a border when the tile is under 3:1 against the screen.
+  // Saving writes every border as it shows, so the phones draw exactly what is here.
+  function borderOn(k) { return borders[k] === null ? !!bordersShown[k] : borders[k]; }
+  function renderBorders(pv) {
+    BORDER_KINDS.forEach(function (k) { bordersShown[k] = pv[EDGE_VAR_OF[k]] !== 'transparent'; });
+    document.querySelectorAll('#tokens .seg button[data-edge]').forEach(function (b) {
+      var on = bordersShown[b.dataset.edge];
+      b.setAttribute('aria-pressed', (b.dataset.v === 'on') === on ? 'true' : 'false');
+    });
+  }
+  document.getElementById('tokens').addEventListener('click', function (e) {
+    var b = e.target.closest('.seg button[data-edge]');
+    if (!b) return;
+    borders[b.dataset.edge] = b.dataset.v === 'on';
+    render();
+  });
+  render();
+
+  // ---- Export and import
+  // ---- Export and import a palette as a file. The file is the API body (what the library saves), so it carries the
+  // name, label and border choices. Import also takes the Config format above, with or without its "Palette": wrapper.
+  var ioMsg = document.getElementById('io-msg');
+  function sayIo(msg, bad) { ioMsg.textContent = msg; ioMsg.style.color = bad ? '#c0392b' : ''; }
+
+  document.getElementById('export-file').addEventListener('click', function () {
+    var body = paletteBody();
+    var file = (body.name || 'palette').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'palette';
+    var url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2) + '\n'], { type: 'application/json' }));
+    var a = document.createElement('a');
+    a.href = url; a.download = file + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    sayIo('Exported ' + file + '.json.');
+  });
+
+  var importInput = document.getElementById('import-input');
+  document.getElementById('import-file').addEventListener('click', function () { importInput.value = ''; importInput.click(); });
+  importInput.addEventListener('change', function () {
+    var f = importInput.files && importInput.files[0];
+    if (!f) return;
+    f.text().then(importPalette, function () { sayIo('Could not read that file.', true); });
+  });
+
+  // Reads a palette from text and loads it into the editor. Keys may be camelCase or PascalCase.
+  function importPalette(text) {
+    var raw;
+    try {
+      var t = text.trim();
+      raw = JSON.parse(/^"Palette"\s*:/.test(t) ? '{' + t + '}' : t);
+    } catch (e) { sayIo('That file is not valid JSON.', true); return; }
+    if (raw && typeof raw === 'object' && raw.Palette && typeof raw.Palette === 'object') raw = raw.Palette;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { sayIo('That file does not hold a palette.', true); return; }
+    var p = {};
+    Object.keys(raw).forEach(function (k) { p[k.charAt(0).toLowerCase() + k.slice(1)] = raw[k]; });
+    if (p.version !== undefined && p.version !== 1) { sayIo('That palette is version ' + p.version + '; this editor reads version 1.', true); return; }
+    var missing = ORDER.filter(function (k) { return !valid(String(p[k] || '')); });
+    if (missing.length) { sayIo('That palette is missing or has a bad colour for: ' + missing.join(', ') + '.', true); return; }
+
+    checkpoint();
+    // Keep the imported colours exactly: the "derived" boxes would recompute some of them on the next render.
+    deriveEl.checked = false;
+    deriveGoFgEl.checked = false;
+    deriveGoBarEl.checked = false;
+    ORDER.forEach(function (k) { state[k] = String(p[k]).toLowerCase(); });
+    BORDER_KINDS.forEach(function (k) { borders[k] = typeof p[k + 'Border'] === 'boolean' ? p[k + 'Border'] : null; });
+    adoptLinking();
+    nameEl.value = typeof p.name === 'string' ? p.name : '';
+    labelEl.value = typeof p.label === 'string' ? p.label : '';
+    // An imported palette is new to the library until it is saved.
+    editing = null;
+    resetBaseline();
+    render();
+    renderLibrary();
+    updateSaveUi();
+    sayIo('Imported "' + (nameEl.value || 'unnamed') + '". Undo puts the previous colours back.');
+  }
+
+  // Optional tiles: the group sign shows only while you're in a group, and the nearby runs only when there are some.
+  // Hidden, the rows they used close up and the tiles under them move up, as the apps lay it out (TileLayout.shown).
+  (function () {
+    var box = document.getElementById('show-optional');
+    var tiles = Array.prototype.slice.call(document.querySelectorAll('.screen .tile'));
+    // Each tile's area as written: row start, column start, row end, column end.
+    var areas = tiles.map(function (t) {
+      var a = t.style.gridArea.split('/').map(function (v) { return parseInt(v, 10); });
+      return { r1: a[0], c1: a[1], r2: isNaN(a[2]) ? a[0] + 1 : a[2], c2: isNaN(a[3]) ? a[1] + 1 : a[3] };
+    });
+    function layout() {
+      var show = box.checked, gone = [];
+      tiles.forEach(function (t, i) {
+        var hide = !show && t.classList.contains('opt');
+        t.hidden = hide;
+        if (hide) for (var r = areas[i].r1; r < areas[i].r2; r++) gone.push(r);
+      });
+      tiles.forEach(function (t, i) {
+        var a = areas[i];
+        var up = gone.filter(function (r) { return r < a.r1; }).length;
+        t.style.gridArea = (a.r1 - up) + '/' + a.c1 + '/' + (a.r2 - up) + '/' + a.c2;
+      });
+    }
+    box.addEventListener('change', layout);
+  })();
+
+  // Swatch panel: a colour row's square opens swatches instead of the browser's gradient picker. "Custom…" still
+  // opens that picker. Choosing one is one Undo step and goes into Recent.
+  (function () {
+    var RECENT_KEY = 'dw-recent-colours', pop = null, forRow = null, allowNative = false;
+    function recent() { try { return (localStorage.getItem(RECENT_KEY) || '').split('-').filter(function (h) { return /^[0-9a-f]{6}$/.test(h); }).map(function (h) { return '#' + h; }); } catch (e) { return []; } }
+    function remember(hex) {
+      var list = [hex].concat(recent().filter(function (h) { return h !== hex; })).slice(0, 24);
+      try { localStorage.setItem(RECENT_KEY, list.map(function (h) { return h.slice(1); }).join('-')); } catch (e) {}
+    }
+    function uniq(list) { var seen = {}; return list.filter(function (h) { h = h.toLowerCase(); if (seen[h] || !valid(h)) return false; seen[h] = 1; return true; }); }
+    function shades(hex) {
+      var o = hexToOklch(hex);
+      return [.97, .92, .85, .77, .69, .61, .53, .45, .37, .29, .21, .14].map(function (L) { return oklchToHex(L, o[0], o[1]); });
+    }
+    function more() {
+      var out = [];
+      [.9, .78, .66, .54, .42, .3].forEach(function (L) {
+        for (var h = 0; h < 360; h += 30) out.push(oklchToHex(L, L > .85 ? .06 : .14, h + 20));
+      });
+      for (var i = 0; i < 12; i++) out.push(oklchToHex(1 - i / 11, 0, 0));
+      return out;
+    }
+    function coolors() { try { return (localStorage.getItem('dw-coolors-import') || '').split('-').map(function (h) { return '#' + h.replace('#', ''); }); } catch (e) { return []; } }
+    function close() {
+      if (pop) { pop.remove(); pop = null; }
+      if (forRow) { forRow.sw.focus(); forRow = null; }
+    }
+    function section(title, list, current) {
+      list = uniq(list);
+      if (!list.length) return null;
+      var wrap = document.createElement('div'), h = document.createElement('h4'), g = document.createElement('div');
+      h.textContent = title; g.className = 'g';
+      list.forEach(function (hex) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.style.background = hex; b.title = hex; b.setAttribute('aria-label', hex);
+        if (hex.toLowerCase() === current) b.setAttribute('aria-current', 'true');
+        b.dataset.hex = hex.toLowerCase();
+        g.appendChild(b);
+      });
+      wrap.appendChild(h); wrap.appendChild(g);
+      return wrap;
+    }
+    function open(r) {
+      close();
+      var k = r.k, current = state[k].toLowerCase();
+      forRow = r;
+      pop = document.createElement('div');
+      pop.className = 'swp'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Colours for ' + r.label);
+      // Hex: type or paste a code; each valid one applies straight away (one Undo step for the whole edit).
+      var hexRow = document.createElement('div'), hexLabel = document.createElement('label'), hexIn = document.createElement('input'), hexSw = document.createElement('i');
+      hexRow.className = 'swp-hex';
+      hexLabel.textContent = 'Hex'; hexLabel.htmlFor = 'swp-hex-in';
+      hexIn.id = 'swp-hex-in'; hexIn.type = 'text'; hexIn.maxLength = 7; hexIn.spellcheck = false; hexIn.autocomplete = 'off'; hexIn.value = current;
+      hexSw.style.background = current;
+      hexRow.appendChild(hexLabel); hexRow.appendChild(hexIn); hexRow.appendChild(hexSw);
+      pop.appendChild(hexRow);
+      var hexStarted = false;
+      hexIn.addEventListener('input', function () {
+        var h = norm(hexIn.value);
+        if (!valid(h)) { hexIn.classList.add('bad'); return; }
+        hexIn.classList.remove('bad');
+        if (!hexStarted) { checkpoint(); hexStarted = true; }
+        hexSw.style.background = h;
+        set(k, h);
+      });
+      hexIn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { var h = norm(hexIn.value); if (valid(h)) remember(h); close(); }
+      });
+      [['In this palette', KEYS.map(function (x) { return state[x]; })],
+       ['Lighter and darker', shades(current)],
+       ['From Coolors', coolors()],
+       ['Recent', recent()],
+       ['More colours', more()]].forEach(function (s) { var el = section(s[0], s[1], current); if (el) pop.appendChild(el); });
+      var foot = document.createElement('div'), custom = document.createElement('button'), shut = document.createElement('button');
+      foot.className = 'foot';
+      custom.type = shut.type = 'button'; custom.className = shut.className = 'btn';
+      custom.textContent = 'Custom…'; shut.textContent = 'Close';
+      foot.appendChild(custom); foot.appendChild(shut); pop.appendChild(foot);
+      pop.addEventListener('click', function (e) {
+        var b = e.target.closest('button'); if (!b) return;
+        if (b === shut) { close(); return; }
+        if (b === custom) {
+          var input = r.color; pop.remove(); pop = null; forRow = null;
+          if (input.showPicker) { try { input.showPicker(); return; } catch (err) {} }
+          allowNative = true; input.click(); allowNative = false;
+          return;
+        }
+        if (!b.dataset.hex) return;
+        checkpoint();
+        set(k, b.dataset.hex);
+        remember(b.dataset.hex);
+        close();
+      });
+      document.body.appendChild(pop);
+      var box = r.tiles.getBoundingClientRect();
+      var left = Math.min(box.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 12);
+      pop.style.left = Math.max(window.scrollX + 12, left) + 'px';
+      pop.style.top = (box.bottom + window.scrollY + 6) + 'px';
+      hexIn.focus();
+      hexIn.select();
+    }
+    controls.forEach(function (c) {
+      c.sw.addEventListener('click', function () {
+        if (c.sw.disabled) return;
+        if (forRow === c && pop) { close(); return; }
+        open(c);
+      });
+      // The gradient picker, when chosen with Custom…, counts as a pick too.
+      c.color.addEventListener('change', function () { remember(c.color.value.toLowerCase()); });
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) close(); });
+    document.addEventListener('mousedown', function (e) {
+      if (pop && !pop.contains(e.target) && !(forRow && forRow.sw.contains(e.target))) { pop.remove(); pop = null; forRow = null; }
+    });
+  })();
+
+  // Pick colour: the browser's eyedropper (Chrome and Edge), then copy the colour, or apply it to a palette colour.
+  (function () {
+    var pick = document.getElementById('pk-pick'), sw = document.getElementById('pk-sw'), hexEl = document.getElementById('pk-hex');
+    var copyBtn = document.getElementById('pk-copy'), role = document.getElementById('pk-role'), apply = document.getElementById('pk-apply');
+    var msg = document.getElementById('pk-msg'), picked = null;
+    if (!window.EyeDropper) {
+      pick.disabled = true;
+      msg.textContent = 'Picking colours from the screen needs Chrome or Edge.';
+      return;
+    }
+    // Only the colours that can be set right now: with Link colours on, the linked ones follow others.
+    function fillRoles() {
+      var was = role.value;
+      role.textContent = '';
+      TOKENS.forEach(function (t) {
+        if (rows[t[0]].row.hidden || rows[t[0]].color.disabled) return;
+        var o = document.createElement('option'); o.value = t[0]; o.textContent = t[1]; role.appendChild(o);
+      });
+      if (was && role.querySelector('option[value="' + was + '"]')) role.value = was;
+    }
+    pick.addEventListener('click', function () {
+      new window.EyeDropper().open().then(function (r) {
+        picked = r.sRGBHex.toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(picked)) {   // some browsers give rgb(...)
+          var m = picked.match(/\d+/g) || [];
+          picked = '#' + m.slice(0, 3).map(function (v) { return ('0' + Number(v).toString(16)).slice(-2); }).join('');
+        }
+        sw.style.background = picked; hexEl.textContent = picked;
+        fillRoles();
+        [sw, hexEl, copyBtn, role, apply].forEach(function (el) { el.hidden = false; });
+        msg.textContent = 'Copy it, or choose a palette colour and Apply.';
+      }, function () { /* cancelled with Esc */ });
+    });
+    copyBtn.addEventListener('click', function () {
+      if (!picked || !navigator.clipboard) return;
+      navigator.clipboard.writeText(picked).then(function () { msg.textContent = 'Copied ' + picked + '.'; });
+    });
+    apply.addEventListener('click', function () {
+      if (!picked || !role.value) return;
+      checkpoint();
+      set(role.value, picked);
+      msg.textContent = role.options[role.selectedIndex].textContent + ' is now ' + picked + '. Undo puts it back.';
+    });
+  })();
+
+  // Touching a tile in the phone shows how it looks while pressed (see .tile.pressed above).
+  (function () {
+    var held = null;
+    function release() { if (held) { held.classList.remove('pressed'); held = null; } }
+    document.querySelector('.screen').addEventListener('pointerdown', function (e) {
+      var t = e.target.closest('.tile');
+      if (!t || t.classList.contains('wm')) return;
+      release(); held = t; t.classList.add('pressed');
+    });
+    ['pointerup', 'pointercancel', 'blur'].forEach(function (ev) { window.addEventListener(ev, release); });
+    document.querySelector('.screen').addEventListener('pointerleave', release);
+  })();
 })();
 </script>
 </body>

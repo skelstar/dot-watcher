@@ -1,12 +1,11 @@
 #!/bin/bash
-# Downloads a session's data via its invite code and saves it locally — no login/access token
-# needed, since every /session-invites/{code}/... route is unauthenticated by design (that's
-# what lets a viewer open a shared link without an account).
+# Downloads a session's data via its invite code and saves it locally. The recording and its
+# metadata need the server's admin token (ADMIN_TOKEN); the session info and route don't.
 #
 # Usage:
 #   scripts/download-session.sh CODE
 #   scripts/download-session.sh CODE --out data/sessions
-#   SERVER_URL=https://dot-watcher-staging.skelstar.io/api scripts/download-session.sh CODE
+#   ADMIN_TOKEN=... SERVER_URL=https://dot-watcher.skelstar.io/api scripts/download-session.sh CODE
 #
 # Writes into <out>/<CODE>/:
 #   info.json        - SessionInfo (sessionName, ownerDisplayName)
@@ -17,6 +16,7 @@
 set -euo pipefail
 
 SERVER_URL="${SERVER_URL:-https://dot-watcher-staging.skelstar.io/api}"
+ADMIN_TOKEN="${ADMIN_TOKEN:-dev-token}"
 OUT_DIR="data/sessions"
 CODE=""
 
@@ -47,7 +47,10 @@ BASE="$SERVER_URL/session-invites/$CODE"
 fetch() {
   local path="$1" out="$2"
   local status
-  status=$(curl -s -o "$out" -w '%{http_code}' "$BASE/$path")
+  # Only the recording needs the admin token, so only those requests carry it.
+  local auth=()
+  if [[ "$path" == recording* ]]; then auth=(-H "Authorization: Bearer $ADMIN_TOKEN"); fi
+  status=$(curl -s -o "$out" -w '%{http_code}' ${auth[@]+"${auth[@]}"} "$BASE/$path")
   if [[ "$status" != "200" ]]; then
     echo "  [skip] $path -> HTTP $status" >&2
     rm -f "$out"

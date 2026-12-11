@@ -62,7 +62,8 @@ private fun positionAge(name: String, me: String, positions: List<RunnerPosition
 
 private val NoRecentPosition: Duration = Duration.ofSeconds(60)
 
-/** A runner as a dot in their pin colour (blue for you). A dashed edge means no recent position. */
+/** A runner as a dot in their pin colour (blue for you). A dashed edge means no recent position. The letters
+ *  come from [label] when given (the account's initials on the Go map, as on its pins), else from [name]. */
 @Composable
 internal fun PersonDot(
     name: String,
@@ -72,12 +73,15 @@ internal fun PersonDot(
     modifier: Modifier = Modifier,
     followed: Boolean = false,
     edge: Boolean = false,
+    label: String? = null,
+    /** In a group with the viewer but not crew: a pale, solid fill with the letters in the full colour. */
+    faint: Boolean = false,
 ) {
-    val color = Color(
-        RunnerColorPalette.colorAt(
-            if (name == me) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(name)
-        )
-    )
+    val full = RunnerColorPalette.colorAt(
+        if (name == me) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(name)
+    ).toInt()
+    val isFaint = faint && name != me
+    val color = Color(full)
     val shape = CircleShape
     var dot = modifier.size(size).clip(shape)
     dot = if (noRecentPosition) {
@@ -85,13 +89,14 @@ internal fun PersonDot(
         // border needs a canvas and this is only a small dot.
         dot.background(Color.White).border(BorderStroke(2.dp, color), shape)
     } else {
-        dot.background(color).let { if (edge) it.border(BorderStroke(2.dp, Color.White), shape) else it }
+        dot.background(if (isFaint) Color(faintColor(full)) else color)
+            .let { if (edge) it.border(BorderStroke(2.dp, Color.White), shape) else it }
     }
     if (followed) dot = dot.border(BorderStroke(2.5.dp, Color.Black), shape)
     Box(modifier = dot, contentAlignment = Alignment.Center) {
         Text(
-            text = initialsFor(name),
-            color = if (noRecentPosition) color else Color.White,
+            text = initialsFor(label ?: name),
+            color = if (noRecentPosition || isFaint) color else Color.White,
             fontSize = (size.value * 0.32f).sp,
             fontWeight = FontWeight.Bold,
         )
@@ -99,21 +104,27 @@ internal fun PersonDot(
 }
 
 /**
- * Everyone in the session as dots, bottom left. Up to four are separate: tap one to centre the map on
- * them, tap again to let go, hold to block. With more than four the dots overlap and the whole chip opens
- * the list.
+ * The dots bottom left on both maps: everyone in the session, or on the Go map you and your crew who are out.
+ * Up to four are separate: tap one to centre the map on them, tap again to let go, and on the session map
+ * hold to block. With more than four the dots overlap and the whole chip opens the list ([MapPeopleSheet]).
+ * [labels] maps a name to what its dot's letters come from, for names that aren't initials (crew nicknames).
+ * [countLabel] is what TalkBack reads for the overlapped chip, e.g. "5 people in this session".
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SessionPeopleChip(
+internal fun MapPeopleChip(
     names: List<String>,
     me: String,
     positions: List<RunnerPosition>,
     followed: String?,
+    countLabel: String,
     onFollow: (String) -> Unit,
     onShowAll: () -> Unit,
-    onBlock: (String) -> Unit,
     modifier: Modifier = Modifier,
+    labels: Map<String, String> = emptyMap(),
+    onBlock: ((String) -> Unit)? = null,
+    /** Names shown because they share a group with the viewer, not as crew: drawn faint. */
+    faint: Set<String> = emptySet(),
 ) {
     val now by rememberSecondClock()
     val overlapped = names.size > SEPARATE_DOT_LIMIT
@@ -126,7 +137,7 @@ internal fun SessionPeopleChip(
         .background(GlassColor)
         .let { if (overlapped) it.clickable(role = Role.Button, onClick = onShowAll) else it }
         .semantics {
-            if (overlapped) contentDescription = "${names.size} people in this session. Opens the list."
+            if (overlapped) contentDescription = "$countLabel. Opens the list."
         }
         .padding(horizontal = 10.dp)
 
@@ -145,6 +156,8 @@ internal fun SessionPeopleChip(
                 noRecentPosition = noPosition,
                 followed = !overlapped && followed == name,
                 edge = overlapped,
+                label = labels[name],
+                faint = name in faint,
                 modifier = if (overlapped) {
                     Modifier
                 } else {
@@ -152,9 +165,9 @@ internal fun SessionPeopleChip(
                         .combinedClickable(
                             enabled = true,
                             onClick = { if (age != null) onFollow(name) },
-                            // Hold a dot to block that person, as on iOS; never yourself.
-                            onLongClick = if (name != me) ({ onBlock(name) }) else null,
-                            onLongClickLabel = "Block",
+                            // Hold a dot to block or report that person, as on iOS; never yourself.
+                            onLongClick = if (name != me && onBlock != null) ({ onBlock(name) }) else null,
+                            onLongClickLabel = if (onBlock != null) "Block or report" else null,
                         )
                         .semantics { contentDescription = if (name == me) "You" else name }
                 },
@@ -172,24 +185,27 @@ internal fun SessionPeopleChip(
     }
 }
 
-/** Everyone in the session, for when there are too many dots to tap one at a time. Tapping someone with a
- *  position closes the list and centres the map on them. */
+/** Everyone in the chip, for when there are too many dots to tap one at a time. Tapping someone with a
+ *  position closes the list and centres the map on them. [title] is "In this session" or "Out now". */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SessionPeopleSheet(
+internal fun MapPeopleSheet(
+    title: String,
     names: List<String>,
     me: String,
     positions: List<RunnerPosition>,
     followed: String?,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
-    /** Asks to block someone; offered on everyone but you. */
-    onBlock: (String) -> Unit,
+    labels: Map<String, String> = emptyMap(),
+    /** Asks to block or report someone; offered on everyone but you. */
+    onBlock: ((String) -> Unit)? = null,
+    faint: Set<String> = emptySet(),
 ) {
     val now by rememberSecondClock()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
-            text = "In this session · ${names.size}",
+            text = "$title · ${names.size}",
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
@@ -204,7 +220,7 @@ internal fun SessionPeopleSheet(
                         .padding(horizontal = 24.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PersonDot(name = name, me = me, size = 40.dp, noRecentPosition = noPosition)
+                    PersonDot(name = name, me = me, size = 40.dp, noRecentPosition = noPosition, label = labels[name], faint = name in faint)
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(if (name == me) "You" else name, style = MaterialTheme.typography.titleMedium)
@@ -215,9 +231,9 @@ internal fun SessionPeopleSheet(
                         )
                     }
                     if (followed == name) Text("Following", style = MaterialTheme.typography.labelMedium)
-                    if (name != me) {
+                    if (name != me && onBlock != null) {
                         TextButton(onClick = { onBlock(name) }) {
-                            Text("Block", color = MaterialTheme.colorScheme.error)
+                            Text("Block or report", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

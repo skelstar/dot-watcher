@@ -85,7 +85,7 @@ class CasualModel(
         }
         val live = runCatching { repository.casualLive() }.getOrNull()
         if (live != null && live.isSuccessful) {
-            val crewOut = live.body()?.positions.orEmpty().count { group -> group.firstOrNull()?.isSelf == false }
+            val crewOut = live.body()?.positions.orEmpty().count { group -> group.firstOrNull()?.let { !it.isSelf && !it.inGroup } == true }
             _state.update { it.copy(crewOut = crewOut) }
         }
     }

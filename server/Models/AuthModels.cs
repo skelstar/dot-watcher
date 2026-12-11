@@ -9,7 +9,10 @@ public record AuthenticatedUser(
     IReadOnlyList<string>? Features = null,
     // Server-driven settings (e.g. the palette). Same fill rule as Features; omitted from the JSON when null.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    UserConfig? Config = null
+    UserConfig? Config = null,
+    // How many server notifications are waiting; GET /me only. Absent when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Alerts = null
 );
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
@@ -63,8 +66,20 @@ public record CreateSessionRequest(
     int? NearbyRadiusMeters = null,
     double? Latitude = null,
     double? Longitude = null,
-    double? Accuracy = null
+    double? Accuracy = null,
+    // Groups (see .ai/plans/go-and-groups.md): 4-8 letters or digits; nearby sessions only, and only
+    // for accounts with the "groups" feature.
+    string? EntryCode = null,
+    // "Get a notification when someone joins (in app)": the organiser hears each time someone joins. Off when left out.
+    bool? AlertOnJoin = null,
+    // Who sees whom in the group (see .ai/plans/group-rules.md): "everyone" (when left out), "anon" or "organiser".
+    string? Visibility = null
 );
+
+/// <summary>The organiser changes the group's rule. It can only get stricter (see <see cref="GroupVisibility.Strictness"/>).</summary>
+public record VisibilityRequest(string? Visibility = null);
+
+public record VisibilityStatus(string Visibility);
 
 /// <summary>The organiser's Ping: a fresh fix sets the meeting point; Enabled/RadiusMeters change the nearby setting.</summary>
 public record UpdateNearbyRequest(
@@ -80,7 +95,9 @@ public record JoinNearbyRequest(
     double? Latitude = null,
     double? Longitude = null,
     double? Accuracy = null,
-    string? DisplayName = null
+    string? DisplayName = null,
+    // The organiser's entry code, when the tile said one is needed. Case and spaces don't matter.
+    string? EntryCode = null
 );
 
 /// <summary>Admin/ops: creates a session owned by an existing account, for callers (e.g. the admin
@@ -105,7 +122,24 @@ public record SessionMembership(
     string OwnerDisplayName,
     // ISO-8601 UTC creation time of the session (not the membership), so clients can tell
     // same-named sessions apart ("3 days ago"). Additive; older clients ignore it.
-    string? CreatedAt = null
+    string? CreatedAt = null,
+    // ISO-8601 UTC time the session (a group, see .ai/plans/go-and-groups.md) ends: created_at plus its
+    // event length (max_length_hours, default 24 h). Additive; older clients ignore it.
+    string? EndsAt = null,
+    // Whether the caller owns (organised) this session, so a phone can show the organiser's controls on
+    // the start screen. Additive; older clients ignore it.
+    bool IsOwner = false,
+    // The owner's view of whether people nearby can find it; null for everyone else (not their business,
+    // and an older client never reads it).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Nearby = null,
+    // The owner's nearby radius in metres while it's shown nearby, so the group card can show and change the
+    // area's size; null (and left out) for everyone else. Additive.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? NearbyRadiusMeters = null,
+    // The group's rule for who sees whom (see .ai/plans/group-rules.md): "everyone", "anon" or "organiser".
+    // Sent to every member, so their phone can say who sees them. Additive; older clients ignore it.
+    string Visibility = GroupVisibility.Everyone
 );
 
 public record BlockedUser(
@@ -161,6 +195,44 @@ public enum CrewCodeOutcome
     CrewFull,
 }
 
+public enum CrewLinkOutcome
+{
+    Ok,
+    // Blocked either way round, or an account that no longer exists.
+    Blocked,
+    CrewFull,
+}
+
+/// <summary>A position for "Find new crew". Accuracy in metres; 100 or better.</summary>
+public record CrewFindingRequest(
+    double? Latitude = null,
+    double? Longitude = null,
+    double? Accuracy = null
+);
+
+/// <summary>
+/// Someone near the caller who also has "Find new crew" on. <see cref="Id"/> is a random token for
+/// this person's current window, never their account id, and there is no position or distance.
+/// </summary>
+public record CrewNearbyPerson(
+    string Id,
+    string? Nickname,
+    string DisplayName,
+    // The caller tapped this person and accepted.
+    bool YouAccepted,
+    // This person tapped the caller and accepted; the caller accepting back makes them crew.
+    bool AcceptedYou
+);
+
+/// <summary>The caller's "Find new crew" window.</summary>
+public record CrewFindingState(
+    // ISO-8601 UTC time the window closes by itself.
+    string ExpiresAt,
+    IReadOnlyList<CrewNearbyPerson> People,
+    // People who became the caller's crew during this window, most recent first.
+    IReadOnlyList<CrewMember> Added
+);
+
 public record SessionRunner(
     string UserId,
     string DisplayName
@@ -173,7 +245,9 @@ public record AdminUserSummary(
     string CreatedAt,
     IReadOnlyList<string> Features,
     // A bot-dot account (see .ai/plans/bot-dot-army.md), so counts of real people can leave them out.
-    bool IsBotDot = false
+    bool IsBotDot = false,
+    // Last authenticated request or sign-in (to within a few minutes); null if not seen since this was tracked.
+    string? LastSeenAt = null
 );
 
 public record AdminSessionSummary(
@@ -192,3 +266,53 @@ public record AdminMemberStats(
     string? LastPositionAt
 );
 
+
+/// <summary>A group on the admin page's Groups tab. <c>Status</c> is "active", "expired" (past its end
+/// time) or "ended" (archived: its organiser or an admin ended it). The join location is the admin's
+/// to see; it's never returned to phones.</summary>
+public record AdminGroupSummary(
+    string SessionId,
+    string SessionName,
+    string InviteCode,
+    string OwnerUserId,
+    string OwnerUsername,
+    string OwnerDisplayName,
+    int MemberCount,
+    string CreatedAt,
+    int LengthHours,
+    string EndsAt,
+    string Status,
+    bool Nearby,
+    int? NearbyRadiusMeters,
+    double? JoinLatitude,
+    double? JoinLongitude,
+    string? EntryCode
+);
+
+/// <summary>Someone who is or was in a group; <c>LeftAt</c> null means they're still in.</summary>
+public record AdminGroupMember(
+    string UserId,
+    string Username,
+    string DisplayName,
+    string Role,
+    string JoinedAt,
+    string? LeftAt
+);
+
+/// <summary>PATCH /admin/groups/{id}: only the fields given change. <c>EntryCode</c> "" removes the code.
+/// <c>JoinLatitude</c> and <c>JoinLongitude</c> go together.</summary>
+public record AdminUpdateGroupRequest(
+    string? SessionName = null,
+    int? LengthHours = null,
+    bool? Nearby = null,
+    int? NearbyRadiusMeters = null,
+    double? JoinLatitude = null,
+    double? JoinLongitude = null,
+    string? EntryCode = null
+);
+
+/// <summary>POST /admin/groups/{id}/members: an existing account by username; <c>DisplayName</c> null uses theirs.</summary>
+public record AdminAddGroupMemberRequest(
+    string? Username = null,
+    string? DisplayName = null
+);

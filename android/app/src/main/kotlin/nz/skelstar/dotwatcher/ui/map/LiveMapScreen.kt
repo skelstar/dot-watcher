@@ -60,7 +60,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.crew.CrewModel
@@ -73,8 +75,14 @@ import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.network.SessionMembership
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
-import nz.skelstar.dotwatcher.ui.casual.HoldToStopPill
+import nz.skelstar.dotwatcher.route.RoutePoint
+import nz.skelstar.dotwatcher.route.isDrawable
+import nz.skelstar.dotwatcher.route.parseGpxTrack
+import nz.skelstar.dotwatcher.ui.casual.StopPill
+import nz.skelstar.dotwatcher.ui.crew.CrewFlow
+import nz.skelstar.dotwatcher.ui.crew.CrewStage
 import nz.skelstar.dotwatcher.ui.nearby.NearbyOrganiserSheet
+import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
 import java.time.Duration
 import java.time.Instant
 
@@ -108,6 +116,7 @@ fun LiveMapScreen(
     var showPeople by remember { mutableStateOf(false) }
     var showInviteCode by remember { mutableStateOf(false) }
     var showExtendSheet by remember { mutableStateOf(false) }
+    var crewStage by remember { mutableStateOf(CrewStage.None) }
     // Fit-all is lit by default; following a runner or panning away turns it off.
     var fitAll by remember { mutableStateOf(true) }
     var followedRunner by remember { mutableStateOf<String?>(null) }
@@ -201,6 +210,54 @@ fun LiveMapScreen(
         }
     }
 
+    // The session's one GPX route, shared by everyone in it. Loaded when the session changes and each
+    // time the app comes back to the front, so a route someone else added shows up then.
+    var route by remember(membership.inviteCode) { mutableStateOf<List<RoutePoint>>(emptyList()) }
+    var routeFocusTick by remember { mutableStateOf(0) }
+    suspend fun loadRoute() {
+        val response = runCatching { repository.getSessionRoute(membership.inviteCode) }.getOrNull() ?: return
+        when {
+            response.code() == 404 -> route = emptyList()
+            response.isSuccessful -> {
+                val bytes = runCatching { response.body()?.bytes() }.getOrNull() ?: return
+                route = withContext(Dispatchers.Default) { parseGpxTrack(bytes) }
+            }
+            // Anything else keeps whatever route is already shown.
+        }
+    }
+    LaunchedEffect(membership.inviteCode, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { loadRoute() }
+    }
+    val routeActions = RouteActions(
+        hasRoute = route.isDrawable(),
+        removeMessage = "This removes the route for everyone in the session.",
+        upload = { gpx ->
+            val result = runCatching { repository.uploadSessionRoute(membership.sessionId, gpx) }
+            val response = result.getOrNull()
+            when {
+                response == null -> result.exceptionOrNull()?.networkMessage() ?: "Network error. Try again."
+                !response.isSuccessful -> response.errorMessageOrStatus()
+                else -> {
+                    loadRoute()
+                    null
+                }
+            }
+        },
+        remove = {
+            val result = runCatching { repository.deleteSessionRoute(membership.sessionId) }
+            val response = result.getOrNull()
+            when {
+                response == null -> result.exceptionOrNull()?.networkMessage() ?: "Network error. Try again."
+                // 404: nothing to remove, the same end state.
+                response.isSuccessful || response.code() == 404 -> {
+                    route = emptyList()
+                    null
+                }
+                else -> response.errorMessageOrStatus()
+            }
+        },
+    )
+
     (trackingState as? TrackingState.Tracking)?.takeIf { showExtendSheet }?.let { tracking ->
         ExtendSessionSheet(
             expiresAt = tracking.expiresAt,
@@ -214,7 +271,8 @@ fun LiveMapScreen(
     }
 
     if (showPeople) {
-        SessionPeopleSheet(
+        MapPeopleSheet(
+            title = "In this session",
             names = sessionNames(membership.displayName, positions),
             me = membership.displayName,
             positions = positions,
@@ -232,23 +290,16 @@ fun LiveMapScreen(
     }
 
     blockCandidate?.let { name ->
-        val inCrew = runnerIds[name]?.let { id -> crewState.members.any { it.userId == id } } == true
-        AlertDialog(
-            onDismissRequest = { blockCandidate = null },
-            title = { Text("Block $name?") },
-            text = {
-                Text(
-                    "They'll be removed from this session and won't be able to join any of your sessions again." +
-                        if (inCrew) " They'll also be removed from your crew." else ""
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    blockCandidate = null
-                    blockParticipant(name)
-                }) { Text("Block", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton(onClick = { blockCandidate = null }) { Text("Cancel") } },
+        val userId = runnerIds[name]
+        val inCrew = userId?.let { id -> crewState.members.any { it.userId == id } } == true
+        BlockOrReportDialog(
+            name = name,
+            userId = userId,
+            place = "the session \"${membership.sessionName}\" (${membership.inviteCode})",
+            blockMessage = "They'll be removed from this session and won't be able to join any of your sessions again." +
+                if (inCrew) " They'll also be removed from your crew." else "",
+            onBlock = { blockParticipant(name) },
+            onDismiss = { blockCandidate = null },
         )
     }
 
@@ -264,6 +315,9 @@ fun LiveMapScreen(
     if (showNearby && nearbyOrganiser != null) {
         NearbyOrganiserSheet(organiser = nearbyOrganiser, onDismiss = { showNearby = false })
     }
+
+    // The session map has no crew chip (bottom left is the runners), so its Crew button opens the sheet.
+    CrewFlow(crew = crew, state = crewState, stage = crewStage, onStage = { crewStage = it })
 
     if (showInviteCode) {
         InviteCodeDialog(
@@ -283,6 +337,9 @@ fun LiveMapScreen(
             fitAllTick = fitAllTick,
             sendIntervalSeconds = POST_INTERVAL_SECONDS,
             ownPaused = pausedForBattery,
+            routes = listOf(route),
+            routeFocus = route,
+            routeFocusTick = routeFocusTick,
             joinRange = nearbyOrganiser
                 ?.takeIf { it.status.nearby }
                 ?.meetingPoint
@@ -327,8 +384,17 @@ fun LiveMapScreen(
                 fitAll = true
                 fitAllTick++
             }
+            if (crewState.isAvailable) {
+                RailButton(RailIcon.Crew, "Crew") { crewStage = CrewStage.List }
+            }
             RailButton(RailIcon.Globe, "Open web map") { context.openWebMap(membership) }
             RailButton(RailIcon.Hash, "Invite code") { showInviteCode = true }
+            RouteRailButton(routeActions) {
+                // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
+                followedRunner = null
+                fitAll = false
+                routeFocusTick++
+            }
             if (nearbyOrganiser != null) {
                 RailButton(RailIcon.Pin, "Nearby join") { showNearby = true }
             }
@@ -337,11 +403,12 @@ fun LiveMapScreen(
         // While paused for battery, the card below carries its own Stop and takes the bottom edge. Nothing
         // to stop until sharing has started: the map is also the backdrop for the "share your location?" sheet.
         if (!pausedForBattery) {
-            SessionPeopleChip(
+            MapPeopleChip(
                 names = sessionNames(membership.displayName, positions),
                 me = membership.displayName,
                 positions = positions,
                 followed = followedRunner,
+                countLabel = "${sessionNames(membership.displayName, positions).size} people in this session",
                 onFollow = follow,
                 onShowAll = { showPeople = true },
                 onBlock = { blockCandidate = it },
@@ -351,8 +418,8 @@ fun LiveMapScreen(
                     .padding(start = 14.dp, bottom = 26.dp),
             )
             if (trackingState is TrackingState.Tracking) {
-                HoldToStopPill(
-                    onComplete = leaveNow,
+                StopPill(
+                    onStop = leaveNow,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -397,6 +464,7 @@ internal fun String.initials(): String = initialsFor(this)
 internal fun Wordmark(initials: String, halo: Boolean = true) {
     val shadow = if (halo) Shadow(color = Color.White, blurRadius = 8f) else null
     val textStyle = TextStyle(
+        fontFamily = UiFontFamily,
         color = Color.Black,
         fontSize = 19.sp,
         fontWeight = FontWeight.ExtraBold,
@@ -448,7 +516,7 @@ internal fun WordmarkTimerPill(initials: String, tracking: TrackingState.Trackin
                 color = Color.Black,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                style = TextStyle(fontFeatureSettings = "tnum"),
+                style = TextStyle(fontFamily = UiFontFamily, fontFeatureSettings = "tnum"),
             )
         }
     }
@@ -469,12 +537,23 @@ internal enum class RailIcon(val paths: List<String>) {
     Hash(listOf("M5 9h14M5 15h14M10 4L8 20M16 4l-2 16")),
     Pin(listOf("M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10zM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5")),
     More(listOf("M5 12h.01M12 12h.01M19 12h.01")),
+    /** Two people, for the crew sheet. */
+    Crew(listOf(
+        "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6",
+        "M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2c2.1.6 3.5 2.6 3.5 5.8",
+    )),
     Eye(listOf("M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6")),
     Settings(listOf(
         "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
         "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z",
     )),
     Battery(listOf("M4 7h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM22 11v2M6 10v4")),
+    /** A start point, a finish point and the winding path between (iOS uses the SF Symbol
+     *  point.topleft.down.to.point.bottomright.curvepath). */
+    Route(listOf(
+        "M6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M18 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5",
+        "M6 8.5v1.5a3 3 0 0 0 3 3h6a3 2.5 0 0 1 3 2.5",
+    )),
 }
 
 /** Placeholder durations from the redesign mock — to be confirmed. */

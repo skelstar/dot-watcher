@@ -1,6 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, Fragment } from 'react'
 import { apiHeaders } from './apiHeaders'
 import LoadRouteButton from './LoadRouteButton.tsx'
+import ActivityTab from './ActivityTab.tsx'
+import GroupsTab from './GroupsTab.tsx'
+import { BEARER_TOKEN_KEY, readAdminToken } from './adminToken.ts'
+import { withFeature } from './featureGrants.ts'
 
 interface AdminUser {
   id: string
@@ -9,6 +13,35 @@ interface AdminUser {
   createdAt: string
   // Features granted to this account (PUT /admin/users/{id}/features); absent from an older server.
   features?: string[]
+  // Last authenticated request or sign-in; null if not seen since the server started tracking it
+  // (and absent from an older server).
+  lastSeenAt?: string | null
+}
+
+type UserSortKey = 'username' | 'displayName' | 'createdAt' | 'lastSeenAt'
+type SortDir = 'asc' | 'desc'
+const USER_COLUMNS: { key: UserSortKey; label: string }[] = [
+  { key: 'username', label: 'Username' },
+  { key: 'displayName', label: 'Display name' },
+  { key: 'lastSeenAt', label: 'Last seen' },
+  { key: 'createdAt', label: 'Created' },
+]
+
+// Text sorts case-insensitively, dates by time. A missing value sorts last either way.
+function sortUsers(users: AdminUser[], key: UserSortKey, dir: SortDir): AdminUser[] {
+  const sign = dir === 'asc' ? 1 : -1
+  return [...users].sort((a, b) => {
+    const av = a[key] ?? ''
+    const bv = b[key] ?? ''
+    if (!av || !bv) return av ? -1 : bv ? 1 : 0
+    const isDate = key === 'createdAt' || key === 'lastSeenAt'
+    const c = isDate ? Date.parse(av) - Date.parse(bv) : av.localeCompare(bv, undefined, { sensitivity: 'base' })
+    return c * sign
+  })
+}
+
+function formatDate(timestamp: string) {
+  return new Date(timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 interface AdminSession {
@@ -27,6 +60,20 @@ interface AdminMemberStats {
   lastPositionAt: string | null
 }
 
+// A casual ("Go") run (server: GET /admin/casual/runs). Position bounds are on the phone's clock.
+interface AdminCasualRun {
+  runId: string
+  userId: string
+  username: string
+  displayName: string
+  startedAt: string
+  endedAt: string | null
+  stoppedByUser: boolean
+  positionCount: number
+  firstPositionAt: string | null
+  lastPositionAt: string | null
+}
+
 type MemberStatsState = AdminMemberStats[] | 'loading' | { error: string }
 
 // Owns imported demo sessions (see handleImportSubmit's default owner); excluded from bulk
@@ -35,26 +82,27 @@ type MemberStatsState = AdminMemberStats[] | 'loading' | { error: string }
 // session (deleting it would delete the session; the server refuses too).
 const PROTECTED_USERNAMES = new Set(['dw-demo', 'dw-casual'])
 
-// Global kill switches (server: GET/PUT /admin/features). A feature is on unless switched off here;
-// off makes its endpoints return 404 for every account.
+// Features an account can be granted (server: GET/PUT /admin/features).
 type FeatureSwitch = { feature: string; enabled: boolean }
-const FEATURE_LABELS: Record<string, string> = { crew: 'Crew', casual: 'Casual tracking', events: 'Events' }
+const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing' }
 
-type AdminTab = 'users' | 'sessions' | 'palette'
+type AdminTab = 'users' | 'sessions' | 'groups' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'users', label: 'Users' },
   { id: 'sessions', label: 'Sessions' },
+  { id: 'groups', label: 'Groups' },
+  { id: 'go', label: 'Go runs' },
+  { id: 'activity', label: 'Activity' },
   { id: 'palette', label: 'Palette' },
 ]
 
-const BEARER_TOKEN_KEY = 'adminBearerToken'
 const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? 'v-local'
 // Matches the simulator's own VITE_CLIENT_URL convention (tools/simulator/.env.example) —
 // each tool points at the other's default local port unless overridden.
 const SIMULATOR_URL = import.meta.env.VITE_SIMULATOR_URL ?? 'http://localhost:5174'
 
 export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
-  const [token, setToken] = useState(() => sessionStorage.getItem(BEARER_TOKEN_KEY) ?? (import.meta.env.VITE_BEARER_TOKEN as string | undefined) ?? '')
+  const [token, setToken] = useState(readAdminToken)
   const [tokenInput, setTokenInput] = useState(token)
   const [users, setUsers] = useState<AdminUser[]>([])
   const [sessions, setSessions] = useState<AdminSession[]>([])
@@ -81,7 +129,12 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
   const [featureSwitches, setFeatureSwitches] = useState<FeatureSwitch[]>([])
   const [switchesUnavailable, setSwitchesUnavailable] = useState(false)
   const [switchBusy, setSwitchBusy] = useState<string | null>(null)
+  // The account whose granted features are being saved, so its chips wait for the answer.
+  const [grantBusy, setGrantBusy] = useState<string | null>(null)
   const [tab, setTab] = useState<AdminTab>('users')
+  const [userSort, setUserSort] = useState<{ key: UserSortKey; dir: SortDir }>({ key: 'lastSeenAt', dir: 'desc' })
+  // null until loaded; 'unsupported' on a server without GET /admin/casual/runs.
+  const [goRuns, setGoRuns] = useState<AdminCasualRun[] | 'unsupported' | null>(null)
   const playgroundRef = useRef<HTMLIFrameElement>(null)
 
   // Hands the playground the server address and admin token so its Library panel can use the palette API.
@@ -154,6 +207,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       setFeatureSwitches(switchesRes.ok ? await switchesRes.json() as FeatureSwitch[] : [])
       setSessions(await sessionsRes.json() as AdminSession[])
       setRecordedSessionIds(new Set(await recordedRes.json() as string[]))
+      void loadGoRuns(bearerToken)
       setSelectedUserIds(new Set())
       setSelectedSessionIds(new Set())
     } catch {
@@ -166,6 +220,15 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
   useEffect(() => {
     if (token) void loadAll(token)
   }, [])
+
+  async function loadGoRuns(bearerToken: string) {
+    try {
+      const r = await fetch(`${serverUrl}/admin/casual/runs`, { headers: apiHeaders(bearerToken, 'web-admin') })
+      setGoRuns(r.ok ? await r.json() as AdminCasualRun[] : 'unsupported')
+    } catch {
+      setGoRuns('unsupported')
+    }
+  }
 
   function handleTokenSubmit(event: FormEvent) {
     event.preventDefault()
@@ -219,6 +282,30 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       setError('Network error.')
     } finally {
       setSwitchBusy(null)
+    }
+  }
+
+  async function handleToggleGrant(user: AdminUser, feature: string) {
+    const granted = user.features ?? []
+    const next = withFeature(granted, feature, !granted.includes(feature))
+    setGrantBusy(user.id)
+    setError(null)
+    try {
+      const r = await fetch(`${serverUrl}/admin/users/${user.id}/features`, {
+        method: 'PUT',
+        headers: { ...apiHeaders(token, 'web-admin'), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ features: next }),
+      })
+      if (!r.ok) {
+        setError(`Failed to update ${user.username}'s features (HTTP ${r.status}).`)
+        return
+      }
+      const saved = await r.json() as string[]
+      setUsers(prev => prev.map(u => u.id === user.id ? { ...u, features: saved } : u))
+    } catch {
+      setError('Network error.')
+    } finally {
+      setGrantBusy(null)
     }
   }
 
@@ -334,6 +421,40 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       setError('Network error.')
     } finally {
       setUploadingRouteId(null)
+    }
+  }
+
+  // A Go run's positions. One response holds at most 20,000 rows (X-Truncated), so a longer run is fetched in
+  // parts, each starting at the last row of the one before.
+  async function handleDownloadGoRun(runId: string, displayName: string) {
+    setError(null)
+    try {
+      const lines = new Set<string>()
+      let since: string | null = null
+      for (;;) {
+        const query: string = since ? `?since=${encodeURIComponent(since)}` : ''
+        const r: Response = await fetch(`${serverUrl}/admin/casual/runs/${encodeURIComponent(runId)}/recording${query}`, {
+          headers: apiHeaders(token, 'web-admin'),
+        })
+        if (!r.ok) {
+          setError(`Failed to download run (HTTP ${r.status}).`)
+          return
+        }
+        const part = (await r.text()).split('\n').filter(Boolean)
+        const before = lines.size
+        part.forEach(line => lines.add(line))
+        if (r.headers.get('X-Truncated') !== 'true' || lines.size === before) break
+        since = (JSON.parse(part[part.length - 1]) as { timestamp: string }).timestamp
+      }
+      const blob = new Blob([[...lines].join('\n')], { type: 'application/x-ndjson' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `go-${displayName.replace(/[^\w-]+/g, '_')}-${runId.slice(0, 8)}.ndjson`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('Network error.')
     }
   }
 
@@ -560,6 +681,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
             setToken('')
             setTokenInput('')
             setUsers([])
+            setGoRuns(null)
           }}>
             Sign out
           </button>
@@ -585,7 +707,11 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       {tab === 'users' && token && (
         <>
           <h2 style={subheadingNoMargin}>Features</h2>
-          <p style={featuresNote}>Kill switches. Switching a feature off hides it for every account until you switch it back on.</p>
+          <p style={featuresNote}>Features still being tested. Everything else is on for every account.</p>
+          <p style={featuresNote}>
+            Switched on here doesn't give it to anyone: an account also needs the feature granted, in the Features
+            column below (or listed in the server's <code>Features:EnabledForAll</code> config, which isn't shown here).
+          </p>
           {switchesUnavailable && <p style={errorText}>This server doesn't support feature switches yet.</p>}
           <table style={{ ...table, marginBottom: 24 }}>
             <tbody>
@@ -634,13 +760,29 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                   aria-label="Select all users"
                 />
               </th>
-              <th style={th}>Username</th>
-              <th style={th}>Display name</th>
-              <th style={th}>Created</th>
+              {USER_COLUMNS.map(col => {
+                const active = userSort.key === col.key
+                return (
+                  <th key={col.key} style={th} aria-sort={active ? (userSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                    <button
+                      style={sortBtn}
+                      onClick={() => setUserSort(prev =>
+                        prev.key === col.key
+                          ? { key: col.key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+                          // Dates start newest first, text A to Z.
+                          : { key: col.key, dir: col.key === 'createdAt' || col.key === 'lastSeenAt' ? 'desc' : 'asc' })}
+                    >
+                      {col.label}
+                      <span style={{ opacity: active ? 1 : 0.3 }}>{active && userSort.dir === 'asc' ? ' ▲' : ' ▼'}</span>
+                    </button>
+                  </th>
+                )
+              })}
+              {featureSwitches.length > 0 && <th style={th}>Features</th>}
             </tr>
           </thead>
           <tbody>
-            {users.map(user => (
+            {sortUsers(users, userSort.key, userSort.dir).map(user => (
               <tr key={user.id} style={tr}>
                 <td style={checkboxTd}>
                   {!PROTECTED_USERNAMES.has(user.username) && (
@@ -654,7 +796,35 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                 </td>
                 <td style={td}>{user.username}</td>
                 <td style={td}>{user.displayName}</td>
-                <td style={td}>{timeAgo(user.createdAt)}</td>
+                <td style={td} title={user.lastSeenAt ? timeAgo(user.lastSeenAt) : undefined}>
+                  {user.lastSeenAt ? formatDate(user.lastSeenAt) : '—'}
+                </td>
+                <td style={td} title={formatDate(user.createdAt)}>{timeAgo(user.createdAt)}</td>
+                {featureSwitches.length > 0 && (
+                  <td style={td}>
+                    {/* The system accounts get no grants: their features come from the server itself. */}
+                    {!PROTECTED_USERNAMES.has(user.username) && (
+                      <div style={grantRow}>
+                        {featureSwitches.map(sw => {
+                          const granted = (user.features ?? []).includes(sw.feature)
+                          const label = FEATURE_LABELS[sw.feature] ?? sw.feature
+                          return (
+                            <button
+                              key={sw.feature}
+                              style={granted ? grantChipOn : grantChipOff}
+                              onClick={() => void handleToggleGrant(user, sw.feature)}
+                              disabled={grantBusy === user.id}
+                              aria-pressed={granted}
+                              title={granted ? `Take ${label} away from ${user.username}` : `Give ${user.username} ${label}`}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -801,6 +971,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                                   >
                                     {exportingRecordsId === session.sessionId ? '…' : 'Export records'}
                                   </button>
+                                  {/* Same tab: the admin token lives in this tab's sessionStorage, and replay needs it. */}
+                                  {hasRecording && <a href={`/code/${session.inviteCode}`} style={replayLink}>▶ Replay</a>}
                                   {hasRecording && (
                                     <button
                                       style={exportBtn}
@@ -901,15 +1073,68 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
         </>
       )}
 
+      {tab === 'go' && token && (
+        <>
+          <h2 style={subheadingNoMargin}>Go runs</h2>
+          <p style={featuresNote}>
+            Newest first. Replay shows the runner only (no crew or nearby dots). Runs and their positions are
+            deleted after the casual retention period (7 days by default).
+          </p>
+          {goRuns === 'unsupported' && <p style={errorText}>This server doesn't support Go run replay yet.</p>}
+          {goRuns === null && <p style={emptyText}>Loading…</p>}
+          {Array.isArray(goRuns) && goRuns.length === 0 && <p style={emptyText}>No Go runs stored.</p>}
+          {Array.isArray(goRuns) && goRuns.length > 0 && (
+            <table style={table}>
+              <thead>
+                <tr>
+                  <th style={th}>Runner</th>
+                  <th style={th}>Started</th>
+                  <th style={th}>Length</th>
+                  <th style={th}>Positions</th>
+                  <th style={th}>Status</th>
+                  <th style={th}></th>
+                </tr>
+              </thead>
+              <tbody>
+                {goRuns.map(run => (
+                  <tr key={run.runId} style={tr}>
+                    <td style={td} title={run.username}>{run.displayName}</td>
+                    <td style={td} title={new Date(run.startedAt).toLocaleString()}>{timeAgo(run.startedAt)}</td>
+                    <td style={td}>{runLength(run)}</td>
+                    <td style={td}>{run.positionCount}</td>
+                    <td style={td}>{run.endedAt === null ? 'Out now' : run.stoppedByUser ? 'Stopped' : 'Timed out'}</td>
+                    <td style={td}>
+                      {/* Same tab: the admin token lives in this tab's sessionStorage. */}
+                      {run.positionCount > 0
+                        ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <a href={`/admin/go/${run.runId}`} style={replayLink}>▶ Replay</a>
+                            <button style={exportBtn} onClick={() => void handleDownloadGoRun(run.runId, run.displayName)}>
+                              Download
+                            </button>
+                          </span>
+                        )
+                        : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+
+      {tab === 'groups' && token && <GroupsTab serverUrl={serverUrl} token={token} />}
+
+      {tab === 'activity' && token && <ActivityTab serverUrl={serverUrl} token={token} />}
+
       {tab === 'palette' && (
         <>
-          <p style={featuresNote}>
-            Try start-screen colours, then save them to the library below, or copy them as a config section or an API body.
-          </p>
-          {/* Same-origin static page (client/public), so the frame can follow its content's height. */}
+          {/* Same-origin static page (client/public), so the frame can follow its content's height.
+              The version in the query makes each release load a fresh copy instead of a cached one. */}
           <iframe
             ref={playgroundRef}
-            src="/palette-playground.html"
+            src={`/palette-playground.html?v=${encodeURIComponent(APP_VERSION)}`}
             title="Palette playground"
             style={playgroundFrame}
             scrolling="no"
@@ -930,8 +1155,24 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
   )
 }
 
+// First to last stored position, e.g. "1 h 12 min".
+function runLength(run: AdminCasualRun): string {
+  if (!run.firstPositionAt || !run.lastPositionAt) return '—'
+  const mins = Math.round((Date.parse(run.lastPositionAt) - Date.parse(run.firstPositionAt)) / 60_000)
+  if (mins < 60) return `${mins} min`
+  return `${Math.floor(mins / 60)} h ${mins % 60} min`
+}
+
+const replayLink: React.CSSProperties = {
+  color: '#3b82f6',
+  textDecoration: 'none',
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
+}
+
 const page: React.CSSProperties = {
-  maxWidth: 720,
+  // Wide enough for the Activity tab's lines and the tables; the palette playground goes wider still.
+  maxWidth: 1024,
   margin: '2rem auto',
   padding: '0 1rem',
   fontFamily: 'system-ui, sans-serif',
@@ -1045,6 +1286,30 @@ const primaryBtn: React.CSSProperties = {
   fontWeight: 600,
 }
 
+const grantRow: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: '0.3rem',
+}
+
+const grantChipOff: React.CSSProperties = {
+  padding: '0.15rem 0.5rem',
+  borderRadius: 999,
+  border: '1px solid #cbd5e1',
+  background: '#fff',
+  color: '#64748b',
+  fontSize: '0.75rem',
+  cursor: 'pointer',
+}
+
+const grantChipOn: React.CSSProperties = {
+  ...grantChipOff,
+  border: '1px solid #1e293b',
+  background: '#1e293b',
+  color: '#fff',
+  fontWeight: 600,
+}
+
 const secondaryBtn: React.CSSProperties = {
   ...primaryBtn,
   background: '#f1f5f9',
@@ -1131,6 +1396,16 @@ const th: React.CSSProperties = {
   borderBottom: '2px solid #e2e8f0',
   color: '#64748b',
   fontWeight: 600,
+}
+
+const sortBtn: React.CSSProperties = {
+  background: 'none',
+  border: 'none',
+  padding: 0,
+  font: 'inherit',
+  color: 'inherit',
+  cursor: 'pointer',
+  whiteSpace: 'nowrap',
 }
 
 const tr: React.CSSProperties = {

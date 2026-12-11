@@ -10,7 +10,6 @@ namespace DotWatcher.Server.Controllers;
 public class CasualController(
     SessionStore store,
     UserTokenAuth userAuth,
-    FeatureFlags features,
     TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>
@@ -26,7 +25,10 @@ public class CasualController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        return Ok(store.StartCasualRun(user.UserId, timeProvider.GetUtcNow()));
+        var started = store.StartCasualRun(user.UserId, timeProvider.GetUtcNow());
+        // Start is called again to continue a run; the dedupe key keeps that to one event per run.
+        HttpContext.SetActivity(runId: started.RunId, dedupeKey: started.RunId);
+        return Ok(started);
     }
 
     /// <summary>Ends the caller's casual run. They leave everyone's map at once. Safe to repeat.</summary>
@@ -39,7 +41,14 @@ public class CasualController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        store.StopCasualRun(user.UserId, timeProvider.GetUtcNow());
+        var now = timeProvider.GetUtcNow();
+        if (store.StopCasualRun(user.UserId, now) is { } stopped)
+            HttpContext.SetActivity(
+                runId: stopped.RunId,
+                dedupeKey: stopped.RunId,
+                detail: new { durationSeconds = (int)Math.Round((now - stopped.StartedAt).TotalSeconds) });
+        else
+            HttpContext.SkipActivity();
         return NoContent();
     }
 
@@ -59,13 +68,14 @@ public class CasualController(
             return denied;
 
         var account = store.GetCasualAccount(user.UserId);
-        return Ok(store.GetCasualLive(
+        var now = timeProvider.GetUtcNow();
+        var live = store.GetCasualLive(
             user.UserId,
             account.VisibleToNonCrew,
             account.VisibleToCrew,
-            features.IsOn(Features.Crew),
             self: null,
-            timeProvider.GetUtcNow()));
+            now);
+        return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 
     /// <summary>
@@ -83,7 +93,8 @@ public class CasualController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        var token = store.CreateCasualWatchLink(user.UserId, timeProvider.GetUtcNow());
+        var token = store.CreateCasualWatchLink(user.UserId, timeProvider.GetUtcNow(), out var runId);
+        HttpContext.SetActivity(runId: runId);
         return token is null
             ? Conflict(new { error = "Start tracking before sharing a link." })
             : Ok(new CasualWatchLinkResponse(token, $"/watch/{token}"));
@@ -157,8 +168,51 @@ public class CasualController(
             return denied;
 
         var gpx = store.GetCasualRouteForViewer(
-            user.UserId, runId, store.GetCasualAccount(user.UserId), features.IsOn(Features.Crew), timeProvider.GetUtcNow());
+            user.UserId, runId, store.GetCasualAccount(user.UserId), timeProvider.GetUtcNow());
         return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
+    }
+
+    /// <summary>
+    /// Drops a message pin on the caller's current run. The caller, their crew and anyone with a watch
+    /// link see it (in GET /casual/live's <c>pins</c> and the watch view); it is deleted when the run
+    /// ends. 409 when the caller isn't out or the run already has the most pins allowed; 400 for a bad
+    /// position or message.
+    /// </summary>
+    [HttpPost("/casual/pins")]
+    [ProducesResponseType(typeof(MapMessagePin), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public IActionResult CreatePin([FromBody] CreateMapPinRequest? request)
+    {
+        if (Gate(out var user) is { } denied)
+            return denied;
+
+        var (message, error) = MapPinRules.Validate(request);
+        if (message is null)
+            return BadRequest(new { error });
+
+        var result = store.CreateCasualPin(user.UserId, request!.Latitude!.Value, request.Longitude!.Value, message, timeProvider.GetUtcNow());
+        return result.Outcome switch
+        {
+            MapPinCreateOutcome.Created => Ok(result.Pin),
+            MapPinCreateOutcome.Full => Conflict(new { error = $"This run already has {MapPinRules.MaxPins} pins." }),
+            _ => Conflict(new { error = "Start tracking before dropping a pin." }),
+        };
+    }
+
+    /// <summary>Deletes one of the pins on the caller's current run. 404 when there is no such pin there.</summary>
+    [HttpDelete("/casual/pins/{pinId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult DeletePin(string pinId)
+    {
+        if (Gate(out var user) is { } denied)
+            return denied;
+
+        return store.DeleteCasualPin(user.UserId, pinId) ? NoContent() : NotFound();
     }
 
     /// <summary>
@@ -208,13 +262,7 @@ public class CasualController(
         return Ok(SettingsFor(user.UserId));
     }
 
-    // 401 when not signed in. 404 (not 403) when an admin has switched casual off, so the endpoints
-    // look absent to a build that doesn't know about them - same rule as crew.
-    private IActionResult? Gate(out AuthenticatedUser user)
-    {
-        if (!userAuth.TryAuthenticate(Request, out user))
-            return Unauthorized();
-
-        return features.IsOn(Features.Casual) ? null : NotFound();
-    }
+    // 401 when not signed in.
+    private IActionResult? Gate(out AuthenticatedUser user) =>
+        userAuth.TryAuthenticate(Request, out user) ? null : Unauthorized();
 }

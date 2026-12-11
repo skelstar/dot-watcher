@@ -26,6 +26,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import nz.skelstar.dotwatcher.location.nextPostAt
 import nz.skelstar.dotwatcher.network.NearbyDot
 import nz.skelstar.dotwatcher.network.RunnerPosition
+import nz.skelstar.dotwatcher.route.RoutePoint
+import nz.skelstar.dotwatcher.route.isDrawable
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -50,13 +52,17 @@ import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconRotate
 import org.maplibre.android.style.layers.PropertyFactory.iconRotationAlignment
 import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
-import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 import java.time.Duration
@@ -66,6 +72,8 @@ import kotlin.math.ceil
 
 private const val RUNNERS_SOURCE_ID = "runners-source"
 private const val RUNNERS_LAYER_ID = "runners-layer"
+/** Degrees across the view when following starts, the same close view as iOS (`TrackingMapScreen`'s 0.01 span). */
+private const val FOLLOW_SPAN = 0.01
 private const val FOLLOW_SOURCE_ID = "follow-source"
 private const val FOLLOW_LAYER_ID = "follow-layer"
 private const val RUNNER_NAME_PROPERTY = "runnerName"
@@ -79,12 +87,16 @@ private const val NEARBY_SOURCE_ID = "nearby-source"
 private const val NEARBY_LAYER_ID = "nearby-layer"
 private const val JOIN_RANGE_SOURCE_ID = "join-range-source"
 private const val JOIN_RANGE_FILL_LAYER_ID = "join-range-fill-layer"
-private const val JOIN_RANGE_LINE_LAYER_ID = "join-range-line-layer"
 private const val NEARBY_IMAGE = "nearby-dot"
 private const val NEARBY_LOCKED_IMAGE = "nearby-dot-locked"
 
 private const val CHEVRONS_SOURCE_ID = "chevrons-source"
 private const val CHEVRONS_LAYER_ID = "chevrons-layer"
+
+private const val ROUTE_SOURCE_ID = "route-source"
+private const val ROUTE_LAYER_ID = "route-line"
+/** Strava orange, as on iOS (LinzMap.swift). */
+private const val ROUTE_COLOR = "#FC4C02"
 
 private fun chevronIconId(colorIndex: Int) = "runner-chevron-$colorIndex"
 
@@ -124,8 +136,22 @@ fun MapScreen(
     nearby: List<NearbyDot> = emptyList(),
     /** Casual only: runners (by name) who are in a named session rather than out casually. */
     lockedRunners: Set<String> = emptySet(),
-    /** The organiser of a nearby session: the range around the join location, drawn as a dotted ring. */
+    /** Casual only: runners (by name) shown because they share a group with the viewer, not as crew: drawn faint. */
+    faintRunners: Set<String> = emptySet(),
+    /** The organiser of a nearby session: the range around the join location, drawn as a yellow spot. */
     joinRange: JoinRange? = null,
+    /** Casual only: coded groups' join areas near the person, drawn like [joinRange]. */
+    otherJoinRanges: List<JoinRange> = emptyList(),
+    /** GPX routes, drawn as orange lines under everything else: the session's one route, or on the
+     *  casual map this person's own and their crew's. Lines with fewer than two points are skipped. */
+    routes: List<List<RoutePoint>> = emptyList(),
+    /** A route to show whole, once per change of [routeFocusTick] (a just-added route). The caller
+     *  stops following and fitting at the same time, so the next poll doesn't pull the camera back. */
+    routeFocus: List<RoutePoint>? = null,
+    routeFocusTick: Int = 0,
+    /** Called with the map's centre each time the camera settles, whatever moved it: the crosshair's point
+     *  when choosing a group's join location (see JoinLocationOnMap.kt). */
+    onCenterChanged: ((latitude: Double, longitude: Double) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -143,6 +169,10 @@ fun MapScreen(
     val now by rememberSecondClock()
     val currentOnRunnerTapped by rememberUpdatedState(onRunnerTapped)
     val currentOnUserMoved by rememberUpdatedState(onUserMovedCamera)
+    val currentOnCenterChanged by rememberUpdatedState(onCenterChanged)
+    // The route lines last sent to the map: `update` runs every second (the clock), and a long route
+    // shouldn't be re-uploaded each time.
+    val shownRoutes = remember { ShownRoutes() }
 
     // Aim the camera whenever the inputs change. Our own animations are REASON_API_ANIMATION, so
     // they never set [CameraAim.userGesture] and can't trip the release check below.
@@ -154,14 +184,41 @@ fun MapScreen(
                 followed != null -> {
                     val target = LatLng(followed.latitude, followed.longitude)
                     camera.aimed = target
-                    map.animateCamera(CameraUpdateFactory.newLatLng(target))
+                    if (camera.zoomedInOn != followed.runnerName) {
+                        // Starting to follow someone zooms in close on them once, as on iOS; after that only the
+                        // centre moves, so a zoom the person chooses stays.
+                        camera.zoomedInOn = followed.runnerName
+                        val half = FOLLOW_SPAN / 2
+                        val close = LatLngBounds.Builder()
+                            .include(LatLng(target.latitude + half, target.longitude + half))
+                            .include(LatLng(target.latitude - half, target.longitude - half))
+                            .build()
+                        runCatching { map.animateCamera(CameraUpdateFactory.newLatLngBounds(close, 0)) }
+                    } else {
+                        map.animateCamera(CameraUpdateFactory.newLatLng(target))
+                    }
                 }
                 fitAll && positions.isNotEmpty() -> {
                     camera.aimed = positions.centre()
+                    camera.zoomedInOn = null
                     fitToPositions(map, positions)
                 }
-                else -> camera.aimed = null
+                else -> {
+                    camera.aimed = null
+                    camera.zoomedInOn = null
+                }
             }
+        }
+    }
+
+    LaunchedEffect(style, routeFocusTick) {
+        val focus = routeFocus?.takeIf { it.isDrawable() } ?: return@LaunchedEffect
+        if (style == null || routeFocusTick == 0) return@LaunchedEffect
+        mapView.getMapAsync { map ->
+            camera.aimed = null
+            val bounds = LatLngBounds.Builder()
+            focus.forEach { bounds.include(LatLng(it.latitude, it.longitude)) }
+            runCatching { map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), 64)) }
         }
     }
 
@@ -187,12 +244,19 @@ fun MapScreen(
             factory = {
                 mapView.apply {
                     getMapAsync { map ->
+                        // North stays up, as on iOS (LinzMap.swift): no two-finger rotation, so MapLibre's
+                        // compass never appears. It sat top-right, under the button rail.
+                        map.uiSettings.isRotateGesturesEnabled = false
+                        map.uiSettings.isCompassEnabled = false
                         map.addOnCameraMoveStartedListener { reason ->
                             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                                 camera.userGesture = true
                             }
                         }
                         map.addOnCameraIdleListener {
+                            map.cameraPosition.target?.let { centre ->
+                                currentOnCenterChanged?.invoke(centre.latitude, centre.longitude)
+                            }
                             if (!camera.userGesture) return@addOnCameraIdleListener
                             camera.userGesture = false
                             val aimed = camera.aimed ?: return@addOnCameraIdleListener
@@ -232,6 +296,18 @@ fun MapScreen(
                                     iconIgnorePlacement(true),
                                 )
                             )
+                            loadedStyle.addSource(GeoJsonSource(ROUTE_SOURCE_ID))
+                            loadedStyle.addLayerBelow(
+                                LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+                                    lineColor(ROUTE_COLOR),
+                                    lineOpacity(0.9f),
+                                    lineWidth(5f),
+                                    lineCap(Property.LINE_CAP_ROUND),
+                                    lineJoin(Property.LINE_JOIN_ROUND),
+                                ),
+                                CHEVRONS_LAYER_ID,
+                            )
+                            shownRoutes.lines = null
                             loadedStyle.addImage(NEARBY_IMAGE, nearbyBitmap(locked = false, density = density))
                             loadedStyle.addImage(NEARBY_LOCKED_IMAGE, nearbyBitmap(locked = true, density = density))
                             loadedStyle.addSource(GeoJsonSource(NEARBY_SOURCE_ID))
@@ -245,16 +321,9 @@ fun MapScreen(
                             loadedStyle.addSource(GeoJsonSource(JOIN_RANGE_SOURCE_ID))
                             loadedStyle.addLayerBelow(
                                 FillLayer(JOIN_RANGE_FILL_LAYER_ID, JOIN_RANGE_SOURCE_ID).withProperties(
-                                    fillColor("#000000"),
-                                    fillOpacity(0.04f),
-                                ),
-                                NEARBY_LAYER_ID,
-                            )
-                            loadedStyle.addLayerBelow(
-                                LineLayer(JOIN_RANGE_LINE_LAYER_ID, JOIN_RANGE_SOURCE_ID).withProperties(
-                                    lineColor("#000000"),
-                                    lineWidth(1f),
-                                    lineDasharray(arrayOf(5f, 5f)),
+                                    // A see-through yellow spot with no outline, matching the phone simulator.
+                                    fillColor("#facc15"),
+                                    fillOpacity(0.3f),
                                 ),
                                 NEARBY_LAYER_ID,
                             )
@@ -290,7 +359,7 @@ fun MapScreen(
                     ceil(RING_STEPS * remainingMs / (interval * 1000.0)).toInt().coerceIn(0, RING_STEPS)
                 }
                 val specs = positions.associate {
-                    it.runnerName to pinSpecFor(it, currentUserName, now, ringStep, ownPaused, it.runnerName in lockedRunners)
+                    it.runnerName to pinSpecFor(it, currentUserName, now, ringStep, ownPaused, it.runnerName in lockedRunners, it.runnerName in faintRunners)
                 }
                 specs.values.distinctBy { it.key }.forEach { spec ->
                     if (currentStyle.getImage(spec.key) == null) {
@@ -299,12 +368,16 @@ fun MapScreen(
                 }
                 source.setGeoJson(positions.toPinFeatures(specs))
                 currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures())
-                val joinRangeSource = currentStyle.getSourceAs<GeoJsonSource>(JOIN_RANGE_SOURCE_ID)
-                if (joinRange != null) {
-                    joinRangeSource?.setGeoJson(Feature.fromGeometry(joinRange.toPolygon()))
-                } else {
-                    joinRangeSource?.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+                val drawable = routes.filter { it.isDrawable() }
+                if (shownRoutes.lines != drawable) {
+                    currentStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)?.let { routeSource ->
+                        routeSource.setGeoJson(drawable.toRouteFeatures())
+                        shownRoutes.lines = drawable
+                    }
                 }
+                val joinRangeSource = currentStyle.getSourceAs<GeoJsonSource>(JOIN_RANGE_SOURCE_ID)
+                val spots = listOfNotNull(joinRange) + otherJoinRanges
+                joinRangeSource?.setGeoJson(FeatureCollection.fromFeatures(spots.map { Feature.fromGeometry(it.toPolygon()) }))
                 currentStyle.getSourceAs<GeoJsonSource>(CHEVRONS_SOURCE_ID)
                     ?.setGeoJson(positions.toChevronFeatures(specs))
 
@@ -339,7 +412,7 @@ private const val JOIN_RANGE_POINTS = 72
 private const val METRES_PER_DEGREE_LATITUDE = 111_320.0
 
 /** The range as a polygon of [JOIN_RANGE_POINTS] points (flat-earth is plenty at 500 m). */
-private fun JoinRange.toPolygon(): Polygon {
+internal fun JoinRange.toPolygon(): Polygon {
     val dLat = radiusMeters / METRES_PER_DEGREE_LATITUDE
     val dLon = dLat / kotlin.math.cos(Math.toRadians(latitude))
     val ring = (0..JOIN_RANGE_POINTS).map { i ->
@@ -349,10 +422,27 @@ private fun JoinRange.toPolygon(): Polygon {
     return Polygon.fromLngLats(listOf(ring))
 }
 
+/** Not Compose state: only read and written inside the map's `update`. Null until a style has had
+ *  its route source filled. */
+private class ShownRoutes(var lines: List<List<RoutePoint>>? = null)
+
+private fun List<List<RoutePoint>>.toRouteFeatures(): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        map { line ->
+            Feature.fromGeometry(LineString.fromLngLats(line.map { Point.fromLngLat(it.longitude, it.latitude) }))
+        }
+    )
+
 /** Mutable camera bookkeeping shared between the effect that aims the camera and the listeners that
  *  decide whether the user has since pulled it away. Not Compose state: it is only read from map
  *  callbacks, never during composition. */
-private class CameraAim(var aimed: LatLng? = null, var userGesture: Boolean = false)
+/** [zoomedInOn] is who the camera last zoomed in on when following started; null once nobody is followed, so
+ *  following again zooms in again. */
+private class CameraAim(
+    var aimed: LatLng? = null,
+    var userGesture: Boolean = false,
+    var zoomedInOn: String? = null,
+)
 
 private fun List<NearbyDot>.toNearbyFeatures(): FeatureCollection =
     FeatureCollection.fromFeatures(

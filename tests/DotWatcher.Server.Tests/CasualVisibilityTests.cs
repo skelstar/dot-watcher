@@ -169,8 +169,10 @@ public class CasualVisibilityTests
         var dot = View([Entry("zed", latitude: -41.16, inSession: true)]).Nearby.Single();
 
         Assert.True(dot.InSession);
+        // InGroup only marks a "No names" group member (see .ai/plans/group-rules.md); a stranger's dot never has it.
+        Assert.False(dot.InGroup);
         Assert.Equal(
-            new[] { "Heading", "InSession", "IsBot", "Latitude", "Longitude" },
+            new[] { "Heading", "InGroup", "InSession", "IsBot", "Latitude", "Longitude" },
             typeof(NearbyDot).GetProperties().Select(p => p.Name).Order().ToArray());
     }
 

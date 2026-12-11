@@ -34,11 +34,11 @@ public class SessionsApiTests
 
         var session = await response.Content.ReadFromJsonAsync<SessionMembership>();
         Assert.NotNull(session);
-        Assert.Equal("SUNSET23", session.SessionName);
+        Assert.Equal("sunset23", session.SessionName);
         Assert.False(string.IsNullOrWhiteSpace(session.SessionId));
         Assert.Equal("runner", session.Role);
         Assert.Equal("Trail Alice", session.DisplayName);
-        Assert.False(string.IsNullOrWhiteSpace(session.InviteCode));
+        Assert.Matches("^[BCDFGHJKLMNPQRSTVWXZ]{6}$", session.InviteCode);
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public class SessionsApiTests
     }
 
     [Fact]
-    public async Task GetRecordingByInviteCode_WithValidInvite_ReturnsNdjsonWithoutAuth()
+    public async Task GetRecordingByInviteCode_WithValidInvite_ReturnsNdjsonToAdmin()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
@@ -275,7 +275,7 @@ public class SessionsApiTests
             LocationsApiTests.TestLocation("Ignored", session.SessionId, latitude: -33.8688),
             token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
@@ -306,7 +306,7 @@ public class SessionsApiTests
             location with { NextExpectedAt = nextExpectedAt, IsUltraConstrained = true },
             token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -337,7 +337,7 @@ public class SessionsApiTests
         await LocationsApiTests.PostLocationAsync(client, earlierRun, token);
         await LocationsApiTests.PostLocationAsync(client, latestRun, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -369,7 +369,7 @@ public class SessionsApiTests
         await LocationsApiTests.PostLocationAsync(client, beforeGap, token);
         await LocationsApiTests.PostLocationAsync(client, afterGap, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -396,7 +396,7 @@ public class SessionsApiTests
         await LocationsApiTests.PostLocationAsync(client, outsideWindow, token);
         await LocationsApiTests.PostLocationAsync(client, insideWindow, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -404,6 +404,40 @@ public class SessionsApiTests
 
         using var json = JsonDocument.Parse(line);
         Assert.Equal(-33.81, json.RootElement.GetProperty("latitude").GetDouble());
+    }
+
+    // The New group sheet: any name of 1-30 characters, kept as typed, nearby or not.
+    [Theory]
+    [InlineData("Saturday long run", "Saturday long run")]
+    [InlineData("  Hill reps  ", "Hill reps")]
+    [InlineData("SUNSET23", "SUNSET23")]                          // what an older phone sends
+    [InlineData("Ōtaki River – Sunday 6am", "Ōtaki River – Sunday 6am")]
+    public async Task CreateSession_WithAnyShortName_KeepsItAsTyped(string sent, string kept)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var token = await AuthTestHelpers.RegisterAsync(client, "nina", "Nina");
+
+        var response = await SendWithUserTokenAsync(client, HttpMethod.Post, "/sessions", token, new { sessionName = sent });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var session = await response.Content.ReadFromJsonAsync<SessionMembership>();
+        Assert.Equal(kept, session!.SessionName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("A name that is thirty-one chars")]
+    public async Task CreateSession_WithEmptyOrLongName_ReturnsBadRequest(string sent)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var token = await AuthTestHelpers.RegisterAsync(client, "otto", "Otto");
+
+        var response = await SendWithUserTokenAsync(client, HttpMethod.Post, "/sessions", token, new { sessionName = sent });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -424,7 +458,7 @@ public class SessionsApiTests
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/session-invites/NOPE99/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, "/session-invites/NOPE99/recording");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -455,8 +489,7 @@ public class SessionsApiTests
 
         var since = Uri.EscapeDataString("2024-11-15T09:05:00Z");
         var until = Uri.EscapeDataString("2024-11-15T09:15:00Z");
-        var response = await client.GetAsync(
-            $"/session-invites/{session.InviteCode}/recording?since={since}&until={until}");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording?since={since}&until={until}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -479,7 +512,7 @@ public class SessionsApiTests
 
         await LocationsApiTests.PostLocationAsync(client, location with { BatteryLevel = 42 }, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -512,8 +545,7 @@ public class SessionsApiTests
 
         var since = Uri.EscapeDataString("2024-11-15T09:05:00Z");
         var until = Uri.EscapeDataString("2024-11-15T09:15:00Z");
-        var response = await client.GetAsync(
-            $"/session-invites/{session.InviteCode}/recording?since={since}&until={until}");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording?since={since}&until={until}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -542,8 +574,7 @@ public class SessionsApiTests
 
         var since = Uri.EscapeDataString("2024-11-15T09:05:00Z");
         var until = Uri.EscapeDataString("2024-11-15T09:15:00Z");
-        var response = await client.GetAsync(
-            $"/session-invites/{session.InviteCode}/recording?since={since}&until={until}");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording?since={since}&until={until}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
@@ -655,7 +686,7 @@ public class SessionsApiTests
         await LocationsApiTests.PostLocationAsync(client, start, token);
         await LocationsApiTests.PostLocationAsync(client, latest, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording/meta");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording/meta");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var meta = await response.Content.ReadFromJsonAsync<RecordingMeta>();
@@ -670,7 +701,7 @@ public class SessionsApiTests
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/session-invites/NOPE99/recording/meta");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, "/session-invites/NOPE99/recording/meta");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -683,7 +714,7 @@ public class SessionsApiTests
         var token = await AuthTestHelpers.RegisterAsync(client, "gwen", "Gwen");
         var session = await AuthTestHelpers.CreateSessionAsync(client, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording/meta");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording/meta");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -696,7 +727,7 @@ public class SessionsApiTests
         var token = await AuthTestHelpers.RegisterAsync(client, "bob", "Bob");
         var session = await AuthTestHelpers.CreateSessionAsync(client, token);
 
-        var response = await client.GetAsync($"/session-invites/{session.InviteCode}/recording");
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/session-invites/{session.InviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -775,7 +806,7 @@ public class SessionsApiTests
     }
 
     [Fact]
-    public async Task DownloadRecording_ForMember_ReturnsNdjsonForRecordedSession()
+    public async Task DownloadRecording_ForAdmin_ReturnsNdjsonForRecordedSession()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
@@ -786,11 +817,7 @@ public class SessionsApiTests
             LocationsApiTests.TestLocation("Ignored", session.SessionId, latitude: -33.8688),
             token);
 
-        var response = await SendWithUserTokenAsync(
-            client,
-            HttpMethod.Get,
-            $"/sessions/{session.SessionId}/recording",
-            token);
+        var response = await SendWithAdminBearerAsync(client, HttpMethod.Get, $"/sessions/{session.SessionId}/recording");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType?.MediaType);
@@ -805,21 +832,21 @@ public class SessionsApiTests
     }
 
     [Fact]
-    public async Task DownloadRecording_WithoutMembership_ReturnsForbidden()
+    public async Task DownloadRecording_WithUserToken_ReturnsUnauthorized()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var ownerToken = await AuthTestHelpers.RegisterAsync(client, "owner", "Owner");
         var session = await AuthTestHelpers.CreateSessionAsync(client, ownerToken);
-        var outsiderToken = await AuthTestHelpers.RegisterAsync(client, "outsider", "Outsider");
+        // Even the owner: recordings are for admins only.
 
         var response = await SendWithUserTokenAsync(
             client,
             HttpMethod.Get,
             $"/sessions/{session.SessionId}/recording",
-            outsiderToken);
+            ownerToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]

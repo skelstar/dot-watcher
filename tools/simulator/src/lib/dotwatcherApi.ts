@@ -1,4 +1,4 @@
-// Minimal client for the auth + session + location endpoints, used by the Convergence
+// Minimal client for the auth + session + location + Go endpoints, used by the Convergence
 // simulator to act as N independent phone/app users against a real Dot Watcher server.
 
 // VITE_SERVER_PORT comes from the repo root's shared .env (see start-local.ps1 and
@@ -12,6 +12,17 @@ export const SERVER_URL = (import.meta.env.VITE_SERVER_URL as string | undefined
 // Convergence tab. Not part of the shared VITE_SERVER_PORT value above; that's the .NET
 // server's port, this is the separate Vite dev server for client/.
 export const CLIENT_URL = (import.meta.env.VITE_CLIENT_URL as string | undefined) ?? 'http://localhost:5173'
+
+// False when pointed at a real server (prod, via `npm run dev:prod`): the page then shows a warning,
+// since prod has one database and real people near a simulated phone can see its dot.
+export const IS_LOCAL_SERVER = (() => {
+  try {
+    const host = new URL(SERVER_URL).hostname
+    return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')
+  } catch {
+    return true
+  }
+})()
 
 // The shared admin bearer token (matches the server's `BearerToken` config) — only needed for
 // the /admin/users cleanup below, not for anything phones themselves do.
@@ -66,7 +77,8 @@ export async function registerParticipant(displayName: string): Promise<AuthedUs
   const data = await res.json()
   return {
     accessToken: data.accessToken,
-    userId: data.user.id,
+    // The server sends `userId` (see ContractTests); `id` is kept as a fallback for an older server.
+    userId: data.user.userId ?? data.user.id,
     username: data.user.username,
     displayName: data.user.displayName,
   }
@@ -134,7 +146,8 @@ export async function leaveSession(user: AuthedUser, sessionId: string): Promise
 // previous test runs don't pile up accounts (and, since deleting a user also deletes any
 // sessions it owns, their sessions too). Best-effort: one account failing to delete doesn't
 // stop the rest. Requires VITE_BEARER_TOKEN; throws if it's not configured.
-export async function deleteSimAccounts(): Promise<number> {
+// `keepUserIds`: accounts still in use (the phones on screen, the session's organizer), left alone.
+export async function deleteSimAccounts(keepUserIds: ReadonlySet<string> = new Set()): Promise<number> {
   if (!ADMIN_BEARER_TOKEN) {
     throw new ApiError('VITE_BEARER_TOKEN is not configured — cannot clean up old sim- accounts.')
   }
@@ -145,7 +158,7 @@ export async function deleteSimAccounts(): Promise<number> {
   if (!res.ok) throw new ApiError(await errorMessage(res, `Listing users failed (${res.status}).`))
 
   const users: { id: string; username: string }[] = await res.json()
-  const stale = users.filter(u => u.username.startsWith('sim-'))
+  const stale = users.filter(u => u.username.startsWith('sim-') && !keepUserIds.has(u.id))
 
   const results = await Promise.allSettled(
     stale.map(u => fetch(`${SERVER_URL}/admin/users/${u.id}`, {
@@ -155,6 +168,214 @@ export async function deleteSimAccounts(): Promise<number> {
   )
 
   return results.filter(r => r.status === 'fulfilled' && r.value.ok).length
+}
+
+// ---- The app coming to the front / going to the background ---------------------------------------
+// What the real app is to send on each foreground/background (POST /me/activity), so the admin Activity
+// tab can show when it was open. A server without the endpoint answers 404, which is ignored.
+
+export type AppState = 'front' | 'back'
+
+export async function reportAppState(user: AuthedUser, state: AppState): Promise<void> {
+  const res = await fetch(`${SERVER_URL}/me/activity`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.accessToken}` },
+    body: JSON.stringify({ kind: state === 'front' ? 'app_opened' : 'app_backgrounded' }),
+  })
+  if (!res.ok && res.status !== 404) throw new ApiError(await errorMessage(res, `Reporting the app state failed (${res.status}).`))
+}
+
+// ---- Go (casual) runs ----------------------------------------------------------------------------
+// A phone can go out on its own instead of joining a session, like the app's Go sign. These make the
+// same requests the app does, so the server records the run in its activity events (the admin
+// Activity tab). See .ai/plans/activity-flow.md.
+
+export type GoRun = { sessionId: string; runId: string }
+export type WatchLink = { token: string; path: string }
+
+// Go, crew and groups are features an admin switches on per account (or for everyone in config). A sim
+// account is new, so it gets all three: then any two phones can be made crew, Go or not, and any phone
+// can join a group. Needs VITE_BEARER_TOKEN, like deleteSimAccounts.
+const SIM_FEATURES = ['casual', 'crew', 'groups']
+
+export async function enableGo(user: AuthedUser): Promise<void> {
+  if (!ADMIN_BEARER_TOKEN) {
+    throw new ApiError('VITE_BEARER_TOKEN is not configured — cannot switch Go and crew on for this account.')
+  }
+  const res = await fetch(`${SERVER_URL}/admin/users/${user.userId}/features`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_BEARER_TOKEN}` },
+    body: JSON.stringify({ features: SIM_FEATURES }),
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Switching Go, crew and groups on failed (${res.status}).`))
+}
+
+// ---- Groups ----------------------------------------------------------------------------------------
+// For an account with "groups", joining a session by invite code is a group join (see
+// .ai/plans/go-and-groups.md): the same request as joinSession, but the phone doesn't track in the
+// session. It keeps posting to its Go run, and the group's members see each other there by name.
+// Leaving is leaveSession.
+
+export async function joinGroup(user: AuthedUser, inviteCode: string, displayName: string): Promise<SessionMembership> {
+  await enableGo(user)
+  return joinSession(user, inviteCode, displayName)
+}
+
+// A simulated fix is exact, but phones never claim better than a few metres; the server forgives the
+// joiner's and the meeting point's accuracy (each capped at 50 m) when checking the radius.
+const SIM_ACCURACY_METERS = 5
+
+export const NEARBY_RADII = [50, 100, 250, 500] as const
+
+export type NearbyStatus = { nearby: boolean; radiusMeters: number }
+
+// Organiser only: switches nearby join on (or off) with the meeting point at `point`, the app's Ping.
+// The meeting point stays where it was put; call again to move it.
+export async function setSessionNearby(
+  organiser: AuthedUser, sessionId: string, enabled: boolean, point: { lat: number; lon: number } | null, radiusMeters: number,
+): Promise<NearbyStatus> {
+  const res = await fetch(`${SERVER_URL}/sessions/${sessionId}/nearby`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organiser.accessToken}` },
+    body: JSON.stringify({
+      enabled,
+      radiusMeters,
+      ...(point && { latitude: point.lat, longitude: point.lon, accuracy: SIM_ACCURACY_METERS }),
+    }),
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Changing nearby join failed (${res.status}).`))
+  return res.json()
+}
+
+// Organiser only: the code people nearby must type to join, or null to remove it. The organiser's account
+// needs "groups", so it gets the sim features first.
+export async function setEntryCode(organiser: AuthedUser, sessionId: string, entryCode: string | null): Promise<void> {
+  await enableGo(organiser)
+  const res = await fetch(`${SERVER_URL}/sessions/${sessionId}/entry-code`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organiser.accessToken}` },
+    body: JSON.stringify({ entryCode }),
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Setting the entry code failed (${res.status}).`))
+}
+
+// What the app's start screen shows as tiles: groups whose meeting point is within their radius of the
+// phone. Only joinable entries (with a sessionId) are returned.
+export type NearbyGroup = { sessionId: string; title: string; eyebrow: string; subtitle: string; needsCode?: boolean; endsAt?: string }
+
+export async function findNearbyGroups(user: AuthedUser, point: { lat: number; lon: number }): Promise<NearbyGroup[]> {
+  await enableGo(user)
+  const query = `lat=${point.lat}&lon=${point.lon}&accuracy=${SIM_ACCURACY_METERS}`
+  const res = await fetch(`${SERVER_URL}/me/events/nearby?${query}`, {
+    headers: { Authorization: `Bearer ${user.accessToken}` },
+  })
+  if (res.status === 404) throw new ApiError('Events are switched off on this server (404).')
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Finding groups near you failed (${res.status}).`))
+  // The placeholder entry has no sessionId and can't be joined.
+  const events = await res.json() as (Omit<NearbyGroup, 'sessionId'> & { sessionId?: string })[]
+  return events.filter((e): e is NearbyGroup => typeof e.sessionId === 'string')
+}
+
+// Joins one of findNearbyGroups' groups from where the phone is, as the app's tile does. The server checks
+// the position against the radius again; a wrong code is a 403 with "That code doesn't match…".
+export async function joinNearbyGroup(
+  user: AuthedUser, sessionId: string, point: { lat: number; lon: number }, displayName: string, entryCode?: string,
+): Promise<SessionMembership> {
+  const res = await fetch(`${SERVER_URL}/nearby/sessions/${sessionId}/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.accessToken}` },
+    body: JSON.stringify({
+      latitude: point.lat,
+      longitude: point.lon,
+      accuracy: SIM_ACCURACY_METERS,
+      displayName,
+      ...(entryCode && { entryCode }),
+    }),
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Joining the group failed (${res.status}).`))
+  return res.json()
+}
+
+// ---- Crew ------------------------------------------------------------------------------------------
+// The app's way: one makes a single-use crew code, the other redeems it, and they're crew both ways.
+
+export async function makeCrew(a: AuthedUser, b: AuthedUser): Promise<void> {
+  // A phone that joined a session never had the features switched on.
+  await Promise.all([enableGo(a), enableGo(b)])
+  const { code } = await createCrewCode(a)
+  await redeemCrewCode(b, code)
+}
+
+// A single-use crew code from this account, valid for 24 hours: whoever redeems it first (a sim, or a
+// real account in the app's crew sheet) becomes crew with it straight away, both ways.
+export type CrewCode = { code: string; expiresAt: string }
+
+export async function createCrewCode(user: AuthedUser): Promise<CrewCode> {
+  await enableGo(user)
+  const res = await fetch(`${SERVER_URL}/me/crew/codes`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${user.accessToken}` },
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Making a crew code failed (${res.status}).`))
+  return res.json()
+}
+
+// Redeems someone's crew code (a sim's, or one made in the app's crew sheet): crew straight away, no
+// accept step. Returns the code's owner as the redeemer now sees them.
+export async function redeemCrewCode(user: AuthedUser, code: string): Promise<{ displayName?: string; nickname?: string | null }> {
+  await enableGo(user)
+  const res = await fetch(`${SERVER_URL}/me/crew/codes/${encodeURIComponent(code.trim())}/redeem`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${user.accessToken}` },
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Joining the crew failed (${res.status}).`))
+  return res.json()
+}
+
+// Removes them from each other's crew (the server does both sides).
+export async function removeCrew(a: AuthedUser, b: AuthedUser): Promise<void> {
+  const res = await fetch(`${SERVER_URL}/me/crew/${b.userId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${a.accessToken}` },
+  })
+  if (!res.ok && res.status !== 404) throw new ApiError(await errorMessage(res, `Removing crew failed (${res.status}).`))
+}
+
+// Positions for the run are posted to the returned sessionId with postLocation, as for a session.
+export async function startGoRun(user: AuthedUser): Promise<GoRun> {
+  const res = await fetch(`${SERVER_URL}/casual/start`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${user.accessToken}` },
+  })
+  if (res.status === 404) throw new ApiError('Go is switched off on this server (404).')
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Starting the Go run failed (${res.status}).`))
+  return res.json()
+}
+
+export async function stopGoRun(user: AuthedUser): Promise<void> {
+  await fetch(`${SERVER_URL}/casual/stop`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${user.accessToken}` },
+  })
+}
+
+export async function createWatchLink(user: AuthedUser): Promise<WatchLink> {
+  const res = await fetch(`${SERVER_URL}/casual/watch-link`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${user.accessToken}` },
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Making a watch link failed (${res.status}).`))
+  return res.json()
+}
+
+// One look at a watch link from a pretend browser, the way the watch page polls it. A new browserId
+// counts as a new viewer ("Someone watched ×2"); the same one again doesn't.
+export async function watchOnce(link: WatchLink, browserId: string): Promise<void> {
+  const res = await fetch(`${SERVER_URL}${link.path}`, {
+    headers: { 'X-Browser-Id': browserId, 'X-Client-Id': 'web-watch' },
+    cache: 'no-store',
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Watching failed (${res.status}).`))
 }
 
 // Session names must be 4-8 letters/digits/dash/underscore and unique server-side; padding

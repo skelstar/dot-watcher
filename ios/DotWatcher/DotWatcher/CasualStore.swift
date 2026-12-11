@@ -37,6 +37,12 @@ struct CasualPosition: Decodable {
     /// The account's display name (its initials), for the letters on the dot. `runnerName` can be a crew nickname, which
     /// would be cut down to its first two letters. Absent from older servers.
     let displayName: String?
+    /// Shown because the person shares a group with you, not because they're crew: drawn faint. Absent
+    /// (false) from older servers and for crew.
+    let inGroup: Bool?
+    /// The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
+    /// from older servers.
+    let userId: String?
 }
 
 /// Someone who is not in your crew: a position and nothing else, so there is no name or id to show.
@@ -45,6 +51,9 @@ struct CasualNearbyDot: Decodable {
     let longitude: Double
     let heading: Double?
     let inSession: Bool?
+    /// Someone in a "No names" group with you (see `GroupRule.anon`), shown at any distance; absent for strangers
+    /// and from older servers.
+    var inGroup: Bool? = nil
 }
 
 /// A GPX route loaded by yourself or a crew member who is out. Only a reference: the file is fetched
@@ -55,12 +64,28 @@ private struct CasualRouteRef: Decodable {
     let uploadedAt: String
 }
 
+/// A group near the person that asks for an entry code: its join area, drawn as a yellow spot on the Go map.
+/// Groups without a code keep their meeting point secret, so the server never sends those.
+struct CasualGroupArea: Decodable, Equatable {
+    let sessionId: String
+    let name: String
+    let latitude: Double
+    let longitude: Double
+    let radiusMeters: Int
+}
+
 private struct CasualLiveResponse: Decodable {
     let participants: [String]?
     let positions: [[CasualPosition]]?
     let nearby: [CasualNearbyDot]?
     /// Absent from an older server, which has no routes.
     let routes: [CasualRouteRef]?
+    /// Message pins on this person's run and their visible crew's. Absent from an older server.
+    let pins: [MapMessagePin]?
+    /// Only sent to "groups" accounts while they are out, and absent from an older server.
+    let groupAreas: [CasualGroupArea]?
+    /// Server notifications waiting; absent when none. See `ServerAlerts`.
+    let alerts: Int?
 }
 
 /// Casual state and actions for the signed-in account. Shares `LocationManager`'s network stack
@@ -108,6 +133,17 @@ final class CasualStore {
     /// What the map shows: this person and their crew by name, and anonymous dots nearby.
     private(set) var people: [CasualPosition] = []
     private(set) var nearby: [CasualNearbyDot] = []
+    /// Message pins on this person's run and their crew's, oldest first. Gone when each run ends.
+    private(set) var pins: [MapMessagePin] = []
+    /// Join areas of coded groups near the person, to draw on the map.
+    private(set) var groupAreas: [CasualGroupArea] = []
+    var groupJoinRanges: [LinzJoinRange] {
+        groupAreas.map {
+            LinzJoinRange(
+                center: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude),
+                radiusMeters: Double($0.radiusMeters))
+        }
+    }
 
     /// GPX routes to draw: this person's own and those of crew who are out, as lines. Kept in step with
     /// the live poll (`loadLive`), so a route someone adds or removes appears for everyone within a poll.
@@ -128,7 +164,6 @@ final class CasualStore {
 
     /// The sheets and the map are presented once at the top of `ContentView` (see `CasualHost`).
     var isBeforeYouGoPresented = false
-    var isWhoCanSeeMePresented = false
     var isMapPresented = false
 
     var isAvailable: Bool { availability == .available }
@@ -173,7 +208,10 @@ final class CasualStore {
         let everyone = (live.positions ?? []).compactMap(\.first)
         people = everyone
         nearby = live.nearby ?? []
-        crewOut = everyone.filter { $0.isSelf != true }.count
+        pins = live.pins ?? []
+        groupAreas = live.groupAreas ?? []
+        if location.hasServerAlerts { ServerAlerts.shared.handle(count: live.alerts, location: location) }
+        crewOut = everyone.filter { $0.isSelf != true && $0.inGroup != true }.count
         await syncRoutes(live.routes ?? [], selfName: everyone.first { $0.isSelf == true }?.runnerName)
     }
 
@@ -201,11 +239,13 @@ final class CasualStore {
 
     /// Puts a GPX file on this person's current run. Their crew and anyone with a watch link then see it
     /// too. The file is checked here first so a file with no track gets a clear message.
-    func setRoute(gpx: Data) async {
-        guard let location, !isUploadingRoute else { return }
+    /// True when the route was saved.
+    @discardableResult
+    func setRoute(gpx: Data) async -> Bool {
+        guard let location, !isUploadingRoute else { return false }
         guard GpxRouteParser.parse(gpx).count > 1 else {
             routeError = "No route found. This GPX file has no track points."
-            return
+            return false
         }
         isUploadingRoute = true
         routeError = nil
@@ -214,8 +254,10 @@ final class CasualStore {
             try await location.sendAuthorizedData(
                 path: "/casual/route", method: "POST", body: gpx, contentType: "application/gpx+xml")
             await loadLive()
+            return true
         } catch {
             routeError = error.localizedDescription
+            return false
         }
     }
 
@@ -229,6 +271,23 @@ final class CasualStore {
         } catch {
             routeError = error.localizedDescription
         }
+    }
+
+    // MARK: - Message pins
+
+    /// Drops a pin on this person's current run, for them, their crew and anyone with their watch link.
+    func dropPin(at coordinate: CLLocationCoordinate2D, message: String) async throws {
+        guard let location else { return }
+        let pin: MapMessagePin = try await location.send(
+            path: "/casual/pins", method: "POST",
+            body: ["latitude": coordinate.latitude, "longitude": coordinate.longitude, "message": message])
+        if !pins.contains(where: { $0.id == pin.id }) { pins.append(pin) }
+    }
+
+    func deletePin(_ pin: MapMessagePin) async throws {
+        guard let location else { return }
+        try await location.sendAuthorizedEmpty(path: "/casual/pins/\(pin.id)", method: "DELETE")
+        pins.removeAll { $0.id == pin.id }
     }
 
     private func forgetRoutes() {
@@ -248,13 +307,14 @@ final class CasualStore {
         crewOut = nil
         people = []
         nearby = []
+        pins = []
+        groupAreas = []
         forgetRoutes()
         watchLink = nil
         watchLinkError = nil
         settingsError = nil
         startError = nil
         isBeforeYouGoPresented = false
-        isWhoCanSeeMePresented = false
         isMapPresented = false
     }
 
@@ -350,6 +410,8 @@ final class CasualStore {
             guard location.isTracking else { return }
             people = []
             nearby = []
+            pins = []
+            groupAreas = []
             forgetRoutes()
             watchLink = nil
             watchLinkError = nil
@@ -370,3 +432,13 @@ final class CasualStore {
         Task { await refresh() }
     }
 }
+
+#if DEBUG
+extension CasualStore {
+    /// Demo mode (`DemoMode`): Go is on for the account, with this many of the crew out.
+    func applyDemo(crewOut: Int) {
+        availability = .available
+        self.crewOut = crewOut
+    }
+}
+#endif

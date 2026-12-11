@@ -6,7 +6,6 @@ namespace DotWatcher.Server.Controllers;
 public class LocationsController(
     SessionStore store,
     UserTokenAuth userAuth,
-    FeatureFlags features,
     TimeProvider timeProvider,
     ILogger<LocationsController> logger) : ControllerBase
 {
@@ -70,7 +69,7 @@ public class LocationsController(
         try
         {
             var account = store.GetCasualAccount(user.UserId);
-            if (!account.VisibleToNonCrew || !features.IsOn(Features.Casual))
+            if (!account.VisibleToNonCrew)
                 return;
 
             store.AddCasualPosition(
@@ -88,9 +87,6 @@ public class LocationsController(
 
     private IActionResult AddCasualLocation(LocationUpdate update, AuthenticatedUser user)
     {
-        if (!features.IsOn(Features.Casual))
-            return StatusCode(StatusCodes.Status403Forbidden);
-
         var account = store.GetCasualAccount(user.UserId);
         var storedUpdate = update with
         {
@@ -110,13 +106,20 @@ public class LocationsController(
         HttpContext.Items["Log:Runner"] = validatedUpdate.RunnerName;
         HttpContext.Items["Log:LocationTimestamp"] = validatedUpdate.Timestamp.ToString("HH:mm:ss");
 
-        return Ok(store.GetCasualLive(
+        // Group near you: a live position inside a group's join zone. It must never fail the post.
+        if (result.Outcome == CasualPostOutcome.Live)
+        {
+            try { store.CheckGroupsNearby(user.UserId, validatedUpdate.Latitude, validatedUpdate.Longitude, now); }
+            catch (Exception ex) { logger.LogWarning(ex, "Could not check groups near a runner"); }
+        }
+
+        var live = store.GetCasualLive(
             user.UserId,
             account.VisibleToNonCrew,
             account.VisibleToCrew,
-            features.IsOn(Features.Crew),
             result.Self,
-            now));
+            now);
+        return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 
     /// <summary>Gets the latest live position per runner for a session.</summary>

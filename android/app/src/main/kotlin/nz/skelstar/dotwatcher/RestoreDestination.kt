@@ -20,10 +20,6 @@ sealed interface RestoreDecision {
         val remaining: Duration,
         val total: Duration,
     ) : RestoreDecision
-
-    /** Still a member of sessions from an earlier run with nothing to carry on: leave them, then
-     *  start from the create/join screen. */
-    data class LeaveStale(val memberships: List<SessionMembership>) : RestoreDecision
 }
 
 /**
@@ -34,7 +30,8 @@ sealed interface RestoreDecision {
  * - already sharing in this process → the map;
  * - chose a duration that has not run out → resume sharing quietly ([canResumeSharing] is false if
  *   the location permissions it needs are gone, which counts as nothing to carry on);
- * - otherwise any session the server still lists is left, and the runner rejoins with the invite code.
+ * - otherwise the create/join screen. Any session the server still lists is a group, joined ahead of Go and
+ *   waiting for it, so the person stays in.
  */
 fun decideRestore(
     memberships: List<SessionMembership>,
@@ -59,5 +56,5 @@ fun decideRestore(
         }
     }
 
-    return RestoreDecision.LeaveStale(memberships)
+    return RestoreDecision.CreateOrJoin
 }
