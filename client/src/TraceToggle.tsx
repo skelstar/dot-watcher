@@ -17,13 +17,13 @@ export default function TraceToggle({ on, onToggle }: Props) {
       aria-label={label}
       aria-pressed={on}
     >
-      <TraceIcon />
+      <TrailIcon />
     </button>
   )
 }
 
 // A dashed route with a dot at each end.
-function TraceIcon() {
+export function TrailIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#333" strokeWidth="2" strokeLinecap="round">
       <circle cx="5" cy="19" r="2" fill="#333" />

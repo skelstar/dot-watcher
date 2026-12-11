@@ -1,7 +1,13 @@
 package nz.skelstar.dotwatcher.data
 
+import nz.skelstar.dotwatcher.network.AlertOnJoinBody
+import nz.skelstar.dotwatcher.network.AlertSeenRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
+import nz.skelstar.dotwatcher.network.TakeAlertsResponse
+import nz.skelstar.dotwatcher.location.SERVER_ALERTS_FEATURE
+import nz.skelstar.dotwatcher.location.ServerAlerts
 import nz.skelstar.dotwatcher.network.CasualLiveResponse
+import nz.skelstar.dotwatcher.network.EntryCodeBody
 import nz.skelstar.dotwatcher.network.SessionRunner
 import nz.skelstar.dotwatcher.network.CasualSettings
 import nz.skelstar.dotwatcher.network.CasualWatchLinkResponse
@@ -10,6 +16,8 @@ import nz.skelstar.dotwatcher.network.CasualStartResponse
 import nz.skelstar.dotwatcher.network.CreateSessionRequest
 import nz.skelstar.dotwatcher.network.CrewCode
 import nz.skelstar.dotwatcher.network.CrewCodePreview
+import nz.skelstar.dotwatcher.network.CrewFindingRequest
+import nz.skelstar.dotwatcher.network.CrewFindingState
 import nz.skelstar.dotwatcher.network.CrewMember
 import nz.skelstar.dotwatcher.network.CrewOverview
 import nz.skelstar.dotwatcher.network.DotWatcherApi
@@ -30,6 +38,8 @@ import nz.skelstar.dotwatcher.network.UpdateCasualSettingsRequest
 import nz.skelstar.dotwatcher.network.UpdateProfileRequest
 import nz.skelstar.dotwatcher.network.bearer
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
@@ -61,6 +71,7 @@ class DotWatcherRepository(
             tokenStore.userId = auth.user.userId
             tokenStore.displayName = auth.user.displayName
             tokenStore.username = auth.user.username
+            auth.user.features?.let { tokenStore.features = it }
             paletteStore?.save(auth.user.config)
         }
         return stripBody(response)
@@ -73,16 +84,40 @@ class DotWatcherRepository(
             tokenStore.userId = auth.user.userId
             tokenStore.displayName = auth.user.displayName
             tokenStore.username = auth.user.username
+            auth.user.features?.let { tokenStore.features = it }
             paletteStore?.save(auth.user.config)
         }
         return stripBody(response)
     }
 
-    /** Fetches the account and saves its palette for the next launch. A failed request changes nothing. */
+    /** Fetches the account and saves its palette (for the next launch) and its features. A failed request
+     *  changes nothing. */
     suspend fun refreshPalette() {
         val response = api.getMe(bearer(requireToken()))
-        response.body()?.let { paletteStore?.save(it.config) }
+        response.body()?.let { user ->
+            paletteStore?.save(user.config)
+            user.features?.let { tokenStore.features = it }
+            ServerAlerts.handle(this, user.alerts)
+        }
     }
+
+    /** The server sends notifications ("server-alerts"), so the phone takes them from it and doesn't work out crew
+     *  alerts itself. Without it (an older server), [nz.skelstar.dotwatcher.location.CrewOutAlerts] carries on. */
+    val hasServerAlerts: Boolean get() = hasFeature(SERVER_ALERTS_FEATURE)
+
+    suspend fun takeAlerts(): Response<TakeAlertsResponse> = api.takeAlerts(bearer(requireToken()))
+
+    suspend fun reportAlert(id: String, seen: String): Response<Unit> =
+        api.alertSeen(id, bearer(requireToken()), AlertSeenRequest(seen))
+
+    suspend fun getAlertOnJoin(sessionId: String): Response<AlertOnJoinBody> =
+        api.getAlertOnJoin(sessionId, bearer(requireToken()))
+
+    suspend fun setAlertOnJoin(sessionId: String, enabled: Boolean): Response<AlertOnJoinBody> =
+        api.setAlertOnJoin(sessionId, bearer(requireToken()), AlertOnJoinBody(enabled))
+
+    /** Whether the account has [feature] (e.g. "groups"), as the server last said. */
+    fun hasFeature(feature: String): Boolean = feature in tokenStore.features
 
     suspend fun logout() {
         val token = tokenStore.accessToken
@@ -105,6 +140,8 @@ class DotWatcherRepository(
         sessionName: String?,
         displayName: String?,
         nearby: NearbyCreate? = null,
+        entryCode: String? = null,
+        alertOnJoin: Boolean = false,
     ): Response<SessionMembership> {
         val token = requireToken()
         val request = CreateSessionRequest(
@@ -115,6 +152,8 @@ class DotWatcherRepository(
             latitude = nearby?.fix?.latitude,
             longitude = nearby?.fix?.longitude,
             accuracy = nearby?.fix?.accuracyMetres,
+            entryCode = entryCode?.takeIf { nearby != null },
+            alertOnJoin = alertOnJoin.takeIf { it },
         )
         return api.createSession(bearer(token), request)
     }
@@ -195,28 +234,67 @@ class DotWatcherRepository(
     suspend fun redeemCrewCode(code: String): Response<CrewMember> =
         api.redeemCrewCode(code, bearer(requireToken()))
 
+    suspend fun startCrewFinding(fix: Fix): Response<CrewFindingState> =
+        api.startCrewFinding(CrewFindingRequest(fix.latitude, fix.longitude, fix.accuracyMetres), bearer(requireToken()))
+
+    suspend fun refreshCrewFinding(fix: Fix): Response<CrewFindingState> =
+        api.refreshCrewFinding(CrewFindingRequest(fix.latitude, fix.longitude, fix.accuracyMetres), bearer(requireToken()))
+
+    suspend fun stopCrewFinding(): Response<Unit> = api.stopCrewFinding(bearer(requireToken()))
+
+    suspend fun acceptCrewFinding(id: String): Response<CrewFindingState> =
+        api.acceptCrewFinding(id, bearer(requireToken()))
+
     // --- Casual ------------------------------------------------------------------------
 
     suspend fun casualStart(): Response<CasualStartResponse> = api.casualStart(bearer(requireToken()))
 
     suspend fun casualStop(): Response<Unit> = api.casualStop(bearer(requireToken()))
 
-    suspend fun casualLive(): Response<CasualLiveResponse> = api.casualLive(bearer(requireToken()))
+    /** Also takes any server notifications the reply says are waiting. */
+    suspend fun casualLive(): Response<CasualLiveResponse> {
+        val response = api.casualLive(bearer(requireToken()))
+        if (hasServerAlerts) ServerAlerts.handle(this, response.body()?.alerts)
+        return response
+    }
 
     suspend fun createCasualWatchLink(): Response<CasualWatchLinkResponse> =
         api.createCasualWatchLink(bearer(requireToken()))
 
     suspend fun revokeCasualWatchLinks(): Response<Unit> = api.revokeCasualWatchLinks(bearer(requireToken()))
 
+    // --- GPX routes: the same raw-XML calls iOS makes (CasualStore.setRoute, LocationManager.uploadRoute).
+
+    suspend fun setCasualRoute(gpx: ByteArray): Response<Unit> =
+        api.setCasualRoute(bearer(requireToken()), gpx.toRequestBody(GPX_MEDIA_TYPE))
+
+    suspend fun deleteCasualRoute(): Response<Unit> = api.deleteCasualRoute(bearer(requireToken()))
+
+    suspend fun getCasualRoute(runId: String): Response<ResponseBody> =
+        api.getCasualRoute(runId, bearer(requireToken()))
+
+    suspend fun uploadSessionRoute(sessionId: String, gpx: ByteArray): Response<Unit> =
+        api.uploadSessionRoute(sessionId, bearer(requireToken()), gpx.toRequestBody(GPX_MEDIA_TYPE))
+
+    suspend fun deleteSessionRoute(sessionId: String): Response<Unit> =
+        api.deleteSessionRoute(sessionId, bearer(requireToken()))
+
+    suspend fun getSessionRoute(inviteCode: String): Response<ResponseBody> = api.getSessionRoute(inviteCode)
+
     /** [fix] null asks without a position, which gets the server's placeholder. */
     suspend fun getNearbyEvents(fix: Fix? = null): Response<List<NearbyEvent>> =
         api.getNearbyEvents(bearer(requireToken()), fix?.latitude, fix?.longitude, fix?.accuracyMetres)
 
-    suspend fun joinNearbySession(sessionId: String, fix: Fix, displayName: String?): Response<SessionMembership> =
+    suspend fun joinNearbySession(
+        sessionId: String,
+        fix: Fix,
+        displayName: String?,
+        entryCode: String? = null,
+    ): Response<SessionMembership> =
         api.joinNearbySession(
             sessionId,
             bearer(requireToken()),
-            JoinNearbyRequest(fix.latitude, fix.longitude, fix.accuracyMetres, displayName),
+            JoinNearbyRequest(fix.latitude, fix.longitude, fix.accuracyMetres, displayName, entryCode),
         )
 
     suspend fun updateNearby(
@@ -230,6 +308,12 @@ class DotWatcherRepository(
             bearer(requireToken()),
             UpdateNearbyRequest(fix?.latitude, fix?.longitude, fix?.accuracyMetres, enabled, radiusMeters),
         )
+
+    suspend fun getEntryCode(sessionId: String): Response<EntryCodeBody> =
+        api.getEntryCode(sessionId, bearer(requireToken()))
+
+    suspend fun setEntryCode(sessionId: String, code: String?): Response<EntryCodeBody> =
+        api.setEntryCode(sessionId, bearer(requireToken()), EntryCodeBody(code))
 
     suspend fun endSession(sessionId: String): Response<Unit> = api.endSession(sessionId, bearer(requireToken()))
 
@@ -260,3 +344,5 @@ class DotWatcherRepository(
         return Response.error(errorBody, response.raw())
     }
 }
+
+private val GPX_MEDIA_TYPE = "application/gpx+xml".toMediaType()

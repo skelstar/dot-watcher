@@ -26,13 +26,8 @@ class RestoreDestinationTest {
         assertEquals(RestoreDecision.CreateOrJoin, decide(memberships = emptyList()))
     }
 
-    @Test fun `a session left over from an earlier run is left`() {
-        assertEquals(RestoreDecision.LeaveStale(listOf(runner)), decide())
-    }
-
-    @Test fun `every leftover session is left`() {
-        val other = membership("s2")
-        assertEquals(RestoreDecision.LeaveStale(listOf(runner, other)), decide(memberships = listOf(runner, other)))
+    @Test fun `a group joined ahead of Go is kept`() {
+        assertEquals(RestoreDecision.CreateOrJoin, decide())
     }
 
     @Test fun `still sharing in this process stays on the map`() {
@@ -48,19 +43,19 @@ class RestoreDestinationTest {
         )
     }
 
-    @Test fun `a share that has run out is left`() {
+    @Test fun `a share that has run out is not resumed`() {
         val choice = Choice.Sharing("s1", expiresAt = now.minusSeconds(1), totalDuration = Duration.ofHours(2))
-        assertEquals(RestoreDecision.LeaveStale(listOf(runner)), decide(choice = choice))
+        assertEquals(RestoreDecision.CreateOrJoin, decide(choice = choice))
     }
 
-    @Test fun `a share that cannot resume for lack of permission is left`() {
+    @Test fun `a share that cannot resume for lack of permission is not resumed`() {
         val choice = Choice.Sharing("s1", expiresAt = now.plus(Duration.ofHours(1)), totalDuration = Duration.ofHours(2))
-        assertEquals(RestoreDecision.LeaveStale(listOf(runner)), decide(choice = choice, canResume = false))
+        assertEquals(RestoreDecision.CreateOrJoin, decide(choice = choice, canResume = false))
     }
 
     @Test fun `a share for a session we are no longer in does not count`() {
         val choice = Choice.Sharing("gone", expiresAt = now.plus(Duration.ofHours(1)), totalDuration = Duration.ofHours(1))
-        assertEquals(RestoreDecision.LeaveStale(listOf(runner)), decide(choice = choice))
+        assertEquals(RestoreDecision.CreateOrJoin, decide(choice = choice))
     }
 
     @Test fun `the session being shared is the one resumed when there are several`() {

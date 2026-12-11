@@ -1,14 +1,14 @@
-type LegalPageKind = 'privacy' | 'terms'
+export type LegalPageKind = 'privacy' | 'terms' | 'support'
 
 interface Props {
   kind: LegalPageKind
 }
 
-const lastUpdated = '24 Jul 2026'
+const lastUpdated = '5 Dec 2026'
 const contactEmail = 'dotwatchr@skelstar.io'
 
 export default function LegalPage({ kind }: Props) {
-  const page = kind === 'privacy' ? privacyPage : termsPage
+  const page = { privacy: privacyPage, terms: termsPage, support: supportPage }[kind]
 
   return (
     <main style={pageShell}>
@@ -17,10 +17,11 @@ export default function LegalPage({ kind }: Props) {
         <span style={navLinks}>
           <a href="/privacy" style={navLink}>Privacy</a>
           <a href="/terms" style={navLink}>Terms</a>
+          <a href="/support" style={navLink}>Support</a>
         </span>
       </nav>
       <article style={content}>
-        <p style={eyebrow}>Last updated {lastUpdated}</p>
+        {kind !== 'support' && <p style={eyebrow}>Last updated {lastUpdated}</p>}
         <h1 style={title}>{page.title}</h1>
         {page.sections.map(section => (
           <section key={section.heading} style={sectionBlock}>
@@ -48,50 +49,110 @@ const privacyPage = {
     {
       heading: 'Data We Collect',
       paragraphs: [
-        'Account data: username, display name, password hash, access token metadata, logout revocation records, and timestamps related to account activity.',
-        'Session data: session codes, invite codes, membership records (including your role — runner or viewer — in each session), which sessions you own, and display names used inside a session.',
-        'Location data: precise latitude and longitude, heading when available, GPS capture timestamp, session code, and the display name associated with the authenticated session member.',
-        'Operational data: server logs may include session codes, display names, request outcomes, and precise location details needed to debug tracking problems.',
+        'Account data: email address or username, display name (including the name your crew sees), password hash, access token metadata, logout revocation records, and timestamps related to account activity.',
+        'Group and session data: invite codes, membership records, which groups and sessions you created, the name you use in each one, and, if you let people nearby join a group you created, its join location.',
+        'Crew and visibility data: who is in your crew, people you have blocked, and your "Who can see me" choices for runs started with Go.',
+        'Location data: precise latitude and longitude, heading when available, GPS capture timestamp, and the group, session, or run it belongs to.',
+        'Device status sent with each location update: battery level (iOS, when available), whether the phone is on a very limited connection such as satellite, and when the app expects to send its next update.',
+        "Device details sent with requests: your device's name (for example \"Sam's iPhone\"), an ID the app makes for your device, and the app version.",
+        'Activity records: what you did in the app and when, for example starting or stopping a run or joining a group, with your device ID and app version.',
+        'Routes: GPX route files you choose to add to a session or a run.',
+        'Operational data: server logs may include invite codes, display names, device names and IDs, request outcomes, and precise location details needed to debug tracking problems.',
       ],
     },
     {
       heading: 'How We Use Data',
       paragraphs: [
-        'We use account and membership data to authenticate users and decide who can read or write locations for a session.',
-        'We use location data to show live runner positions, provide participant lists, and support replay/recording features for sessions where the user is a member.',
-        'We use operational data to diagnose bugs, investigate abuse, improve reliability, and understand whether the service is working as expected.',
+        'We use account and membership data to authenticate users and decide who can see whose location.',
+        'We use location data to show live positions to the people allowed to see you, and to find groups and runs near you that you can join.',
+        'We use device status to show the people who can see you how much battery your phone has left, and to tell a slow but working connection apart from one that has stopped.',
+        'We use routes to draw the planned course on the map for the people who can see your session or run.',
+        'We use device details, activity records, and operational data to diagnose bugs, investigate abuse and reports, improve reliability, and understand whether the service is working as expected.',
       ],
     },
     {
       heading: 'Sharing and Visibility',
       paragraphs: [
-        "Precise location data is visible to authenticated users who are members of the same session. Anyone with a session's invite code can join it directly and choose to join as a runner (shares location) or a viewer (does not) — there is no owner approval step.",
-        'Invite links are onboarding mechanisms, not long-term credentials. Access after joining is based on stored membership and user authentication.',
-        'You can block another user from account settings. Blocking ends any session membership you share with them immediately, prevents them from joining any session you own in the future, and stops your location and theirs from being visible to each other.',
+        'Nobody sees your location until you press Go (or start tracking in a session). Joining a group does not start tracking.',
+        'Your crew: by default your crew sees you by name, wherever you are, while you are out. You can turn this off in "Who can see me".',
+        'Groups: everyone in a group you have joined sees you by name, wherever you are, while you are out. Leaving the group stops this. Anyone with a group\'s invite code can join it, and a group that its creator has opened to people nearby can be joined by anyone close to its join location, so the members may be people you do not know.',
+        'People outside your crew and groups: they cannot see you unless you allow it. If you do, they see you only as an anonymous dot, only while they are out themselves and within 5 km of you, and by default not until you are 300 m from where your run began. You can turn off every setting so that nobody sees you.',
+        'Watching on the web: anyone with a group\'s or session\'s invite code can watch, on the web and without an account, the live positions of members who are tracking in that session (not people out on Go), and can turn on a trail showing each person\'s last 30 minutes. They cannot see anything after the group or session has ended. Anyone you give a watch link to can see your run on the web until the run ends.',
+        '"Find new crew": while you have it on, people within about 50 m who also have it on can see that you are nearby, by name, so you can add each other as crew.',
+        'Groups near you: to show you groups and runs you can join, the app sends your location to the server. If you let people nearby join a group you created, its join location is shown on the map to people near it.',
+        'Battery level is visible to the same people who can see your location. A route added to a session can be downloaded by anyone with that session\'s invite code. A route added to a run started with Go is visible to you, your crew, your groups, and anyone with a watch link, and is deleted when the run ends.',
+        'Dot Watcher administrators can see and replay stored positions, to investigate problems and reports.',
+        'You can block another user. Blocking removes them from any group or session you share, ends any crew link with them, prevents them from joining groups and sessions you create, and stops your location and theirs from being visible to each other. You can also report someone to us by email from the map.',
         'We do not sell location data. We may disclose data if required by law or if necessary to protect users, the service, or others.',
       ],
     },
     {
       heading: 'Retention and Deletion',
       paragraphs: [
+        'Positions from runs started with Go are deleted 7 days after the run. Positions from groups and sessions are deleted 7 days after the group or session ends, and the group itself soon after. Activity records are deleted after 30 days.',
         'Live in-memory location state may be cleared when the server restarts or when an admin clears a session.',
-        'You can delete your account from account settings in the app, or at https://dot-watcher.skelstar.io/delete-account. Account deletion removes your account, memberships, sessions you own, and stored location rows linked to your authenticated account. Other active tokens for the deleted account stop working after deletion.',
+        'You can delete your account from Account in the app, or at https://dot-watcher.skelstar.io/delete-account. Account deletion removes your account, memberships, groups and sessions you created, activity records, and stored location rows linked to your account. Other active tokens for the deleted account stop working after deletion.',
         `Historical records without account attribution, admin-uploaded recordings, or operational logs may not be linked to your account. For deletion help with those records, contact ${contactEmail} with enough detail to identify the account or session.`,
       ],
     },
     {
       heading: 'Your Choices',
       paragraphs: [
-        'Before your location is first shared with other members of a session, the iOS app asks you to explicitly confirm you want to share — you can decline and still use the app as a viewer.',
-        'You can stop sharing location at any time by tapping Stop in the iOS app, leaving the app signed out, or revoking location permission in iOS settings. Sharing also stops automatically after 24 hours if not stopped sooner.',
-        'You can block another user from account settings at any time. See "Sharing and Visibility" above for what blocking does.',
-        'You should only join, create, or share sessions with people who understand that precise location data will be visible to session members.',
+        'Before your location is first shared with the other members of a session, the app asks you to confirm. If you decline, you leave the session.',
+        'You can stop sharing location at any time by pressing Stop in the app, signing out, or turning off location permission in your phone\'s settings. Sharing also stops automatically after 24 hours if not stopped sooner.',
+        'You can change "Who can see me" before or during a run, leave a group at any time, and block or report another user. See "Sharing and Visibility" above for what each does.',
+        'You should only join, create, or share groups and sessions with people who understand that precise location data will be visible to their members.',
       ],
     },
     {
       heading: 'Contact',
       paragraphs: [
         `Questions or privacy requests can be sent to ${contactEmail}.`,
+      ],
+    },
+  ],
+}
+
+// The App Store Support URL points here, so the contact email comes first.
+const supportPage = {
+  title: 'Support',
+  sections: [
+    {
+      heading: 'Contact',
+      paragraphs: [
+        `Email ${contactEmail} with questions, problems, or feedback about Dot Watcher. Include your display name and, if it is about a group, session or run, roughly when it happened, so we can find it.`,
+      ],
+    },
+    {
+      heading: 'Why does Dot Watcher need background location?',
+      paragraphs: [
+        'Your phone is usually locked in a pocket while you run, so the app needs location access in the background to keep your dot moving for the people watching. It only tracks you after you press Go (or start tracking in a session), and it stops when you stop.',
+      ],
+    },
+    {
+      heading: 'Who can see me?',
+      paragraphs: [
+        'While you are out, your crew and everyone in your groups see you by name. Nobody else sees you unless you allow it. Tap "Who can see me" before or during a run to change this. You can also send someone a link to watch your run on the web. The Privacy Policy has the full details.',
+      ],
+    },
+    {
+      heading: 'How do I leave a group?',
+      paragraphs: [
+        'Open the group from its sign on the start screen, or from Your groups on the Go map, and choose Leave group. Its members stop seeing you straight away.',
+      ],
+    },
+    {
+      heading: 'How do I block or report someone?',
+      paragraphs: [
+        'On the map, touch and hold their dot, or find them in the list of people (on iPhone, touch and hold their name). Choose Block or Report.',
+        'Blocked people cannot see your location, join groups or sessions you create, or appear in groups or sessions you are both in. Blocking also removes them from your crew. You can unblock people in Account > Blocked users.',
+        `Report opens an email to ${contactEmail} with their name filled in. Tell us what happened. You can also write to us directly.`,
+      ],
+    },
+    {
+      heading: 'How do I delete my account?',
+      paragraphs: [
+        'In the app, go to Account > Delete account. On any device, you can also delete it at dot-watcher.skelstar.io/delete-account. Deleting your account removes your account, your memberships, the groups and sessions you created, and the location data linked to your account.',
       ],
     },
   ],
@@ -147,8 +208,10 @@ const termsPage = {
 }
 
 const pageShell: React.CSSProperties = {
-  minHeight: '100%',
+  // A fixed height, not minHeight: html/body/#root don't scroll (the map needs that), so this box must.
+  height: '100%',
   overflowY: 'auto',
+  WebkitOverflowScrolling: 'touch',
   background: '#f6f8fa',
   color: '#24292f',
   fontFamily: 'system-ui, sans-serif',

@@ -9,12 +9,11 @@ public class SessionsController(
     BearerTokenAuth auth,
     UserTokenAuth userAuth,
     RouteUploadTokenAuth routeUploadAuth,
-    FeatureFlags features,
     NearbyLimiter nearbyLimiter,
     TimeProvider timeProvider,
     ILogger<SessionsController> logger) : ControllerBase
 {
-    /// <summary>Lists the caller's active session memberships.</summary>
+    /// <summary>Lists the caller's active session memberships: none that have ended or are past their end time.</summary>
     [HttpGet("/me/sessions")]
     [ProducesResponseType(typeof(IReadOnlyList<SessionMembership>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -23,7 +22,7 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        return Ok(store.GetSessionsForUser(user.UserId));
+        return Ok(store.GetSessionsForUser(user.UserId, timeProvider.GetUtcNow()));
     }
 
     /// <summary>Lists sessions the caller recently left, most recent first.</summary>
@@ -55,6 +54,7 @@ public class SessionsController(
     [ProducesResponseType(typeof(SessionMembership), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public IActionResult CreateSession([FromBody] CreateSessionRequest? request)
     {
@@ -68,9 +68,6 @@ public class SessionsController(
 
         if (wantsNearby)
         {
-            if (!features.IsOn(Features.Events))
-                return BadRequest(new { error = "Nearby join isn't available right now." });
-
             if (NearbyJoin.NormalizeTitle(request.SessionName) is null)
                 return BadRequest(new { error = $"A nearby session needs a title of 1-{NearbyJoin.MaxTitleLength} characters." });
 
@@ -84,9 +81,11 @@ public class SessionsController(
 
             nearby = new NearbySettings(radius, latitude, longitude, request.Accuracy);
         }
-        else if (request.SessionName is not null && SessionStore.NormalizeSessionName(request.SessionName) is null)
+        // Any group name of 1-30 characters, kept as typed (the New group sheet). Older phones send a 4-8 character
+        // code in capitals, which still fits.
+        else if (request.SessionName is not null && NearbyJoin.NormalizeTitle(request.SessionName) is null)
         {
-            return BadRequest(new { error = "Session name must be 4-8 letters, numbers, dashes, or underscores." });
+            return BadRequest(new { error = $"A group name is 1-{NearbyJoin.MaxTitleLength} characters." });
         }
 
         var displayName = string.IsNullOrWhiteSpace(request.DisplayName)
@@ -99,13 +98,153 @@ public class SessionsController(
         if (request.MaxLengthHours is int maxLengthHours && (maxLengthHours < 1 || maxLengthHours > 240))
             return BadRequest(new { error = "Max length must be between 1 and 240 hours." });
 
+        string? entryCode = null;
+        if (request.EntryCode is not null)
+        {
+            if (nearby is null)
+                return BadRequest(new { error = "An entry code needs a session people nearby can join." });
+
+            entryCode = EntryCode.Normalize(request.EntryCode);
+            if (entryCode is null)
+                return BadRequest(new { error = $"Entry code must be {EntryCode.MinLength}-{EntryCode.MaxLength} letters or numbers." });
+        }
+
+        var visibility = GroupVisibility.Everyone;
+        if (request.Visibility is not null)
+        {
+            if (GroupVisibility.Normalize(request.Visibility) is not { } rule)
+                return BadRequest(new { error = "Visibility must be everyone, anon or organiser." });
+            visibility = rule;
+        }
+
         // One active session per organiser. Best-effort: Staging and Production share a database and
         // an older Production build can still create a second session.
         if (store.FindActiveOwnedSessionId(user.UserId, timeProvider.GetUtcNow()) is { } activeSessionId)
             return Conflict(new { error = "You already have an active session. End it to create another.", sessionId = activeSessionId });
 
-        var membership = store.CreateSessionForUser(user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby);
+        var membership = store.CreateSessionForUser(
+            user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true,
+            visibility);
         return Ok(membership);
+    }
+
+    // "Get a notification when someone joins (in app)": tell the organiser, if they chose it. A notification must never fail a join.
+    private void NotifyOrganiser(string sessionId, string joinerId, string joinerName)
+    {
+        try { store.NotifyGroupJoined(sessionId, joinerId, joinerName, timeProvider.GetUtcNow()); }
+        catch (Exception ex) { logger.LogWarning(ex, "Could not alert a group's organiser about a join"); }
+    }
+
+    /// <summary>Owner only. Whether the organiser is alerted when someone joins (see .ai/plans/server-notifications.md).</summary>
+    [HttpGet("/sessions/{sessionId}/alert-on-join")]
+    [ProducesResponseType(typeof(AlertOnJoinStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult GetAlertOnJoin(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.GetAlertOnJoin(sessionId, user.UserId) is { } on
+            ? Ok(new AlertOnJoinStatus(on))
+            : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>Owner only. Turns "Get a notification when someone joins (in app)" on or off for the group.</summary>
+    [HttpPut("/sessions/{sessionId}/alert-on-join")]
+    [ProducesResponseType(typeof(AlertOnJoinStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult SetAlertOnJoin(string sessionId, [FromBody] AlertOnJoinRequest? request)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (request?.Enabled is not bool enabled)
+            return BadRequest(new { error = "enabled is required." });
+
+        return store.SetAlertOnJoin(sessionId, user.UserId, enabled)
+            ? Ok(new AlertOnJoinStatus(enabled))
+            : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>
+    /// Owner only. Changes the group's rule for who sees whom (see .ai/plans/group-rules.md). It can only get
+    /// stricter: people joined under the old rule never end up seen more than they agreed to.
+    /// </summary>
+    [HttpPut("/sessions/{sessionId}/visibility")]
+    [ProducesResponseType(typeof(VisibilityStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public IActionResult SetVisibility(string sessionId, [FromBody] VisibilityRequest? request)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (GroupVisibility.Normalize(request?.Visibility) is not { } visibility)
+            return BadRequest(new { error = "Visibility must be everyone, anon or organiser." });
+
+        var (outcome, current) = store.SetVisibility(sessionId, user.UserId, visibility);
+        return outcome switch
+        {
+            VisibilityOutcome.NotOwner => StatusCode(StatusCodes.Status403Forbidden),
+            VisibilityOutcome.Archived => StatusCode(StatusCodes.Status410Gone, new { error = "This session has ended." }),
+            VisibilityOutcome.Looser => Conflict(new { error = "A group's rule can only get stricter.", visibility = current }),
+            _ => Ok(new VisibilityStatus(visibility)),
+        };
+    }
+
+    /// <summary>
+    /// Owner only. The group's entry code (see .ai/plans/go-and-groups.md), or null when it has none.
+    /// </summary>
+    [HttpGet("/sessions/{sessionId}/entry-code")]
+    [ProducesResponseType(typeof(EntryCodeStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetEntryCode(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        var (outcome, code) = store.GetEntryCode(sessionId, user.UserId);
+        return outcome == EntryCodeOutcome.Ok ? Ok(new EntryCodeStatus(code)) : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>
+    /// Owner only. Sets, changes or (with a null code) clears the group's entry code. People already
+    /// in stay in; only joins from now on need the new code.
+    /// </summary>
+    [HttpPut("/sessions/{sessionId}/entry-code")]
+    [ProducesResponseType(typeof(EntryCodeStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public IActionResult SetEntryCode(string sessionId, [FromBody] EntryCodeRequest? request)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        string? code = null;
+        if (request?.EntryCode is not null)
+        {
+            code = EntryCode.Normalize(request.EntryCode);
+            if (code is null)
+                return BadRequest(new { error = $"Entry code must be {EntryCode.MinLength}-{EntryCode.MaxLength} letters or numbers." });
+        }
+
+        return store.SetEntryCode(sessionId, user.UserId, code) switch
+        {
+            EntryCodeOutcome.NotOwner => StatusCode(StatusCodes.Status403Forbidden),
+            EntryCodeOutcome.Archived => StatusCode(StatusCodes.Status410Gone, new { error = "This session has ended." }),
+            _ => Ok(new EntryCodeStatus(code)),
+        };
     }
 
     /// <summary>
@@ -121,9 +260,6 @@ public class SessionsController(
     {
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
-
-        if (!features.IsOn(Features.Events))
-            return NotFound();
 
         return store.EndSession(sessionId, user.UserId) ? NoContent() : StatusCode(StatusCodes.Status403Forbidden);
     }
@@ -144,18 +280,17 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        if (!features.IsOn(Features.Events))
-            return NotFound();
-
         request ??= new UpdateNearbyRequest();
 
         if (request.RadiusMeters is int radius && !NearbyJoin.IsAllowedRadius(radius))
             return BadRequest(new { error = "Nearby radius must be 50, 100, 250 or 500 metres." });
 
-        // Only switching off may go without a fix; anything else (a Ping, switching on, a new radius
-        // from the same sheet) carries the organiser's position.
+        // Two updates may go without a fix: switching off, and a new radius on its own (the area grows or
+        // shrinks around the join location it already has). Anything else (a Ping, switching on) carries
+        // the organiser's position.
+        var radiusOnly = request.Enabled is null && request.RadiusMeters is not null;
         MeetingPoint? point = null;
-        if (request.Latitude is not null || request.Longitude is not null || request.Enabled != false)
+        if (request.Latitude is not null || request.Longitude is not null || (request.Enabled != false && !radiusOnly))
         {
             if (request.Latitude is not double latitude || request.Longitude is not double longitude
                 || !NearbyJoin.IsValidPosition(latitude, longitude, request.Accuracy))
@@ -169,6 +304,7 @@ public class SessionsController(
         {
             NearbyUpdateOutcome.NotOwner => StatusCode(StatusCodes.Status403Forbidden),
             NearbyUpdateOutcome.Archived => StatusCode(StatusCodes.Status410Gone, new { error = "This session has ended." }),
+            NearbyUpdateOutcome.NeedsPosition => BadRequest(new { error = "A valid position (accuracy 100 m or better) is needed." }),
             _ => Ok(status),
         };
     }
@@ -199,6 +335,9 @@ public class SessionsController(
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
         var role = request?.Role?.Trim().ToLowerInvariant() == "runner" ? "runner" : "viewer";
+        // Already in it: joining again is a no-op, and doesn't alert the organiser.
+        var wasMember = store.GetSessionIdByInviteCode(inviteCode) is { } existingId
+            && store.GetMembership(existingId, user.UserId) is not null;
         var (membership, archived, blocked) = store.JoinSessionByInvite(
             inviteCode,
             user.UserId,
@@ -214,6 +353,9 @@ public class SessionsController(
         if (membership is null)
             return NotFound(new { error = "Invite not found." });
 
+        if (!wasMember)
+            NotifyOrganiser(membership.SessionId, user.UserId, membership.DisplayName);
+
         // Additive field alongside the existing SessionMembership shape (not a replacement) so
         // older clients that decode a fixed SessionMembership struct are unaffected. Uses the
         // joined-runners roster (GetSessionRunners, userId + displayName), not GetParticipants
@@ -228,6 +370,10 @@ public class SessionsController(
             membership.Role,
             membership.DisplayName,
             membership.OwnerDisplayName,
+            membership.CreatedAt,
+            membership.EndsAt,
+            membership.IsOwner,
+            membership.Visibility,
             Participants = participants,
         });
     }
@@ -249,9 +395,6 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        if (!features.IsOn(Features.Events))
-            return NotFound();
-
         if (!nearbyLimiter.TryAcceptJoin(user.UserId))
             return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many attempts. Try again later." });
 
@@ -268,10 +411,17 @@ public class SessionsController(
         if (displayName.Length is < 1 or > 80)
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
-        var membership = store.JoinNearbySession(
-            sessionId, user.UserId, displayName, latitude, longitude, request.Accuracy, timeProvider.GetUtcNow());
+        var wasMember = store.GetMembership(sessionId, user.UserId) is not null;
+        var result = store.JoinNearbySession(
+            sessionId, user.UserId, displayName, latitude, longitude, request.Accuracy, timeProvider.GetUtcNow(), request.EntryCode);
+        if (result.Membership is { } joined && !wasMember)
+            NotifyOrganiser(joined.SessionId, user.UserId, joined.DisplayName);
 
-        if (membership is null)
+        // Only reported once everything else would have let the caller in (see JoinNearbySession).
+        if (result.WrongCode)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "That code doesn't match. Check with the organiser.", reason = "entry_code" });
+
+        if (result.Membership is not { } membership)
             return NotFound(new { error = "This session isn't available." });
 
         var participants = store.GetSessionRunners(membership.SessionId, user.UserId);
@@ -283,6 +433,10 @@ public class SessionsController(
             membership.Role,
             membership.DisplayName,
             membership.OwnerDisplayName,
+            membership.CreatedAt,
+            membership.EndsAt,
+            membership.IsOwner,
+            membership.Visibility,
             Participants = participants,
         });
     }
@@ -294,7 +448,10 @@ public class SessionsController(
     public IActionResult GetSessionInfoByInviteCode(string inviteCode)
     {
         var info = store.GetSessionInfoByInviteCode(inviteCode);
-        return info is null ? NotFound(new { error = "Invite not found." }) : Ok(info);
+        if (info is null || store.GetSessionIdByInviteCode(inviteCode) is not { } sessionId)
+            return NotFound(new { error = "Invite not found." });
+
+        return Ok(info with { Ended = store.IsSessionOver(sessionId, timeProvider.GetUtcNow()) });
     }
 
     /// <summary>Gets the latest live position per runner for a session, by invite code. No auth required.</summary>
@@ -307,15 +464,44 @@ public class SessionsController(
         if (sessionId is null)
             return NotFound(new { error = "Invite not found." });
 
+        // Watchers only see a session live, so one that is over has nothing to show.
+        if (store.IsSessionOver(sessionId, timeProvider.GetUtcNow()))
+            return Ok(Array.Empty<RunnerPosition[]>());
+
         return Ok(store.GetLatestPositions(sessionId));
     }
 
-    /// <summary>Downloads the session's recording as NDJSON (application/x-ndjson), by invite code. No auth required.</summary>
+    /// <summary>
+    /// The last 30 minutes of a live session's positions as NDJSON, by invite code, for the trails a watcher
+    /// can turn on. Empty once the session is over. No auth required, so the limit is fixed here.
+    /// </summary>
+    [HttpGet("/session-invites/{inviteCode}/trail")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetTrailByInviteCode(string inviteCode)
+    {
+        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
+        if (sessionId is null)
+            return NotFound(new { error = "Invite not found." });
+
+        var now = timeProvider.GetUtcNow();
+        if (store.IsSessionOver(sessionId, now))
+            return Content("", "application/x-ndjson");
+
+        var (ndjson, _) = store.GetRecordingWindowAsNdjson(sessionId, now - SessionStore.TrailLength, null);
+        return Content(ndjson, "application/x-ndjson");
+    }
+
+    /// <summary>Admin/ops: downloads the session's recording as NDJSON (application/x-ndjson), by invite code.</summary>
     [HttpGet("/session-invites/{inviteCode}/recording")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRecordingByInviteCode(string inviteCode, DateTimeOffset? since, DateTimeOffset? until)
     {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
         var sessionId = store.GetSessionIdByInviteCode(inviteCode);
         if (sessionId is null)
             return NotFound(new { error = "Invite not found." });
@@ -326,12 +512,16 @@ public class SessionsController(
         return RecordingResult(sessionId, since, until);
     }
 
-    /// <summary>Gets recording start/latest timestamps for a session, by invite code. No auth required.</summary>
+    /// <summary>Admin/ops: gets recording start/latest timestamps for a session, by invite code.</summary>
     [HttpGet("/session-invites/{inviteCode}/recording/meta")]
     [ProducesResponseType(typeof(RecordingMeta), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRecordingMetaByInviteCode(string inviteCode)
     {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
         var sessionId = store.GetSessionIdByInviteCode(inviteCode);
         if (sessionId is null)
             return NotFound(new { error = "Invite not found." });
@@ -549,30 +739,19 @@ public class SessionsController(
         return Ok(new { sessionId = sessionId });
     }
 
-    /// <summary>Downloads a session's recording as NDJSON (application/x-ndjson). Accepts either the admin bearer token or a member's user token.</summary>
+    /// <summary>Admin/ops: downloads a session's recording as NDJSON (application/x-ndjson).</summary>
     [HttpGet("/sessions/{sessionId}/recording")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult DownloadRecording(string sessionId, DateTimeOffset? since, DateTimeOffset? until)
     {
         if (!auth.IsAuthorized(Request))
-        {
-            if (!userAuth.TryAuthenticate(Request, out var user))
-                return Unauthorized();
+            return Unauthorized();
 
-            if (string.IsNullOrWhiteSpace(sessionId))
-                return BadRequest(new { error = "Invalid session ID." });
-
-            if (!store.CanReadSession(sessionId, user.UserId))
-                return StatusCode(StatusCodes.Status403Forbidden);
-        }
-        else if (string.IsNullOrWhiteSpace(sessionId))
-        {
+        if (string.IsNullOrWhiteSpace(sessionId))
             return BadRequest(new { error = "Invalid session ID." });
-        }
 
         if (!store.HasRecording(sessionId))
             return NotFound();

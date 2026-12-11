@@ -66,7 +66,7 @@ export default function LandingPage() {
           <div style={stepList}>
             <FaqItem q="Is it only for iPhone?" a="You can use an iPhone today, and the Android app is in closed beta. Spectators can watch from any browser, no app needed." />
             <FaqItem q="Can I track without a group?" a="Yes — hold Go on the start screen to start casual tracking. Your crew can see you, and you can share a watch link with anyone else." />
-            <FaqItem q="Who can see where I am?" a="Only your crew, the people in the group you've joined, and anyone you give a watch link to. You can stop sharing at any time." />
+            <FaqItem q="Who can see where I am?" a="Your crew and the people in groups you've joined see you by name while you're out. Anyone you give a watch link to can watch your run on the web. People nearby see you as a dot with no name, only if you turn that on. You can stop sharing at any time." />
             <FaqItem q="How accurate is the location?" a="It uses your phone's GPS, updated every 15 seconds. Like any GPS app, accuracy can vary with weather, buildings, or signal." />
             <FaqItem q="How many people can join a group?" a="Dot Watcher supports small groups comfortably today — great for a club outing or a race-day crew." />
             <FaqItem q="Who is this for?" a={<>
@@ -85,6 +85,11 @@ export default function LandingPage() {
 
         <footer style={footer}>
           <span style={footerText}>© 2026 Sean Kelly</span>
+          <span style={footerLinks}>
+            <a href="/support" style={footerText}>Support</a>
+            <a href="/privacy" style={footerText}>Privacy</a>
+            <a href="/terms" style={footerText}>Terms</a>
+          </span>
           <a href="mailto:dotwatchr@skelstar.io" style={footerText}>dotwatchr@skelstar.io</a>
         </footer>
       </div>
@@ -506,6 +511,13 @@ const footer: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
+  flexWrap: 'wrap',
+  gap: 12,
+}
+
+const footerLinks: React.CSSProperties = {
+  display: 'flex',
+  gap: 16,
 }
 
 const footerText: React.CSSProperties = {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The pieces of the full-screen map that the casual map and the session map share: the wordmark and
-// countdown at the top left, the round buttons down the right, the hold-to-stop pill and the battery
+// countdown at the top left, the round buttons down the right, the stop pill and the battery
 // card. Laid out like the Android app's casual map.
 
 /// "dot-watchr" with the person's initials as the dot, over the map.
@@ -20,13 +20,13 @@ private struct WordmarkText: View {
 
     var body: some View {
         HStack(spacing: 1) {
-            Text("d").font(.system(size: 19, weight: .heavy))
+            Text("d").font(.app(size: 19, weight: .heavy))
             Text(RunnerCircle.initials(for: runnerName))
-                .font(.system(size: 9.5, weight: .bold))
+                .font(.app(size: 9.5, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 25, height: 25)
                 .background(Circle().fill(RunnerColorPalette.currentUser))
-            Text("t-watchr").font(.system(size: 19, weight: .heavy))
+            Text("t-watchr").font(.app(size: 19, weight: .heavy))
         }
         .foregroundStyle(.black)
     }
@@ -60,7 +60,7 @@ struct MapTimerPill: View {
                         WordmarkText(runnerName: runnerName)
                         Spacer(minLength: 10)
                         Text(Self.timeLeft(remaining))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.app(size: 13, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(.black)
                     }
@@ -95,7 +95,7 @@ struct MapRailButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.app(size: 18, weight: .semibold))
                 .foregroundStyle(.black)
                 .frame(width: 44, height: 44)
                 .background(Color.white.opacity(0.85), in: Circle())
@@ -106,33 +106,36 @@ struct MapRailButton: View {
     }
 }
 
-/// The red stop pill: held, like Go. It fills darker left to right and stops tracking when full, so a
-/// bump or a stray tap can't end a run.
-struct HoldToStopPill: View {
-    let onComplete: () -> Void
-    /// Kept here, not on the map screen: a press then redraws only the pill. Held by the screen, it re-ran
-    /// the whole screen and the map's marker update before the fill could start.
-    @State private var progress: CGFloat = 0
+/// The red stop pill. A tap asks "Stop tracking?" and only the confirm ends the run, so a bump or a
+/// stray tap can't. It used to be held like Go, but over the map the touch arrived late (the map draws
+/// on the main thread), so the hold felt broken; a tap and a confirm doesn't depend on touch-down timing.
+struct StopPill: View {
+    let onStop: () -> Void
+    @State private var confirming = false
 
     var body: some View {
-        ZStack {
-            Capsule().fill(stopRed)
-            GeometryReader { geometry in
-                Capsule()
-                    .fill(stopRedFill)
-                    .frame(width: geometry.size.width * progress)
-            }
-            .clipShape(Capsule())
-            Text("Hold to stop")
-                .font(.system(size: 15, weight: .bold))
+        Button { confirming = true } label: {
+            Text("Stop")
+                .font(.app(size: 15, weight: .bold))
                 .foregroundStyle(.white)
+                .frame(width: 150, height: 48)
         }
-        .frame(width: 150, height: 48)
-        .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
-        .contentShape(Capsule())
-        .holdToComplete(progress: $progress, onComplete: onComplete)
-        .accessibilityLabel("Stop")
-        .accessibilityHint("Hold to stop tracking")
+        .buttonStyle(StopPillStyle())
+        .accessibilityHint("Asks before stopping tracking")
+        .confirmationDialog("Stop tracking?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Stop", role: .destructive, action: onStop)
+            Button("Keep going", role: .cancel) {}
+        }
+    }
+}
+
+/// The red capsule, darker while pressed so the tap shows straight away.
+private struct StopPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? stopRedFill : stopRed, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+            .contentShape(Capsule())
     }
 }
 
@@ -144,10 +147,10 @@ struct BatteryPausedCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Battery critical, updates paused", systemImage: "battery.0percent")
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.app(size: 13.5, weight: .bold))
                 .foregroundStyle(Color(red: 0xC4 / 255, green: 0x27 / 255, blue: 0x1D / 255))
             Text("Others can't see you move until you send manually, plug in, or turn automatic updates back on.")
-                .font(.system(size: 11.5))
+                .font(.app(size: 11.5))
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Button { Task { await location.sendLocationNowWhilePaused() } } label: {
@@ -160,7 +163,7 @@ struct BatteryPausedCard: View {
                 .buttonStyle(.bordered)
             }
             Button(action: onStop) {
-                Text("Stop").fontWeight(.bold).frame(maxWidth: .infinity)
+                Text("Stop").font(.app(.body, weight: .bold)).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(stopRed)

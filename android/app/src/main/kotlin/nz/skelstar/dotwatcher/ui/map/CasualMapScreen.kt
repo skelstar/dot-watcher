@@ -1,23 +1,12 @@
 package nz.skelstar.dotwatcher.ui.map
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,20 +17,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import nz.skelstar.dotwatcher.AccountInfo
 import nz.skelstar.dotwatcher.BuildConfig
-import nz.skelstar.dotwatcher.blocks.BlocksModel
 import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.data.DotWatcherRepository
@@ -50,13 +34,27 @@ import nz.skelstar.dotwatcher.location.POST_INTERVAL_SECONDS
 import nz.skelstar.dotwatcher.location.TrackingState
 import nz.skelstar.dotwatcher.network.NearbyDot
 import nz.skelstar.dotwatcher.network.RunnerPosition
-import nz.skelstar.dotwatcher.ui.casual.HoldToStopPill
+import nz.skelstar.dotwatcher.network.errorMessageOrStatus
+import nz.skelstar.dotwatcher.network.networkMessage
+import nz.skelstar.dotwatcher.route.CasualRouteCache
+import nz.skelstar.dotwatcher.route.RoutePoint
+import nz.skelstar.dotwatcher.ui.casual.StopPill
+import nz.skelstar.dotwatcher.groups.GroupsModel
+import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
+import nz.skelstar.dotwatcher.network.SessionMembership
+import nz.skelstar.dotwatcher.ui.groups.GoMapGroupBar
+import nz.skelstar.dotwatcher.ui.groups.MapCrosshair
+import nz.skelstar.dotwatcher.ui.groups.MapCrosshairActionBar
+import nz.skelstar.dotwatcher.ui.groups.joinLocationActions
+import nz.skelstar.dotwatcher.ui.groups.ownedGroupJoinRange
+import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
+import java.time.Instant
 import nz.skelstar.dotwatcher.ui.casual.ShareRunSheet
 import nz.skelstar.dotwatcher.ui.casual.WatchLinkState
 import nz.skelstar.dotwatcher.ui.casual.WhoCanSeeMeSheet
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
-import nz.skelstar.dotwatcher.ui.session.AccountSheet
+import nz.skelstar.dotwatcher.ui.session.SettingsSheet
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
 private const val POLL_INTERVAL_MS = 10_000L
@@ -64,8 +62,8 @@ private const val POLL_INTERVAL_MS = 10_000L
 /**
  * The map while out casually, laid out like [LiveMapScreen]: wordmark and auto-stop countdown
  * top-left, a right rail, a Stop bottom-right. There is no session behind it, so no invite or web
- * map buttons; instead an eye opens "Who can see me", and a chip at the bottom left counts crew and
- * people nearby. Polls `GET /casual/live`, which returns this person, their crew by name, and (only
+ * map buttons; instead an eye opens "Who can see me" and a Crew button opens the crew sheet. Bottom left is
+ * the same dot chip as the session map: you and your crew who are out, tap one to follow them. Polls `GET /casual/live`, which returns this person, their crew by name, and (only
  * when both have chosen to be seen) anonymous dots within 5 km. Stopping is a press-and-hold.
  */
 @Composable
@@ -73,26 +71,40 @@ fun CasualMapScreen(
     repository: DotWatcherRepository,
     casual: CasualModel,
     crew: CrewModel,
-    account: AccountInfo,
-    onSignOut: () -> Unit,
-    onDeleteAccount: (onError: (String) -> Unit) -> Unit,
-    onSaveInitials: (String) -> Unit,
-    blocks: BlocksModel,
     appearance: AppearanceMode,
     onAppearanceChange: (AppearanceMode) -> Unit,
     onStop: () -> Unit,
+    /** Groups the person is in (see .ai/plans/go-and-groups.md); null without the "groups" feature. */
+    groups: GroupsModel? = null,
+    /** "‹ Home": the start screen with tracking carrying on; null hides it (no groups). */
+    onHome: (() -> Unit)? = null,
+    /** The organiser's controls for groups the person organised. */
+    organiserActions: ((SessionMembership) -> GroupOrganiserActions)? = null,
 ) {
     val context = LocalContext.current
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
     var locked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var inGroup by remember { mutableStateOf<Set<String>>(emptySet()) }
+    /** The accounts behind named dots other than your own, by name, for block and report. */
+    var userIds by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    /** Who a hold on a dot picked, showing the block or report choice. */
+    var blockCandidate by remember { mutableStateOf<String?>(null) }
+    var blockError by remember { mutableStateOf<String?>(null) }
     var nearby by remember { mutableStateOf<List<NearbyDot>>(emptyList()) }
-    var crewOut by remember { mutableStateOf(0) }
+    var groupAreas by remember { mutableStateOf<List<JoinRange>>(emptyList()) }
+    var showPeople by remember { mutableStateOf(false) }
+    /** This person's runner name as the server sends it (their own row), for the chip's "you". */
+    var ownName by remember { mutableStateOf<String?>(null) }
     var showExtendSheet by remember { mutableStateOf(false) }
     var showWhoCanSeeMe by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
+    var showGroups by remember { mutableStateOf(false) }
+    val groupsState = groups?.state?.collectAsState()?.value
+    // The chip's time left counts down; once a minute is enough.
+    var now by remember { mutableStateOf(Instant.now()) }
     // The link made for this run, kept while the screen is up so reopening the sheet doesn't make another.
     var watchLink by remember { mutableStateOf<WatchLinkState>(WatchLinkState.Creating) }
     val scope = rememberCoroutineScope()
@@ -105,36 +117,118 @@ fun CasualMapScreen(
     val pausedForBattery = tracking?.pausedForBattery == true
     val displayName = repository.displayName.orEmpty()
 
+    // GPX routes: this person's own and those of crew who are out, kept in step with the poll so a
+    // route someone adds or removes shows for everyone within one poll (as on iOS).
+    val routeCache = remember { CasualRouteCache() }
+    var routeLines by remember { mutableStateOf<List<List<RoutePoint>>>(emptyList()) }
+    var hasOwnRoute by remember { mutableStateOf(false) }
+    var routeFocus by remember { mutableStateOf<List<RoutePoint>?>(null) }
+    var routeFocusTick by remember { mutableStateOf(0) }
+    // An organiser can drag the map and set their group's join location at the crosshair (JoinLocationOnMap.kt).
+    var mapCentre by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val crosshairActions = joinLocationActions(groupsState?.joined.orEmpty(), organiserActions)
+    val showsCrosshair = crosshairActions.isNotEmpty() && !fitAll && followedRunner == null
+
+    suspend fun loadLive() {
+        val live = runCatching { repository.casualLive() }.getOrNull()?.body() ?: return
+        val everyone = live.positions.mapNotNull { it.firstOrNull() }
+        positions = everyone.map {
+            RunnerPosition(
+                runnerName = it.runnerName,
+                latitude = it.latitude,
+                longitude = it.longitude,
+                heading = it.heading,
+                timestamp = it.timestamp,
+                isUltraConstrained = it.isUltraConstrained,
+                displayName = it.displayName,
+            )
+        }
+        locked = everyone.filter { it.inSession }.map { it.runnerName }.toSet()
+        inGroup = everyone.filter { it.inGroup }.map { it.runnerName }.toSet()
+        userIds = everyone.filter { !it.isSelf }.mapNotNull { p -> p.userId?.let { p.runnerName to it } }.toMap()
+        nearby = live.nearby
+        groupAreas = live.groupAreas.orEmpty().map { JoinRange(it.latitude, it.longitude, it.radiusMeters) }
+
+        val refs = live.routes.orEmpty()
+        val selfName = everyone.firstOrNull { it.isSelf }?.runnerName
+        ownName = selfName
+        hasOwnRoute = selfName != null && refs.any { it.runnerName == selfName }
+        routeCache.sync(refs) { runId ->
+            runCatching { repository.getCasualRoute(runId) }.getOrNull()
+                ?.takeIf { it.isSuccessful }
+                ?.let { response -> runCatching { response.body()?.bytes() }.getOrNull() }
+        }
+        routeLines = routeCache.lines
+    }
+
     // Only while the app is visible: the foreground service keeps sending this device's position
     // regardless, and nobody is looking at the map with the screen locked.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
-                runCatching { repository.casualLive() }
-                    .onSuccess { response ->
-                        response.body()?.let { live ->
-                            val everyone = live.positions.mapNotNull { it.firstOrNull() }
-                            positions = everyone.map {
-                                RunnerPosition(
-                                    runnerName = it.runnerName,
-                                    latitude = it.latitude,
-                                    longitude = it.longitude,
-                                    heading = it.heading,
-                                    timestamp = it.timestamp,
-                                    isUltraConstrained = it.isUltraConstrained,
-                                    displayName = it.displayName,
-                                )
-                            }
-                            locked = everyone.filter { it.inSession }.map { it.runnerName }.toSet()
-                            crewOut = everyone.count { !it.isSelf }
-                            nearby = live.nearby
-                        }
-                    }
+                loadLive()
                 delay(POLL_INTERVAL_MS)
             }
         }
     }
+    // The groups list changes rarely (join, leave, end), so it is fetched when the map comes to the front, and
+    // the clock for the chip ticks once a minute.
+    if (groups != null) {
+        LaunchedEffect(lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                groups.refreshNow()
+                while (isActive) {
+                    now = Instant.now()
+                    delay(60_000)
+                }
+            }
+        }
+    }
+
+    if (showGroups && groups != null && groupsState != null) {
+        GroupsOnMapSheet(
+            groups = groupsState.joined,
+            now = now,
+            onLeave = groups::leave,
+            onDismiss = {
+                showGroups = false
+                groups.clearError()
+            },
+            error = groupsState.error,
+            organiserActions = organiserActions,
+        )
+    }
+
+    // This person's own route, shown to their crew and to anyone with their watch link.
+    val routeActions = RouteActions(
+        hasRoute = hasOwnRoute,
+        removeMessage = "This removes your route for you, your crew and anyone watching your link.",
+        upload = { gpx ->
+            val result = runCatching { repository.setCasualRoute(gpx) }
+            val response = result.getOrNull()
+            when {
+                response == null -> result.exceptionOrNull()?.networkMessage() ?: "Network error. Try again."
+                !response.isSuccessful -> response.errorMessageOrStatus()
+                else -> {
+                    loadLive()
+                    null
+                }
+            }
+        },
+        remove = {
+            val result = runCatching { repository.deleteCasualRoute() }
+            val response = result.getOrNull()
+            when {
+                response == null -> result.exceptionOrNull()?.networkMessage() ?: "Network error. Try again."
+                !response.isSuccessful -> response.errorMessageOrStatus()
+                else -> {
+                    loadLive()
+                    null
+                }
+            }
+        },
+    )
 
     fun makeWatchLink() {
         watchLink = WatchLinkState.Creating
@@ -165,23 +259,10 @@ fun CasualMapScreen(
     CrewFlow(crew = crew, state = crewState, stage = crewStage, onStage = { crewStage = it })
 
     if (showSettings) {
-        AccountSheet(
-            account = account,
-            onSignOut = {
-                showSettings = false
-                onSignOut()
-            },
-            onDeleteAccount = onDeleteAccount,
-            onSaveInitials = onSaveInitials,
-            blocks = blocks,
+        SettingsSheet(
             appearance = appearance,
             onAppearanceChange = onAppearanceChange,
             onDismiss = { showSettings = false },
-            showNickname = crewState.isAvailable,
-            nickname = crewState.nickname,
-            nicknameError = crewState.nicknameError,
-            onSaveNickname = { crew.setNickname(it) },
-            onEditNickname = crew::clearNicknameError,
         )
     }
 
@@ -197,6 +278,69 @@ fun CasualMapScreen(
         )
     }
 
+    // You first, then crew who are out. Their runner names can be crew nicknames, so the dots take their
+    // letters from the account's initials (displayName), as the pins do.
+    val me = ownName ?: displayName
+    val peopleNames = sessionNames(me, positions)
+    val peopleLabels = positions.mapNotNull { p -> p.displayName?.let { p.runnerName to it } }.toMap()
+    fun toggleFollow(name: String) {
+        followedRunner = if (name == followedRunner) null else name
+        fitAll = followedRunner == null
+        if (fitAll) fitAllTick++
+    }
+
+    if (showPeople) {
+        MapPeopleSheet(
+            title = "Out now",
+            names = peopleNames,
+            me = me,
+            positions = positions,
+            followed = followedRunner,
+            labels = peopleLabels,
+            faint = inGroup,
+            onSelect = { name ->
+                showPeople = false
+                followedRunner = name
+                fitAll = false
+            },
+            onDismiss = { showPeople = false },
+            onBlock = { name ->
+                showPeople = false
+                blockCandidate = name
+            },
+        )
+    }
+
+    blockCandidate?.let { name ->
+        BlockOrReportDialog(
+            name = name,
+            userId = userIds[name],
+            place = "the Go map",
+            blockMessage = "You won't see each other on the map again. They'll be removed from any group you share, and from your crew.",
+            onBlock = { userId ->
+                scope.launch {
+                    val result = runCatching { repository.blockUser(userId) }
+                    val response = result.getOrNull()
+                    when {
+                        response?.isSuccessful == true -> {
+                            // Gone from the map at once; the server also ends any crew link and shared group.
+                            positions = positions.filterNot { it.runnerName == name }
+                            userIds = userIds - name
+                            crew.refresh()
+                            groups?.refresh()
+                            loadLive()
+                        }
+                        response != null -> blockError = response.errorMessageOrStatus()
+                        else -> blockError = result.exceptionOrNull()?.networkMessage() ?: "Network error."
+                    }
+                }
+            },
+            onDismiss = { blockCandidate = null },
+        )
+    }
+
+    blockError?.let { message -> BlockErrorDialog(message, onDismiss = { blockError = null }) }
+
     if (showWhoCanSeeMe) {
         WhoCanSeeMeSheet(
             me = displayName,
@@ -208,6 +352,7 @@ fun CasualMapScreen(
             onCrewVisibleChange = casual::setVisibleToCrew,
             onVisibleChange = casual::setVisibleToNonCrew,
             onHideStartAreaChange = casual::setHideStartArea,
+            groups = groupsState?.joined.orEmpty(),
             onDismiss = {
                 showWhoCanSeeMe = false
                 casual.clearError()
@@ -227,6 +372,13 @@ fun CasualMapScreen(
             ownPaused = pausedForBattery,
             nearby = nearby,
             lockedRunners = locked,
+            faintRunners = inGroup,
+            routes = routeLines,
+            joinRange = ownedGroupJoinRange(groupsState?.joined.orEmpty(), organiserActions),
+            otherJoinRanges = groupAreas,
+            routeFocus = routeFocus,
+            routeFocusTick = routeFocusTick,
+            onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
             onRunnerTapped = { name ->
                 followedRunner = if (name == followedRunner) null else name
                 fitAll = false
@@ -236,6 +388,17 @@ fun CasualMapScreen(
                 fitAll = false
             },
         )
+        if (showsCrosshair) {
+            MapCrosshair(modifier = Modifier.align(Alignment.Center))
+            MapCrosshairActionBar(
+                actions = crosshairActions,
+                centre = mapCentre,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 90.dp),
+            )
+        }
 
         Box(
             modifier = Modifier
@@ -243,10 +406,20 @@ fun CasualMapScreen(
                 .statusBarsPadding()
                 .padding(start = 14.dp, top = 8.dp),
         ) {
-            if (tracking != null) {
-                WordmarkTimerPill(displayName.initials(), tracking) { showExtendSheet = true }
-            } else {
-                Wordmark(initials = displayName.initials())
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (tracking != null) {
+                    WordmarkTimerPill(displayName.initials(), tracking) { showExtendSheet = true }
+                } else {
+                    Wordmark(initials = displayName.initials())
+                }
+                if (onHome != null) {
+                    GoMapGroupBar(
+                        groups = groupsState?.joined.orEmpty(),
+                        now = now,
+                        onHome = onHome,
+                        onOpenGroups = { showGroups = true },
+                    )
+                }
             }
         }
 
@@ -267,23 +440,40 @@ fun CasualMapScreen(
                 fitAllTick++
             }
             RailButton(RailIcon.Eye, "Who can see me") { showWhoCanSeeMe = true }
+            // The crew sheet, where crew can be added mid-run (the bottom-left chip used to open it).
+            if (crewState.isAvailable) {
+                RailButton(RailIcon.Crew, "Crew") { crewStage = CrewStage.List }
+            }
+            RouteRailButton(routeActions) { points ->
+                // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
+                followedRunner = null
+                fitAll = false
+                routeFocus = points
+                routeFocusTick++
+            }
             RailButton(RailIcon.Settings, "Settings") { showSettings = true }
         }
 
         // While paused for battery the card below takes the bottom edge with its own Stop.
         if (!pausedForBattery) {
-            CountChip(
-                crewOut = crewOut,
-                nearby = nearby.size.takeIf { casualState.visibleToNonCrew },
-                hasNoCrew = crewState.isAvailable && crewState.members.isEmpty(),
-                onClick = if (crewState.isAvailable) ({ crewStage = CrewStage.List }) else null,
+            MapPeopleChip(
+                names = peopleNames,
+                me = me,
+                positions = positions,
+                followed = followedRunner,
+                countLabel = "You and ${peopleNames.size - 1} crew out",
+                labels = peopleLabels,
+                faint = inGroup,
+                onFollow = ::toggleFollow,
+                onShowAll = { showPeople = true },
+                onBlock = { blockCandidate = it },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
                     .padding(start = 14.dp, bottom = 26.dp),
             )
-            HoldToStopPill(
-                onComplete = onStop,
+            StopPill(
+                onStop = onStop,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
@@ -300,45 +490,6 @@ fun CasualMapScreen(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-            )
-        }
-    }
-}
-
-/** "2 crew out · 5 nearby". The nearby part appears only when the person has chosen to be seen,
- *  because that is also when they can see others. Tapping it opens the crew sheet so crew can be
- *  added mid-run; with no crew yet it says so and offers the add. [onClick] is null while crew is
- *  unavailable. */
-@Composable
-private fun CountChip(
-    crewOut: Int,
-    nearby: Int?,
-    hasNoCrew: Boolean,
-    onClick: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val text = buildString {
-        append(if (hasNoCrew) "No crew yet" else if (crewOut == 0) "No crew out" else "$crewOut crew out")
-        if (nearby != null) append("  ·  $nearby nearby")
-    }
-    Row(
-        modifier = modifier
-            .height(48.dp)
-            .clip(CircleShape)
-            .background(GlassColor)
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = "Open your crew", onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val ink = androidx.compose.ui.graphics.Color(0xFF14181F)
-        Text(text, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        if (onClick != null) {
-            Icon(
-                imageVector = if (hasNoCrew) Icons.Default.Add else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = ink,
-                modifier = Modifier.size(16.dp),
             )
         }
     }

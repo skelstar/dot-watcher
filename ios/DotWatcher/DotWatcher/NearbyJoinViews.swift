@@ -4,7 +4,7 @@ import UIKit
 
 // Nearby join: an organiser lets people near them find and join a session with no invite code. The server
 // side is SessionsController / EventsController; the plan is .ai/plans/nearby-join.md. Everything here is
-// reached only by accounts with the "events" feature.
+// reached once the server has answered with the runs nearby.
 
 /// The ranges an organiser can choose, in metres. The server accepts exactly these.
 enum NearbyRadius {
@@ -27,16 +27,23 @@ struct NearbyJoinStatus: Decodable, Equatable {
     let radiusMeters: Int
 }
 
-/// The Create sheet's nearby choices, kept together so the sheet takes one binding.
+/// The New group sheet's nearby choices, kept together so the sheet takes one binding. The group's name is the
+/// sheet's own, the same whether nearby is on or off.
 struct NearbyCreateDraft {
-    /// The most characters a public title can have (the server limit).
+    /// The most characters a group name can have (the server limit).
     static let maxTitleLength = 30
 
     var isOn = false
-    var title = ""
     var radiusMeters = NearbyRadius.defaultMeters
+    /// Groups: "Ask for a code to join" (see .ai/plans/go-and-groups.md).
+    var askForCode = false
+    var entryCode = ""
 
-    var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The code to send, or nil when not asking for one.
+    var entryCodeToSend: String? { askForCode && !entryCode.isEmpty ? entryCode : nil }
+
+    /// Asking for a code needs a code the server accepts.
+    var isEntryCodeValid: Bool { !askForCode || EntryCode.isValid(entryCode) }
 }
 
 /// Whether a position can be taken now, for the Create sheet's nearby switch.
@@ -77,17 +84,25 @@ extension LocationManager {
 
 // MARK: - Create
 
-/// The "Let people nearby join" switch and range on the Create sheet.
+/// The "Let people nearby join" switch and range on the New group sheet.
 struct NearbyCreateSection: View {
     @Binding var draft: NearbyCreateDraft
     let locationState: NearbyLocationState
     let onAllowLocation: () -> Void
+    /// Where the organiser is now, for the range preview; nil shows no map.
+    var loadPreviewFix: (() async -> CLLocation?)? = nil
+    @State private var previewFix: CLLocation?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("Let people nearby join", isOn: $draft.isOn)
-            Text("People near you can find this run and join. Turn off any time.")
-                .font(.footnote)
+            Toggle(isOn: $draft.isOn) {
+                Text("Let people nearby join")
+                    .font(.app(.body, weight: .semibold))
+            }
+            Text(draft.isOn
+                ? "People near you can find this group and join. Turn off any time."
+                : "Off: people join with an invite code. You'll get it after creating the group.")
+                .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -102,14 +117,49 @@ struct NearbyCreateSection: View {
                     }
                     .pickerStyle(.menu)
                 }
+                if let previewFix {
+                    NearbyRangePreview(center: previewFix.coordinate, radiusMeters: draft.radiusMeters)
+                    Text("The yellow area is where people can join from. It starts where you are when you create the group.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("GPS can be off by 10 to 50 m, so a wider range is easier to join from.")
-                    .font(.footnote)
+                    .font(.app(.footnote))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 locationNote
+                entryCodeChoice
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: draft.isOn && locationState == .ready) {
+            guard draft.isOn, locationState == .ready, previewFix == nil, let loadPreviewFix else { return }
+            previewFix = await loadPreviewFix()
+        }
+    }
+
+    @ViewBuilder
+    private var entryCodeChoice: some View {
+        Toggle("Ask people nearby for a code", isOn: $draft.askForCode)
+        if draft.askForCode {
+            TextField("Entry code", text: $draft.entryCode)
+                .textFieldStyle(.roundedBorder)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .onChange(of: draft.entryCode) { _, value in
+                    let cleaned = EntryCode.clean(value)
+                    if cleaned != value { draft.entryCode = cleaned }
+                }
+            Text("4 to 8 letters or numbers. Only works inside the yellow area. Your invite code is separate and works anywhere.")
+                .font(.footnote)
+                .foregroundStyle(draft.entryCode.isEmpty || draft.isEntryCodeValid ? Color.secondary : Color.red)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("Off: anyone nearby can join with one tap.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder
@@ -122,8 +172,8 @@ struct NearbyCreateSection: View {
                 .buttonStyle(.bordered)
         case .denied:
             VStack(alignment: .leading, spacing: 6) {
-                Text("Location is off for DotWatcher, so people nearby can't find this run.")
-                    .font(.footnote)
+                Text("Location is off for DotWatcher, so people nearby can't find this group.")
+                    .font(.app(.footnote))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Open Settings") {
@@ -135,51 +185,154 @@ struct NearbyCreateSection: View {
     }
 }
 
+/// A small map of the join area: the yellow spot of `radiusMeters` around `center`, framed so the whole spot
+/// shows, with a dot at the join location (where the organiser is, at create). It re-frames when the range changes.
+struct NearbyRangePreview: View {
+    let center: CLLocationCoordinate2D
+    let radiusMeters: Int
+    @State private var camera = LinzMapCamera()
+
+    var body: some View {
+        LinzMapView(
+            markers: [
+                LinzMapMarker(id: "join-location", coordinate: center) {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .overlay(Circle().stroke(.white, lineWidth: 2))
+                        .frame(width: 14, height: 14)
+                },
+            ],
+            joinRange: LinzJoinRange(center: center, radiusMeters: Double(radiusMeters)),
+            camera: camera
+        )
+        // A look, not a map to move: drags here scroll the sheet.
+        .allowsHitTesting(false)
+        .frame(height: 180)
+        .overlay(alignment: .bottom) { LinzAttribution().padding(.bottom, 4) }
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement()
+        .accessibilityLabel("Map of the join area, \(radiusMeters) metres around the join location")
+        .onAppear { frame() }
+        .onChange(of: radiusMeters) { _, _ in frame() }
+    }
+
+    /// The spot's width plus a margin each side.
+    private func frame() {
+        let latSpan = Double(radiusMeters) * 2 * 1.4 / 111_320
+        let lonSpan = latSpan / cos(center.latitude * .pi / 180)
+        camera.move(to: LinzMapRegion(center: center, latitudeDelta: latSpan, longitudeDelta: lonSpan))
+    }
+}
+
 // MARK: - Join
 
 /// What tapping a nearby run shows: who will see you, and when. Not a choice between runner and viewer:
 /// watching without sharing is the shared watch link.
+///
+/// Joining only changes who sees you, and nothing happens until you press Go.
+/// When the run asks for an entry code (`NearbyEvent.needsCode`) the sheet has a field for it.
+/// The group's rule (`GroupRule`, .ai/plans/group-rules.md) shows as a chip, then as the joiner's own map, with one
+/// line; Organiser only's line is highlighted, since it hides the joiner from their crew.
 struct NearbyJoinSheet: View {
     let event: NearbyEvent
     var location: LocationManager
     let onJoined: () -> Void
+    /// Groups, before Go: "Join and Go now" joins, then this starts Go. Nil hides it.
+    var onJoinAndGo: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var isBusy = false
     @State private var errorText: String?
+    @State private var code = ""
+
+    private var needsCode: Bool { event.needsCode == true }
+    private var canJoin: Bool { !isBusy && !location.isOffline && (!needsCode || EntryCode.isValid(code)) }
 
     var body: some View {
+        // Scrolls: with groups (the code field, a second button) it is taller than the half-height sheet.
+        ScrollView { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(event.eyebrow.uppercased())
-                    .font(.caption.weight(.semibold))
+                    .font(.app(.caption, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Text(event.title)
-                    .font(.title2.bold())
+                    .font(.app(.title2, weight: .bold))
                 Text(event.subtitle)
                     .foregroundStyle(.secondary)
+                if event.rule != .everyone {
+                    GroupRuleChip(rule: event.rule)
+                        .padding(.top, 6)
+                }
+            }
+
+            if event.rule != .everyone {
+                // What it means for the joiner, then their own map, small enough that Join stays in reach.
+                Text(ruleLine)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(event.rule == .organiser ? 12 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        event.rule == .organiser ? Color.orange.opacity(0.14) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12))
+                GroupRulePicture(rule: event.rule)
+                    .frame(maxWidth: 220)
+                    .frame(maxWidth: .infinity)
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                infoRow("person.2", "Everyone in the run sees your name and live location.")
-                infoRow("clock", "Only while you're tracking. You choose how long, and you can leave any time.")
-                infoRow("arrow.counterclockwise", "A replay of the run is kept afterwards.")
+                if event.rule == .everyone {
+                    infoRow("person.2", ruleLine)
+                }
+                infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
+                infoRow("clock", groupUntilText)
+                infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
+            }
+
+            if needsCode {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Entry code", text: $code)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .onChange(of: code) { _, value in
+                            let cleaned = EntryCode.clean(value)
+                            if cleaned != value { code = cleaned }
+                        }
+                    Text("The organiser gave entrants this code.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if let errorText {
                 Text(errorText)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Button {
-                Task { await join() }
+                Task { await join(thenGo: false) }
             } label: {
-                Text(isBusy ? "Joining…" : "Join this run")
+                Text(isBusy ? "Joining…" : "Join group")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(isBusy || location.isOffline)
+            .disabled(!canJoin)
+
+            if onJoinAndGo != nil {
+                Button {
+                    Task { await join(thenGo: true) }
+                } label: {
+                    Text("Join and Go now")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canJoin)
+            }
 
             Button("Not now", role: .cancel) { dismiss() }
                 .frame(maxWidth: .infinity)
@@ -198,7 +351,18 @@ struct NearbyJoinSheet: View {
         }
     }
 
-    private func join() async {
+    private var ruleLine: String {
+        event.rule.joinLine(organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt)
+    }
+
+    private var groupUntilText: String {
+        if let time = GroupTime(endsAtISO: event.endsAt, now: Date()) {
+            return "Until the group ends at \(time.endsAt). You can leave any time."
+        }
+        return "Until the group ends. You can leave any time."
+    }
+
+    private func join(thenGo: Bool) async {
         guard let sessionId = event.sessionId else { return }
         isBusy = true
         errorText = nil
@@ -209,9 +373,19 @@ struct NearbyJoinSheet: View {
             return
         }
         do {
-            try await location.joinNearby(sessionId: sessionId, fix: fix, displayName: location.runnerName)
+            try await location.joinNearby(
+                sessionId: sessionId, fix: fix, displayName: location.runnerName, entryCode: needsCode ? code : nil)
             dismiss()
-            onJoined()
+            if thenGo, let onJoinAndGo {
+                onJoinAndGo()
+            } else {
+                onJoined()
+            }
+        } catch DotWatcherAPIError.badResponse(403, let message) {
+            // The only 403 this call gives is a missing or wrong entry code.
+            errorText = code.isEmpty
+                ? "Enter the code the organiser gave you."
+                : (message ?? "That code doesn't match. Check with the organiser.")
         } catch DotWatcherAPIError.badResponse(404, _) {
             // One answer for every refusal, by design: too far, ended, switched off or gone.
             errorText = "You can't join this run from here. Move closer to the start and try again."
@@ -242,7 +416,7 @@ struct NearbyOrganiserControls: ViewModifier {
             .overlay(alignment: .top) {
                 if let note {
                     Text(note)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline, weight: .semibold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -271,7 +445,7 @@ struct NearbyOrganiserControls: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This ends it for everyone. Replay stays available.")
+                Text("This ends it for everyone.")
             }
     }
 }
@@ -299,9 +473,13 @@ struct NearbySettingsSheet: View {
     private var status: NearbyJoinStatus? { location.nearbyStatuses[sessionId] }
 
     var body: some View {
+        ScrollView { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Nearby join")
-                .font(.title2.bold())
+                .font(.app(.title2, weight: .bold))
 
             if let status, status.nearby {
                 Text("People within \(status.radiusMeters) m of your join location can find this run and join. Tap the button on the map to move it, for example from the start to the finish.")
@@ -338,9 +516,12 @@ struct NearbySettingsSheet: View {
 
             if let message {
                 Text(message)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.app(.subheadline, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider()
+            EntryCodeSection(location: location, sessionId: sessionId)
 
             Divider()
 

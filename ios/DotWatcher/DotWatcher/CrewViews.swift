@@ -29,7 +29,7 @@ struct CrewDot: View {
             .frame(width: size, height: size)
             .overlay(
                 Text(initials)
-                    .font(.system(size: size * 0.34, weight: .bold))
+                    .font(.app(size: size * 0.34, weight: .bold))
                     .foregroundStyle(.white)
             )
         if isCrew {
@@ -55,70 +55,162 @@ private func crewDot(for member: CrewMember, color: Color, size: CGFloat, ringed
 
 // MARK: - Start-screen row
 
-/// The slim "Your crew" row: up to four faces, "+N" for the
-/// rest, and a count. Tapping opens the crew sheet. Draws nothing until the server has said it has
-/// crew, so an app running against an older server shows no trace of it.
-struct CrewRow: View {
+/// The Crew tile on the start screen's grid, in the small tiles' look (as Help, Account and Settings: cream, no
+/// frame, navy, square). Three sizes (.ai/plans/whats-new.md, "Tile library"; no 1x1, too small for a crew):
+/// - 6x1: up to four faces, "+N" for the rest, "Your crew", and the news on one line under it.
+/// - 2x2: up to three faces, "Crew" and a short line ("2 of 5 out").
+/// - 4x2: up to five faces, "Crew" and a longer line ("2 of your crew are out").
+/// Two badges on the corner at every size: the crew out on Go (the Go colours), and beside it the news, new people
+/// plus waiting invites (the accent); below 6x1 that badge is the only sign of the news. Tapping opens the crew
+/// sheet. Draws nothing until the server has said it has crew, so an app running against an older server shows no
+/// trace of it. The badges are hidden from VoiceOver: the tile's label says the same in words.
+struct CrewTile: View {
     var crew: CrewStore
+    /// How many of the crew are out on Go; nil (no casual) or 0 shows no badge.
+    var crewOut: Int? = nil
+    let span: TileSpan
+
+    private var isRow: Bool { span.h == 1 }
+    private var isWide: Bool { span.w >= 4 }
 
     var body: some View {
         if crew.isAvailable {
-            let summary = CrewFormat.rowSummary(crew.members)
+            let colors = SignColors.current
+            let notes = CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites)
+            let news = crew.members.isEmpty ? 0 : crew.newMemberIds.count + crew.pendingInvites
+            let out = crewOut ?? 0
             Button {
                 crew.isFlowPresented = true
             } label: {
-                HStack(spacing: 12) {
-                    if summary.faces.isEmpty {
-                        Circle()
-                            .strokeBorder(Color.secondary, lineWidth: 2)
-                            .frame(width: 34, height: 34)
-                            .overlay(Image(systemName: "plus").foregroundStyle(.secondary))
-                            .accessibilityHidden(true)
-                    } else {
-                        HStack(spacing: -10) {
-                            ForEach(summary.faces) { member in
-                                // No ring here: the row is already "Your crew", and rings overlapping
-                                // looked messy. A card-coloured edge keeps overlapped dots apart, and
-                                // 38 is the outer size the ringed 30 dot used to have.
-                                crewDot(for: member, color: crew.color(for: member.userId), size: 38, ringed: false)
-                                    .overlay(Circle().strokeBorder(Color(.systemGray5), lineWidth: 2))
-                            }
-                        }
-                        if summary.extra > 0 {
-                            Text("+\(summary.extra)")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.title)
-                            .font(.headline)
-                        if !summary.meta.isEmpty {
-                            Text(summary.meta)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        ForEach(CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites), id: \.self) { note in
-                            Text(note)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
+                Group {
+                    if isRow { row(notes: notes) } else { block }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
-                .background(Color(.systemGray5))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .contentShape(RoundedRectangle(cornerRadius: 14))
+                .foregroundStyle(colors.altFg)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Self.tileBackground(colors))
+                .signEdge(colors.edge(for: .small))
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.signTile(SignColors.current.altFg))
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: -2) {
+                    if news > 0 { TileBadge(count: news, style: .accent) }
+                    if out > 0 { TileBadge(count: out) }
+                }
+                .offset(x: 7, y: -7)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(spokenLabel(notes: notes))
             .accessibilityHint("Opens your crew")
         }
+    }
+
+    /// The small tiles' colour: the same as Join and Create's (as `IconTile`).
+    static func tileBackground(_ colors: SignColors) -> some View {
+        colors.altBg
+    }
+
+    // MARK: Sizes
+
+    private func row(notes: [String]) -> some View {
+        let summary = CrewFormat.rowSummary(crew.members)
+        let line = summary.meta.isEmpty ? notes.joined(separator: " · ") : summary.meta
+        return HStack(spacing: 10) {
+            faces(max: CrewFormat.rowFaces, size: 30)
+            VStack(alignment: .leading, spacing: 1) {
+                // Lower case, as every sign's title; VoiceOver reads the tile's own label.
+                Text(summary.title.lowercased())
+                    .font(SignFont.font(size: 17))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if !line.isEmpty {
+                    // One line, so it still fits the 6x1 tile's one square of height when there is news.
+                    Text(line)
+                        .font(.app(size: 11, weight: summary.meta.isEmpty ? .bold : .regular))
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+            // The same colour as the words, like the other tiles' arrows.
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+    }
+
+    private var block: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            faces(max: isWide ? 5 : 3, size: isWide ? 28 : 22)
+            Spacer(minLength: 4)
+            Text("crew")
+                .font(SignFont.font(size: 20))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(blockLine)
+                .font(SignFont.font(size: 12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .padding(10)
+    }
+
+    /// "2 of 5 out" on 2x2, "2 of your crew are out" on 4x2. Without Go (no casual), how many there are.
+    private var blockLine: String {
+        let count = crew.members.count
+        guard count > 0 else { return isWide ? "Add people that you know" : "Add people" }
+        switch crewOut {
+        case let out? where out > 0:
+            return isWide ? "\(out) of your crew \(out == 1 ? "is" : "are") out" : "\(out) of \(count) out"
+        case 0?:
+            return isWide ? "Nobody out right now" : "\(count) \(count == 1 ? "person" : "people")"
+        default:
+            return "\(count) \(count == 1 ? "person" : "people")"
+        }
+    }
+
+    /// Up to `max` faces overlapping, a "+N" dot for the rest; an empty crew gets a dashed "+" to add someone.
+    @ViewBuilder
+    private func faces(max: Int, size: CGFloat) -> some View {
+        let colors = SignColors.current
+        let members = crew.members
+        if members.isEmpty {
+            Circle()
+                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                .frame(width: size, height: size)
+                .overlay(Image(systemName: "plus").font(.system(size: size * 0.45, weight: .semibold)))
+        } else {
+            let shown = Array(members.prefix(max))
+            let extra = members.count - shown.count
+            HStack(spacing: -size * 0.28) {
+                ForEach(shown) { member in
+                    // No crew ring: the tile is already the crew. A tile-coloured edge keeps overlapped dots apart.
+                    crewDot(for: member, color: crew.color(for: member.userId), size: size, ringed: false)
+                        .padding(2)
+                        .background(Circle().fill(colors.altBg))
+                }
+                if extra > 0 {
+                    Text("+\(extra)")
+                        .font(.app(size: size * 0.34, weight: .bold))
+                        .foregroundStyle(colors.altBg)
+                        .frame(width: size, height: size)
+                        .background(Circle().fill(colors.altFg))
+                        .padding(2)
+                        .background(Circle().fill(colors.altBg))
+                }
+            }
+        }
+    }
+
+    /// "Crew, 5 people, 2 out, 1 new person joined, 2 invites waiting", or "Your crew, add people that you know".
+    private func spokenLabel(notes: [String]) -> String {
+        let count = crew.members.count
+        guard count > 0 else { return "Your crew, add people that you know" }
+        var parts = ["Your crew", "\(count) \(count == 1 ? "person" : "people")"]
+        if let out = crewOut, out > 0 { parts.append("\(out) out") }
+        parts += notes
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -198,8 +290,13 @@ struct CrewFlowView: View {
             }
         }
         .onChange(of: crew.isFlowPresented) { _, isPresented in
-            if !isPresented { path = [] }
+            if !isPresented {
+                path = []
+                // "Find new crew" lasts only while the sheet is open.
+                crew.finding.stop()
+            }
         }
+        .onDisappear { crew.finding.stop() }
     }
 }
 
@@ -222,16 +319,17 @@ struct CrewListView: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Opening the crew is what clears the start screen's "joined" note.
                 Color.clear.frame(height: 0).onAppear { crew.markMembersSeen() }
+                FindNewCrewSection(finding: crew.finding)
                 Text("People you have chosen. They see you in their crew too, and you can remove each other at any time. Removing someone takes effect straight away.")
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
 
                 Text("In your crew · \(crew.members.count)")
-                    .font(.headline)
+                    .font(.app(.headline))
 
                 if crew.members.isEmpty {
                     Text("No one yet. Ask someone to send you a crew code, or send them yours.")
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
@@ -243,20 +341,20 @@ struct CrewListView: View {
                         detailCard(selected)
                     } else {
                         Text("Tap someone to see their details.")
-                            .font(.footnote)
+                            .font(.app(.footnote))
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 if let error = crew.removeError {
                     Text(error)
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                         .foregroundStyle(.red)
                 }
 
                 Button(action: onAdd) {
                     Text("Add someone")
-                        .fontWeight(.semibold)
+                        .font(.app(.body, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -300,7 +398,7 @@ struct CrewListView: View {
             VStack(spacing: 4) {
                 crewDot(for: member, color: crew.color(for: member.userId), size: 38)
                 Text(member.label)
-                    .font(.caption2)
+                    .font(.app(.caption2))
                     .lineLimit(1)
                     .foregroundStyle(isSelected ? Color.primary : Color.secondary)
             }
@@ -316,16 +414,16 @@ struct CrewListView: View {
             crewDot(for: member, color: crew.color(for: member.userId), size: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(member.label)
-                    .font(.headline)
+                    .font(.app(.headline))
                 Text("Crew \(CrewFormat.sinceLabel(member.since))")
-                    .font(.caption)
+                    .font(.app(.caption))
                     .foregroundStyle(.secondary)
             }
             Spacer()
             Button("Remove", role: .destructive) {
                 memberToRemove = member
             }
-            .font(.subheadline.weight(.semibold))
+            .font(.app(.subheadline, weight: .semibold))
         }
         .padding(12)
         .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12))
@@ -346,12 +444,12 @@ struct AddCrewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Ask them to send you their crew code, then enter it here. If they show you a QR code, just open your camera and point it at the code.")
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
 
                 HStack {
                     Text("Enter their crew code")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline, weight: .semibold))
                     Spacer()
                     Button {
                         if let pasted = UIPasteboard.general.string {
@@ -360,7 +458,7 @@ struct AddCrewView: View {
                         }
                     } label: {
                         Label("Paste", systemImage: "doc.on.clipboard")
-                            .font(.subheadline)
+                            .font(.app(.subheadline))
                     }
                     .buttonStyle(.plain)
                 }
@@ -376,7 +474,7 @@ struct AddCrewView: View {
                     Task { await crew.beginAdd(code) }
                 } label: {
                     Text("Add")
-                        .fontWeight(.semibold)
+                        .font(.app(.body, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -434,10 +532,10 @@ struct MyCrewCodeView: View {
     private var namePrompt: some View {
         VStack(spacing: 14) {
             Text("What should your crew call you?")
-                .font(.title3.bold())
+                .font(.app(.title3, weight: .bold))
                 .multilineTextAlignment(.center)
             Text("People you add see this name. If you skip it they see your initials. You can change it later in Settings.")
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             TextField("Your name", text: $draft)
@@ -451,7 +549,7 @@ struct MyCrewCodeView: View {
                 }
             if let error = crew.nicknameError {
                 Text(error)
-                    .font(.footnote)
+                    .font(.app(.footnote))
                     .foregroundStyle(.red)
             }
             Button {
@@ -462,7 +560,7 @@ struct MyCrewCodeView: View {
                 }
             } label: {
                 Text("Continue")
-                    .fontWeight(.semibold)
+                    .font(.app(.body, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -485,18 +583,18 @@ struct MyCrewCodeView: View {
                 .font(.system(size: 30, weight: .bold, design: .monospaced))
                 .accessibilityLabel("Crew code \(spaced)")
             Text(CrewFormat.expiryLabel(code.expiresAt))
-                .font(.footnote)
+                .font(.app(.footnote))
                 .foregroundStyle(.secondary)
             Text("Send this to one person. It works once.")
-                .font(.subheadline.weight(.semibold))
+                .font(.app(.subheadline, weight: .semibold))
                 .multilineTextAlignment(.center)
             Text("In person, they can scan the QR code with their camera. Otherwise share it as a message.")
-                .font(.footnote)
+                .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             ShareLink(item: CrewLink.shareMessage(base: webBaseURL, code: code.code)) {
                 Label("Share code", systemImage: "square.and.arrow.up")
-                    .fontWeight(.semibold)
+                    .font(.app(.body, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -506,7 +604,7 @@ struct MyCrewCodeView: View {
             }
             .disabled(crew.isLoadingMyCode)
             Text("Making a new code stops this one working.")
-                .font(.footnote)
+                .font(.app(.footnote))
                 .foregroundStyle(.secondary)
         } else if crew.isLoadingMyCode {
             ProgressView()
@@ -583,31 +681,31 @@ struct CrewConfirmOverlay: View {
         case .loading:
             ProgressView()
             Text("Checking the code…")
-                .font(.headline)
+                .font(.app(.headline))
 
         case .adding:
             ProgressView()
             Text("Adding to your crew…")
-                .font(.headline)
+                .font(.app(.headline))
 
         case .ready(_, let owner):
             if owner.alreadyCrew {
                 title("\(owner.label) is already in your crew")
                 Text("You don't need to use this code.")
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
                 okButton
             } else {
                 title("Add \(owner.label) to your crew?")
                 Text("They'll see you in their crew too. You can each remove the other at any time.")
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button {
                     Task { await crew.confirmAdd() }
                 } label: {
                     Text("Add")
-                        .fontWeight(.semibold)
+                        .font(.app(.body, weight: .semibold))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -623,7 +721,7 @@ struct CrewConfirmOverlay: View {
                 onFinished()
             } label: {
                 Text("OK")
-                    .fontWeight(.semibold)
+                    .font(.app(.body, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -632,7 +730,7 @@ struct CrewConfirmOverlay: View {
         case .failed(let message):
             title("Couldn't add them")
             Text(message)
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             okButton
@@ -641,7 +739,7 @@ struct CrewConfirmOverlay: View {
 
     private func title(_ text: String) -> some View {
         Text(text)
-            .font(.headline)
+            .font(.app(.headline))
             .multilineTextAlignment(.center)
     }
 
@@ -650,7 +748,7 @@ struct CrewConfirmOverlay: View {
             crew.dismissConfirm()
         } label: {
             Text("OK")
-                .fontWeight(.semibold)
+                .font(.app(.body, weight: .semibold))
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)

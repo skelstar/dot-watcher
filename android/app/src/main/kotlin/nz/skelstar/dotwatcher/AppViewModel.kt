@@ -9,12 +9,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import nz.skelstar.dotwatcher.blocks.BlocksModel
 import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.casual.CasualPrefs
 import nz.skelstar.dotwatcher.events.EventsModel
+import nz.skelstar.dotwatcher.groups.GroupsModel
+import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
+import nz.skelstar.dotwatcher.groups.GroupAreaActions
+import nz.skelstar.dotwatcher.groups.AlertOnJoinActions
+import nz.skelstar.dotwatcher.nearby.EntryCodeActions
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.crew.CrewPrefs
 import nz.skelstar.dotwatcher.data.AuthTokenStore
@@ -37,9 +43,11 @@ import nz.skelstar.dotwatcher.network.SessionMembership
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
 import nz.skelstar.dotwatcher.network.parsedError
+import nz.skelstar.dotwatcher.network.ENTRY_CODE_REASON
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 import nz.skelstar.dotwatcher.ui.theme.AppearancePrefs
 import nz.skelstar.dotwatcher.ui.theme.AppliedSignColors
+import nz.skelstar.dotwatcher.location.ServerAlerts
 import retrofit2.Response
 import java.time.Duration
 import java.time.Instant
@@ -85,9 +93,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val paletteStore = PaletteStore(application)
     val repository = DotWatcherRepository(api, tokenStore, paletteStore)
 
+    /** A tapped server notification's `tap` ("group:{id}", "join:{id}") for the start screen to open; null when
+     *  none is waiting. "go_map" doesn't wait here: it goes straight to the Go map. */
+    private val _pendingAlertTap = MutableStateFlow<String?>(null)
+    val pendingAlertTap: StateFlow<String?> = _pendingAlertTap
+
+    /** A tap on a server notification (see [ServerAlerts]). Reports it, then opens what it points at. */
+    fun onServerAlertTap(tap: String?, id: String?) {
+        ServerAlerts.attach(getApplication<Application>())
+        if (id != null && tokenStore.isSignedIn) ServerAlerts.report(repository, id, "tapped")
+        when {
+            tap == null -> Unit
+            tap == "go_map" -> openGoMapIfTracking()
+            else -> {
+                // The group and join sheets are on the start screen; tracking carries on.
+                showStartScreen()
+                _pendingAlertTap.value = tap
+            }
+        }
+    }
+
+    fun onAlertTapHandled() {
+        _pendingAlertTap.value = null
+    }
+
     /** Called as the app comes to the front. Applies the palette the last fetch saved straight away, then fetches
      *  the server's current one and applies that too, so a changed palette fades in as soon as it arrives. */
     fun refreshPalette() {
+        ServerAlerts.attach(getApplication<Application>())
         AppliedSignColors.palette = paletteStore.current()
         if (!tokenStore.isSignedIn) return
         viewModelScope.launch {
@@ -99,12 +132,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The signed-in account's crew. Shares this ViewModel's repository and scope rather than being a
      *  second ViewModel, so there is one network stack (see the class note above). */
-    val crew = CrewModel(repository, viewModelScope, CrewPrefs(application))
+    val crew = CrewModel(
+        repository,
+        viewModelScope,
+        CrewPrefs(application),
+        // Lambdas, not references: nearbyFix is declared further down, so it must be read when called.
+        currentFix = { nearbyFix.current() },
+        hasLocationPermission = { nearbyFix.hasPermission },
+    )
 
     val blocks = BlocksModel(repository)
 
     private val appearancePrefs = AppearancePrefs(application)
-    private val _appearance = MutableStateFlow(appearancePrefs.mode)
+    // Light only for now: the Appearance picker is hidden and any saved choice is ignored (but kept,
+    // so the setting can come back without a migration).
+    private val _appearance = MutableStateFlow(AppearanceMode.Light)
     val appearance: StateFlow<AppearanceMode> = _appearance
 
     fun setAppearance(mode: AppearanceMode) {
@@ -117,6 +159,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Public events near the signed-in account: the runs people nearby can join. */
     val events = EventsModel(repository, viewModelScope, nearbyFix::current)
+
+    /** The groups the account is in (see .ai/plans/go-and-groups.md). */
+    val groups = GroupsModel(repository, viewModelScope)
 
     /** Whether the Create dialog can place a nearby run: location allowed, and precise. */
     val hasPreciseLocation: Boolean get() = nearbyFix.hasPreciseLocation
@@ -199,16 +244,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 now = Instant.now(),
                 canResumeSharing = hasLocationPermissionsForSharing(),
             )
-            if (decision is RestoreDecision.LeaveStale) {
-                // A session doesn't carry over a relaunch: leave it, so the others stop seeing someone who
-                // isn't sharing, and start from the create/join screen.
-                shareChoices.clear()
-                decision.memberships.forEach { runCatching { repository.leaveSession(it.sessionId) } }
-                if (_destination.value == Destination.Restoring) _destination.value = Destination.Session
-                return@launch
-            }
             _destination.value = when (decision) {
-                RestoreDecision.CreateOrJoin, is RestoreDecision.LeaveStale -> Destination.Session
+                RestoreDecision.CreateOrJoin -> Destination.Session
                 is RestoreDecision.Map -> Destination.Map(decision.membership)
                 is RestoreDecision.ResumeSharing -> {
                     // They already chose how long to share and it hasn't run out: carry on, don't ask.
@@ -221,6 +258,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     Destination.Map(decision.membership)
                 }
             }
+        }
+    }
+
+    /** A tap on a crew-out alert: back to the Go map if a Go run is still being tracked. While restoring, the
+     *  restore lands there by itself. */
+    fun openGoMapIfTracking() {
+        val tracking = LocationTrackingService.state.value as? TrackingState.Tracking ?: return
+        if (tracking.sessionId == CASUAL_SESSION_ID && _destination.value != Destination.Restoring) {
+            _destination.value = Destination.Casual
         }
     }
 
@@ -247,6 +293,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
         _destination.value = Destination.Casual
         return true
+    }
+
+    /** True while this device is out on a Go (casual) run, whichever screen is showing. */
+    val isOutCasually: Boolean
+        get() = (LocationTrackingService.state.value as? TrackingState.Tracking)?.sessionId == CASUAL_SESSION_ID
+
+    /** "‹ Home" on the Go map: the start screen, with tracking carrying on (to join a group while out). */
+    fun showStartScreen() {
+        if (_destination.value == Destination.Casual) _destination.value = Destination.Session
+    }
+
+    /** "Back to the map" on the start screen while out. */
+    fun backToCasualMap() {
+        if (isOutCasually) _destination.value = Destination.Casual
+    }
+
+    /** The organiser reads their group's entry code. Null with words for the person when it couldn't be read. */
+    suspend fun loadEntryCode(sessionId: String): Result<String?> {
+        val response = runCatching { repository.getEntryCode(sessionId) }.getOrElse { return Result.failure(it) }
+        val body = response.body()
+        return if (response.isSuccessful && body != null) Result.success(body.entryCode)
+        else Result.failure(IllegalStateException(response.errorMessageOrStatus()))
+    }
+
+    /** The organiser's "Get a notification when someone joins (in app)" for their group; null when it couldn't be read. */
+    private suspend fun loadAlertOnJoin(sessionId: String): Boolean? =
+        runCatching { repository.getAlertOnJoin(sessionId) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
+    /** Turns "Get a notification when someone joins (in app)" on or off. The setting now, or null when the server refused. */
+    private suspend fun changeAlertOnJoin(sessionId: String, enabled: Boolean): Boolean? =
+        runCatching { repository.setAlertOnJoin(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
+    /** The organiser sets, changes or (null) clears their group's entry code. Returns words for the person. */
+    suspend fun changeEntryCode(sessionId: String, code: String?): String {
+        val result = runCatching { repository.setEntryCode(sessionId, code) }
+        val response = result.getOrElse { return it.networkMessage() }
+        return when {
+            response.isSuccessful -> if (code == null) "Anyone nearby can join now" else "Code changed to ${code.uppercase()}"
+            response.code() == 410 -> "This session has ended."
+            else -> response.errorMessageOrStatus()
+        }
     }
 
     /** Holding Go, then Go on "Before you go": start the casual run on the server, then the
@@ -332,7 +419,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** No displayName param: matches iOS's common path, which auto-fills the per-session
      *  display name from the account's own registered display name rather than asking again
      *  (see SessionScreen.kt's kdoc) — the server already defaults to that when none is sent. */
-    fun createSession(sessionName: String?, nearby: NearbyDraft? = null) {
+    fun createSession(sessionName: String?, nearby: NearbyDraft? = null, alertOnJoin: Boolean = false) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
 
@@ -357,7 +444,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val name = if (draft != null) draft.trimmedTitle else sessionName?.ifBlank { null }
-            val result = runCatching { repository.createSession(name, displayName = repository.displayName, nearby = nearbyCreate) }
+            val entryCode = draft?.entryCodeToSend
+            val result = runCatching {
+                repository.createSession(
+                    name, displayName = repository.displayName, nearby = nearbyCreate, entryCode = entryCode,
+                    alertOnJoin = alertOnJoin,
+                )
+            }
 
             val response = result.getOrNull()
             if (response != null && response.code() == 409) {
@@ -367,7 +460,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     _sessionState.value = SessionUiState.Error(error?.error ?: "Request failed (409).")
                 } else {
                     // What was entered is kept, so ending the old session can carry straight on.
-                    _activeSessionConflict.value = ActiveSessionConflict(activeId, sessionName, nearby)
+                    _activeSessionConflict.value = ActiveSessionConflict(activeId, sessionName, nearby, alertOnJoin)
                     _sessionState.value = SessionUiState.Idle
                 }
                 return@launch
@@ -397,7 +490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launch
             }
-            createSession(conflict.sessionName, conflict.nearby)
+            createSession(conflict.sessionName, conflict.nearby, conflict.alertOnJoin)
         }
     }
 
@@ -405,8 +498,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _activeSessionConflict.value = null
     }
 
-    /** Joins a run from the nearby list. The server re-checks the position, and every refusal is the same 404. */
-    fun joinNearby(sessionId: String) {
+    /**
+     * Joins a run from the nearby list. The server re-checks the position, and every refusal is the same 404,
+     * except a missing or wrong [entryCode] (a 403 the sheet shows next to the code field).
+     *
+     * Joining doesn't start tracking in the session: the person stays on the start screen and the group sees
+     * them by name once they press Go.
+     */
+    fun joinNearby(sessionId: String, entryCode: String? = null) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
             val fix = nearbyFix.current()
@@ -416,12 +515,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launch
             }
-            val result = runCatching { repository.joinNearbySession(sessionId, fix, displayName = repository.displayName) }
-            _sessionState.value = when (result.getOrNull()?.code()) {
+            val result = runCatching {
+                repository.joinNearbySession(sessionId, fix, displayName = repository.displayName, entryCode = entryCode)
+            }
+            val response = result.getOrNull()
+            _sessionState.value = when (response?.code()) {
                 // One answer for every refusal, by design: too far, ended, switched off or gone.
                 404 -> SessionUiState.Error("You can't join this run from here. Move closer to the start and try again.")
                 429 -> SessionUiState.Error("Too many attempts. Try again in a little while.")
-                else -> handleSessionResult(result)
+                403 -> {
+                    val error = response.parsedError()
+                    when {
+                        error?.reason != ENTRY_CODE_REASON -> SessionUiState.Error(error?.error ?: "You can't join this run.")
+                        entryCode.isNullOrBlank() -> SessionUiState.Error("Enter the code the organiser gave you.")
+                        else -> SessionUiState.Error(error?.error ?: "That code doesn't match. Check with the organiser.")
+                    }
+                }
+                else -> if (response?.isSuccessful == true) {
+                    groups.refreshNow()
+                    events.refresh()
+                    // Joined while out: straight back to the Go map, where the group now sees them.
+                    if (isOutCasually) _destination.value = Destination.Casual
+                    SessionUiState.Idle
+                } else {
+                    handleSessionResult(result)
+                }
             }
         }
     }
@@ -481,6 +599,88 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return null
     }
 
+    /** Groups: the organiser's Ping from their group's card. Keeps the range they chose; needs no tracking. */
+    suspend fun pingGroup(sessionId: String): String {
+        val fix = nearbyFix.current()
+        if (fix == null || !fix.isUsableForJoinLocation()) {
+            return "Couldn't get an accurate location. Try again with a clear view of the sky."
+        }
+        return updateNearby(sessionId, fix, enabled = true, radiusMeters = null, done = "Join location set here")
+    }
+
+    /** Groups: the organiser puts the join location at a point chosen on the map (the crosshair) rather than
+     *  where they are. Sent without an accuracy: the point is exact. Keeps the range they chose. Null when it's
+     *  set, otherwise words for what went wrong. */
+    suspend fun setGroupJoinLocation(sessionId: String, latitude: Double, longitude: Double): String? {
+        val done = "Join location set"
+        val words = updateNearby(
+            sessionId,
+            Fix(latitude, longitude, accuracyMetres = null),
+            enabled = true,
+            radiusMeters = null,
+            done = done,
+        )
+        return words.takeUnless { it == done }
+    }
+
+    /** Groups: the organiser ends their group for everyone. Unlike [endSession], a Go run carries on. Null on
+     *  success, otherwise words for the person. */
+    suspend fun endGroup(sessionId: String): String? {
+        val result = runCatching { repository.endSession(sessionId) }
+        val response = result.getOrElse { return it.networkMessage() }
+        if (!response.isSuccessful) return response.errorMessageOrStatus()
+        _nearbyStatuses.update { it - sessionId }
+        _nearbyMeetingPoints.update { it - sessionId }
+        groups.refreshNow()
+        events.refresh()
+        return null
+    }
+
+    /** The organiser's controls for their own group, on its start-screen card. */
+    fun organiserActions(group: SessionMembership): GroupOrganiserActions = GroupOrganiserActions(
+        ping = if (group.nearby == true) ({ pingGroup(group.sessionId) }) else null,
+        entryCode = if (group.nearby == true) {
+            EntryCodeActions(
+                load = { loadEntryCode(group.sessionId) },
+                change = { code -> changeEntryCode(group.sessionId, code) },
+            )
+        } else {
+            null
+        },
+        end = { endGroup(group.sessionId) },
+        alertOnJoin = AlertOnJoinActions(
+            load = { loadAlertOnJoin(group.sessionId) },
+            change = { enabled -> changeAlertOnJoin(group.sessionId, enabled) },
+        ),
+        setJoinLocationAt = if (group.nearby == true) {
+            { latitude, longitude -> setGroupJoinLocation(group.sessionId, latitude, longitude) }
+        } else {
+            null
+        },
+        joinLocation = _nearbyMeetingPoints.value[group.sessionId],
+        radiusMeters = _nearbyStatuses.value[group.sessionId]?.radiusMeters ?: group.nearbyRadiusMeters ?: NEARBY_DEFAULT_RADIUS_METRES,
+        currentPosition = { nearbyFix.current() },
+        area = if (group.nearby == true) {
+            GroupAreaActions(
+                radiusMeters = _nearbyStatuses.map { statuses ->
+                    statuses[group.sessionId]?.radiusMeters ?: group.nearbyRadiusMeters ?: NEARBY_DEFAULT_RADIUS_METRES
+                },
+                joinLocation = _nearbyMeetingPoints.map { it[group.sessionId] },
+                change = { radius -> setGroupRadius(group.sessionId, radius) },
+            )
+        } else {
+            null
+        },
+    )
+
+    /** Groups: the organiser changes the join area's size from their group's card. The join location stays where
+     *  it is, so this needs no fix. */
+    suspend fun setGroupRadius(sessionId: String, radiusMeters: Int): String =
+        updateNearby(sessionId, fix = null, enabled = null, radiusMeters = radiusMeters, done = "Area set to $radiusMeters m")
+
+    /** Where the person is now, for the Create dialog's map of the join area; null without a fix. */
+    suspend fun previewFix(): Fix? = nearbyFix.current()
+
     fun joinSession(inviteCode: String) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
@@ -489,6 +689,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * After creating or joining a session, which is a group: nothing starts, the person stays on the start
+     * screen (or goes back to the Go map if out), and the group's card there carries on from it.
+     */
     private fun handleSessionResult(
         result: Result<Response<SessionMembership>>,
         onSuccess: (SessionMembership) -> Unit = {},
@@ -499,7 +703,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val membership = response.body()
         return if (response.isSuccessful && membership != null) {
             onSuccess(membership)
-            _destination.value = Destination.Consent(membership)
+            groups.refresh()
+            events.refresh()
+            if (isOutCasually) _destination.value = Destination.Casual
             SessionUiState.Idle
         } else {
             SessionUiState.Error(response.errorMessageOrStatus())
@@ -556,6 +762,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     crew.clear()
                     casual.clear()
                     events.clear()
+                    groups.clear()
                     _nearbyStatuses.value = emptyMap()
         _nearbyMeetingPoints.value = emptyMap()
                     _destination.value = Destination.Auth
@@ -573,6 +780,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         crew.clear()
         casual.clear()
         events.clear()
+        groups.clear()
         _nearbyStatuses.value = emptyMap()
         _nearbyMeetingPoints.value = emptyMap()
         viewModelScope.launch {

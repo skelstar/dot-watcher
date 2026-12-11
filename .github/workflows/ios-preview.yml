@@ -1,0 +1,113 @@
+# .github/workflows/ios-preview.yml
+#
+# Screenshots of the iOS start screen, so changes can be seen without a Mac. Run by hand only (Actions tab > iOS
+# preview > Run workflow, pick the branch; or `gh workflow run ios-preview.yml --ref <branch>`); it used to run on
+# every push that touched ios/. Builds the app for the simulator (Debug, no signing, no secrets, nothing uploaded
+# to Apple), launches it in demo mode on a regular and a small iPhone, and keeps one screenshot per scene as the
+# run's "ios-preview" artifact (Actions tab > the run > Artifacts). A failed build shows here too, as a compile check.
+#
+# Demo mode (ios/DotWatcher/DotWatcher/DemoMode.swift, Debug builds only): `-demoScene <name>` fills the start
+# screen with sample data and never reaches the server. Add a scene there and to SCENES below.
+#
+# Not a required check: it never blocks a merge. A newer run on the same branch cancels one still going.
+name: iOS preview
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT: ios/DotWatcher/DotWatcher.xcodeproj
+  SCHEME: DotWatcher
+  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide newGroup newGroupNearby newGroupCreated newGroupRules joinNoNames joinOrganiser"
+
+jobs:
+  preview:
+    runs-on: xcode-27 # GitHub's Xcode 27 image, as for TestFlight
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build phase stamps the commit count as the build number
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Build for the simulator
+        run: |
+          set -euo pipefail
+          # No LINZ key: the map would be blank, and the start screen doesn't show it.
+          : > ios/DotWatcher/Config/Secrets.xcconfig
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/build.log" 2>&1 || {
+              # The end of the log is simulator noise; the compiler's own errors come earlier.
+              grep -E -A4 "error:" "$RUNNER_TEMP/build.log" | head -n 120
+              tail -n 40 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          tail -n 200 "$RUNNER_TEMP/build.log"
+
+      - name: Take screenshots
+        timeout-minutes: 20 # a stuck simulator fails the step instead of using the whole job (14 scenes x 2 devices take ~15)
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
+          [[ -n "$app" ]] || { echo "::error::No .app was built"; exit 1; }
+          bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+          runtime=$(xcrun simctl list runtimes -j | jq -r '
+            [.runtimes[] | select(.platform == "iOS" and .isAvailable)
+              # Skip runtimes made for one device model (e.g. iOS-27-2-iPhone19-4): ordinary iPhones fail on them.
+              | select(.identifier | test("SimRuntime\\.iOS-[0-9-]+$"))]
+            | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "App $bundle on $runtime"
+          mkdir -p screenshots
+
+          # $1 is the file prefix; the rest are device types to try in order (the first this runtime supports).
+          shoot() {
+            local label=$1; shift
+            local udid=""
+            for type in "$@"; do
+              if udid=$(xcrun simctl create "preview-$label" "$type" "$runtime" 2>/dev/null); then
+                echo "$label: $type"
+                break
+              fi
+              udid="" # a failed create prints its error on stdout: don't take that for a device
+            done
+            [[ -n "$udid" ]] || { echo "::warning::No simulator for $label"; return 0; }
+            xcrun simctl boot "$udid"
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 \
+              --wifiBars 3 --cellularBars 4 || true
+            xcrun simctl install "$udid" "$app"
+            for scene in $SCENES; do
+              xcrun simctl launch --terminate-running-process "$udid" "$bundle" -demoScene "$scene" > /dev/null
+              sleep 5 # launch, fonts, layout
+              xcrun simctl io "$udid" screenshot "screenshots/$label-$scene.png"
+            done
+            xcrun simctl shutdown "$udid"
+          }
+
+          shoot regular "iPhone 17" "iPhone 16" "iPhone 15"
+          shoot small "iPhone SE (3rd generation)" "iPhone 17e" "iPhone 16e" "iPhone 13 mini"
+          ls -l screenshots
+
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-preview
+          path: screenshots
+          retention-days: 14

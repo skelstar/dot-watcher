@@ -68,6 +68,7 @@ export default function DeleteAccountPage({ serverUrl }: { serverUrl: string }) 
         <span style={navLinks}>
           <a href="/privacy" style={navLink}>Privacy</a>
           <a href="/terms" style={navLink}>Terms</a>
+          <a href="/support" style={navLink}>Support</a>
         </span>
       </nav>
       <article style={content}>
@@ -137,8 +138,10 @@ export default function DeleteAccountPage({ serverUrl }: { serverUrl: string }) 
 }
 
 const pageShell: React.CSSProperties = {
-  minHeight: '100%',
+  // A fixed height, not minHeight: html/body/#root don't scroll (the map needs that), so this box must.
+  height: '100%',
   overflowY: 'auto',
+  WebkitOverflowScrolling: 'touch',
   background: '#f6f8fa',
   color: '#24292f',
   fontFamily: 'system-ui, sans-serif',

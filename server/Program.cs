@@ -38,9 +38,14 @@ builder.Services.AddSingleton<ClientErrorLimiter>();
 builder.Services.AddSingleton<CrewCodeLimiter>();
 builder.Services.AddSingleton<WatchLinkLimiter>();
 builder.Services.AddSingleton<NearbyLimiter>();
+builder.Services.AddSingleton<CrewFinder>();
 builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<PaletteProvider>();
 builder.Services.AddHostedService<CasualMaintenanceService>();
+builder.Services.AddSingleton<ActivityRecorder>();
+builder.Services.AddHostedService<ActivityWriterService>();
+builder.Services.AddSingleton<WatchViewingTracker>();
+builder.Services.AddHostedService<WatchViewingSweepService>();
 builder.Services.AddSingleton(sp =>
 {
     var connectionString = sp.GetRequiredService<IConfiguration>()["ConnectionString"]
@@ -200,6 +205,9 @@ app.Use(async (ctx, next) =>
             log = log.ForContext("Username", user.Username);
         }
 
+        // The admin Activity tab's flow (see .ai/plans/activity-flow.md and Activity/activity-events.json).
+        ActivityCapture.Capture(ctx, status, isSignedIn ? user.UserId : null);
+
         foreach (var (key, value) in ctx.Items)
             if (key is string k && k.StartsWith("Log:") && value is not null)
                 log = log.ForContext(k[4..], value);
@@ -226,9 +234,12 @@ app.Use(async (ctx, next) =>
             var message = hasRunner
                 ? hasCode ? $"{method} {path} - {logRunner} - {logCode}" : $"{method} {path} - {logRunner}"
                 : $"{method} {path}";
-            if (status >= 500) log.Error(message);
-            else if (status >= 400) log.Warning(message);
-            else log.Information(message);
+            // The message is passed as a Serilog template, so braces in it (the "{token}" of a watch
+            // link's path) would read as a missing property; doubling them logs them as plain text.
+            var template = message.Replace("{", "{{").Replace("}", "}}");
+            if (status >= 500) log.Error(template);
+            else if (status >= 400) log.Warning(template);
+            else log.Information(template);
 
             // Write directly to the DI-scoped LogBuffer — avoids global Log.Logger isolation issues in tests
             var buffer = ctx.RequestServices.GetRequiredService<LogBuffer>();

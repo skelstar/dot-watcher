@@ -12,8 +12,12 @@ struct AppUser: Codable {
     /// Server-driven settings (the start-screen palette). Only read from a response: not saved with the
     /// signed-in user, since `PaletteStore` keeps the palette.
     let config: UserConfig?
+    /// What the account can use (e.g. "groups"). Only read from a response; `LocationManager.features` keeps it.
+    let features: [String]?
+    /// How many server notifications are waiting (GET /me only); see `ServerAlerts`. Not saved.
+    let alerts: Int?
 
-    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config }
+    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -21,6 +25,8 @@ struct AppUser: Codable {
         username = try c.decode(String.self, forKey: .username)
         displayName = try c.decode(String.self, forKey: .displayName)
         config = try? c.decodeIfPresent(UserConfig.self, forKey: .config)
+        features = try? c.decodeIfPresent([String].self, forKey: .features)
+        alerts = try? c.decodeIfPresent(Int.self, forKey: .alerts)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -99,9 +105,28 @@ struct SessionMembership: Codable, Identifiable {
     let inviteCode: String
     let role: String
     let displayName: String
+    /// The organiser's name in the session; nil from older servers.
+    var ownerDisplayName: String? = nil
     /// Only present on the join-session response (`POST /session-invites/{code}/join`); nil for
     /// membership objects that don't carry it (e.g. `GET /me/sessions`).
     let participants: [SessionRunner]?
+    /// ISO-8601 UTC times the session was created and ends (created plus its event length). Nil from older servers.
+    var createdAt: String? = nil
+    var endsAt: String? = nil
+    /// Whether this account organised the session; nil from older servers.
+    var isOwner: Bool? = nil
+    /// The organiser's view of whether people nearby can find it; nil for everyone else and older servers.
+    var nearby: Bool? = nil
+    /// The organiser's nearby radius in metres while it's shown nearby; nil for everyone else and older servers.
+    var nearbyRadiusMeters: Int? = nil
+    /// The group's rule for who sees whom ("everyone", "anon", "organiser"); nil from older servers. Read it as
+    /// `rule` (see `GroupRule`).
+    var visibility: String? = nil
+}
+
+/// A group's rule, as the server returns it to the organiser after changing it.
+struct VisibilityBody: Decodable {
+    let visibility: String
 }
 
 struct BlockedUser: Codable, Identifiable, Hashable {
@@ -120,6 +145,18 @@ private struct LocationPostResponse: Codable {
     /// `GET /locations/{sessionId}` already returns. Unused today — reserved for a future
     /// native map view.
     let positions: [[RunnerPositionResponse]]?
+    /// Server notifications waiting (Go posts only); absent when none. See `ServerAlerts`.
+    let alerts: Int?
+}
+
+/// "Get a notification when someone joins (in app)", as the server returns it to the organiser.
+struct AlertOnJoinBody: Decodable {
+    let enabled: Bool
+}
+
+/// A group's entry code, as the server returns it to the organiser.
+struct EntryCodeBody: Decodable {
+    let entryCode: String?
 }
 
 private struct ServerErrorBody: Decodable {
@@ -167,6 +204,13 @@ final class LocationManager {
     private(set) var isTracking = false
     private(set) var currentUser: AppUser?
     private(set) var memberships: [SessionMembership] = []
+    /// What the account can use (e.g. "tile-edit"), as the server last said at sign-in or `GET /me`. Kept across
+    /// launches so the start screen is right before the first refresh.
+    private(set) var features: [String] = UserDefaults.standard.stringArray(forKey: "features") ?? [] {
+        didSet { UserDefaults.standard.set(features, forKey: "features") }
+    }
+    /// The groups the person is in, newest first.
+    var groupMemberships: [SessionMembership] { memberships }
     /// The active session's GPX route (track points), empty when it has none. Kept in sync by `loadRoute()`.
     private(set) var routeCoordinates: [CLLocationCoordinate2D] = []
     var hasRoute: Bool { !routeCoordinates.isEmpty }
@@ -175,7 +219,7 @@ final class LocationManager {
     // Hidden override for exercising the satellite UI without a real Direct-to-Cell dead zone
     // (there's no way to fake `NWPath.isUltraConstrained` from code otherwise, and TestFlight/App
     // Store builds both compile as Release, so a `#if DEBUG` toggle wouldn't reach testers).
-    // Toggled from the Developer section of Settings (`AuthSheet`), which a hidden 10-tap gesture on
+    // Toggled from the Developer section of Settings (`SettingsSheet`), which a hidden 10-tap gesture on
     // the build/SHA label unlocks — intentionally ships in Release builds. Deliberately not persisted
     // (plain in-memory `var`, resets to `false` on relaunch) so it can never get silently stuck on.
     // Runs the same path-change handling as a real switch, so forcing it while tracking fires the
@@ -268,9 +312,9 @@ final class LocationManager {
         didSet { UserDefaults.standard.set(runnerName, forKey: "runnerName") }
     }
 
-    var appearanceMode: AppearanceMode = AppearanceMode(rawValue: UserDefaults.standard.string(forKey: "appearanceMode") ?? "") ?? .system {
-        didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: "appearanceMode") }
-    }
+    /// Light only for now: the Appearance picker is hidden and any saved "appearanceMode" choice is
+    /// ignored (but left in UserDefaults, so the setting can come back without a migration).
+    var appearanceMode: AppearanceMode = .light
 
     var mapDotSize: MapDotSize = MapDotSize(rawValue: UserDefaults.standard.string(forKey: "mapDotSize") ?? "") ?? .medium {
         didSet { UserDefaults.standard.set(mapDotSize.rawValue, forKey: "mapDotSize") }
@@ -288,6 +332,27 @@ final class LocationManager {
     var satelliteAlertSound: Bool = UserDefaults.standard.object(forKey: "satelliteAlertSound") as? Bool ?? true {
         didSet { UserDefaults.standard.set(satelliteAlertSound, forKey: "satelliteAlertSound") }
     }
+
+    /// Local notification when someone in your crew starts a Go run while you're on one (on by default).
+    /// See `CrewOutAlerts`.
+    var crewOutAlertsEnabled: Bool = UserDefaults.standard.object(forKey: "crewOutAlertsEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(crewOutAlertsEnabled, forKey: "crewOutAlertsEnabled")
+            if crewOutAlertsEnabled { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
+        }
+    }
+
+    /// A notification when you walk into a group's join zone while out on Go (on by default). See `ServerAlerts`.
+    var groupsNearbyAlertsEnabled: Bool = UserDefaults.standard.object(forKey: "groupsNearbyAlertsEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(groupsNearbyAlertsEnabled, forKey: "groupsNearbyAlertsEnabled")
+            if groupsNearbyAlertsEnabled { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
+        }
+    }
+
+    /// The server sends notifications (`server-alerts`), so the phone takes them from it and doesn't work out crew
+    /// alerts itself. Without it (an older server), `CrewOutAlerts` carries on as before.
+    var hasServerAlerts: Bool { features.contains("server-alerts") }
 
     /// Normal post cadence. While `isUltraConstrained` (on satellite), a much longer cadence is
     /// used instead — satellite acquisition/registration is slower than a normal handshake, and
@@ -345,7 +410,17 @@ final class LocationManager {
     /// What `POST /location` is sent to: the casual session while out casually, else the selected one.
     private var postTargetId: String { casualSessionId ?? sessionId }
 
-    var isAuthenticated: Bool { accessToken != nil && currentUser != nil }
+    var isAuthenticated: Bool {
+        #if DEBUG
+        if isDemoSignedIn { return true }
+        #endif
+        return accessToken != nil && currentUser != nil
+    }
+
+    #if DEBUG
+    /// Demo mode (`DemoMode`, CI's screenshots): signed in as far as the screens can tell, but with no token.
+    private(set) var isDemoSignedIn = false
+    #endif
 
     var activeMembership: SessionMembership? {
         memberships.first { $0.sessionId == sessionId }
@@ -462,6 +537,8 @@ final class LocationManager {
         guard isAuthenticated else { return }
         guard let user: AppUser = try? await send(path: "/me") else { return }
         PaletteStore.save(user.config)
+        if let features = user.features { self.features = features }
+        ServerAlerts.shared.handle(count: user.alerts, location: self)
     }
 
     func register(username: String, password: String, displayName: String) async throws {
@@ -494,6 +571,7 @@ final class LocationManager {
         accessToken = nil
         currentUser = nil
         memberships = []
+        features = []
         sessionId = ""
         Self.storeToken(nil)
         UserDefaults.standard.removeObject(forKey: "currentUser")
@@ -514,11 +592,8 @@ final class LocationManager {
             if !sessionId.isEmpty && activeMembership == nil {
                 sessionId = ""
             }
-            if sessionId.isEmpty {
-                if let first = memberships.first {
-                    selectSession(first)
-                }
-            }
+            // A membership is a group joined ahead of Go, not a session to track in, so nothing is picked: the
+            // session map must not come up for it.
         } catch DotWatcherAPIError.badResponse(401, _) {
             await signOut(status: "Sign in required")
         } catch {
@@ -602,11 +677,13 @@ final class LocationManager {
         sessionPins.removeAll { $0.id == pin.id }
     }
 
-    /// `nearby` lets people near the organiser find and join the session (see `NearbyJoinSettings`); `name`
-    /// is then its public title rather than the code-like name.
+    /// `nearby` lets people near the organiser find and join the session (see `NearbyJoinSettings`). `name` is the
+    /// group's name either way: 1-30 characters, kept as typed (servers before that wanted 4-8 for a group not nearby).
+    @discardableResult
     func createSession(
-        name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil
-    ) async throws {
+        name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
+        entryCode: String? = nil, alertOnJoin: Bool = false, rule: GroupRule = .everyone
+    ) async throws -> SessionMembership {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         var body: [String: Any] = [
@@ -614,10 +691,14 @@ final class LocationManager {
             "displayName": (dispName?.isEmpty ?? true) ? NSNull() : dispName!,
             "maxLengthHours": maxLengthHours,
         ]
+        if alertOnJoin { body["alertOnJoin"] = true }
+        // Left out for Everyone, so an older server (which doesn't know rules) still accepts it.
+        if rule != .everyone { body["visibility"] = rule.rawValue }
         if let nearby {
             body["nearby"] = true
             body["nearbyRadiusMeters"] = nearby.radiusMeters
             body.merge(Self.positionBody(nearby.fix)) { _, new in new }
+            if let entryCode { body["entryCode"] = entryCode }
         }
         let membership: SessionMembership = try await send(path: "/sessions", method: "POST", body: body)
         ownedSessionIds.insert(membership.sessionId)
@@ -626,7 +707,8 @@ final class LocationManager {
             nearbyMeetingPoints[membership.sessionId] = nearby.fix.coordinate
         }
         upsertMembership(membership)
-        selectSession(membership)
+        // A created session is a group: nothing is selected, so no session map or tracking in it.
+        return membership
     }
 
     // MARK: - Nearby join (server: SessionsController, EventsController; plan: .ai/plans/nearby-join.md)
@@ -663,25 +745,29 @@ final class LocationManager {
     func currentFix() async -> CLLocation? {
         guard canUseLocationNow else { return nil }
         if let cached = clManager.location, Self.isFresh(cached) { return cached }
+        // Out on a run (joining a group while out): tracking keeps `latestLocation` current. Its timestamp goes
+        // stale while standing still, because the distance filter holds back new fixes (see `captureAndPost`),
+        // but the position is still where the person is. A one-off request here could wait for ever: while
+        // continuous updates run, CoreLocation may never answer it.
+        if isTracking, let tracked = latestLocation, tracked.horizontalAccuracy >= 0 { return tracked }
         // One request at a time: a second would replace the first's continuation and leave it waiting forever.
         guard oneShotLocationContinuation == nil else { return nil }
         return await requestOneShotLocation()
     }
 
     /// Joins a session from the nearby list. The server re-checks the position; a refusal of any kind
-    /// comes back as the same 404.
-    func joinNearby(sessionId targetId: String, fix: CLLocation, displayName: String?) async throws {
+    /// comes back as the same 404, except a missing or wrong `entryCode` (403, see `NearbyJoinSheet`).
+    ///
+    /// The session is only remembered as a group: it isn't selected, so nothing starts tracking in
+    /// it and the session map doesn't come up. The group sees the person once they're out on Go.
+    func joinNearby(sessionId targetId: String, fix: CLLocation, displayName: String?, entryCode: String? = nil) async throws {
         let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         var body = Self.positionBody(fix)
         body["displayName"] = (name?.isEmpty ?? true) ? NSNull() : name!
+        if let entryCode { body["entryCode"] = entryCode }
         let membership: SessionMembership = try await send(
             path: "/nearby/sessions/\(targetId)/join", method: "POST", body: body)
         upsertMembership(membership)
-        selectSession(membership)
-        if let joinParticipants = membership.participants {
-            participants = Array(Set(joinParticipants.map(\.displayName))).sorted()
-            for runner in joinParticipants { participantUserIds[runner.displayName] = runner.userId }
-        }
     }
 
     /// The organiser's Ping: a fresh fix becomes the session's join location. `radiusMeters` and `enabled`
@@ -697,6 +783,55 @@ final class LocationManager {
         nearbyStatuses[targetId] = status
         if let fix { nearbyMeetingPoints[targetId] = fix.coordinate }
         return status
+    }
+
+    /// Groups: the organiser's Ping from their group's card. Keeps the range they chose; needs no tracking.
+    func pingGroup(sessionId targetId: String) async -> String {
+        guard let fix = await currentFix(), isUsableNearbyFix(fix) else {
+            return "Couldn't get an accurate location. Try again with a clear view of the sky."
+        }
+        do {
+            try await pingNearby(sessionId: targetId, fix: fix, enabled: true)
+            return "Join location set here"
+        } catch DotWatcherAPIError.badResponse(410, _) {
+            return "This session has ended."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Groups: the organiser puts the join location at a point they chose on the map (the crosshair), rather
+    /// than where they are. Sent without an accuracy: the point is exact. Keeps the range they chose.
+    /// Returns nil when it's set, or what went wrong.
+    func setGroupJoinLocation(sessionId targetId: String, at coordinate: CLLocationCoordinate2D) async -> String? {
+        let body: [String: Any] = [
+            "latitude": coordinate.latitude,
+            "longitude": coordinate.longitude,
+            "enabled": true,
+        ]
+        do {
+            let status: NearbyJoinStatus = try await send(path: "/sessions/\(targetId)/nearby", method: "PUT", body: body)
+            nearbyStatuses[targetId] = status
+            nearbyMeetingPoints[targetId] = coordinate
+            return nil
+        } catch DotWatcherAPIError.badResponse(410, _) {
+            return "This session has ended."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    /// Groups: the organiser changes the join area's size from their group's card. The join location stays
+    /// where it is, so this needs no fix.
+    func setGroupRadius(sessionId targetId: String, radiusMeters: Int) async -> String {
+        do {
+            try await pingNearby(sessionId: targetId, fix: nil, radiusMeters: radiusMeters)
+            return "Area set to \(radiusMeters) m"
+        } catch DotWatcherAPIError.badResponse(410, _) {
+            return "This session has ended."
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// Ends a session for everyone (owner only). Replay stays on the server.
@@ -725,11 +860,7 @@ final class LocationManager {
                 "role": "runner",
             ])
         upsertMembership(membership)
-        selectSession(membership)
-        if let joinParticipants = membership.participants {
-            participants = Array(Set(joinParticipants.map(\.displayName))).sorted()
-            for runner in joinParticipants { participantUserIds[runner.displayName] = runner.userId }
-        }
+        // An invite join is a group join, as from a nearby tile: nothing starts tracking.
     }
 
     func selectSession(_ membership: SessionMembership) {
@@ -804,6 +935,49 @@ final class LocationManager {
         }
     }
 
+    /// Leaves a group. Unlike `leaveSession`, tracking carries on: the group just stops seeing the person by name.
+    func leaveGroup(sessionId code: String) async throws {
+        guard let token = accessToken else { throw DotWatcherAPIError.missingToken }
+        try await sendEmpty(path: "/me/sessions/\(code)/membership", method: "DELETE", token: token)
+        memberships.removeAll { $0.sessionId == code }
+    }
+
+    /// The organiser's "Get a notification when someone joins (in app)" for their group.
+    func alertOnJoin(sessionId code: String) async throws -> Bool {
+        let body: AlertOnJoinBody = try await send(path: "/sessions/\(code)/alert-on-join")
+        return body.enabled
+    }
+
+    /// Turns "Get a notification when someone joins (in app)" on or off for the organiser's group. Returns the setting now.
+    func setAlertOnJoin(sessionId code: String, enabled: Bool) async throws -> Bool {
+        let body: AlertOnJoinBody = try await send(
+            path: "/sessions/\(code)/alert-on-join", method: "PUT", body: ["enabled": enabled])
+        return body.enabled
+    }
+
+    /// The organiser's view of their group's entry code; nil when it has none.
+    func entryCode(sessionId code: String) async throws -> String? {
+        let body: EntryCodeBody = try await send(path: "/sessions/\(code)/entry-code")
+        return body.entryCode
+    }
+
+    /// Makes the group's rule stricter (owner only; the server refuses a looser one with 409). Updates the
+    /// membership so every screen shows the new rule straight away.
+    func setGroupRule(sessionId: String, rule: GroupRule) async throws {
+        let body: VisibilityBody = try await send(
+            path: "/sessions/\(sessionId)/visibility", method: "PUT", body: ["visibility": rule.rawValue])
+        if let index = memberships.firstIndex(where: { $0.sessionId == sessionId }) {
+            memberships[index].visibility = body.visibility
+        }
+    }
+
+    /// Sets, changes or (nil) clears the group's entry code (owner only). Returns the code now set.
+    func setEntryCode(sessionId code: String, code entry: String?) async throws -> String? {
+        let body: EntryCodeBody = try await send(
+            path: "/sessions/\(code)/entry-code", method: "PUT", body: ["entryCode": entry ?? NSNull()])
+        return body.entryCode
+    }
+
     /// Blocks a user account-level, cross-session. The server immediately ends any session
     /// membership shared with them, so drop them from the local roster right away rather than
     /// waiting for the next poll.
@@ -864,7 +1038,11 @@ final class LocationManager {
     }
 
     private func beginTracking(duration: TimeInterval?) {
-        if satelliteAlertsEnabled { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
+        if satelliteAlertsEnabled || (casualSessionId != nil && crewOutAlertsEnabled) {
+            SatelliteAlerts.shared.requestAuthorizationIfNeeded()
+        }
+        // Every run starts with a silent baseline: crew already out when you start don't alert.
+        CrewOutAlerts.shared.reset()
 
         clManager.requestAlwaysAuthorization()
         clManager.startUpdatingLocation()
@@ -913,6 +1091,7 @@ final class LocationManager {
                 Task { try? await sendEmpty(path: "/casual/stop", method: "POST", token: token) }
             }
         }
+        CrewOutAlerts.shared.reset()
         trackingTask?.cancel()
         trackingTask = nil
         cancelRetries()
@@ -978,12 +1157,31 @@ final class LocationManager {
     /// scaffolding already existed (declared, resumed) but had no caller until this feature needed
     /// one. `requestLocation()` delivers through the same delegate callback as continuous updates,
     /// so no delegate changes were needed.
+    ///
+    /// CoreLocation doesn't always answer `requestLocation()` (stopping updates, for one, cancels it with no
+    /// callback), so after `oneShotTimeoutSeconds` this gives up with nil. Without that, the caller waits
+    /// forever and every later request returns nil because the old continuation is still there.
     private func requestOneShotLocation() async -> CLLocation? {
-        await withCheckedContinuation { continuation in
+        oneShotRequestNumber += 1
+        let request = oneShotRequestNumber
+        return await withCheckedContinuation { continuation in
             oneShotLocationContinuation = continuation
             clManager.requestLocation()
+            // Never wait for ever: if no answer comes, give up with nil (the caller says it couldn't get a
+            // location) and free the slot. Only for this request, not a later one that took the slot.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.oneShotTimeoutSeconds))
+                guard let self, self.oneShotRequestNumber == request,
+                      let waiting = self.oneShotLocationContinuation else { return }
+                self.oneShotLocationContinuation = nil
+                waiting.resume(returning: nil)
+            }
         }
     }
+
+    private static let oneShotTimeoutSeconds = 15
+    /// Counts one-off requests, so a timeout only ever ends its own.
+    @ObservationIgnored private var oneShotRequestNumber = 0
 
     /// -1.0 (monitoring disabled/unsupported) becomes nil — shared by every call site that needs
     /// this conversion (captureAndPost, sendLocationNowWhilePaused) rather than duplicating it.
@@ -1266,6 +1464,15 @@ final class LocationManager {
                 mergedPositions[position.runnerName] = position
             }
             runnerPositions = Array(mergedPositions.values)
+            // A Go post's reply: the server's notifications when it sends them, else the phone's own crew alerts
+            // (anyone newly out in the reply).
+            if targetSessionId == casualSessionId {
+                if hasServerAlerts {
+                    ServerAlerts.shared.handle(count: response.alerts, location: self)
+                } else {
+                    CrewOutAlerts.shared.handle(positions: posted, enabled: crewOutAlertsEnabled)
+                }
+            }
             return .success
         } catch {
             guard postTargetId == targetSessionId, !Task.isCancelled else { return .superseded }
@@ -1287,6 +1494,7 @@ final class LocationManager {
         }
         runnerName = session.user.displayName.uppercased()
         PaletteStore.save(session.user.config)
+        if let features = session.user.features { self.features = features }
         status = "Signed in"
         await loadSessions()
     }
@@ -1628,6 +1836,12 @@ struct RunnerPositionResponse: Codable {
     let longitude: Double
     let heading: Double?
     let timestamp: String
+    /// Only in a Go post's reply (a `CasualLiveResponse`): in a named session rather than on a Go run,
+    /// and this account's own position. Nil in a session reply.
+    let inSession: Bool?
+    let isSelf: Bool?
+    /// Only in a Go post's reply: shown because they share a group with you, not as crew. No crew alert.
+    let inGroup: Bool?
 
     var parsedTimestamp: Date? {
         positionTimestampParser.date(from: timestamp)
@@ -1665,3 +1879,16 @@ private final class LocationDelegate: NSObject, CLLocationManagerDelegate {
         }
     }
 }
+
+#if DEBUG
+extension LocationManager {
+    /// Demo mode (`DemoMode`): counts as signed in, with these initials and features, but holds no token, so every
+    /// request fails before it leaves the phone and nothing loads over the sample data on screen.
+    func applyDemo(initials: String, features: [String], memberships: [SessionMembership] = []) {
+        self.memberships = memberships
+        runnerName = initials
+        self.features = features
+        isDemoSignedIn = true
+    }
+}
+#endif

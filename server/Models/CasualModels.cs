@@ -30,12 +30,16 @@ public record CasualStartResponse(
 /// <summary>
 /// Someone who isn't crew. Deliberately has no name, no id and no timestamp: nothing here lets a
 /// client tell two polls' dots are the same person or build a track from them.
+/// <c>InGroup</c> marks a member of a "No names" group the viewer is in (see .ai/plans/group-rules.md),
+/// shown at any distance; phones draw it as a "?" dot. Left out when false, so a stranger's dot is unchanged.
 /// </summary>
 public record NearbyDot(
     double Latitude,
     double Longitude,
     double? Heading,
-    bool InSession
+    bool InSession,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool InGroup = false
 );
 
 /// <summary>Participants and positions use the same shape as POST /location (positions are one-element arrays).</summary>
@@ -49,8 +53,20 @@ public record CasualLiveResponse(
     IReadOnlyList<CasualRouteRef>? Routes = null,
     // Message pins dropped by the same people (the viewer and visible crew) on their current runs,
     // oldest first. Sent whole: at most MapPinRules.MaxPins short messages per run. Absent from older servers.
-    IReadOnlyList<MapMessagePin>? Pins = null
+    IReadOnlyList<MapMessagePin>? Pins = null,
+    // Join areas of groups near the viewer that ask for an entry code (see .ai/plans/go-and-groups.md).
+    // A coded group can't be joined without the organiser's code, so its meeting point isn't secret:
+    // phones draw it as a yellow circle. Only sent to "groups" accounts while they are out; absent otherwise.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<GroupArea>? GroupAreas = null,
+    // How many server notifications are waiting (see .ai/plans/server-notifications.md); the phone takes them with
+    // POST /me/alerts/take. Absent when none, so a normal reply doesn't grow.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Alerts = null
 );
+
+/// <summary>A coded group's join area: its name, the join location and the radius in metres.</summary>
+public record GroupArea(string SessionId, string Name, double Latitude, double Longitude, int RadiusMeters);
 
 /// <summary>A route loaded by someone the viewer can see. <see cref="RunnerName"/> matches that person's
 /// entry in <see cref="CasualLiveResponse.Participants"/>.</summary>
@@ -122,4 +138,19 @@ public record CasualWatchView(
     bool HasRoute = false,
     // The runner's message pins on this run, oldest first; empty once the run has ended.
     IReadOnlyList<MapMessagePin>? Pins = null
+);
+
+/// <summary>Admin: one casual ("Go") run, for picking one to replay. Times are ISO 8601. The position
+/// bounds are on the phone's clock, as the recording is.</summary>
+public record AdminCasualRun(
+    string RunId,
+    string UserId,
+    string Username,
+    string DisplayName,
+    DateTimeOffset StartedAt,
+    DateTimeOffset? EndedAt,
+    bool StoppedByUser,
+    int PositionCount,
+    DateTimeOffset? FirstPositionAt,
+    DateTimeOffset? LastPositionAt
 );

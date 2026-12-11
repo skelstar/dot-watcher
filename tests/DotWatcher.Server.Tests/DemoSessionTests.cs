@@ -76,7 +76,7 @@ public class DemoSessionTests
             client, LocationsApiTests.TestLocation("Ignored", membership.SessionId), token);
         Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
 
-        var recordingResponse = await client.GetAsync($"/session-invites/{DemoInviteCode}/recording");
+        var recordingResponse = await AuthTestHelpers.GetAsAdminAsync(client, $"/session-invites/{DemoInviteCode}/recording");
 
         Assert.Equal(HttpStatusCode.NotFound, recordingResponse.StatusCode);
     }

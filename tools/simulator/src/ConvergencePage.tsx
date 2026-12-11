@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { convergenceIcon, phoneMarkerIcon, runnerColour } from './lib/icons'
-import { createSession, deleteSimAccounts, randomSessionName, registerParticipant, SERVER_URL, CLIENT_URL, type SessionMembership } from './lib/dotwatcherApi'
+import {
+  createSession, deleteSimAccounts, makeCrew, randomSessionName, registerParticipant, removeCrew, setEntryCode, setSessionNearby,
+  NEARBY_RADII, SERVER_URL, CLIENT_URL, type AuthedUser, type NearbyStatus, type SessionMembership,
+} from './lib/dotwatcherApi'
 import PhoneSimulator from './PhoneSimulator'
 import MapPickerModal from './MapPickerModal'
 import SimulatorMap from './SimulatorMap'
@@ -92,6 +95,12 @@ export default function ConvergencePage() {
       }
 
       const organizer = await registerParticipant('Simulator')
+      organizerUserIdRef.current = organizer.userId
+      organizerRef.current = organizer
+      setNearby(null)
+      setMeetingPoint(null)
+      setNearbyError(null)
+      setEntryCodeSet(null)
       const name = sessionName.trim() || randomSessionName()
       const membership = await createSession(organizer, name)
       setSession(membership)
@@ -100,11 +109,160 @@ export default function ConvergencePage() {
       setSnapshots({})
       setPositions({})
       setRoutes({})
+      setCrewPairs(new Set())
+      setAppliedCrew(new Set())
       setPhones(DEFAULT_PHONE_NAMES.map(initialName => ({ id: nextIdRef.current++, initialName, autoJoin: true })))
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed to create session.')
     } finally {
       setCreating(false)
+    }
+  }
+
+  // Which phones should be crew, as "lowerId|higherId" of phone tile ids: crew is both ways, so one entry
+  // per pair, ticked on both tiles. A tick can be set before the phones have accounts; it's made real on
+  // the server (`appliedCrew`) as soon as both do. `busyCrew` is a pair whose change is on its way.
+  const [crewPairs, setCrewPairs] = useState<Set<string>>(new Set())
+  const [appliedCrew, setAppliedCrew] = useState<Set<string>>(new Set())
+  const [busyCrew, setBusyCrew] = useState<Set<string>>(new Set())
+  const crewInFlight = useRef(new Set<string>())
+  const pairKey = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+  const pairIds = (key: string) => key.split('|').map(Number) as [number, number]
+  const withKey = (set: Set<string>, key: string, on: boolean) => {
+    const next = new Set(set)
+    if (on) next.add(key)
+    else next.delete(key)
+    return next
+  }
+
+  // Makes the server match a pair's tick, when both phones have accounts.
+  async function applyCrew(key: string, wantCrew: boolean) {
+    const [aId, bId] = pairIds(key)
+    const a = snapshots[aId]?.user
+    const b = snapshots[bId]?.user
+    // A ref, not busyCrew: snapshots change every tick, and state wouldn't be updated yet.
+    if (!a || !b || crewInFlight.current.has(key)) return
+    crewInFlight.current.add(key)
+    setBusyCrew(prev => withKey(prev, key, true))
+    setCreateError(null)
+    try {
+      if (wantCrew) await makeCrew(a, b)
+      else await removeCrew(a, b)
+      setAppliedCrew(prev => withKey(prev, key, wantCrew))
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Changing crew failed.')
+      setCrewPairs(prev => withKey(prev, key, !wantCrew)) // the tick goes back to how it is on the server
+    } finally {
+      crewInFlight.current.delete(key)
+      setBusyCrew(prev => withKey(prev, key, false))
+    }
+  }
+
+  function toggleCrew(phoneId: number, otherId: number) {
+    const key = pairKey(phoneId, otherId)
+    const wantCrew = !crewPairs.has(key)
+    setCrewPairs(prev => withKey(prev, key, wantCrew))
+    if (wantCrew || appliedCrew.has(key)) void applyCrew(key, wantCrew)
+  }
+
+  // A tick set early is made real once both phones have accounts.
+  useEffect(() => {
+    for (const key of crewPairs)
+      if (!appliedCrew.has(key)) void applyCrew(key, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshots, crewPairs])
+
+  // Every other phone still on screen and not done; `pending` while a tick waits for accounts.
+  function crewOptionsFor(phoneId: number) {
+    if (snapshots[phoneId]?.status === 'left') return []
+    return phones
+      .filter(p => p.id !== phoneId && snapshots[p.id]?.status !== 'left')
+      .map(p => {
+        const key = pairKey(phoneId, p.id)
+        return {
+          phoneId: p.id,
+          displayName: snapshots[p.id]?.displayName ?? p.initialName ?? `Phone ${p.id}`,
+          isCrew: crewPairs.has(key),
+          pending: crewPairs.has(key) && !appliedCrew.has(key),
+          busy: busyCrew.has(key),
+        }
+      })
+  }
+
+  // Deletes sim- accounts on the server, and with them everything they made: sessions they own,
+  // positions, Go runs, watch links and their activity events (the admin Activity tab). While phones
+  // here have accounts, only the others go: those phones and the session's organizer are kept, so the
+  // test in progress carries on.
+  const [deletingSimData, setDeletingSimData] = useState(false)
+  const organizerUserIdRef = useRef<string | null>(null)
+  // The session's organiser, who alone can switch nearby join on and set an entry code.
+  const organizerRef = useRef<AuthedUser | null>(null)
+
+  // Nearby join for the session (the app's "Let people nearby join" and Ping): the meeting point is put at
+  // the convergence point when switched on, and only moves when "Ping here" is pressed again.
+  const [nearby, setNearby] = useState<NearbyStatus | null>(null)
+  // Where the last Ping put the meeting point, so the map can draw the capture zone there.
+  const [meetingPoint, setMeetingPoint] = useState<LatLon | null>(null)
+  const [nearbyRadius, setNearbyRadius] = useState<number>(100)
+  const [nearbyBusy, setNearbyBusy] = useState(false)
+  const [nearbyError, setNearbyError] = useState<string | null>(null)
+  const [entryCodeInput, setEntryCodeInput] = useState('')
+  const [entryCodeSet, setEntryCodeSet] = useState<string | null>(null)
+
+  async function handleNearby(enabled: boolean) {
+    const organizer = organizerRef.current
+    if (!session || !organizer) return
+    if (enabled && !convergencePoint) return
+    setNearbyBusy(true)
+    setNearbyError(null)
+    try {
+      const point = enabled ? convergencePoint : null
+      setNearby(await setSessionNearby(organizer, session.sessionId, enabled, point, nearbyRadius))
+      setMeetingPoint(point)
+    } catch (err) {
+      setNearbyError(err instanceof Error ? err.message : 'Changing nearby join failed.')
+    } finally {
+      setNearbyBusy(false)
+    }
+  }
+
+  async function handleEntryCode(code: string | null) {
+    const organizer = organizerRef.current
+    if (!session || !organizer) return
+    setNearbyBusy(true)
+    setNearbyError(null)
+    try {
+      await setEntryCode(organizer, session.sessionId, code)
+      setEntryCodeSet(code ? code.toUpperCase() : null)
+      if (!code) setEntryCodeInput('')
+    } catch (err) {
+      setNearbyError(err instanceof Error ? err.message : 'Setting the entry code failed.')
+    } finally {
+      setNearbyBusy(false)
+    }
+  }
+  const inUseUserIds = new Set(
+    [
+      ...phones.map(p => snapshots[p.id]?.userId ?? null),
+      session ? organizerUserIdRef.current : null,
+    ].filter((id): id is string => !!id))
+  const keepsSomething = inUseUserIds.size > 0
+
+  async function handleDeleteSimData() {
+    const question = keepsSomething
+      ? `Delete every sim- account on ${SERVER_URL} except the ${inUseUserIds.size} in use here, with their sessions, Go runs and activity?`
+      : `Delete every sim- account on ${SERVER_URL}, with their sessions, Go runs and activity?`
+    if (!window.confirm(question)) return
+    setDeletingSimData(true)
+    setCreateError(null)
+    try {
+      const removed = await deleteSimAccounts(inUseUserIds)
+      // Nothing on screen is touched: every account in use here was kept.
+      setCleanupNote(`Deleted ${removed} ${keepsSomething ? 'other ' : ''}sim- account${removed === 1 ? '' : 's'} and their data.`)
+    } catch (err) {
+      setCleanupNote(err instanceof Error ? err.message : 'Could not delete sim- accounts.')
+    } finally {
+      setDeletingSimData(false)
     }
   }
 
@@ -266,11 +424,58 @@ export default function ConvergencePage() {
               : <span style={mutedText}>Not set</span>}
             <button style={copyBtn} onClick={handleChangeConvergencePoint}>Change</button>
           </div>
-          <SimulatorMap convergencePoint={convergencePoint} phones={activePhones} routes={routes} />
+          <div style={sessionInfo}>
+            <strong>Nearby join</strong>
+            {nearby?.nearby
+              ? <span style={statusLine}>On · {nearby.radiusMeters} m</span>
+              : <span style={mutedText}>Off</span>}
+            <select value={nearbyRadius} onChange={e => setNearbyRadius(Number(e.target.value))} disabled={nearbyBusy}>
+              {NEARBY_RADII.map(r => <option key={r} value={r}>{r} m</option>)}
+            </select>
+            <button
+              style={copyBtn}
+              disabled={nearbyBusy || !convergencePoint}
+              onClick={() => handleNearby(true)}
+              title="The organiser's Ping: puts the meeting point at the convergence point, with this radius"
+            >
+              {nearby?.nearby ? 'Ping here' : 'Let people nearby join here'}
+            </button>
+            {nearby?.nearby && (
+              <button style={copyBtn} disabled={nearbyBusy} onClick={() => handleNearby(false)}>Switch off</button>
+            )}
+          </div>
+          <div style={sessionInfo}>
+            <strong>Entry code</strong>
+            {entryCodeSet
+              ? <span style={statusLine}>{entryCodeSet}</span>
+              : <span style={mutedText}>None</span>}
+            <input
+              style={sessionNameInput}
+              placeholder="4-8 letters or numbers"
+              value={entryCodeInput}
+              onChange={e => setEntryCodeInput(e.target.value.toUpperCase())}
+              disabled={nearbyBusy}
+            />
+            <button style={copyBtn} disabled={nearbyBusy || !entryCodeInput.trim()} onClick={() => handleEntryCode(entryCodeInput.trim())}>
+              Set
+            </button>
+            {entryCodeSet && (
+              <button style={copyBtn} disabled={nearbyBusy} onClick={() => handleEntryCode(null)}>Remove</button>
+            )}
+          </div>
+          {nearbyError && <div style={errorText}>{nearbyError}</div>}
+          <SimulatorMap
+            convergencePoint={convergencePoint}
+            phones={activePhones}
+            routes={routes}
+            captureZone={nearby?.nearby && meetingPoint ? { center: meetingPoint, radiusMeters: nearby.radiusMeters } : null}
+          />
           <p style={hint}>
             Each phone's uploaded GPX route is drawn here in that phone's own colour — upload one
             from its card below to have it walk the route instead of straight-line towards the
-            convergence point above.
+            convergence point above. Nearby join puts the session's meeting point at the convergence
+            point (moving the convergence point later doesn't move it; press Ping here), drawn as the
+            yellow circle. Phones within the radius find it with <strong>Groups near you</strong>.
           </p>
         </section>
       )}
@@ -326,7 +531,15 @@ export default function ConvergencePage() {
         const phonesHeaderEl = (
           <div style={phonesHeader}>
             <h2 style={panelTitle}>Phones ({activePhones.length})</h2>
-            <button style={addBtn} onClick={addPhone}>+ Add phone</button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button style={deleteSimBtn} onClick={handleDeleteSimData} disabled={deletingSimData}
+                title={keepsSomething
+                  ? `Deletes every sim- account on ${SERVER_URL} except the phones (and session) here, and everything they made`
+                  : `Deletes every sim- account on ${SERVER_URL}, and everything they made`}>
+                {deletingSimData ? 'Deleting…' : keepsSomething ? 'Delete other sim-phone data' : 'Delete sim data'}
+              </button>
+              <button style={addBtn} onClick={addPhone}>+ Add phone</button>
+            </div>
           </div>
         )
         const phoneCards = phones.map((p, i) => (
@@ -347,6 +560,8 @@ export default function ConvergencePage() {
             onRequestStartPoint={handleRequestStartPoint}
             onRouteChange={handleRouteChange}
             onRemove={removePhone}
+            crewOptions={crewOptionsFor(p.id)}
+            onToggleCrew={otherId => void toggleCrew(p.id, otherId)}
           />
         ))
 
@@ -431,7 +646,7 @@ const createBtn = (disabled: boolean): React.CSSProperties => ({
   background: disabled ? '#e2e8f0' : '#1e293b', color: disabled ? '#94a3b8' : '#fff', cursor: disabled ? 'default' : 'pointer',
 })
 const errorText: React.CSSProperties = { color: '#dc2626', fontSize: '0.85rem', marginBottom: '0.5rem' }
-const sessionInfo: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.9rem', marginBottom: '0.4rem' }
+const sessionInfo: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.9rem', marginBottom: '0.4rem', flexWrap: 'wrap' }
 const inviteCodeText: React.CSSProperties = { fontFamily: 'monospace', fontSize: '1.05rem', letterSpacing: '0.05em' }
 const copyBtn: React.CSSProperties = { padding: '0.2rem 0.6rem', fontSize: '0.78rem', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }
 const mutedText: React.CSSProperties = { color: '#94a3b8', fontSize: '0.8rem' }
@@ -441,7 +656,8 @@ const movementRow: React.CSSProperties = { display: 'flex', gap: '1.5rem' }
 const movementLabel: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.82rem', color: '#475569', fontWeight: 600 }
 const select: React.CSSProperties = { padding: '0.35rem 0.5rem', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.85rem' }
 const phonesHeader: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }
-const addBtn: React.CSSProperties = { padding: '0.4rem 0.9rem', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }
+const deleteSimBtn: React.CSSProperties = { padding: '0.4rem 0.9rem', borderRadius: 6, border: '1px solid #fca5a5', background: '#fff', color: '#dc2626', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }
+const addBtn: React.CSSProperties ={ padding: '0.4rem 0.9rem', borderRadius: 6, border: 'none', background: '#2563eb', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer' }
 const phonesGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '0.75rem' }
 const liveClientToggle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem', color: '#475569', cursor: 'pointer' }
 const clientFrame: React.CSSProperties = { width: '100%', flex: 1, minHeight: 0, border: '1px solid #e2e8f0', borderRadius: 8 }

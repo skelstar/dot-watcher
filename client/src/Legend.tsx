@@ -1,3 +1,4 @@
+import { TrailIcon } from './TraceToggle.tsx'
 import SatelliteDishIcon from './components/SatelliteDishIcon.tsx'
 import { runnerColour } from './useRunnerMarkers.ts'
 import { formatCountdownSeconds, formatShortTimeOfDay, type RunnerCountdown } from './useSessionTimelineLogic.ts'
@@ -6,6 +7,9 @@ interface Props {
   runners: string[]
   onRunnerClick: (name: string) => void
   onFitAll: () => void
+  trailRunners?: Set<string>
+  /** Shows a trail switch beside each runner when given. */
+  onToggleTrail?: (name: string) => void
   runnersWithGap?: Set<string>
   runnersSleeping?: Set<string>
   runnersWithGpsSignalLoss?: Set<string>
@@ -85,6 +89,8 @@ export default function Legend({
   runners,
   onRunnerClick,
   onFitAll,
+  trailRunners = new Set(),
+  onToggleTrail,
   runnersWithGap = new Set(),
   runnersSleeping = new Set(),
   runnersWithGpsSignalLoss = new Set(),
@@ -192,6 +198,18 @@ export default function Legend({
                 </span>
               )}
             </div>
+            {onToggleTrail && (
+              <button
+                type="button"
+                style={trailBtn(trailRunners.has(name))}
+                onClick={() => onToggleTrail(name)}
+                aria-pressed={trailRunners.has(name)}
+                aria-label={`${trailRunners.has(name) ? 'Hide' : 'Show'} trail for ${name}`}
+                title={`${trailRunners.has(name) ? 'Hide' : 'Show'} trail (last 30 minutes)`}
+              >
+                <TrailIcon />
+              </button>
+            )}
           </div>
         )
       })}
@@ -346,6 +364,24 @@ function issueLabel(tone: LabelTone): React.CSSProperties {
     fontWeight: 600,
     color: tone === 'warning' ? '#dc2626' : '#57606a',
     whiteSpace: 'nowrap',
+  }
+}
+
+function trailBtn(on: boolean): React.CSSProperties {
+  return {
+    width: 28,
+    height: 28,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: on ? '#dbeafe' : '#fff',
+    border: on ? '2px solid #2563eb' : 'none',
+    borderRadius: 14,
+    boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
+    cursor: 'pointer',
+    padding: 0,
+    flexShrink: 0,
+    pointerEvents: 'auto',
   }
 }
 

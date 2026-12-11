@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import nz.skelstar.dotwatcher.nearby.NearbyOrganiser
+import nz.skelstar.dotwatcher.nearby.EntryCodeActions
 import nz.skelstar.dotwatcher.network.SessionMembership
 import nz.skelstar.dotwatcher.network.UpdateRequiredState
 import nz.skelstar.dotwatcher.ui.crew.CrewConfirmDialog
@@ -28,6 +29,7 @@ import nz.skelstar.dotwatcher.ui.map.CasualMapScreen
 import nz.skelstar.dotwatcher.ui.map.LiveMapScreen
 import nz.skelstar.dotwatcher.ui.map.ShareLocationSheet
 import nz.skelstar.dotwatcher.ui.session.SessionScreen
+import nz.skelstar.dotwatcher.ui.start.TILE_EDIT_FEATURE
 import nz.skelstar.dotwatcher.ui.theme.DotWatcherTheme
 
 /**
@@ -64,6 +66,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
     val sessionState by viewModel.sessionState.collectAsState()
     val crewState by viewModel.crew.state.collectAsState()
     val activeSessionConflict by viewModel.activeSessionConflict.collectAsState()
+    val pendingAlertTap by viewModel.pendingAlertTap.collectAsState()
     // Holding Go needs "all the time" location, as sharing in a session does.
     var casualNeedsLocationPermission by remember { mutableStateOf(false) }
 
@@ -111,11 +114,18 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     crew = viewModel.crew,
                     casual = viewModel.casual,
                     events = viewModel.events,
+                    groups = viewModel.groups,
                     onJoinNearby = viewModel::joinNearby,
+                    onBackToMap = viewModel::backToCasualMap,
+                    organiserActions = viewModel::organiserActions,
                     activeSessionConflict = activeSessionConflict,
                     onEndActiveSessionAndCreate = viewModel::endActiveSessionAndCreate,
                     onDismissActiveSessionConflict = viewModel::dismissActiveSessionConflict,
                     hasPreciseLocation = viewModel.hasPreciseLocation,
+                    loadPreviewFix = viewModel::previewFix,
+                    isTileTester = viewModel.repository.hasFeature(TILE_EDIT_FEATURE),
+                    pendingAlertTap = pendingAlertTap,
+                    onAlertTapHandled = viewModel::onAlertTapHandled,
                     onStartCasual = { duration ->
                         if (hasBackgroundLocationPermission) {
                             casualNeedsLocationPermission = false
@@ -130,14 +140,12 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     repository = viewModel.repository,
                     casual = viewModel.casual,
                     crew = viewModel.crew,
-                    account = viewModel.account,
-                    onSignOut = viewModel::signOut,
-                    onDeleteAccount = viewModel::deleteAccount,
-                    onSaveInitials = viewModel::setInitials,
-                    blocks = viewModel.blocks,
                     appearance = appearance,
                     onAppearanceChange = viewModel::setAppearance,
                     onStop = viewModel::stopCasual,
+                    groups = viewModel.groups,
+                    onHome = viewModel::showStartScreen,
+                    organiserActions = viewModel::organiserActions,
                 )
 
                 // One branch for both, so the map is not rebuilt when the runner answers the share sheet.
@@ -191,6 +199,10 @@ private fun SessionMapDestination(membership: SessionMembership, asking: Boolean
             setJoinLocation = { radius -> viewModel.pingJoinLocation(membership.sessionId, radius) },
             stopShowing = { viewModel.stopShowingNearby(membership.sessionId) },
             endSession = { viewModel.endSession(membership) },
+            entryCode = EntryCodeActions(
+                load = { viewModel.loadEntryCode(membership.sessionId) },
+                change = { code -> viewModel.changeEntryCode(membership.sessionId, code) },
+            ),
         )
     }
 

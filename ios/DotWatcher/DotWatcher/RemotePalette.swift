@@ -17,6 +17,11 @@ struct SignColors {
     let accentInk: Color
     /// Nil for the built-in colours, which leave the system background alone.
     let screen: Color?
+    /// The palette's display name from the server, shown beside the version as the release name. Nil for the
+    /// built-in colours, or when the server's palette has none.
+    var name: String? = nil
+    /// Whether each kind of tile gets an edge; see `SignEdgeKind`.
+    var borders = SignBorders()
 
     static let builtIn = SignColors(
         goBg: SignPalette.navy, goFg: SignPalette.sand, goBar: SignPalette.sand,
@@ -43,9 +48,17 @@ struct PaletteWire: Codable {
     private(set) var accent: String?
     private(set) var accentInk: String?
     private(set) var screen: String?
+    /// Optional: a palette without a name is still usable.
+    private(set) var name: String?
+    /// Optional: true or false sets a kind of tile's edge; left out, it is decided by contrast.
+    private(set) var goBorder: Bool?
+    private(set) var accentBorder: Bool?
+    private(set) var altBorder: Bool?
+    private(set) var smallBorder: Bool?
 
     private enum CodingKeys: String, CodingKey {
-        case version, goBg, goFg, goBar, altBg, altFg, accent, accentInk, screen
+        case version, goBg, goFg, goBar, altBg, altFg, accent, accentInk, screen, name
+        case goBorder, accentBorder, altBorder, smallBorder
     }
 
     init(from decoder: Decoder) throws {
@@ -59,6 +72,11 @@ struct PaletteWire: Codable {
         accent = try? c.decode(String.self, forKey: .accent)
         accentInk = try? c.decode(String.self, forKey: .accentInk)
         screen = try? c.decode(String.self, forKey: .screen)
+        name = try? c.decode(String.self, forKey: .name)
+        goBorder = try? c.decode(Bool.self, forKey: .goBorder)
+        accentBorder = try? c.decode(Bool.self, forKey: .accentBorder)
+        altBorder = try? c.decode(Bool.self, forKey: .altBorder)
+        smallBorder = try? c.decode(Bool.self, forKey: .smallBorder)
     }
 
     /// The colours if this palette is complete and readable, else nil.
@@ -74,7 +92,9 @@ struct PaletteWire: Codable {
             goBg: goBg.color, goFg: goFg.color, goBar: goBar.color,
             altBg: altBg.color, altFg: altFg.color,
             accent: accent.color, accentInk: accentInk.color,
-            screen: screen.color
+            screen: screen.color,
+            name: name.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 },
+            borders: SignBorders(go: goBorder, accent: accentBorder, alt: altBorder, small: smallBorder)
         )
     }
 }
