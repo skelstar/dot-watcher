@@ -103,7 +103,12 @@ below the fold at half height (as it always was for Everyone).
 
 ### 3. Android
 
-- [ ] The same, once Android has the New group sheet.
+- [x] The rule (`groups/GroupRule.kt`), its pictures and the picker on the New group sheet
+      (`ui/groups/GroupRulePictures.kt`, `NewGroupSheet.kt`).
+- [ ] The join sheet's rule line and picture.
+- [ ] "Who sees who" in the organiser's group sheet, and the member's card line.
+- [ ] "Before you go" and "Who can see me" by rule; the anon dot on the Go map.
+- [ ] Help: "Who sees who".
 
 ## Decisions (9 December 2026, were open questions)
 

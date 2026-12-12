@@ -32,10 +32,10 @@ import nz.skelstar.dotwatcher.location.Fix
 import nz.skelstar.dotwatcher.location.LocationTrackingService
 import nz.skelstar.dotwatcher.location.NearbyFixSource
 import nz.skelstar.dotwatcher.location.TrackingState
-import nz.skelstar.dotwatcher.nearby.ActiveSessionConflict
+import nz.skelstar.dotwatcher.groups.CreateGroupOutcome
+import nz.skelstar.dotwatcher.groups.NewGroupDraft
 import nz.skelstar.dotwatcher.nearby.NEARBY_DEFAULT_RADIUS_METRES
 import nz.skelstar.dotwatcher.nearby.NearbyCreate
-import nz.skelstar.dotwatcher.nearby.NearbyDraft
 import nz.skelstar.dotwatcher.nearby.isUsableForJoinLocation
 import nz.skelstar.dotwatcher.network.DotWatcherApiClient
 import nz.skelstar.dotwatcher.network.NearbyStatus
@@ -176,11 +176,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      *  draw the range on the map (the server never returns it). */
     private val _nearbyMeetingPoints = MutableStateFlow<Map<String, Fix>>(emptyMap())
     val nearbyMeetingPoints: StateFlow<Map<String, Fix>> = _nearbyMeetingPoints
-
-    /** Set when creating was refused because the person already has a session running (409); the start
-     *  screen asks whether to end it. */
-    private val _activeSessionConflict = MutableStateFlow<ActiveSessionConflict?>(null)
-    val activeSessionConflict: StateFlow<ActiveSessionConflict?> = _activeSessionConflict
 
     /** Casual tracking: start tracking without creating or joining a session. */
     val casual = CasualModel(repository, viewModelScope, CasualPrefs(application))
@@ -416,86 +411,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      *  QR code. Never adds anyone by itself; it only leads to the "Add X to your crew?" confirmation. */
     fun onCrewLink(code: String) = crew.onLink(code, signedIn = tokenStore.isSignedIn)
 
-    /** No displayName param: matches iOS's common path, which auto-fills the per-session
-     *  display name from the account's own registered display name rather than asking again
-     *  (see SessionScreen.kt's kdoc) — the server already defaults to that when none is sent. */
-    fun createSession(sessionName: String?, nearby: NearbyDraft? = null, alertOnJoin: Boolean = false) {
-        viewModelScope.launch {
-            _sessionState.value = SessionUiState.Loading
-
-            // With nearby on, the name is a public title and the organiser's position becomes the first
-            // join location, so a usable fix comes first.
-            val draft = nearby?.takeIf { it.isOn }
-            var nearbyCreate: NearbyCreate? = null
-            if (draft != null) {
-                val fix = nearbyFix.current()
-                if (fix == null || !fix.isUsableForJoinLocation()) {
-                    _sessionState.value = SessionUiState.Error(
-                        if (nearbyFix.hasPreciseLocation) {
-                            "Couldn't get an accurate location, so the run can't be shown nearby. " +
-                                "Try again with a clear view of the sky."
-                        } else {
-                            "Turn on precise location for Dot Watcher in Settings to show a run nearby."
-                        }
-                    )
-                    return@launch
-                }
-                nearbyCreate = NearbyCreate(draft.radiusMeters, fix)
-            }
-
-            val name = if (draft != null) draft.trimmedTitle else sessionName?.ifBlank { null }
-            val entryCode = draft?.entryCodeToSend
-            val result = runCatching {
-                repository.createSession(
-                    name, displayName = repository.displayName, nearby = nearbyCreate, entryCode = entryCode,
-                    alertOnJoin = alertOnJoin,
+    /** Creates the group the New group sheet describes ([draft]). The sheet stays open and shows what came of it,
+     *  as iOS's `noSessionCreateSession`. No displayName: the server defaults to the account's own. */
+    suspend fun createGroup(draft: NewGroupDraft): CreateGroupOutcome {
+        // Shown nearby, the organiser's position becomes the first join location, so a usable fix comes first.
+        var nearbyCreate: NearbyCreate? = null
+        val nearby = draft.nearby
+        if (nearby != null) {
+            val fix = nearbyFix.current()
+            if (fix == null || !fix.isUsableForJoinLocation()) {
+                return CreateGroupOutcome.Failed(
+                    if (nearbyFix.hasPreciseLocation) {
+                        "Couldn't get an accurate location, so the group can't be shown nearby. " +
+                            "Try again with a clear view of the sky."
+                    } else {
+                        "Turn on precise location for Dot Watcher in Settings to show a group nearby."
+                    }
                 )
             }
-
-            val response = result.getOrNull()
-            if (response != null && response.code() == 409) {
-                val error = response.parsedError()
-                val activeId = error?.sessionId
-                if (activeId == null) {
-                    _sessionState.value = SessionUiState.Error(error?.error ?: "Request failed (409).")
-                } else {
-                    // What was entered is kept, so ending the old session can carry straight on.
-                    _activeSessionConflict.value = ActiveSessionConflict(activeId, sessionName, nearby, alertOnJoin)
-                    _sessionState.value = SessionUiState.Idle
-                }
-                return@launch
-            }
-
-            val created = nearbyCreate
-            _sessionState.value = handleSessionResult(result) { membership ->
-                if (created != null) {
-                    setNearbyStatus(membership.sessionId, NearbyStatus(nearby = true, radiusMeters = created.radiusMeters))
-                    _nearbyMeetingPoints.update { it + (membership.sessionId to created.fix) }
-                }
-            }
+            nearbyCreate = NearbyCreate(nearby.radiusMeters, fix)
         }
+
+        val response = runCatching {
+            repository.createSession(
+                draft.name.trim(),
+                displayName = repository.displayName,
+                nearby = nearbyCreate,
+                entryCode = nearby?.entryCodeToSend,
+                alertOnJoin = draft.alertOnJoin,
+                maxLengthHours = draft.lengthHours,
+                rule = draft.rule,
+            )
+        }.getOrElse { return CreateGroupOutcome.Failed(it.networkMessage()) }
+
+        if (response.code() == 409) {
+            val error = response.parsedError()
+            val activeId = error?.sessionId ?: return CreateGroupOutcome.Failed(error?.error ?: "Request failed (409).")
+            return CreateGroupOutcome.AlreadyHasGroup(activeId)
+        }
+        val membership = response.body()
+        if (!response.isSuccessful || membership == null) {
+            return CreateGroupOutcome.Failed(response.errorMessageOrStatus())
+        }
+        if (nearbyCreate != null) {
+            setNearbyStatus(membership.sessionId, NearbyStatus(nearby = true, radiusMeters = nearbyCreate.radiusMeters))
+            _nearbyMeetingPoints.update { it + (membership.sessionId to nearbyCreate.fix) }
+        }
+        groups.refresh()
+        events.refresh()
+        return CreateGroupOutcome.Created(membership)
     }
 
-    /** The person chose to end the session that was in the way, then create the new one with what they entered. */
-    fun endActiveSessionAndCreate() {
-        val conflict = _activeSessionConflict.value ?: return
-        _activeSessionConflict.value = null
-        viewModelScope.launch {
-            _sessionState.value = SessionUiState.Loading
-            val result = runCatching { repository.endSession(conflict.sessionId) }
-            val response = result.getOrNull()
-            if (response == null || !response.isSuccessful) {
-                _sessionState.value = SessionUiState.Error(
-                    response?.errorMessageOrStatus() ?: (result.exceptionOrNull()?.networkMessage() ?: "Network error.")
-                )
-                return@launch
-            }
-            createSession(conflict.sessionName, conflict.nearby, conflict.alertOnJoin)
+    /** The organiser chose to end the group that was in the way, then create this one. */
+    suspend fun endGroupThenCreate(sessionId: String, draft: NewGroupDraft): CreateGroupOutcome {
+        val result = runCatching { repository.endSession(sessionId) }
+        val response = result.getOrNull()
+        if (response == null || !response.isSuccessful) {
+            return CreateGroupOutcome.Failed(
+                response?.errorMessageOrStatus() ?: (result.exceptionOrNull()?.networkMessage() ?: "Network error.")
+            )
         }
-    }
-
-    fun dismissActiveSessionConflict() {
-        _activeSessionConflict.value = null
+        return createGroup(draft)
     }
 
     /**

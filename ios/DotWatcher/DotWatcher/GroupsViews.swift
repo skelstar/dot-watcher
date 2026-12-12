@@ -247,6 +247,19 @@ struct GroupSheet: View {
     }
 
     var body: some View {
+        Group {
+            if let group, group.isOwner == true {
+                OrganiserGroupForm(location: location, group: group, now: now) { dismiss() }
+            } else {
+                memberView
+            }
+        }
+        .onChange(of: group == nil) { _, gone in
+            if gone { dismiss() }
+        }
+    }
+
+    private var memberView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -269,9 +282,6 @@ struct GroupSheet: View {
             }
             .padding(24)
         }
-        .onChange(of: group == nil) { _, gone in
-            if gone { dismiss() }
-        }
     }
 
     private func leave() async {
@@ -280,6 +290,188 @@ struct GroupSheet: View {
             errorText = nil
         } catch {
             errorText = "Couldn't leave the group. Check your connection and try again."
+        }
+    }
+}
+
+/// The organiser's own group, opened from the group tile (mock-up .ai/mockups/group-sheet-tidy.html): the name and
+/// when it ends, then a section each for who can join, who sees who and notifications, and End group on its own at
+/// the bottom. Holds what `GroupInCard`'s organiser controls do, grouped; "Your groups" on the Go map still uses the
+/// card.
+struct OrganiserGroupForm: View {
+    var location: LocationManager
+    let group: SessionMembership
+    let now: Date
+    let onDone: () -> Void
+    /// A nearby group's entry code; nil when there's none (or before it has loaded, see `codeLoaded`).
+    @State private var entryCode: String?
+    @State private var codeLoaded = false
+    @State private var showPicker = false
+    @State private var confirmEnd = false
+    @State private var message: String?
+    @State private var isBusy = false
+
+    private var isNearby: Bool { group.nearby == true }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    heading
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                }
+                Section {
+                    if isNearby { nearbyRows }
+                    inviteCodeRow
+                    if let message {
+                        Text(message)
+                            .font(.app(.subheadline, weight: .semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } header: {
+                    Text("Who can join")
+                } footer: {
+                    Text(joinFooter)
+                }
+                Section("Who sees who") {
+                    GroupRuleRow(group: group, organiser: location, inForm: true)
+                }
+                Section("Notifications") {
+                    AlertOnJoinToggle(location: location, sessionId: group.sessionId, label: "When someone joins")
+                }
+                Section {
+                    Button(role: .destructive) { confirmEnd = true } label: {
+                        Text("End group")
+                            .font(.app(.body, weight: .semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(isBusy)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: onDone)
+                }
+            }
+        }
+        .sheet(isPresented: $showPicker) {
+            JoinLocationPickerSheet(location: location, group: group) { message = "Join location set on the map" }
+                .presentationDetents([.large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
+        .task(id: group.sessionId) {
+            guard isNearby else { codeLoaded = true; return }
+            entryCode = try? await location.entryCode(sessionId: group.sessionId)
+            codeLoaded = true
+        }
+        .confirmationDialog("End \(group.sessionName)?", isPresented: $confirmEnd, titleVisibility: .visible) {
+            Button("End group", role: .destructive) {
+                Task { await end() }
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.")
+        }
+    }
+
+    /// The name, and one line for when it ends.
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(group.sessionName)
+                .font(.app(.title2, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            if let time = GroupTime(endsAtISO: group.endsAt, now: now) {
+                Text("\(Text("Ends \(time.endsAt)").fontWeight(.semibold)) · \(time.left)")
+                    .font(.app(.subheadline))
+            }
+        }
+    }
+
+    /// The map of the join area with the two ways to move it, the area's size, and the entry code.
+    @ViewBuilder
+    private var nearbyRows: some View {
+        VStack(spacing: 10) {
+            if let center = location.nearbyMeetingPoints[group.sessionId] {
+                NearbyRangePreview(center: center, radiusMeters: GroupAreaSection.radius(location: location, group: group))
+            }
+            HStack {
+                Button("Use my location") {
+                    Task {
+                        isBusy = true
+                        message = await location.pingGroup(sessionId: group.sessionId)
+                        isBusy = false
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                Divider()
+                Button("Choose on map") { showPicker = true }
+                    .frame(maxWidth: .infinity)
+            }
+            // Two buttons in one row: borderless, so each takes only its own taps.
+            .buttonStyle(.borderless)
+            .font(.app(.body, weight: .semibold))
+            .disabled(isBusy)
+        }
+        .padding(.vertical, 4)
+        GroupAreaSection(location: location, group: group, showsMap: false)
+        NavigationLink {
+            ScrollView {
+                EntryCodeSection(location: location, sessionId: group.sessionId, onChanged: { entryCode = $0 })
+                    .padding(20)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            LabeledContent("Entry code") {
+                if !codeLoaded {
+                    ProgressView()
+                } else if let entryCode {
+                    Text(entryCode)
+                        .font(.system(.body, design: .monospaced).weight(.bold))
+                        .kerning(2)
+                } else {
+                    Text("Off")
+                }
+            }
+        }
+    }
+
+    /// The invite code, which anyone can join with from anywhere, and Share.
+    @ViewBuilder
+    private var inviteCodeRow: some View {
+        if !group.inviteCode.isEmpty {
+            LabeledContent("Invite code") {
+                HStack(spacing: 10) {
+                    Text(group.inviteCode)
+                        .font(.system(.body, design: .monospaced).weight(.bold))
+                        .kerning(2)
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                    ShareLink(item: InviteLink.shareMessage(base: location.webBaseURL, code: group.inviteCode)) {
+                        Text("Share")
+                            .font(.app(.subheadline, weight: .semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private var joinFooter: String {
+        guard isNearby else { return "Only people with the invite code can join." }
+        let code = entryCode == nil ? "" : " and need the entry code"
+        return "People in the yellow area see \(group.sessionName) on their start screen\(code). "
+            + "Anyone with the invite code can join from anywhere."
+    }
+
+    private func end() async {
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await location.endSession(sessionId: group.sessionId)
+        } catch {
+            message = error.localizedDescription
         }
     }
 }
@@ -354,7 +546,7 @@ struct GroupInCard: View {
             }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("It ends for everyone and nobody new can join. Anyone out carries on with their own run.")
+            Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.")
         }
     }
 
@@ -483,6 +675,8 @@ struct GroupRuleRow: View {
     let group: SessionMembership
     /// Set on the organiser's own card, to offer the stricter rules.
     var organiser: LocationManager? = nil
+    /// In the organiser's group form: the picture with the name and line, and Make stricter as a row of its own.
+    var inForm = false
     @State private var pending: GroupRule?
     @State private var errorText: String?
     @State private var isBusy = false
@@ -490,7 +684,50 @@ struct GroupRuleRow: View {
     private var stricter: [GroupRule] { GroupRule.allCases.filter { $0.strictness > group.rule.strictness } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        if inForm {
+            formRows
+        } else {
+            chipRows
+        }
+    }
+
+    @ViewBuilder
+    private var formRows: some View {
+        HStack(spacing: 12) {
+            GroupRulePicture(rule: group.rule)
+                .frame(width: 76)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.rule.name)
+                    .font(.app(.body, weight: .semibold))
+                Text(line)
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        if organiser != nil, !stricter.isEmpty {
+            confirming(
+                Menu {
+                    ForEach(stricter) { rule in
+                        Button(rule.name) { pending = rule }
+                    }
+                } label: {
+                    Text("Make stricter")
+                        .font(.app(.body, weight: .semibold))
+                }
+                .disabled(isBusy)
+            )
+        }
+        if let errorText {
+            Text(errorText)
+                .font(.app(.footnote, weight: .semibold))
+                .foregroundStyle(.red)
+        }
+    }
+
+    private var chipRows: some View {
+        confirming(VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 GroupRuleChip(rule: group.rule)
                 Spacer(minLength: 0)
@@ -513,8 +750,12 @@ struct GroupRuleRow: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.red)
             }
-        }
-        .confirmationDialog(
+        })
+    }
+
+    /// Asks before a stricter rule, which can't be undone.
+    private func confirming(_ content: some View) -> some View {
+        content.confirmationDialog(
             "Change to \(pending?.name ?? "")?",
             isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
             titleVisibility: .visible,
@@ -551,11 +792,16 @@ struct GroupRuleRow: View {
 struct GroupAreaSection: View {
     var location: LocationManager
     let group: SessionMembership
+    /// False in the organiser's group form, which shows the map above its buttons.
+    var showsMap = true
     @State private var chosen: Int?
     @State private var message: String?
     @State private var isBusy = false
 
-    private var current: Int {
+    private var current: Int { Self.radius(location: location, group: group) }
+
+    /// The join area's size as the server last said.
+    static func radius(location: LocationManager, group: SessionMembership) -> Int {
         location.nearbyStatuses[group.sessionId]?.radiusMeters ?? group.nearbyRadiusMeters ?? NearbyRadius.defaultMeters
     }
 
@@ -573,7 +819,7 @@ struct GroupAreaSection: View {
                 .pickerStyle(.menu)
                 .disabled(isBusy)
             }
-            if let center = location.nearbyMeetingPoints[group.sessionId] {
+            if showsMap, let center = location.nearbyMeetingPoints[group.sessionId] {
                 NearbyRangePreview(center: center, radiusMeters: chosen ?? current)
             }
             if let message {
@@ -709,24 +955,21 @@ struct GroupsOnMapSheet: View {
 // MARK: - Organiser
 
 /// The organiser's "Get a notification when someone joins (in app)" for their group: a switch that reads and sets the server's
-/// setting. Hidden until it has loaded, and on a server without it.
+/// setting. Greyed out until it has loaded (and if it can't load), so a form row never sits empty.
 struct AlertOnJoinToggle: View {
     var location: LocationManager
     let sessionId: String
+    var label = "Get a notification when someone joins (in app)"
     @State private var enabled: Bool?
     @State private var isBusy = false
 
     var body: some View {
-        if let enabled {
-            Toggle("Get a notification when someone joins (in app)", isOn: Binding(
-                get: { enabled },
-                set: { on in Task { await change(to: on) } }))
-                .font(.subheadline.weight(.semibold))
-                .disabled(isBusy)
-        } else {
-            Color.clear.frame(height: 0)
-                .task(id: sessionId) { enabled = try? await location.alertOnJoin(sessionId: sessionId) }
-        }
+        Toggle(label, isOn: Binding(
+            get: { enabled ?? false },
+            set: { on in Task { await change(to: on) } }))
+            .font(.subheadline.weight(.semibold))
+            .disabled(isBusy || enabled == nil)
+            .task(id: sessionId) { enabled = try? await location.alertOnJoin(sessionId: sessionId) }
     }
 
     private func change(to on: Bool) async {

@@ -66,10 +66,10 @@ Older phones keep working. New phones need this server, or long names are refuse
 - [ ] Add demo scenes for the iOS preview workflow, so we get pictures without a Mac.
 
 ### 3. Android
-- [ ] Make `CreateSessionDialog` in `SessionScreen.kt` match, as a sheet.
-- [ ] Add "Ends after". Android has no length choice today.
-- [ ] Send the length in `createSession`.
-- [ ] Add the "Group created" screen.
+- [x] Make `CreateSessionDialog` in `SessionScreen.kt` match, as a sheet (`ui/groups/NewGroupSheet.kt`).
+- [x] Add "Ends after". Android has no length choice today.
+- [x] Send the length in `createSession`.
+- [x] Add the "Group created" screen.
 
 ### 4. Words elsewhere
 - [ ] Check the Create tile, help text and Join screen for "session" and "run".
