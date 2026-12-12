@@ -11,6 +11,7 @@ public class SessionsController(
     RouteUploadTokenAuth routeUploadAuth,
     NearbyLimiter nearbyLimiter,
     TimeProvider timeProvider,
+    FeatureFlags features,
     ILogger<SessionsController> logger) : ControllerBase
 {
     /// <summary>Lists the caller's active session memberships: none that have ended or are past their end time.</summary>
@@ -576,7 +577,8 @@ public class SessionsController(
     }
 
     /// <summary>
-    /// Drops a message pin in the session, labelled with the caller's session name. Runners only. 409
+    /// Drops a message pin in the session, labelled with the caller's session name. Runners with the "map-pins"
+    /// feature only (403 otherwise). 409
     /// when the session already has the most pins allowed; 400 for a bad position or message.
     /// </summary>
     [HttpPost("/sessions/{sessionId}/pins")]
@@ -590,7 +592,7 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        if (!store.CanWriteLocation(sessionId, user.UserId))
+        if (!store.CanWriteLocation(sessionId, user.UserId) || !features.ForUser(user.UserId).Contains(Features.MapPins))
             return StatusCode(StatusCodes.Status403Forbidden);
 
         var (message, error) = MapPinRules.Validate(request);

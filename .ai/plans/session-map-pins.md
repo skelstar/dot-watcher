@@ -5,6 +5,14 @@ session everyone in it sees the pin; on a Go (casual) run the runner's crew and 
 link do. Tapping a pin shows the message. Runners get a local notification when a new pin appears near
 them.
 
+> **Behind the "map-pins" feature (12 Dec 2026).** Granted per account from the admin page's Users tab, off for
+> everyone else, so the App Store build (1.6.0) has no pins. Without it, the iPhone shows no pins and can't drop one,
+> and the server refuses to create one (403). Before turning it on for everyone (guideline 1.2):
+> - Report (and Block) when you tap someone else's pin.
+> - Pins in the privacy policy, and the "Message pins" section back in `Help.md` (taken out for now).
+> - Holding the map drops a pin, and holding a dot opens Block or report: make sure they can't be confused.
+> - Update the App Store review notes and age rating answers ("no messaging").
+
 ## Decisions
 - Only runners can create pins (in the app). Web viewers can read only.
 - Named session: pins live in `session_pins`, keyed by session. No expiry; deleted with the session.

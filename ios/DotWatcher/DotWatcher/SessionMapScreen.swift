@@ -148,8 +148,10 @@ struct SessionMapScreen: View {
     private static let pinPollInterval: Duration = .seconds(15)
 
     /// Runners in the session drop pins; everyone in it sees them.
-    private var messagePinActions: MessagePinActions {
-        MessagePinActions(
+    /// Nil, so no pins are shown or dropped, without the "map-pins" feature.
+    private var messagePinActions: MessagePinActions? {
+        guard location.features.contains(mapPinsFeature) else { return nil }
+        return MessagePinActions(
             pins: location.sessionPins,
             canDrop: location.isTracking && location.activeMembership?.role == "runner",
             audience: "Everyone in this session will see it.",

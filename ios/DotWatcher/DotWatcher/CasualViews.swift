@@ -820,8 +820,10 @@ struct CasualMapScreen: View {
     }
 
     /// Pins go on this person's own run; theirs and their crew's show. All go when each run ends.
-    private var messagePinActions: MessagePinActions {
-        MessagePinActions(
+    /// Nil, so no pins are shown or dropped, without the "map-pins" feature.
+    private var messagePinActions: MessagePinActions? {
+        guard location.features.contains(mapPinsFeature) else { return nil }
+        return MessagePinActions(
             pins: casual.pins,
             canDrop: location.isTracking,
             audience: "Your crew and anyone with your watch link will see it until you stop.",
