@@ -6,13 +6,17 @@ Read from the live store page on 4 Dec: version 1.4.2, age rating 13+, five scre
 
 ## What's New (required)
 
+Submitted as **1.6.0** (12 Dec 2026), not 1.5.0. This covers everything since 1.4.2, the version on the store. Map pins
+aren't in it: they're behind the `map-pins` feature, off for the store build.
+
 ```
-- Groups: join a run near you or use an invite code, and see each other by name while you're out.
-- Add crew in person: find people standing next to you.
-- Get an alert when someone in your crew goes out.
+- Groups: start one with any name, share its invite code, and see each other by name while you're out.
+- Choose who sees who in your group: everyone by name, no names, or only you as the organiser.
+- Join a group near you, or with a six-letter invite code.
+- Get a notification in the app when someone joins your group, or when there's a group near you.
+- Add crew in person: find people standing next to you, and get an alert when someone in your crew goes out.
 - Block or report anyone from the map.
-- A new start screen made of tiles.
-- A fresh look, and lots of fixes.
+- A new start screen made of tiles, a fresh look, and lots of fixes.
 ```
 
 ## Promotional text (160 of 170 characters)

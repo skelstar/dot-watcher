@@ -4,7 +4,7 @@ interface Props {
   kind: LegalPageKind
 }
 
-const lastUpdated = '5 Dec 2026'
+const lastUpdated = '12 Dec 2026'
 const contactEmail = 'dotwatchr@skelstar.io'
 
 export default function LegalPage({ kind }: Props) {
@@ -74,8 +74,8 @@ const privacyPage = {
       heading: 'Sharing and Visibility',
       paragraphs: [
         'Nobody sees your location until you press Go (or start tracking in a session). Joining a group does not start tracking.',
-        'Your crew: by default your crew sees you by name, wherever you are, while you are out. You can turn this off in "Who can see me".',
-        'Groups: everyone in a group you have joined sees you by name, wherever you are, while you are out. Leaving the group stops this. Anyone with a group\'s invite code can join it, and a group that its creator has opened to people nearby can be joined by anyone close to its join location, so the members may be people you do not know.',
+        'Your crew: by default your crew sees you by name, wherever you are, while you are out. You can turn this off in "Who can see me". While you are in an "Organiser only" group, your crew does not see you.',
+        'Groups: what the other members of a group see depends on the rule its organiser chose, which the app shows you before you join. "Everyone": every member sees you by name, wherever you are, while you are out. "No names": every member sees your dot but not your name; the organiser and your crew still see your name. "Organiser only": only the organiser sees you, and nobody else does, not even your crew or people nearby. An organiser can make a group\'s rule stricter later, but never looser. Leaving the group stops this. Anyone with a group\'s invite code can join it, and a group that its creator has opened to people nearby can be joined by anyone close to its join location, so the members may be people you do not know.',
         'People outside your crew and groups: they cannot see you unless you allow it. If you do, they see you only as an anonymous dot, only while they are out themselves and within 5 km of you, and by default not until you are 300 m from where your run began. You can turn off every setting so that nobody sees you.',
         'Watching on the web: anyone with a group\'s or session\'s invite code can watch, on the web and without an account, the live positions of members who are tracking in that session (not people out on Go), and can turn on a trail showing each person\'s last 30 minutes. They cannot see anything after the group or session has ended. Anyone you give a watch link to can see your run on the web until the run ends.',
         '"Find new crew": while you have it on, people within about 50 m who also have it on can see that you are nearby, by name, so you can add each other as crew.',
@@ -132,7 +132,7 @@ const supportPage = {
     {
       heading: 'Who can see me?',
       paragraphs: [
-        'While you are out, your crew and everyone in your groups see you by name. Nobody else sees you unless you allow it. Tap "Who can see me" before or during a run to change this. You can also send someone a link to watch your run on the web. The Privacy Policy has the full details.',
+        'While you are out, your crew and everyone in your groups see you by name, unless a group\'s organiser chose a stricter rule: in a "No names" group, members see your dot but not your name, and in an "Organiser only" group, only the organiser sees you. Nobody else sees you unless you allow it. Tap "Who can see me" before or during a run to change this. You can also send someone a link to watch your run on the web. The Privacy Policy has the full details.',
       ],
     },
     {

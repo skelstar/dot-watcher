@@ -16,7 +16,7 @@
 1. [ ] **Merge and deploy** #486, #487, #489, #490 and #491 (through staging to main). Apple reads the live privacy
        policy and tests against the live server.
    - [ ] Export old races before #487 goes out. Deletion can't be undone.
-   - [ ] Check https://dot-watcher.skelstar.io/privacy shows "Last updated 5 Dec 2026".
+   - [ ] Check https://dot-watcher.skelstar.io/privacy shows "Last updated 12 Dec 2026".
 2. [ ] **Demo accounts**
    - [ ] `appletest@gmail.com`: on the admin page's Users tab, and its password works.
    - [ ] A second account, e.g. `appletest2@gmail.com`, with a different display name.
