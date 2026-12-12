@@ -28,6 +28,10 @@ struct MapMessagePin: Decodable, Identifiable, Equatable {
 }
 
 /// What the map shell needs to show and manage one source's message pins.
+/// The "map-pins" feature: message pins are shown, and can be dropped, only for accounts granted it. Off for the
+/// App Store until a pin can be reported (guideline 1.2).
+let mapPinsFeature = "map-pins"
+
 struct MessagePinActions {
     let pins: [MapMessagePin]
     /// Whether press-and-hold drops a pin (runners only, and only while out on Go).

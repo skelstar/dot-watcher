@@ -17,6 +17,10 @@ public static class Features
     // The layout stays on the phone; the server only says who sees the edit controls. Per account: off until granted.
     public const string TileEdit = "tile-edit";
 
+    // Message pins on the maps (see .ai/plans/session-map-pins.md). Per account: off until granted, so the App Store
+    // build has none until a pin can be reported. Without it, dropping a pin is refused (403).
+    public const string MapPins = "map-pins";
+
     /// <summary>
     /// Open to every account, and nothing on the server checks them. They are still sent at sign-in and by
     /// GET /me: phones already installed hide groups and Create without them. Stop once no such build is in use.
@@ -24,7 +28,7 @@ public static class Features
     public static readonly IReadOnlyList<string> Everyone = [Crew, Casual, Events, Groups, CreateGroups, ServerAlerts];
 
     /// <summary>Granted per account.</summary>
-    public static readonly IReadOnlyList<string> All = [TileEdit];
+    public static readonly IReadOnlyList<string> All = [TileEdit, MapPins];
 }
 
 /// <summary>

@@ -10,7 +10,8 @@ namespace DotWatcher.Server.Controllers;
 public class CasualController(
     SessionStore store,
     UserTokenAuth userAuth,
-    TimeProvider timeProvider) : ControllerBase
+    TimeProvider timeProvider,
+    FeatureFlags features) : ControllerBase
 {
     /// <summary>
     /// Starts the caller's casual run (or continues the one they have) and returns the session id to
@@ -175,19 +176,23 @@ public class CasualController(
     /// <summary>
     /// Drops a message pin on the caller's current run. The caller, their crew and anyone with a watch
     /// link see it (in GET /casual/live's <c>pins</c> and the watch view); it is deleted when the run
-    /// ends. 409 when the caller isn't out or the run already has the most pins allowed; 400 for a bad
+    /// ends. 403 without the "map-pins" feature. 409 when the caller isn't out or the run already has the most pins allowed; 400 for a bad
     /// position or message.
     /// </summary>
     [HttpPost("/casual/pins")]
     [ProducesResponseType(typeof(MapMessagePin), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public IActionResult CreatePin([FromBody] CreateMapPinRequest? request)
     {
         if (Gate(out var user) is { } denied)
             return denied;
+
+        if (!features.ForUser(user.UserId).Contains(Features.MapPins))
+            return StatusCode(StatusCodes.Status403Forbidden);
 
         var (message, error) = MapPinRules.Validate(request);
         if (message is null)

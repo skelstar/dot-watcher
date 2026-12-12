@@ -84,7 +84,7 @@ const PROTECTED_USERNAMES = new Set(['dw-demo', 'dw-casual'])
 
 // Features an account can be granted (server: GET/PUT /admin/features).
 type FeatureSwitch = { feature: string; enabled: boolean }
-const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing' }
+const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing', 'map-pins': 'Map pins' }
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [

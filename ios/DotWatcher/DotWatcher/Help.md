@@ -18,12 +18,6 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 **Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop.
 
-## Message pins
-
-While you're tracking, press and hold on the map to drop a pin with a short message, like "water here". Tap a pin to read it, or to delete one you left.
-
-In a session, everyone in it sees your pins. On **Go**, everyone who sees you by name (your crew and your groups) and anyone with your watch link see them, and they disappear when you stop.
-
 ## Runs near you
 
 **Join a run near you** — tap **Find runs near you** on the start screen. DotWatcher asks for your location, then lists runs whose organiser has let people nearby join, if you are close enough to the start. Tap one, then **Join this run**. No invite code needed. Pull down to refresh the list.

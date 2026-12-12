@@ -12,15 +12,19 @@ public class MapPinTests
     private const double Lat = -41.17;
     private const double Lon = 174.7762;
 
+    // Pins are a per-account feature ("map-pins"), off until granted; these tests switch it on for everyone.
+    private static DotWatcherApiFactory PinsFactory() =>
+        new() { EnabledForAll = [Features.Crew, Features.MapPins] };
+
     private static DotWatcherApiFactory CasualFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual] };
+        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.MapPins] };
 
     // ---- Named sessions ------------------------------------------------------------------------
 
     [Fact]
     public async Task SessionPin_IsSeenByEveryoneInTheSession_LabelledWithTheAuthorsName()
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var runner = await AuthTestHelpers.RegisterWithResponseAsync(client, "runner", "RU");
@@ -48,7 +52,7 @@ public class MapPinTests
     [Fact]
     public async Task SessionPin_ViewersCantDropOne_AndOutsidersCantSeeThem()
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var viewer = await AuthTestHelpers.RegisterWithResponseAsync(client, "viewer", "VI");
@@ -68,7 +72,7 @@ public class MapPinTests
     [InlineData(null)]
     public async Task SessionPin_WithNoMessage_IsRejected(string? message)
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
@@ -81,7 +85,7 @@ public class MapPinTests
     [Fact]
     public async Task SessionPin_TooLongOrOffTheMap_IsRejected()
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
@@ -97,7 +101,7 @@ public class MapPinTests
     [Fact]
     public async Task SessionPin_OnlyTheAuthorOrOwnerCanDeleteIt()
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
@@ -119,7 +123,7 @@ public class MapPinTests
     [Fact]
     public async Task SessionPins_AreReadableByInviteCode_ForTheWebViewer()
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
@@ -137,7 +141,7 @@ public class MapPinTests
     [Fact]
     public async Task SessionPins_StopAtTheCap()
     {
-        using var factory = new DotWatcherApiFactory();
+        using var factory = PinsFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
@@ -216,6 +220,49 @@ public class MapPinTests
 
         await StartAndPostAsync(client, alice.AccessToken);
         Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+    }
+
+    // ---- The "map-pins" feature -----------------------------------------------------------------
+
+    [Fact]
+    public async Task WithoutTheFeature_DroppingAPin_IsForbidden()
+    {
+        using var factory = new DotWatcherApiFactory { EnabledForAll = [Features.Crew, Features.Casual] };
+        using var client = factory.CreateClient();
+        var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
+        var runner = await AuthTestHelpers.RegisterWithResponseAsync(client, "runner", "RU");
+        var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, runner.AccessToken, session.InviteCode, role: "runner");
+
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await CreateSessionPinAsync(client, session.SessionId, runner.AccessToken, "Water here")).StatusCode);
+        // Refused before "not out" (409): the feature comes first.
+        Assert.Equal(HttpStatusCode.Forbidden, (await CreateCasualPinAsync(client, runner.AccessToken, "Hi")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheFeatureGrantedToOneAccount_LetsOnlyThemDropPins()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
+        var tester = await AuthTestHelpers.RegisterWithResponseAsync(client, "tester", "TE");
+        var other = await AuthTestHelpers.RegisterWithResponseAsync(client, "other", "OT");
+        var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, tester.AccessToken, session.InviteCode, role: "runner");
+        await AuthTestHelpers.JoinSessionAsync(client, other.AccessToken, session.InviteCode, role: "runner");
+
+        using (var grant = new HttpRequestMessage(HttpMethod.Put, $"/admin/users/{tester.User.UserId}/features"))
+        {
+            grant.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "test-token");
+            grant.Content = JsonContent.Create(new { features = new[] { Features.MapPins } });
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(grant)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await CreateSessionPinAsync(client, session.SessionId, tester.AccessToken, "Water here")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await CreateSessionPinAsync(client, session.SessionId, other.AccessToken, "Hi")).StatusCode);
     }
 
     // ---- helpers -------------------------------------------------------------------------------
