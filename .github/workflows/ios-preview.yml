@@ -22,7 +22,7 @@ concurrency:
 env:
   PROJECT: ios/DotWatcher/DotWatcher.xcodeproj
   SCHEME: DotWatcher
-  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide newGroup newGroupNearby newGroupCreated"
+  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide newGroup newGroupNearby newGroupCreated newGroupRules joinNoNames joinOrganiser organiserGroup"
 
 jobs:
   preview:
@@ -53,10 +53,16 @@ jobs:
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/build" \
             CODE_SIGNING_ALLOWED=NO \
-            | tail -n 200
+            > "$RUNNER_TEMP/build.log" 2>&1 || {
+              # The end of the log is simulator noise; the compiler's own errors come earlier.
+              grep -E -A4 "error:" "$RUNNER_TEMP/build.log" | head -n 120
+              tail -n 40 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          tail -n 200 "$RUNNER_TEMP/build.log"
 
       - name: Take screenshots
-        timeout-minutes: 15 # a stuck simulator fails the step instead of using the whole job
+        timeout-minutes: 20 # a stuck simulator fails the step instead of using the whole job (14 scenes x 2 devices take ~15)
         run: |
           set -euo pipefail
           app=$(find "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)

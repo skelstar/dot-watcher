@@ -15,6 +15,8 @@ struct MapPin: Identifiable {
     var isLocked = false
     /// In a group with the viewer but not crew: drawn in a faint version of their colour.
     var isFaint = false
+    /// A nameless dot (in `nearby`) of someone in a "No names" group with the viewer: edged in the group yellow.
+    var isInGroup = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
 }
@@ -105,6 +107,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     var otherJoinRanges: [LinzJoinRange] = []
     /// nil hides the Route button.
     var route: RouteActions?
+    /// Message pins on this map, and dropping and deleting them; nil for none.
+    var messagePins: MessagePinActions?
     /// What can be done at the map's centre. While the map is dragged off everyone (not fitting or following),
     /// a crosshair marks the centre and these show as buttons above Stop. Empty shows neither.
     var crosshairActions: [MapCrosshairAction] = []
@@ -124,10 +128,13 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showRoutePicker = false
     @State private var showRemoveRoute = false
     @State private var routeError: String?
+    @State private var pendingPin: PendingMessagePin?
+    @State private var selectedPin: MapMessagePin?
     /// The map's centre after it last settled, for the crosshair's buttons.
     @State private var mapCentre: CLLocationCoordinate2D?
 
     private static var runnerMarkerPrefix: String { "runner-" }
+    private static var messagePinMarkerPrefix: String { "msgpin-" }
 
     var body: some View {
         ZStack {
@@ -148,6 +155,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             onPickedRoute: handlePickedRoute,
             onRemoveRoute: removeRoute
         ))
+        .modifier(MessagePinSheets(actions: messagePins, pendingPin: $pendingPin, selectedPin: $selectedPin))
     }
 
     // MARK: Map
@@ -162,6 +170,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 camera: controller.camera,
                 onUserMovedCamera: { controller.userMovedCamera() },
                 onMarkerTap: handleMarkerTap,
+                onLongPress: longPressHandler,
                 onCenterChanged: { mapCentre = $0 }
             )
             .onChange(of: context.date) { _, _ in reframe() }
@@ -195,7 +204,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let pinSize = location.mapDotSize.pinSize
         let greyDots = nearby.map { dot in
             LinzMapMarker(id: "nearby-\(dot.id)", coordinate: dot.coordinate) {
-                NearbyDotView(isLocked: dot.isLocked, pinSize: pinSize)
+                NearbyDotView(isLocked: dot.isLocked, isInGroup: dot.isInGroup, pinSize: pinSize)
             }
         }
         // While sharing, the own dot's ring counts down to the next send, in whole seconds like the
@@ -222,14 +231,30 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 }
             }
         }
-        return greyDots + people
+        let messages = (messagePins?.pins ?? []).map { pin in
+            LinzMapMarker(id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2) {
+                MessagePinMarker(isMine: pin.isMine == true)
+            }
+        }
+        return greyDots + people + messages
     }
 
     /// Tapping a runner's dot follows them; tapping them again goes back to everyone. Grey dots are
     /// anonymous and can't be followed.
     private func handleMarkerTap(_ markerId: String) {
+        if markerId.hasPrefix(Self.messagePinMarkerPrefix) {
+            let id = String(markerId.dropFirst(Self.messagePinMarkerPrefix.count))
+            selectedPin = messagePins?.pins.first { $0.id == id }
+            return
+        }
         guard markerId.hasPrefix(Self.runnerMarkerPrefix) else { return }
         controller.toggleFollow(String(markerId.dropFirst(Self.runnerMarkerPrefix.count)))
+    }
+
+    /// Press and hold drops a message pin there, when this map's source allows it.
+    private var longPressHandler: ((CLLocationCoordinate2D) -> Void)? {
+        guard messagePins?.canDrop == true else { return nil }
+        return { pendingPin = PendingMessagePin(coordinate: $0) }
     }
 
     /// Runs every second and on each controller request. Frozen on satellite, like the rest of the map.
@@ -444,32 +469,68 @@ private struct TrackingMapSheets: ViewModifier {
     }
 }
 
+/// Dropping a message pin where the person pressed and held, and a tapped pin's detail.
+private struct MessagePinSheets: ViewModifier {
+    let actions: MessagePinActions?
+    @Binding var pendingPin: PendingMessagePin?
+    @Binding var selectedPin: MapMessagePin?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $pendingPin) { pending in
+                DropMessagePinSheet(audience: actions?.audience ?? "") { message in
+                    try await actions?.drop(pending.coordinate, message)
+                }
+                .presentationDetents([.medium])
+            }
+            .sheet(item: $selectedPin) { pin in
+                MessagePinDetailSheet(pin: pin) {
+                    try await actions?.delete(pin)
+                }
+                .presentationDetents([.height(240), .medium])
+            }
+    }
+}
+
 // MARK: - Map pieces
 
 /// A person who is not in the crew: a grey dot with a white edge and "?" for initials, and a padlock
 /// when they are in a named session. Nothing that says who it is. 90% of a runner's dot at the
-/// chosen dot size, so it follows the Dot size setting.
+/// chosen dot size, so it follows the Dot size setting. Someone in a "No names" group with the viewer
+/// (`isInGroup`) is the same dot edged in the group yellow, so they can be told from strangers.
 private struct NearbyDotView: View {
     let isLocked: Bool
+    var isInGroup = false
     /// The `RunnerMapPin` size in use on this map.
     let pinSize: CGFloat
 
     private var size: CGFloat { RunnerMapPin.circleSize(for: pinSize) * 0.9 }
 
     var body: some View {
-        Circle()
-            .fill(Color(red: 0x9E / 255, green: 0xA3 / 255, blue: 0xA8 / 255))
-            .overlay(Circle().stroke(.white, lineWidth: 2))
-            .frame(width: size, height: size)
-            .overlay {
-                Text("?")
-                    .font(.app(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(.white)
+        Group {
+            if isInGroup {
+                GroupAnonDot(size: size)
+            } else {
+                Circle()
+                    .fill(Color(red: 0x9E / 255, green: 0xA3 / 255, blue: 0xA8 / 255))
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .frame(width: size, height: size)
+                    .overlay {
+                        Text("?")
+                            .font(.app(size: size * 0.4, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
             }
-            .overlay(alignment: .bottomTrailing) {
-                if isLocked { LockBadge().offset(x: 4, y: 4) }
-            }
-            .accessibilityLabel(isLocked ? "Someone nearby, in a session" : "Someone nearby")
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if isLocked { LockBadge().offset(x: 4, y: 4) }
+        }
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        let who = isInGroup ? "Someone in your group" : "Someone nearby"
+        return isLocked ? "\(who), in a session" : who
     }
 }
 

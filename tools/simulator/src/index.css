@@ -1,3 +1,10 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: system-ui, sans-serif; background: #f8fafc; color: #1e293b; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* A button that can't be pressed (for example the app's own buttons while the phone is in the background) looks
+   it. Buttons are styled inline, which can't reach :disabled, so this overrides their colour and cursor. */
+button:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}

@@ -84,7 +84,7 @@ const PROTECTED_USERNAMES = new Set(['dw-demo', 'dw-casual'])
 
 // Features an account can be granted (server: GET/PUT /admin/features).
 type FeatureSwitch = { feature: string; enabled: boolean }
-const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing' }
+const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing', 'map-pins': 'Map pins' }
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
@@ -1130,9 +1130,6 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
 
       {tab === 'palette' && (
         <>
-          <p style={featuresNote}>
-            Try start-screen colours, then save them to the library below, or copy them as a config section or an API body.
-          </p>
           {/* Same-origin static page (client/public), so the frame can follow its content's height.
               The version in the query makes each release load a fresh copy instead of a cached one. */}
           <iframe

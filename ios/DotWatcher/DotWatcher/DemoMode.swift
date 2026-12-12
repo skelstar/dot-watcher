@@ -1,4 +1,5 @@
 #if DEBUG
+import CoreLocation
 import Foundation
 
 /// Screenshots for CI's iOS preview (`.github/workflows/ios-preview.yml`). Launched with `-demoScene <name>`, the
@@ -30,11 +31,33 @@ enum DemoMode {
         case groupsRow, groupsSmall, groupsTall
         /// The New group sheet: just opened (no name yet), filled in with nearby on and a code, and "Group created".
         case newGroup, newGroupNearby, newGroupCreated
+        /// The New group sheet scrolled to "Who sees who", Organiser only chosen (.ai/plans/group-rules.md).
+        case newGroupRules
+        /// The join sheet for a nearby group under No names, and under Organiser only.
+        case joinNoNames, joinOrganiser
+        /// The organiser's sheet for their own nearby group (.ai/mockups/group-sheet-tidy.html).
+        case organiserGroup
     }
 
     /// Whether a scene opens the New group sheet.
     static func opensNewGroup(_ scene: Scene) -> Bool {
-        [.newGroup, .newGroupNearby, .newGroupCreated].contains(scene)
+        [.newGroup, .newGroupNearby, .newGroupCreated, .newGroupRules].contains(scene)
+    }
+
+    /// The group a join scene opens the join sheet for, or nil.
+    static func joinEvent(_ scene: Scene) -> NearbyEvent? {
+        let rule: GroupRule
+        switch scene {
+        case .joinNoNames: rule = .anon
+        case .joinOrganiser: rule = .organiser
+        default: return nil
+        }
+        let endsAt = ISO8601DateFormatter().string(from: Date().addingTimeInterval(5 * 3600))
+        return NearbyEvent(
+            id: "demo-join", eyebrow: "Happening near you · 300 m", title: "Rogaine, Sunday",
+            subtitle: "Organised by Mia", sessionId: "demo-join-session", organiser: "Mia",
+            endsAt: endsAt, visibility: rule.rawValue
+        )
     }
 
     /// The group "Group created" shows.
@@ -43,8 +66,18 @@ enum DemoMode {
         displayName: "SK", participants: nil, isOwner: true
     )
 
+    /// The organiser's own nearby group in `organiserGroup`, and where people join it.
+    static let organiserGroup = SessionMembership(
+        sessionId: "demo-own-group", sessionName: "KP runs", inviteCode: "KMRTWX", role: "runner",
+        displayName: "SK", ownerDisplayName: "SK", participants: nil,
+        endsAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(10 * 3600 + 40 * 60)),
+        isOwner: true, nearby: true, nearbyRadiusMeters: 100, visibility: GroupRule.everyone.rawValue
+    )
+    static let organiserGroupPoint = CLLocationCoordinate2D(latitude: -41.2920, longitude: 174.7787)
+
     /// The groups a scene is in.
     static func groups(_ scene: Scene) -> [SessionMembership] {
+        if scene == .organiserGroup { return [organiserGroup] }
         let names: [String] = switch scene {
         case .groupRow, .groupSmall, .groupWide: ["Sunday crew"]
         case .groupsRow, .groupsSmall, .groupsTall: ["Sunday crew", "Hutt River relay with a long name", "Trail mates"]

@@ -22,6 +22,8 @@ struct NearbyEvent: Decodable, Identifiable, Equatable {
     var needsCode: Bool? = nil
     /// Groups: ISO-8601 UTC time the group ends. Only sent to accounts with "groups".
     var endsAt: String? = nil
+    /// The group's rule for who sees whom; nil from older servers. Read it as `rule` (see `GroupRule`).
+    var visibility: String? = nil
 }
 
 /// Shares `LocationManager`'s network stack (headers, token, the 426 version gate), like `CasualStore`.

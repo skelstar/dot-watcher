@@ -88,6 +88,8 @@ data class CreateSessionRequest(
     val entryCode: String? = null,
     /** "Get a notification when someone joins (in app)": the organiser gets a notification for each join. Absent means off. */
     val alertOnJoin: Boolean? = null,
+    /** Who sees who ("anon" or "organiser"; see GroupRule). Left out for Everyone, so an older server still accepts it. */
+    val visibility: String? = null,
 )
 
 /** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
@@ -140,6 +142,9 @@ data class SessionMembership(
     val nearby: Boolean? = null,
     /** The organiser's nearby radius in metres while it's shown nearby; null for everyone else and older servers. */
     val nearbyRadiusMeters: Int? = null,
+    /** The group's rule for who sees whom ("everyone", "anon", "organiser"); null from older servers. Read it as
+     *  `rule` (see GroupRule). */
+    val visibility: String? = null,
 )
 
 /** Someone who has joined a session, whether or not they are sending positions. Blocking needs the id. */
@@ -257,6 +262,8 @@ data class NearbyEvent(
     val needsCode: Boolean? = null,
     /** ISO-8601 UTC time the group ends. Only sent to accounts with "groups". */
     val endsAt: String? = null,
+    /** The group's rule for who sees whom; null from older servers. Read it as `rule` (see GroupRule). */
+    val visibility: String? = null,
 )
 
 // --- Nearby join (server: Controllers/SessionsController.cs) ---------------------------

@@ -119,6 +119,14 @@ struct SessionMembership: Codable, Identifiable {
     var nearby: Bool? = nil
     /// The organiser's nearby radius in metres while it's shown nearby; nil for everyone else and older servers.
     var nearbyRadiusMeters: Int? = nil
+    /// The group's rule for who sees whom ("everyone", "anon", "organiser"); nil from older servers. Read it as
+    /// `rule` (see `GroupRule`).
+    var visibility: String? = nil
+}
+
+/// A group's rule, as the server returns it to the organiser after changing it.
+struct VisibilityBody: Decodable {
+    let visibility: String
 }
 
 struct BlockedUser: Codable, Identifiable, Hashable {
@@ -243,6 +251,8 @@ final class LocationManager {
     /// recent `POST /location`. Only refreshes on that cadence (every `interval` seconds while
     /// tracking) — there's no separate polling of `GET /locations/{sessionId}`.
     private(set) var runnerPositions: [RunnerPositionResponse] = []
+    /// Message pins in the current session, oldest first (`GET /sessions/{id}/pins`).
+    private(set) var sessionPins: [MapMessagePin] = []
 
     var participants: [String] = []
     /// Display name -> userId, for participants learned via a `SessionRunner`-shaped response
@@ -292,6 +302,7 @@ final class LocationManager {
             participants = []
             participantUserIds = [:]
             runnerPositions = []
+            sessionPins = []
             lastParticipantCount = 0
             if isTracking { captureAndPost(trigger: .sessionChange) }
         }
@@ -633,6 +644,37 @@ final class LocationManager {
             participants = Array(Set(runners.map(\.displayName))).sorted()
             for runner in runners { participantUserIds[runner.displayName] = runner.userId }
         }
+        await loadSessionPins()
+    }
+
+    // MARK: - Message pins (server: SessionsController; plan: .ai/plans/session-map-pins.md)
+
+    /// Refreshes the current session's message pins. Skipped on satellite, like the other GET polling;
+    /// a failure (or an older server without pins) keeps what is shown.
+    func loadSessionPins() async {
+        guard !sessionId.isEmpty, !isUltraConstrained else { return }
+        let targetSessionId = sessionId
+        guard let pins: [MapMessagePin] = try? await send(path: "/sessions/\(targetSessionId)/pins"),
+              sessionId == targetSessionId
+        else { return }
+        sessionPins = pins
+    }
+
+    /// Drops a pin in the current session for everyone in it.
+    func dropSessionPin(at coordinate: CLLocationCoordinate2D, message: String) async throws {
+        let targetSessionId = sessionId
+        let pin: MapMessagePin = try await send(
+            path: "/sessions/\(targetSessionId)/pins", method: "POST",
+            body: ["latitude": coordinate.latitude, "longitude": coordinate.longitude, "message": message])
+        guard sessionId == targetSessionId else { return }
+        if !sessionPins.contains(where: { $0.id == pin.id }) { sessionPins.append(pin) }
+    }
+
+    func deleteSessionPin(_ pin: MapMessagePin) async throws {
+        let targetSessionId = sessionId
+        try await sendAuthorizedEmpty(path: "/sessions/\(targetSessionId)/pins/\(pin.id)", method: "DELETE")
+        guard sessionId == targetSessionId else { return }
+        sessionPins.removeAll { $0.id == pin.id }
     }
 
     /// `nearby` lets people near the organiser find and join the session (see `NearbyJoinSettings`). `name` is the
@@ -640,7 +682,7 @@ final class LocationManager {
     @discardableResult
     func createSession(
         name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
-        entryCode: String? = nil, alertOnJoin: Bool = false
+        entryCode: String? = nil, alertOnJoin: Bool = false, rule: GroupRule = .everyone
     ) async throws -> SessionMembership {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -650,6 +692,8 @@ final class LocationManager {
             "maxLengthHours": maxLengthHours,
         ]
         if alertOnJoin { body["alertOnJoin"] = true }
+        // Left out for Everyone, so an older server (which doesn't know rules) still accepts it.
+        if rule != .everyone { body["visibility"] = rule.rawValue }
         if let nearby {
             body["nearby"] = true
             body["nearbyRadiusMeters"] = nearby.radiusMeters
@@ -915,6 +959,16 @@ final class LocationManager {
     func entryCode(sessionId code: String) async throws -> String? {
         let body: EntryCodeBody = try await send(path: "/sessions/\(code)/entry-code")
         return body.entryCode
+    }
+
+    /// Makes the group's rule stricter (owner only; the server refuses a looser one with 409). Updates the
+    /// membership so every screen shows the new rule straight away.
+    func setGroupRule(sessionId: String, rule: GroupRule) async throws {
+        let body: VisibilityBody = try await send(
+            path: "/sessions/\(sessionId)/visibility", method: "PUT", body: ["visibility": rule.rawValue])
+        if let index = memberships.firstIndex(where: { $0.sessionId == sessionId }) {
+            memberships[index].visibility = body.visibility
+        }
     }
 
     /// Sets, changes or (nil) clears the group's entry code (owner only). Returns the code now set.
@@ -1830,8 +1884,12 @@ private final class LocationDelegate: NSObject, CLLocationManagerDelegate {
 extension LocationManager {
     /// Demo mode (`DemoMode`): counts as signed in, with these initials and features, but holds no token, so every
     /// request fails before it leaves the phone and nothing loads over the sample data on screen.
-    func applyDemo(initials: String, features: [String], memberships: [SessionMembership] = []) {
+    func applyDemo(
+        initials: String, features: [String], memberships: [SessionMembership] = [],
+        meetingPoints: [String: CLLocationCoordinate2D] = [:]
+    ) {
         self.memberships = memberships
+        nearbyMeetingPoints = meetingPoints
         runnerName = initials
         self.features = features
         isDemoSignedIn = true

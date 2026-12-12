@@ -51,6 +51,9 @@ public record CasualLiveResponse(
     // route. Only a reference: the GPX itself is fetched from GET /casual/runs/{runId}/route when
     // UploadedAt changes, so a poll stays small. Absent from older servers.
     IReadOnlyList<CasualRouteRef>? Routes = null,
+    // Message pins dropped by the same people (the viewer and visible crew) on their current runs,
+    // oldest first. Sent whole: at most MapPinRules.MaxPins short messages per run. Absent from older servers.
+    IReadOnlyList<MapMessagePin>? Pins = null,
     // Join areas of groups near the viewer that ask for an entry code (see .ai/plans/go-and-groups.md).
     // A coded group can't be joined without the organiser's code, so its meeting point isn't secret:
     // phones draw it as a yellow circle. Only sent to "groups" accounts while they are out; absent otherwise.
@@ -132,7 +135,9 @@ public record CasualWatchView(
     bool Live,
     WatchPosition? Position,
     // True while the runner has a route loaded; fetch it from GET /watch/{token}/route.
-    bool HasRoute = false
+    bool HasRoute = false,
+    // The runner's message pins on this run, oldest first; empty once the run has ended.
+    IReadOnlyList<MapMessagePin>? Pins = null
 );
 
 /// <summary>Admin: one casual ("Go") run, for picking one to replay. Times are ISO 8601. The position

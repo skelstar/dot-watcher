@@ -190,8 +190,9 @@ being created; check the server log.
 - **Dark mode.** The playground has one palette. If dark mode needs its own, the object becomes `light` and `dark`
   sets under a bumped `version`.
 - **Where the values live long term.** Config needs a restart, so palettes are now also stored in the database
-  (`/admin/palettes`) with no change to the response shape or the apps. A library and assign UI in the admin Palette
-  tab is not built yet.
+  (`/admin/palettes`) with no change to the response shape or the apps. The admin Palette tab is the UI for it:
+  Library, the palette being edited (save, give to a release, remove), Colours, and More (snapshots, copy, files);
+  mock-up `.ai/mockups/palette-tab-tidy.html`.
 - **Newer versions.** An assignment matches one exact app version. A new release has no palette until one is assigned
   to it, or to `fallback`.
 

@@ -129,7 +129,7 @@ select{font:inherit;color:#0a5bd6;border:0;background:#f2f2f7;border-radius:10px
 const $=id=>document.getElementById(id);let hasLoc=true,online=true
 function render(){
   const end=new Date(Date.now()+$('len').value*36e5)
-  $('ends').textContent='Ends '+end.toLocaleString('en-NZ',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'. After that, members stop seeing each other by name.'
+  $('ends').textContent='Ends '+end.toLocaleString('en-NZ',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+". After that, members who aren't your crew no longer see who you are."
   const near=$('near').checked,ask=$('ask').checked
   $('nearNote').textContent=near?'People near you can find this group and join.':'Off: people join with an invite code. You\'ll get it after creating the group.'
   $('more').hidden=!near;$('needLoc').hidden=hasLoc;$('area').hidden=!hasLoc

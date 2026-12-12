@@ -23,9 +23,9 @@
 ## The sheet, top to bottom
 
 1. **Title:** "New group", with Cancel on the left.
-2. **Name:** 1 to 30 characters, any case.
+2. **Name:** 1 to 30 characters, any case. It has the keyboard as soon as the sheet opens.
 3. **Ends after:** 3, 6, 12 or 24 hours, or 2, 3, 5 or 10 days. Starts on 12 hours.
-   Below it: "Ends Sat 1:29 am. After that, members stop seeing each other by name."
+   Below it: "Ends Sat 1:29 am. After that, members who aren't your crew no longer see who you are."
 4. **Let people nearby join:** off at first. "Off: people join with an invite code. You'll get it after creating the group."
    When on, it shows the range, map and entry code that exist today. The entry code switch says
    "Ask people nearby for a code", and when on: "4 to 8 letters or numbers. Only works inside the yellow area. Your
@@ -66,10 +66,10 @@ Older phones keep working. New phones need this server, or long names are refuse
 - [ ] Add demo scenes for the iOS preview workflow, so we get pictures without a Mac.
 
 ### 3. Android
-- [ ] Make `CreateSessionDialog` in `SessionScreen.kt` match, as a sheet.
-- [ ] Add "Ends after". Android has no length choice today.
-- [ ] Send the length in `createSession`.
-- [ ] Add the "Group created" screen.
+- [x] Make `CreateSessionDialog` in `SessionScreen.kt` match, as a sheet (`ui/groups/NewGroupSheet.kt`).
+- [x] Add "Ends after". Android has no length choice today.
+- [x] Send the length in `createSession`.
+- [x] Add the "Group created" screen.
 
 ### 4. Words elsewhere
 - [ ] Check the Create tile, help text and Join screen for "session" and "run".

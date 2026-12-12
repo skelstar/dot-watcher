@@ -29,11 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -110,12 +106,10 @@ import nz.skelstar.dotwatcher.ui.start.shownTiles
 import nz.skelstar.dotwatcher.ui.start.tileGridSquares
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
 import nz.skelstar.dotwatcher.ui.landing.SignIcon
-import nz.skelstar.dotwatcher.nearby.ActiveSessionConflict
-import nz.skelstar.dotwatcher.nearby.NEARBY_MAX_TITLE_LENGTH
-import nz.skelstar.dotwatcher.nearby.NearbyDraft
+import nz.skelstar.dotwatcher.groups.CreateGroupOutcome
+import nz.skelstar.dotwatcher.groups.NewGroupDraft
+import nz.skelstar.dotwatcher.ui.groups.NewGroupSheet
 import nz.skelstar.dotwatcher.network.NearbyEvent
-import nz.skelstar.dotwatcher.ui.nearby.ActiveSessionDialog
-import nz.skelstar.dotwatcher.ui.nearby.NearbyCreateSection
 import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
@@ -155,7 +149,8 @@ private const val EVENTS_REFRESH_MS = 3 * 60_000L
 @Composable
 fun SessionScreen(
     state: SessionUiState,
-    onCreateSession: (sessionName: String?, nearby: NearbyDraft?, alertOnJoin: Boolean) -> Unit,
+    onCreateGroup: suspend (NewGroupDraft) -> CreateGroupOutcome,
+    onEndGroupThenCreate: suspend (sessionId: String, NewGroupDraft) -> CreateGroupOutcome,
     onJoinSession: (inviteCode: String) -> Unit,
     onSignOut: () -> Unit,
     account: AccountInfo,
@@ -174,9 +169,6 @@ fun SessionScreen(
     onBackToMap: () -> Unit = {},
     /** Groups: the organiser's controls for a group they organised (see [GroupSheet]). */
     organiserActions: ((SessionMembership) -> GroupOrganiserActions)? = null,
-    activeSessionConflict: ActiveSessionConflict?,
-    onEndActiveSessionAndCreate: () -> Unit,
-    onDismissActiveSessionConflict: () -> Unit,
     hasPreciseLocation: Boolean,
     /** Where the person is now, for the Create dialog's map of the join area. */
     loadPreviewFix: (suspend () -> Fix?)? = null,
@@ -423,9 +415,9 @@ fun SessionScreen(
                             )
                             TileKind.Create -> SignTile(
                                 title = "Create",
-                                subtitle = if (span.w >= 4) "Set up a new run for others" else "New run",
+                                subtitle = if (span.w >= 4) "Set up a new group for others" else "New group",
                                 size = signSize,
-                                spokenSubtitle = "Set up a new run for others",
+                                spokenSubtitle = "Set up a new group for others",
                                 icon = SignIcon.Plus,
                                 enabled = state !is SessionUiState.Loading,
                                 onClick = { showCreateDialog = true },
@@ -574,13 +566,6 @@ fun SessionScreen(
         }
     }
 
-    if (activeSessionConflict != null) {
-        ActiveSessionDialog(
-            onEndAndCreate = onEndActiveSessionAndCreate,
-            onDismiss = onDismissActiveSessionConflict,
-        )
-    }
-
     if (showJoinDialog) {
         JoinSessionDialog(
             enabled = state !is SessionUiState.Loading,
@@ -593,15 +578,16 @@ fun SessionScreen(
     }
 
     if (showCreateDialog) {
-        CreateSessionDialog(
-            enabled = state !is SessionUiState.Loading,
+        NewGroupSheet(
             nearbyAvailable = eventsState.isAvailable,
             hasPreciseLocation = hasPreciseLocation,
-            onCreate = { sessionName, nearby, alertOnJoin ->
+            onCreate = onCreateGroup,
+            onEndThenCreate = onEndGroupThenCreate,
+            onDismiss = { created ->
                 showCreateDialog = false
-                onCreateSession(sessionName, nearby, alertOnJoin)
+                // Made while out on Go: back to the Go map, where the group now sees them (as iOS).
+                if (created != null && outOnGo) onBackToMap()
             },
-            onCancel = { showCreateDialog = false },
             loadPreviewFix = loadPreviewFix,
         )
     }
@@ -773,117 +759,3 @@ private fun JoinSessionDialog(
     }
 }
 
-/** Matches iOS's "Create a New Session" sheet (media-files/Simulator Screenshot ...
- *  16.20.27.png): a centered title/subtitle, an 8-box session-name field, a filled action
- *  button, and a plain-text cancel row — reached from [SessionScreen]'s "Create one" link
- *  rather than being a second card on the main screen.
- *
- * A plain [Dialog] rather than [AlertDialog]: Material3's AlertDialog hard-codes a tinted
- * `surfaceContainerHigh` background and generous title/content padding that read as a stock
- * Android sheet rather than iOS's plain white, tightly-spaced card — using Dialog gives full
- * control over both to match. */
-@Composable
-private fun CreateSessionDialog(
-    enabled: Boolean,
-    nearbyAvailable: Boolean,
-    hasPreciseLocation: Boolean,
-    onCreate: (sessionName: String?, nearby: NearbyDraft?, alertOnJoin: Boolean) -> Unit,
-    onCancel: () -> Unit,
-    loadPreviewFix: (suspend () -> Fix?)? = null,
-) {
-    var sessionName by remember { mutableStateOf("") }
-    var nearby by remember { mutableStateOf(NearbyDraft()) }
-    // "Get a notification when someone joins (in app)": off by default.
-    var alertOnJoin by remember { mutableStateOf(false) }
-    // With nearby on the name becomes a public title and the code-style box goes away.
-    val nearbyIsOn = nearbyAvailable && nearby.isOn
-
-    Dialog(onDismissRequest = onCancel) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-        ) {
-            Text(
-                text = "Create a New Session",
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (nearbyIsOn) {
-                Text(
-                    text = "Give your run a title. People nearby will see it. You'll still get an invite code to share.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                OutlinedTextField(
-                    value = nearby.title,
-                    onValueChange = { if (it.length <= NEARBY_MAX_TITLE_LENGTH) nearby = nearby.copy(title = it) },
-                    label = { Text("Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(
-                    text = "Give your session a name. You'll get an invite code to share with others.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                CodeBoxField(
-                    value = sessionName,
-                    onValueChange = { sessionName = it },
-                    length = 8,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = alertOnJoin, role = Role.Switch, onValueChange = { alertOnJoin = it }),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Get a notification when someone joins (in app)", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
-                Switch(checked = alertOnJoin, onCheckedChange = null)
-            }
-            Text(
-                "You'll get a notification on this phone when someone joins your group.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (nearbyAvailable) {
-                Spacer(modifier = Modifier.height(20.dp))
-                NearbyCreateSection(
-                    draft = nearby,
-                    onChange = { nearby = it },
-                    hasPreciseLocation = hasPreciseLocation,
-                    loadPreviewFix = loadPreviewFix,
-                )
-            }
-            Spacer(modifier = Modifier.height(20.dp))
-            Button(
-                onClick = { onCreate(sessionName.ifBlank { null }, nearby.takeIf { nearbyIsOn }, alertOnJoin) },
-                enabled = enabled && if (nearbyIsOn) {
-                    nearby.trimmedTitle.isNotEmpty() && hasPreciseLocation && nearby.isEntryCodeValid
-                } else {
-                    sessionName.isEmpty() || sessionName.length >= 4
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Create Session")
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel")
-            }
-        }
-    }
-}
