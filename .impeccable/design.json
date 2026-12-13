@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-10T19:00:26+00:00",
+  "generatedAt": "2026-12-14T12:00:00+00:00",
   "title": "Design System: DotWatcher",
   "extensions": {
     "colorMeta": {
@@ -258,6 +258,86 @@
           "#D6ECC6",
           "#F2F6EE"
         ]
+      },
+      "web-muted": {
+        "role": "neutral",
+        "displayName": "Web Muted",
+        "canonical": "#4A5568",
+        "surface": "web",
+        "tonalRamp": [
+          "#1E222A",
+          "#2D3440",
+          "#3E4757",
+          "#4A5568",
+          "#6B778A",
+          "#939DAE",
+          "#BEC5D0",
+          "#EEF0F3"
+        ]
+      },
+      "web-step-orange": {
+        "role": "primary",
+        "displayName": "Web Step Orange",
+        "canonical": "#B35A00",
+        "surface": "web",
+        "tonalRamp": [
+          "#3A1F05",
+          "#663300",
+          "#8F4700",
+          "#B35A00",
+          "#E07514",
+          "#F2A35C",
+          "#F9CDA3",
+          "#FBF1E8"
+        ]
+      },
+      "web-rule": {
+        "role": "neutral",
+        "displayName": "Web Rule",
+        "canonical": "rgba(31, 51, 80, .18)",
+        "surface": "web",
+        "tonalRamp": [
+          "rgba(31,51,80,.9)",
+          "rgba(31,51,80,.7)",
+          "rgba(31,51,80,.5)",
+          "rgba(31,51,80,.35)",
+          "rgba(31,51,80,.25)",
+          "rgba(31,51,80,.18)",
+          "rgba(31,51,80,.1)",
+          "rgba(31,51,80,.05)"
+        ]
+      },
+      "web-cream-hover": {
+        "role": "neutral",
+        "displayName": "Web Cream Hover",
+        "canonical": "#EFE8D6",
+        "surface": "web",
+        "tonalRamp": [
+          "#322B1B",
+          "#604E20",
+          "#8E732F",
+          "#BF9C40",
+          "#CFB46E",
+          "#DECB9C",
+          "#EFE8D6",
+          "#F6F4EE"
+        ]
+      },
+      "web-orange-hover": {
+        "role": "primary",
+        "displayName": "Web Orange Hover",
+        "canonical": "#F49A3E",
+        "surface": "web",
+        "tonalRamp": [
+          "#3B2612",
+          "#783F07",
+          "#B25E0B",
+          "#F07E0F",
+          "#F49A3E",
+          "#F7BC82",
+          "#FBD8B7",
+          "#F9F2EB"
+        ]
       }
     },
     "typographyMeta": {
@@ -296,6 +376,46 @@
       "caption": {
         "displayName": "Caption",
         "purpose": "Small labels under pictures and fields."
+      },
+      "web-promise-title": {
+        "displayName": "Promise title (web)",
+        "purpose": "The landing page h1, on the promise sign."
+      },
+      "web-section-title": {
+        "displayName": "Section title (web)",
+        "purpose": "One per landing section, over a 1px rule."
+      },
+      "web-door-title": {
+        "displayName": "Door title (web)",
+        "purpose": "The crew and group doors."
+      },
+      "web-close-title": {
+        "displayName": "Closing line (web)",
+        "purpose": "The closing sign's one line."
+      },
+      "web-rule-title": {
+        "displayName": "Rule title (web)",
+        "purpose": "Under each rule picture."
+      },
+      "web-step-numeral": {
+        "displayName": "Step numeral (web)",
+        "purpose": "Numbered steps, in Web Step Orange."
+      },
+      "web-step-title": {
+        "displayName": "Step title (web)",
+        "purpose": "A step's bold title."
+      },
+      "web-lede": {
+        "displayName": "Lede (web)",
+        "purpose": "The promise sign's one sentence."
+      },
+      "web-body": {
+        "displayName": "Body (web)",
+        "purpose": "Everything read on the landing page."
+      },
+      "web-small": {
+        "displayName": "Small (web)",
+        "purpose": "Captions and footer."
       }
     },
     "shadows": [],
@@ -314,9 +434,66 @@
         "name": "go-hold",
         "value": "a lighter fill sweeps across while held",
         "purpose": "Go and Stop are holds."
+      },
+      {
+        "name": "web-band-draw",
+        "value": "scaleX 0 to 1 from the left, 0.9s cubic-bezier(.16, 1, .3, 1), once on load; off under reduced motion",
+        "purpose": "The promise sign's orange top band."
+      },
+      {
+        "name": "web-chevron-nudge",
+        "value": "translateX 0 / 7px / 0 / 7px / 0 at 0, 6, 12, 18, 24%; 3.5s ease-in-out infinite; off under reduced motion",
+        "purpose": "The doors' double chevrons, as the app's ArrowNudge."
+      },
+      {
+        "name": "web-arrow-hover",
+        "value": "translateX(4px), .25s cubic-bezier(.16, 1, .3, 1); off under reduced motion",
+        "purpose": "Single arrows on link hover."
+      },
+      {
+        "name": "web-door-hover",
+        "value": "background-color .2s ease; off under reduced motion",
+        "purpose": "Door hover."
       }
     ],
-    "breakpoints": []
+    "breakpoints": [
+      {
+        "name": "web-phones-stack",
+        "value": "1100px",
+        "purpose": "Landing: phones move under the steps."
+      },
+      {
+        "name": "web-doors-stack",
+        "value": "860px",
+        "purpose": "Landing: nav hides, promise sign and doors stack."
+      },
+      {
+        "name": "web-rules-stack",
+        "value": "640px",
+        "purpose": "Landing: rule pictures and FAQ rows stack, indents drop."
+      }
+    ],
+    "focus": [
+      {
+        "name": "web-focus-ring",
+        "value": "outline: 3px solid #F28C28; outline-offset: 3px",
+        "purpose": "Every focusable element on the landing page."
+      }
+    ],
+    "selection": [
+      {
+        "name": "web-selection",
+        "value": "background #F28C28; color #1F2A3D",
+        "purpose": "Text selection on the landing page."
+      }
+    ],
+    "fonts": [
+      {
+        "name": "web-self-hosted",
+        "value": "client/public/landing/fonts: Space Mono 400/700 and Red Hat Text 300-700 variable, woff2, latin + latin-ext, font-display swap",
+        "purpose": "Landing page fonts."
+      }
+    ]
   },
   "components": [
     {
@@ -382,11 +559,75 @@
       "description": "Before you go's short box: a line each.",
       "html": "<div class=\"ds-summary\"><p><i style=\"background:#FF9500\"></i>Your crew see you by name.</p><p><i style=\"background:rgba(250,204,21,.35);box-shadow:0 0 0 1.5px #CA8A04\"></i>KP runs: Everyone in it sees you by name until it ends.</p><p><i style=\"background:#9EA3A8\"></i>People nearby don't see you.</p><button>Change who can see me ›</button></div>",
       "css": ".ds-summary{display:flex;flex-direction:column;gap:10px;padding:14px;border:1.5px solid #D1D1D6;border-radius:14px;font-family:'Red Hat Text', system-ui, sans-serif;font-size:15px;color:#1C1C1E} .ds-summary p{margin:0;display:flex;gap:10px;align-items:baseline} .ds-summary i{flex:none;width:11px;height:11px;border-radius:50%} .ds-summary button{align-self:flex-start;padding:0;background:none;border:none;color:#007AFF;font:inherit;font-weight:600;cursor:pointer} .ds-summary button:hover{text-decoration:underline} .ds-summary button:focus-visible{outline:2px solid #007AFF;outline-offset:2px}"
+    },
+    {
+      "name": "Promise Sign (web)",
+      "kind": "custom",
+      "refersTo": "web-promise-sign",
+      "description": "The landing page's top sign: navy, orange band that draws in once.",
+      "html": "<section class=\"ds-promise\"><h1>Share where you are. Only with the people you choose.</h1><p>Sharing always stops on its own.</p></section>",
+      "css": ".ds-promise{position:relative;background:#1F3350;color:#F2EFE4;padding:60px 56px 48px;border-radius:0} .ds-promise::before{content:'';position:absolute;inset:0 0 auto 0;height:14px;background:#F28C28;transform-origin:left;animation:ds-band .9s cubic-bezier(.16,1,.3,1) both} @keyframes ds-band{from{transform:scaleX(0)}to{transform:scaleX(1)}} .ds-promise h1{margin:0;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:clamp(34px,3.9vw,56px);line-height:1.06;letter-spacing:-.03em;max-width:28ch} .ds-promise p{margin:22px 0 0;font-family:'Red Hat Text', system-ui, sans-serif;font-size:clamp(18px,1.6vw,21px);color:#E4E0D2;max-width:46ch} @media (prefers-reduced-motion:reduce){.ds-promise::before{animation:none}}"
+    },
+    {
+      "name": "Crew Door (web)",
+      "kind": "card",
+      "refersTo": "web-door-crew",
+      "description": "Cream door ruled in navy; links to the crew half.",
+      "html": "<a href=\"#\" class=\"ds-door ds-door-crew\"><h2>You and your crew</h2><p>Hold Go and the people you know see your dot by name.</p><span class=\"ds-door-go\">How Go works · 3 steps <svg class=\"ds-chev\" width=\"19\" height=\"26\" viewBox=\"0 0 40 56\" aria-hidden=\"true\"><path d=\"M3.25 3.25L18.25 28L3.25 52.75M21.25 3.25L36.25 28L21.25 52.75\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"6.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span></a>",
+      "css": ".ds-door{display:flex;flex-direction:column;gap:14px;padding:36px 40px 30px;text-decoration:none;border-radius:0;transition:background-color .2s ease;font-family:'Red Hat Text', system-ui, sans-serif;font-size:17px} .ds-door h2{margin:0;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:clamp(28px,2.8vw,40px);line-height:1.05;letter-spacing:-.02em} .ds-door p{margin:0;font-size:18px;max-width:44ch} .ds-door-go{display:flex;justify-content:space-between;align-items:center;padding-top:18px;border-top:2px solid currentColor;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:16px} .ds-chev{animation:ds-nudge 3.5s ease-in-out infinite} @keyframes ds-nudge{0%,12%,24%,100%{transform:translateX(0)}6%,18%{transform:translateX(7px)}} .ds-door-crew{background:#F6F1E4;color:#1F3350;border:4px solid #1F3350} .ds-door-crew:hover{background:#EFE8D6} .ds-door:focus-visible{outline:3px solid #F28C28;outline-offset:3px} @media (prefers-reduced-motion:reduce){.ds-chev{animation:none}.ds-door{transition:none}}"
+    },
+    {
+      "name": "Group Door (web)",
+      "kind": "card",
+      "refersTo": "web-door-group",
+      "description": "Solid orange door lettered in ink; links to the group half.",
+      "html": "<a href=\"#\" class=\"ds-door ds-door-group\"><h2>Organising a group</h2><p>Start a group. Share the invite code. You pick who sees who.</p><span class=\"ds-door-go\">How groups work · 4 steps <svg class=\"ds-chev\" width=\"19\" height=\"26\" viewBox=\"0 0 40 56\" aria-hidden=\"true\"><path d=\"M3.25 3.25L18.25 28L3.25 52.75M21.25 3.25L36.25 28L21.25 52.75\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"6.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></span></a>",
+      "css": ".ds-door{display:flex;flex-direction:column;gap:14px;padding:36px 40px 30px;text-decoration:none;border-radius:0;transition:background-color .2s ease;font-family:'Red Hat Text', system-ui, sans-serif;font-size:17px} .ds-door h2{margin:0;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:clamp(28px,2.8vw,40px);line-height:1.05;letter-spacing:-.02em} .ds-door p{margin:0;font-size:18px;max-width:44ch} .ds-door-go{display:flex;justify-content:space-between;align-items:center;padding-top:18px;border-top:2px solid currentColor;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:16px} .ds-chev{animation:ds-nudge 3.5s ease-in-out infinite} @keyframes ds-nudge{0%,12%,24%,100%{transform:translateX(0)}6%,18%{transform:translateX(7px)}} .ds-door-group{background:#F28C28;color:#1F2A3D;border:4px solid #F28C28} .ds-door-group:hover{background:#F49A3E} .ds-door:focus-visible{outline:3px solid #1F3350;outline-offset:3px} @media (prefers-reduced-motion:reduce){.ds-chev{animation:none}.ds-door{transition:none}}"
+    },
+    {
+      "name": "Numbered Step (web)",
+      "kind": "custom",
+      "refersTo": "web-step-numeral",
+      "description": "Plain step: dark-orange Space Mono numeral, bold title, muted text, no box.",
+      "html": "<ol class=\"ds-steps\"><li><span aria-hidden=\"true\">1</span><div><h3>Hold Go</h3><p>Hold it, don't tap it, so a phone in a pocket can't start sharing.</p></div></li></ol>",
+      "css": ".ds-steps{list-style:none;margin:0;padding:0;display:grid;gap:36px;font-family:'Red Hat Text', system-ui, sans-serif;font-size:17px;line-height:1.5;color:#1F3350;background:#F6F1E4} .ds-steps li{display:grid;grid-template-columns:52px 1fr;gap:12px} .ds-steps span{font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:32px;line-height:.9;color:#B35A00} .ds-steps h3{margin:0 0 6px;font-size:21px;font-weight:700} .ds-steps p{margin:0;color:#4A5568;max-width:52ch}"
+    },
+    {
+      "name": "Phone Screenshot (web)",
+      "kind": "custom",
+      "refersTo": "web-phone-shot",
+      "description": "A real app screenshot in a plain 5px navy outline; no fake hardware. A clip with its own frame gets no outline.",
+      "html": "<figure class=\"ds-shot\"><div class=\"ds-shot-img\"></div><figcaption>The start screen.</figcaption></figure>",
+      "css": ".ds-shot{margin:0;width:220px;font-family:'Red Hat Text', system-ui, sans-serif} .ds-shot-img{aspect-ratio:600/1304;border:5px solid #1F3350;border-radius:30px;background:#1F3350} .ds-shot figcaption{margin-top:10px;font-size:14px;color:#4A5568}"
+    },
+    {
+      "name": "Demo Link (web)",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Bold link with a 2px orange underline and an arrow that nudges on hover.",
+      "html": "<a href=\"#\" class=\"ds-demo\">Watch the demo dot <svg class=\"ds-arrow\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 12h16M13 5l7 7-7 7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"square\"/></svg></a>",
+      "css": ".ds-demo{display:inline-flex;align-items:center;gap:8px;font-family:'Red Hat Text', system-ui, sans-serif;font-size:17px;font-weight:700;color:#1F3350;text-decoration:underline;text-decoration-color:#F28C28;text-decoration-thickness:2px;text-underline-offset:4px} .ds-demo .ds-arrow{transition:transform .25s cubic-bezier(.16,1,.3,1)} .ds-demo:hover .ds-arrow{transform:translateX(4px)} .ds-demo:focus-visible{outline:3px solid #F28C28;outline-offset:3px} @media (prefers-reduced-motion:reduce){.ds-demo .ds-arrow{transition:none}}"
+    },
+    {
+      "name": "Rule Picture (web)",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Map tile with the group area and the rule's dots: named, grey '?', or hidden.",
+      "html": "<div class=\"ds-rule\"><svg viewBox=\"0 0 220 90\" aria-hidden=\"true\"><rect width=\"220\" height=\"90\" fill=\"#E8EFDF\"/><ellipse cx=\"110\" cy=\"45\" rx=\"96\" ry=\"38\" fill=\"rgba(250,204,21,.28)\" stroke=\"#D4A72C\" stroke-width=\"1.25\"/><circle cx=\"46\" cy=\"52\" r=\"9\" fill=\"#9EA3A8\" stroke=\"#fff\" stroke-width=\"3\"/><text x=\"46\" y=\"56\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"700\" fill=\"#fff\">?</text><circle cx=\"110\" cy=\"34\" r=\"9\" fill=\"#9EA3A8\" stroke=\"#fff\" stroke-width=\"3\"/><text x=\"110\" y=\"38\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"700\" fill=\"#fff\">?</text></svg><h3>No names</h3><p>Members see each other as dots with no names.</p></div>",
+      "css": ".ds-rule{max-width:320px;font-family:'Red Hat Text', system-ui, sans-serif} .ds-rule svg{display:block;width:100%;height:auto;margin-bottom:18px} .ds-rule h3{margin:0 0 8px;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:22px;line-height:1.1;color:#1F3350} .ds-rule p{margin:0;font-size:16px;color:#4A5568}"
+    },
+    {
+      "name": "Closing Sign (web)",
+      "kind": "custom",
+      "refersTo": "web-close-sign",
+      "description": "Navy sign with a 14px orange top edge; one line and the store badges.",
+      "html": "<section class=\"ds-close\"><p>Free on iPhone. Android is in closed beta.</p><span class=\"ds-play\">Android: closed beta</span></section>",
+      "css": ".ds-close{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:32px;padding:44px 56px;background:#1F3350;color:#F2EFE4;border-top:14px solid #F28C28;border-radius:0} .ds-close p{margin:0;font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:clamp(24px,2.6vw,34px);line-height:1.15;letter-spacing:-.02em;max-width:26ch;text-wrap:balance} .ds-play{font-family:'Space Mono', ui-monospace, Menlo, monospace;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;opacity:.75}"
     }
   ],
   "narrative": {
     "northStar": "The Signal Post",
-    "overview": "The start screen is a post of a few bold signs, each saying one thing, read at a glance from arm's length by someone\nabout to head off. Signs are square-edged blocks of flat colour, lettered in Space Mono, laid on a fixed grid. They\ndon't decorate; they point. Anything that matters (starting or stopping sharing) is a hold, not a tap, so a pocket\ncan't do it.\n\nPast the start screen the post steps back. Sheets and forms are each platform's own: iOS forms and sheets, Android\nMaterial sections and bottom sheets, in Red Hat Text. Colour there is kept for meaning: group yellow means \"your\ngroup\", orange means \"look at this\", red means \"tracking\". The map and its dots carry the rest.\n\nCalm is the rule for every screen past the signs. The organiser's old group card, with many controls at one level and\nthe same explanation said twice, is the cautionary example: one clear action per screen, details one tap away.",
+    "overview": "The start screen is a post of a few bold signs, each saying one thing, read at a glance from arm's length by someone\nabout to head off. Signs are square-edged blocks of flat colour, lettered in Space Mono, laid on a fixed grid. They\ndon't decorate; they point. Anything that matters (starting or stopping sharing) is a hold, not a tap, so a pocket\ncan't do it.\n\nPast the start screen the post steps back. Sheets and forms are each platform's own: iOS forms and sheets, Android\nMaterial sections and bottom sheets, in Red Hat Text. Colour there is kept for meaning: group yellow means \"your\ngroup\", orange means \"look at this\", red means \"tracking\". The map and its dots carry the rest.\n\nCalm is the rule for every screen past the signs. The organiser's old group card, with many controls at one level and\nthe same explanation said twice, is the cautionary example: one clear action per screen, details one tap away.\n\nThe public home page (`client/src/LandingPage.tsx`) is the start screen grown to the web: a navy promise sign on top,\nthen two doors (cream for you and your crew, orange for organising a group), then a quiet page of plain steps, real\napp screenshots and rule pictures, and a navy closing sign with the store badges. It is a companion to the apps\n(PRODUCT.md), not a design lead: everything above this subsection is the authority, and where the two ever disagree\nthe apps win. The web sections below record only what the landing page adds or translates.",
     "keyCharacteristics": [
       "A 6-column grid of square-edged signs with an 8pt gap; every tile is exactly its squares.",
       "Space Mono for signs, Red Hat Text for everything else.",
@@ -409,6 +650,11 @@
         "name": "The One Sentence Rule",
         "body": "The text under a control is one plain sentence that says what happens and to whom.",
         "section": "typography"
+      },
+      {
+        "name": "The Quiet Below The Doors Rule",
+        "body": "Solid sign colour appears in exactly three places: the promise sign, the two\ndoors and the closing sign. Everything between them sits on cream, divided only by 1px Web Rule hairlines.",
+        "section": "colors"
       }
     ],
     "dos": [
@@ -417,13 +663,20 @@
       "**Do** put one clear action on each screen and move detail one tap away (a row that opens a page or folds open).",
       "**Do** say what's missing in Warning Orange (#E07800) just above a disabled primary button.",
       "**Do** use Group Yellow (#FACC15 at 35%, edge #CA8A04) only for groups, and Self Blue (#2563EB) only for your",
-      "**Do** make Go and Stop holds."
+      "**Do** make Go and Stop holds.",
+      "**Do** keep solid sign colour to the promise sign, the two doors and the closing sign; divide everything else with\n  1px rgba(31, 51, 80, .18) hairlines.",
+      "**Do** show real app screenshots in the plain 5px navy, 30px-corner outline.",
+      "**Do** keep Google Play greyed and unclickable with \"Android: closed beta\" until Android is public.",
+      "**Do** turn off the band draw, chevron nudge, arrow and hover transitions under reduced motion."
     ],
     "donts": [
       "**Don't** build busy sheets: many controls at one level, the same explanation twice, or a stack of bordered boxes",
       "**Don't** make look-alike controls: a picture or preview that looks tappable (block taps on the New group tile",
       "**Don't** change one sign colour on its own; a palette is all or nothing.",
-      "**Don't** carry the signs' navy, cream and Space Mono into sheets and forms."
+      "**Don't** carry the signs' navy, cream and Space Mono into sheets and forms.",
+      "**Don't** draw fake phone hardware (notches, buttons, bezels) or mock up app screens in HTML when a real screenshot\n  exists.",
+      "**Don't** put outlined or filled boxes round steps, rules or FAQ answers below the doors.",
+      "**Don't** letter text in Sign Orange (#F28C28) on cream; use #B35A00, and only for step numerals."
     ]
   }
 }

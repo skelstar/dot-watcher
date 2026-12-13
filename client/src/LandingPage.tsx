@@ -70,6 +70,7 @@ export default function LandingPage() {
       <section id="crew" className="dw-half" aria-labelledby="dw-crew-title">
         <h2 id="dw-crew-title" className="dw-half-title">You and your crew</h2>
         <div className="dw-half-body">
+          <div>
           <ol className="dw-steps">
             <Step n={1} title="Hold Go">
               Hold it, don't tap it, so a phone in a pocket can't start sharing.
@@ -83,22 +84,22 @@ export default function LandingPage() {
               done, or sharing stops on its own.
             </Step>
           </ol>
+          <div className="dw-crew-add">
+            <h3>Adding your crew</h3>
+            <p>
+              Crew are the people you know well. Add them with their code or QR code, or use Find new crew when you're
+              standing next to each other. You see each other on the map whenever you're both tracking, and you can get an
+              alert when one of them starts.
+            </p>
+          </div>
+          </div>
           <div className="dw-shots">
             <Shot src="/landing/assets/app-start-1-6.png" alt="The DotWatcher start screen: your crew, the navy Go sign with Hold to start, and Join and Create" />
-            <figure className="dw-shot">
-              <video src="/landing/uploads/dw-sending-demo.mp4" autoPlay loop muted playsInline preload="metadata" aria-label="A phone sharing its live location on the DotWatcher map" />
-              <figcaption>Tracking, as your crew see it.</figcaption>
+            <figure className="dw-shot dw-shot-video">
+              <video src="/landing/uploads/dw-sending-demo.mp4" autoPlay loop muted playsInline preload="metadata" aria-label="A phone showing a live dot on the DotWatcher web map" />
+              <figcaption>What someone with your watch link sees.</figcaption>
             </figure>
           </div>
-
-        </div>
-        <div className="dw-crew-add">
-          <h3>Adding your crew</h3>
-          <p>
-            Crew are the people you know well. Add them with their code or QR code, or use Find new crew when you're
-            standing next to each other. You see each other on the map whenever you're both tracking, and you can get an
-            alert when one of them starts.
-          </p>
         </div>
       </section>
 
@@ -107,7 +108,7 @@ export default function LandingPage() {
         <div className="dw-half-body">
         <ol className="dw-steps">
           <Step n={1} title="Start a group">
-            Give it any name and choose how long it lasts, from 3 hours to 10 days. You can run one group at a time.
+            Give it any name and choose how long it lasts, from 3 hours to 10 days. You can have one group at a time.
           </Step>
           <Step n={2} title="Share the invite code">
             People join with the six-letter code. You can also turn on a join area on the map, so anyone standing inside it
@@ -116,7 +117,7 @@ export default function LandingPage() {
           <Step n={3} title="Pick who sees who">
             You choose the rule below. Once the group starts, you can only make it stricter.
           </Step>
-          <Step n={4} title="Nobody shows until they press Go">
+          <Step n={4} title="Nobody shows until they hold Go">
             Joining a group never starts tracking. Members appear on the map only after they hold Go, and they can leave at
             any time.
           </Step>
@@ -184,7 +185,7 @@ export default function LandingPage() {
             DotWatcher handles small groups comfortably today: a club outing or a race-day crew.
           </Faq>
           <Faq q="Who is it for?">
-            It started with trail runners, and it works for any group that's on the move: club runs and trail running,
+            It started on the trails, and it works for any group that's on the move: club outings, trail and mountain trips,
             rogaine and orienteering, car clubs on a road trip, yacht racing, or anyone far from home whose family wants to
             know where they are.
           </Faq>
@@ -343,7 +344,7 @@ const css = `
   display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 40px; padding: 60px 56px 48px; }
 .dw-promise::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 14px; background: var(--orange); transform-origin: left; animation: dw-band .9s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes dw-band { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.dw-promise h1 { font: 700 clamp(36px, 4.6vw, 64px)/1.04 var(--mono); letter-spacing: -.03em; max-width: 19ch; text-wrap: balance; }
+.dw-promise h1 { font: 700 clamp(34px, 3.9vw, 56px)/1.06 var(--mono); letter-spacing: -.03em; max-width: 28ch; text-wrap: balance; }
 .dw-promise p { font-size: clamp(18px, 1.6vw, 21px); margin-top: 22px; max-width: 46ch; color: #E4E0D2; }
 .dw-new { display: inline-flex; align-items: center; gap: 10px; margin-top: 26px; font-weight: 700; text-decoration: none; color: var(--sand); }
 .dw-new span { white-space: nowrap; font: 700 13px/1 var(--mono); background: var(--orange); color: var(--ink); padding: 6px 8px; }
@@ -393,9 +394,11 @@ const css = `
 
 
 
-.dw-crew-add { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--rule); padding-left: 64px; }
+.dw-crew-add { margin-top: 44px; padding-left: 64px; }
 .dw-crew-add h3 { font-size: 21px; margin-bottom: 6px; }
-.dw-crew-add p { color: var(--muted); max-width: 64ch; }
+.dw-crew-add p { color: var(--muted); max-width: 52ch; }
+/* The clip carries its own phone frame, so it gets no outline of ours. */
+.dw-shot-video video { border: 0; border-radius: 0; background: none; }
 
 .dw-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 3.4vw, 48px); margin-top: 72px; }
 .dw-rule { min-width: 0; }
@@ -412,7 +415,7 @@ const css = `
 
 .dw-close { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); margin-top: 112px; background: var(--navy); color: var(--sand); border-top: 14px solid var(--orange);
   display: flex; justify-content: space-between; align-items: center; gap: 32px; padding: 44px 56px; flex-wrap: wrap; }
-.dw-close p { font: 700 clamp(24px, 2.6vw, 34px)/1.15 var(--mono); letter-spacing: -.02em; max-width: 22ch; }
+.dw-close p { font: 700 clamp(24px, 2.6vw, 34px)/1.15 var(--mono); letter-spacing: -.02em; max-width: 26ch; text-wrap: balance; }
 
 .dw-foot { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
 .dw-foot a { text-decoration: none; }
