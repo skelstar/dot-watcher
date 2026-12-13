@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 import { APP_STORE_URL } from './appStore.ts'
 
+// The server's permanent demo session (appsettings.json, DemoSession:InviteCode): DW loops around
+// Wellington all day, and the watcher map shows it to anyone, no app or account.
+const DEMO_WATCH_URL = '/code/ABC123'
+
 // The public home page. It borrows the app's start-screen signs: square, flat, Space Mono titles,
 // navy / orange / cream. A promise sign on top, then two doors (crew, and organising a group).
 export default function LandingPage() {
@@ -60,6 +64,7 @@ export default function LandingPage() {
 
       <p id="watching" className="dw-watch">
         <strong>Watching from home?</strong> Open the link you were sent in any browser. No app, no account.
+        <a href={DEMO_WATCH_URL} className="dw-demo">Watch the demo dot <Arrow size={18} /></a>
       </p>
 
       <section id="crew" className="dw-half" aria-labelledby="dw-crew-title">
@@ -370,6 +375,8 @@ const css = `
 
 .dw .dw-watch { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); margin: 20px auto 0; padding: 16px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 17px; }
 .dw-watch strong { font-family: var(--mono); margin-right: 6px; }
+.dw-demo { display: inline-flex; align-items: center; gap: 8px; margin-left: 14px; font-weight: 700; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; white-space: nowrap; }
+.dw-demo:hover .dw-arrow { transform: translateX(4px); }
 
 .dw-half, .dw-also, .dw-faq { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); margin-top: 112px; }
 .dw-half-title { font: 700 clamp(30px, 3.4vw, 46px)/1.05 var(--mono); letter-spacing: -.02em; padding-bottom: 16px; border-bottom: 1px solid var(--rule); margin-bottom: 44px; }
@@ -433,6 +440,7 @@ const css = `
 @media (max-width: 640px) {
   .dw-step { grid-template-columns: 40px 1fr; gap: 8px; }
   .dw-crew-add, .dw-shots { padding-left: 0; }
+  .dw-demo { display: flex; width: fit-content; margin: 10px 0 0; }
   .dw-rules { grid-template-columns: 1fr; gap: 36px; }
   .dw-rule-map { max-width: 320px; }
   .dw-also dl > div, .dw-faq-row { grid-template-columns: 1fr; gap: 6px; }
