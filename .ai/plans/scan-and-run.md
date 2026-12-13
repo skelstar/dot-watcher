@@ -51,6 +51,21 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 | What if they already have an account? | They join with it. No guest account is made |
 | Does this change the app for others? | No. The simple screen is only for guests |
 
+### Bibs on the map
+
+Sean chose this on 14 December 2026. It is drawn in the mock-ups' "Bib tags on the map" row.
+
+Today every dot label is cut to two characters, so bibs 1234, 1299 and 12345 would all show "12". Bibs
+don't go inside the dot. Instead:
+
+- The dot is small, about 14 pt across (today's is 33 pt on iPhone, 35 dp on Android).
+- The bib goes in a tag that runs up and to the right at 45°. The number is tilted with it.
+- The end of the tag nearest the dot is a square point (a 90° corner) aimed at the dot.
+- Every bib in a race uses a tag, even one or two digits, so the map looks the same throughout.
+- When runners are close, their tags group together, flush along their long edges, in the same left-to-right
+  order as the dots. The group moves a little away from the dots, and a thin line joins each tag to its dot.
+- The bib never gets cut short.
+
 ## What exists today
 
 | Piece | Today | What's missing |
@@ -62,7 +77,7 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 | iPhone links | `/join/CODE` is set up, but waits for sign-in | Open the race screen instead |
 | Android links | Only `/crew/` links open the app | Add `/join/` |
 | QR codes | Both apps can draw them | Reading them inside the app |
-| Names on dots | Most places use two letters | Room for bib numbers |
+| Names on dots | Every label is cut to two characters | Bib tags (see "Bibs on the map") |
 | Watching | The join code also lets anyone watch and replay | A separate watch-only code |
 | Race names | 4-8 characters, unless it is a nearby session (up to 30) | Longer race names |
 
@@ -117,7 +132,10 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.
 - [ ] If the race has ended, say so and offer Enter another code.
 - [ ] After the race, offer "Keep using DotWatcher?" and Delete my data.
-- [ ] Show bibs of up to four digits on the dots and in the runner list.
+- [ ] Show each runner as a small dot with a bib tag, as in "Bibs on the map". Do this on iPhone, Android and the
+      web watch page. Ordinary sessions keep today's initials dots.
+- [ ] Group the tags of runners who are close together, with a line from each tag to its dot.
+- [ ] Show the whole bib in the runner list.
 
 ### 5. Links, scanning and poster
 
@@ -180,5 +198,6 @@ Steps 1 and 2 are the smallest useful version.
 - Only admins can create races.
 - Guest accounts are deleted 30 days after their last race ends.
 - A guest never appears on the public casual map.
+- A five-digit bib shows in full on the map, and runners close together can still be told apart.
 - Existing accounts and older app versions work as before.
 - A guest can delete their account and data.
