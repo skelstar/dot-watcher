@@ -1,527 +1,454 @@
+import type { ReactNode } from 'react'
 import { APP_STORE_URL } from './appStore.ts'
 
+// The server's permanent demo session (appsettings.json, DemoSession:InviteCode): DW loops around
+// Wellington all day, and the watcher map shows it to anyone, no app or account.
+const DEMO_WATCH_URL = '/code/ABC123'
+
+// The public home page. It borrows the app's start-screen signs: square, flat, Space Mono titles,
+// navy / orange / cream. A promise sign on top, then two doors (crew, and organising a group).
 export default function LandingPage() {
   return (
-    <main style={page}>
-      <style>{responsiveCss}</style>
-      <div className="dw-wrap" style={wrap}>
-        <nav className="dw-nav" style={navRow}>
-          <div style={brand}>
-            <img src="/landing/assets/app-icon.png" alt="" style={brandIcon} />
-            dot-watcher
-          </div>
-          <div className="dw-nav-links" style={navLinks}>
-            <a href="#dw-how" style={navLink}>How it works</a>
-            <a href="#dw-faq" style={navLink}>FAQ</a>
-          </div>
-          <a href={APP_STORE_URL} target="_blank" rel="noopener" style={navCta}>
-            <img src="/landing/assets/app-store-badge.svg" alt="Download on the App Store" style={navBadge} />
-          </a>
+    <main className="dw">
+      <style>{css}</style>
+
+      <header className="dw-top">
+        <a href="#top" className="dw-mark">
+          <img src="/landing/assets/app-icon.png" alt="" />
+          dot-watcher
+        </a>
+        <nav className="dw-links" aria-label="Sections">
+          <a href="#crew">Crew</a>
+          <a href="#groups">Groups</a>
+          <a href="#watching">Watching</a>
+          <a href="#faq">FAQ</a>
         </nav>
+        <a href={APP_STORE_URL} target="_blank" rel="noopener" className="dw-top-badge">
+          <img src="/landing/assets/app-store-badge.svg" alt="Download on the App Store" />
+        </a>
+      </header>
 
-        <section className="dw-hero" style={hero}>
-          <div>
-            <h1 className="dw-hero-headline" style={headline}>Track your activity with others,<br />everyone gets a dot.</h1>
-            <p style={subhead}>
-              Dot Watcher keeps your friends/competitors visible on one live map — so supporters know where to cheer, and nobody gets left behind.
-            </p>
-            <div style={heroCtaRow}>
-              <a href={APP_STORE_URL} target="_blank" rel="noopener" style={storeLink}>
-                <img src="/landing/assets/app-store-badge.svg" alt="Download on the App Store" style={heroBadge} />
-              </a>
-              {/* Android is in closed beta: shown greyed out and not clickable. */}
-              <div style={comingSoonWrap} aria-disabled="true">
-                <span style={playBadgeBox}>
-                  <img src="/landing/assets/google-play-badge.png" alt="Get it on Google Play (closed beta)" style={playBadgeImg} />
-                </span>
-                <span style={comingSoonLabel}>Closed beta</span>
-              </div>
-            </div>
-          </div>
+      <section id="top" className="dw-promise" aria-labelledby="dw-promise-title">
+        <div className="dw-promise-text">
+          <h1 id="dw-promise-title">Share where you are. Only with the people you choose.</h1>
+          <p>Your crew see you by name. A group's organiser picks who sees who. Sharing always stops on its own.</p>
+          <a href="#groups" className="dw-new">
+            <span>New in 1.6</span> Groups, with rules you pick <Arrow size={18} />
+          </a>
+        </div>
+        <StoreBadges />
+      </section>
 
-          <div className="dw-phones" style={phones}>
-            <div className="dw-phone-a" style={phoneA} tabIndex={0}>
-              <img src="/landing/assets/main_screen.png" alt="The Dot Watcher start screen with Go, Join and Create buttons" style={phoneAImg} />
-            </div>
-            <div className="dw-phone-b" style={phoneB}>
-              <video src="/landing/uploads/dw-sending-demo.mp4" style={phoneBVideo} autoPlay loop muted playsInline preload="auto" controls />
-            </div>
-          </div>
-        </section>
-
-        <section id="dw-how" className="dw-section" style={sectionStyle}>
-          <h2 style={eyebrowHeading}>How it works</h2>
-          <p style={startIntro}>Your phone shares your GPS location with the people you want to see your location. That could be friends who are out with you, your club, or even your friends and family wanting to watch at home. You do this by choosing one of three options:</p>
-          <div style={startButtons}>
-            <StartOption src="/landing/assets/button-go.png" alt="Go: hold to start" title="Go" body="Start casual tracking. Just hold Go and your crew see you as a named dot on the map. Share with family/friends by sending a link so they can watch. Super simple way of starting your tracking." />
-            <StartOption src="/landing/assets/button-join.png" alt="Join: enter an invite code" title="Join" body="Got a group invite code? Enter it to join and see other people in the group on the map. Great for club events and races." />
-            <StartOption src="/landing/assets/button-create.png" alt="Create: set up a new group for others" title="Create" body="Create a group for an event, then share the invite code with others to join." />
-            <StartOption src="/landing/assets/crew-row.png" alt="The Your crew row in the Dot Watcher app, showing four crew dots and 6 people" title="Your crew" body="Add the people you know well to your “crew”. You'll see each other on the map when you're both tracking." />
-            <StartOption src="/landing/assets/satellite-dot.png" alt="A runner’s dot on the map with a satellite indicator" title="Satellite tracking" body={<>No cell signal? On a <u>supported phone</u> and <u>carrier</u>, your position keeps coming through over satellite, less often to save battery. Your dot shows a satellite indicator when sharing via satellite.<p style={{ margin: '10px 0 0' }}><i>(Relies on a clear view of the sky.)</i></p></>} rounded />
-          </div>
-        </section>
-
-        <section id="dw-faq" className="dw-faq" style={faq}>
-          <h2 style={eyebrowHeading}>FAQ</h2>
-          <div style={stepList}>
-            <FaqItem q="Is it only for iPhone?" a="You can use an iPhone today, and the Android app is in closed beta. Spectators can watch from any browser, no app needed." />
-            <FaqItem q="Can I track without a group?" a="Yes — hold Go on the start screen to start casual tracking. Your crew can see you, and you can share a watch link with anyone else." />
-            <FaqItem q="Who can see where I am?" a="Your crew and the people in groups you've joined see you by name while you're out, unless the group's organiser chose No names or Organiser only. Anyone you give a watch link to can watch your run on the web. People nearby see you as a dot with no name, only if you turn that on. You can stop sharing at any time." />
-            <FaqItem q="How accurate is the location?" a="It uses your phone's GPS, updated every 15 seconds. Like any GPS app, accuracy can vary with weather, buildings, or signal." />
-            <FaqItem q="How many people can join a group?" a="Dot Watcher supports small groups comfortably today — great for a club outing or a race-day crew." />
-            <FaqItem q="Who is this for?" a={<>
-              Originally created for trail runners, but it works for any group who are out and about:
-              <ul style={faqList}>
-                <li>Trail running and club runs</li>
-                <li>Running far from home and want family to know where you are?</li>
-                <li>Rogaine and orienteering</li>
-                <li>Car clubs on a road trip</li>
-                <li>Yacht racing</li>
-              </ul>
-            </>} />
-            <FaqItem q="Is it free?" a="Yes, free to use." last />
-          </div>
-        </section>
-
-        <footer style={footer}>
-          <span style={footerText}>© 2026 Sean Kelly</span>
-          <span style={footerLinks}>
-            <a href="/support" style={footerText}>Support</a>
-            <a href="/privacy" style={footerText}>Privacy</a>
-            <a href="/terms" style={footerText}>Terms</a>
-          </span>
-          <a href="mailto:dotwatchr@skelstar.io" style={footerText}>dotwatchr@skelstar.io</a>
-        </footer>
+      <div className="dw-doors">
+        <a href="#crew" className="dw-door dw-door-crew">
+          <h2>You and your crew</h2>
+          <p>Hold Go and the people you know see your dot by name. Send a link so family can watch from home.</p>
+          <ul>
+            <li>Add crew by code, QR code, or standing together</li>
+            <li>Get an alert when someone in your crew starts tracking</li>
+            <li>Share for 2 to 24 hours, then it stops</li>
+          </ul>
+          <span className="dw-door-go">How Go works · 3 steps <Chevrons /></span>
+        </a>
+        <a href="#groups" className="dw-door dw-door-group">
+          <h2>Organising a group</h2>
+          <p>Start a group for a club outing, a rogaine or a race. Share the invite code. You pick who sees who.</p>
+          <ul>
+            <li>Everyone by name, No names, or Organiser only</li>
+            <li>People join nearby, or with a six-letter code</li>
+            <li>A group lasts from 3 hours to 10 days</li>
+          </ul>
+          <span className="dw-door-go">How groups work · 4 steps <Chevrons /></span>
+        </a>
       </div>
+
+      <p id="watching" className="dw-watch">
+        <strong>Watching from home?</strong> Open the link you were sent in any browser. No app, no account.
+        <a href={DEMO_WATCH_URL} className="dw-demo">Watch the demo dot <Arrow size={18} /></a>
+      </p>
+
+      <section id="crew" className="dw-half" aria-labelledby="dw-crew-title">
+        <h2 id="dw-crew-title" className="dw-half-title">You and your crew</h2>
+        <div className="dw-half-body">
+          <ol className="dw-steps">
+            <Step n={1} title="Hold Go">
+              Hold it, don't tap it, so a phone in a pocket can't start sharing.
+            </Step>
+            <Step n={2} title="Check who can see you">
+              Your crew, on or off. People nearby, as a grey dot with no name, only if you turn it on. You can hide where you
+              started. Then pick how long to share.
+            </Step>
+            <Step n={3} title="You're on the map">
+              Your crew see you by name while you're both tracking. Send a watch link to anyone else. Hold Stop when you're
+              done, or sharing stops on its own.
+            </Step>
+          </ol>
+          <div className="dw-shots">
+            <Shot src="/landing/assets/app-start-1-6.png" alt="The DotWatcher start screen: your crew, the navy Go sign with Hold to start, and Join and Create" />
+            <figure className="dw-shot">
+              <video src="/landing/uploads/dw-sending-demo.mp4" autoPlay loop muted playsInline preload="metadata" aria-label="A phone sharing its live location on the DotWatcher map" />
+              <figcaption>Tracking, as your crew see it.</figcaption>
+            </figure>
+          </div>
+
+        </div>
+        <div className="dw-crew-add">
+          <h3>Adding your crew</h3>
+          <p>
+            Crew are the people you know well. Add them with their code or QR code, or use Find new crew when you're
+            standing next to each other. You see each other on the map whenever you're both tracking, and you can get an
+            alert when one of them starts.
+          </p>
+        </div>
+      </section>
+
+      <section id="groups" className="dw-half dw-half-group" aria-labelledby="dw-groups-title">
+        <h2 id="dw-groups-title" className="dw-half-title">Organising a group</h2>
+        <div className="dw-half-body">
+        <ol className="dw-steps">
+          <Step n={1} title="Start a group">
+            Give it any name and choose how long it lasts, from 3 hours to 10 days. You can run one group at a time.
+          </Step>
+          <Step n={2} title="Share the invite code">
+            People join with the six-letter code. You can also turn on a join area on the map, so anyone standing inside it
+            can join, with an entry code if you want one. You get a notification when someone joins.
+          </Step>
+          <Step n={3} title="Pick who sees who">
+            You choose the rule below. Once the group starts, you can only make it stricter.
+          </Step>
+          <Step n={4} title="Nobody shows until they press Go">
+            Joining a group never starts tracking. Members appear on the map only after they hold Go, and they can leave at
+            any time.
+          </Step>
+        </ol>
+          <div className="dw-shots">
+            <Shot src="/landing/assets/app-group-created-1-6.png" alt="Group created: the group's six-letter invite code, a Share invite button, and the line Nobody sees you until you press Go" />
+            <Shot src="/landing/assets/app-join-no-names-1-6.png" alt="A nearby group under No names: Everyone in this group sees your dot, but not who you are. The organiser and your crew see who you are." caption="What someone joining a No names group is told." height={1197} />
+          </div>
+        </div>
+
+
+        <div className="dw-rules" role="list">
+          <Rule title="Everyone" dots={['name', 'name', 'name']}>
+            Everyone in the group sees each other by name.
+          </Rule>
+          <Rule title="No names" dots={['grey', 'grey', 'grey']}>
+            Members see each other as dots with no names. You see everyone by name, and they see you by name.
+          </Rule>
+          <Rule title="Organiser only" dots={['none', 'none', 'none']}>
+            Only you see the members on the map. They don't see each other, or you.
+          </Rule>
+        </div>
+      </section>
+
+      <section className="dw-also" aria-labelledby="dw-also-title">
+        <h2 id="dw-also-title" className="dw-half-title">Also in the app</h2>
+        <dl>
+          <div>
+            <dt>Satellite tracking</dt>
+            <dd>
+              No cell signal? On a supported iPhone and carrier, your position keeps coming through over satellite, less
+              often to save battery. Your dot shows a satellite mark while it does. It needs a clear view of the sky.
+            </dd>
+          </div>
+          <div>
+            <dt>Block or report</dt>
+            <dd>Tap anyone's dot on the map to block or report them.</dd>
+          </div>
+          <div>
+            <dt>Battery for watchers</dt>
+            <dd>People watching your link can see how much battery your phone has left.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section id="faq" className="dw-faq" aria-labelledby="dw-faq-title">
+        <h2 id="dw-faq-title" className="dw-half-title">Questions</h2>
+        <dl>
+          <Faq q="Is it only for iPhone?">
+            You can use an iPhone today, and the Android app is in closed beta. Watchers can use any browser, no app needed.
+          </Faq>
+          <Faq q="Can I track without a group?">
+            Yes. Hold Go on the start screen. Your crew can see you, and you can send a watch link to anyone else.
+          </Faq>
+          <Faq q="Who can see where I am?">
+            Your crew, and the people in groups you've joined, see you by name while you're tracking, unless the group's
+            organiser chose No names or Organiser only. Anyone you send a watch link to can follow you on the web. People
+            nearby see you as a dot with no name, only if you turn that on. You can stop sharing at any time.
+          </Faq>
+          <Faq q="How accurate is the location?">
+            It uses your phone's GPS, updated every 15 seconds. Like any GPS app, accuracy can vary with weather, buildings,
+            or signal.
+          </Faq>
+          <Faq q="How many people can join a group?">
+            DotWatcher handles small groups comfortably today: a club outing or a race-day crew.
+          </Faq>
+          <Faq q="Who is it for?">
+            It started with trail runners, and it works for any group that's on the move: club runs and trail running,
+            rogaine and orienteering, car clubs on a road trip, yacht racing, or anyone far from home whose family wants to
+            know where they are.
+          </Faq>
+          <Faq q="Is it free?">Yes, free to use.</Faq>
+        </dl>
+      </section>
+
+      <section className="dw-close" aria-label="Get the app">
+        <p>Free on iPhone. Android is in closed beta.</p>
+        <StoreBadges />
+      </section>
+
+      <footer className="dw-foot">
+        <span>© 2026 Sean Kelly</span>
+        <span className="dw-foot-links">
+          <a href="/support">Support</a>
+          <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+        </span>
+        <a href="mailto:dotwatchr@skelstar.io">dotwatchr@skelstar.io</a>
+      </footer>
     </main>
   )
 }
 
-function Step({ n, title, body, last }: { n: number; title: string; body: string; last?: boolean }) {
+function StoreBadges() {
   return (
-    <div style={{ ...stepRow, marginBottom: last ? 0 : 10 }}>
-      <div style={stepBadge}>{n}</div>
+    <div className="dw-stores">
+      <a href={APP_STORE_URL} target="_blank" rel="noopener" className="dw-appstore">
+        <img src="/landing/assets/app-store-badge.svg" alt="Download on the App Store" />
+      </a>
+      {/* Android is in closed beta: shown greyed out and not clickable. */}
+      <div className="dw-play" aria-disabled="true">
+        <span className="dw-play-box">
+          <img src="/landing/assets/google-play-badge.png" alt="Get it on Google Play (closed beta)" />
+        </span>
+        <span className="dw-play-label">Android: closed beta</span>
+      </div>
+    </div>
+  )
+}
+
+function Arrow({ size = 26 }: { size?: number }) {
+  return (
+    <svg className="dw-arrow" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 12h16M13 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" />
+    </svg>
+  )
+}
+
+// The app's Go chevrons (LandingSigns.swift, SignIcon.chevrons): two strokes in a 40 x 56 box, nudging right.
+function Chevrons() {
+  const s = 3.25
+  return (
+    <svg className="dw-chevrons" width="19" height="26" viewBox="0 0 40 56" aria-hidden="true">
+      <path d={`M${s} ${s}L${s + 15} 28L${s} ${56 - s}M${s + 18} ${s}L${s + 33} 28L${s + 18} ${56 - s}`}
+        fill="none" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+// A numbered step.
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <li className="dw-step">
+      <span className="dw-step-n" aria-hidden="true">{n}</span>
       <div>
-        <div style={stepTitle}>{title}</div>
-        <div style={stepBody}>{body}</div>
+        <h3>{title}</h3>
+        <p>{children}</p>
       </div>
-    </div>
+    </li>
   )
 }
 
-function StartOption({ src, alt, title, body, rounded }: { src: string; alt: string; title: string; body: React.ReactNode; rounded?: boolean }) {
+// A real app screenshot (from the iOS preview workflow's demo scenes) in a plain phone outline.
+function Shot({ src, alt, caption, height = 1304 }: { src: string; alt: string; caption?: string; height?: number }) {
   return (
-    <div className="dw-option" style={startOption}>
-      <img className="dw-option-img" src={src} alt={alt} style={{ ...startButtonImg, ...(rounded ? { borderRadius: 10 } : {}) }} />
-      <div style={startOptionText}>
-        <div style={stepTitle}>{title}</div>
-        <div style={stepBody}>{body}</div>
-      </div>
-    </div>
+    <figure className="dw-shot">
+      <img src={src} alt={alt} loading="lazy" width={600} height={height} />
+      {caption && <figcaption>{caption}</figcaption>}
+    </figure>
   )
 }
+type DotKind = 'name' | 'grey' | 'none'
+const crewNames = ['Mia', 'Tom', 'Ana']
+const crewColours = ['#16A34A', '#DC2626', '#9333EA']
 
-function Feature({ color, title, body, image }: { color: string; title: string; body: React.ReactNode; image?: { src: string; alt: string; fill?: boolean } }) {
+function Rule({ title, dots, children }: { title: string; dots: DotKind[]; children: ReactNode }) {
   return (
-    <div style={featureCard}>
-      <div style={{ height: 5, background: color }} />
-      <div style={featureBody}>
-        <div style={featureTitle}>{title}</div>
-        <div style={featureText}>{body}</div>
-        {image && <img src={image.src} alt={image.alt} style={image.fill ? { ...featureImage, maxWidth: 'none', borderRadius: 10 } : featureImage} />}
-      </div>
+    <div className="dw-rule" role="listitem">
+      <svg viewBox="0 0 220 90" className="dw-rule-map" aria-hidden="true">
+        <rect width="220" height="90" fill="#E8EFDF" />
+        <ellipse cx="110" cy="45" rx="96" ry="38" fill="rgba(250,204,21,.28)" stroke="#D4A72C" strokeWidth="1.25" />
+        {dots.map((d, i) => {
+          const x = 46 + i * 64
+          const y = i === 1 ? 34 : 52
+          if (d === 'none') return null
+          return (
+            <g key={i}>
+              <circle cx={x} cy={y} r="9" fill={d === 'name' ? crewColours[i] : '#9EA3A8'} stroke="#fff" strokeWidth="3" />
+              {d === 'grey' && <text x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">?</text>}
+              {d === 'name' && <text x={x + 13} y={y + 4} fontSize="12" fontWeight="700" fill="#1F3350">{crewNames[i]}</text>}
+            </g>
+          )
+        })}
+        {dots[0] === 'none' && <text x="110" y="50" textAnchor="middle" fontSize="12" fontWeight="700" fill="#6B5A12">Members hidden</text>}
+      </svg>
+      <h3>{title}</h3>
+      <p>{children}</p>
     </div>
   )
 }
 
-function FaqItem({ q, a, last }: { q: string; a: React.ReactNode; last?: boolean }) {
+function Faq({ q, children }: { q: string; children: ReactNode }) {
   return (
-    <div style={{ ...faqCard, marginBottom: last ? 0 : 10 }}>
-      <div style={faqQuestion}>{q}</div>
-      <div style={faqAnswer}>{a}</div>
+    <div className="dw-faq-row">
+      <dt>{q}</dt>
+      <dd>{children}</dd>
     </div>
   )
 }
 
-const responsiveCss = `
-  .dw-phones { max-width: 100%; }
-  /* The rear (app) phone comes to the front while hovered or focused (a tap focuses it on touch
-     screens), then drops back behind the map phone when the pointer or focus leaves. */
-  .dw-phone-a { position:relative; z-index:0; transition:transform .25s ease; }
-  .dw-phone-a:hover, .dw-phone-a:focus-within { z-index:2; transform:translateY(-6px); }
-  .dw-phone-a:focus { outline:none; }
-  @media (max-width: 980px) {
-    .dw-nav { flex-wrap:wrap; padding:22px 28px 0 !important; }
-    .dw-nav-links { order:3; width:100%; justify-content:center; padding-top:14px; }
-    .dw-hero { grid-template-columns:1fr !important; padding:36px 28px 12px !important; }
-    .dw-hero-headline { font-size:36px !important; }
-    .dw-phones { margin-top:32px; }
-    .dw-section { padding:8px 28px !important; }
-    .dw-features { padding:28px 28px 44px !important; grid-template-columns:1fr !important; }
-    .dw-faq { padding:0 28px 44px !important; }
-  }
-  @media (max-width: 640px) {
-    .dw-option { flex-direction:column !important; gap:10px !important; }
-    .dw-option-img { width:100% !important; }
-  }
-  @media (max-width: 520px) {
-    .dw-hero-headline { font-size:29px !important; letter-spacing:-0.5px; }
-  }
+const css = `
+@font-face { font-family: "Space Mono"; font-weight: 400; font-display: swap; src: url("/landing/fonts/space-mono-400-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Space Mono"; font-weight: 400; font-display: swap; src: url("/landing/fonts/space-mono-400-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Space Mono"; font-weight: 700; font-display: swap; src: url("/landing/fonts/space-mono-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Space Mono"; font-weight: 700; font-display: swap; src: url("/landing/fonts/space-mono-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Red Hat Text"; font-weight: 300 700; font-display: swap; src: url("/landing/fonts/red-hat-text-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: "Red Hat Text"; font-weight: 300 700; font-display: swap; src: url("/landing/fonts/red-hat-text-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF, U+2C60-2C7F, U+A720-A7FF; }
+
+.dw {
+  --navy: #1F3350; --orange: #F28C28; --cream: #F6F1E4; --sand: #F2EFE4; --ink: #1F2A3D; --red: #D0282F;
+  --muted: #4A5568; --rule: rgba(31, 51, 80, .18);
+  --mono: "Space Mono", ui-monospace, Menlo, monospace;
+  --text: "Red Hat Text", system-ui, sans-serif;
+  height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; scroll-behavior: smooth;
+  background: var(--cream); color: var(--navy); font-family: var(--text); font-size: 17px; line-height: 1.5;
+  --edge: clamp(20px, 4.5vw, 64px);
+}
+.dw ::selection { background: var(--orange); color: var(--ink); }
+.dw a { color: inherit; }
+.dw :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+.dw h1, .dw h2, .dw h3, .dw p, .dw ul, .dw ol, .dw dl, .dw dd, .dw figure { margin: 0; }
+.dw section[id], .dw [id="watching"] { scroll-margin-top: 16px; }
+
+.dw-top { max-width: 1340px; margin: 0 auto; display: flex; align-items: center; gap: 24px; padding: 20px var(--edge); }
+.dw-mark { display: flex; align-items: center; gap: 12px; font: 700 21px/1 var(--mono); text-decoration: none; letter-spacing: -.5px; }
+.dw-mark img { width: 38px; height: 38px; border-radius: 9px; }
+.dw-links { display: flex; gap: 28px; margin-left: auto; font-weight: 500; font-size: 16px; }
+.dw-links a { text-decoration: none; padding: 6px 0; border-bottom: 2px solid transparent; }
+.dw-links a:hover { border-bottom-color: var(--orange); }
+.dw-top-badge img { height: 40px; display: block; }
+
+.dw-promise, .dw-doors, .dw-watch, .dw-half, .dw-also, .dw-faq, .dw-close, .dw-foot { max-width: 1340px; margin-left: auto; margin-right: auto; }
+.dw-promise { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); background: var(--navy); color: var(--sand); position: relative;
+  display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 40px; padding: 60px 56px 48px; }
+.dw-promise::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 14px; background: var(--orange); transform-origin: left; animation: dw-band .9s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes dw-band { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.dw-promise h1 { font: 700 clamp(36px, 4.6vw, 64px)/1.04 var(--mono); letter-spacing: -.03em; max-width: 19ch; text-wrap: balance; }
+.dw-promise p { font-size: clamp(18px, 1.6vw, 21px); margin-top: 22px; max-width: 46ch; color: #E4E0D2; }
+.dw-new { display: inline-flex; align-items: center; gap: 10px; margin-top: 26px; font-weight: 700; text-decoration: none; color: var(--sand); }
+.dw-new span { white-space: nowrap; font: 700 13px/1 var(--mono); background: var(--orange); color: var(--ink); padding: 6px 8px; }
+.dw-new:hover .dw-arrow { transform: translateX(4px); }
+
+.dw-stores { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.dw-appstore img { height: 52px; display: block; }
+.dw-play { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; cursor: not-allowed; user-select: none; }
+.dw-play-box { display: block; height: 52px; width: 175px; overflow: hidden; filter: grayscale(1); opacity: .45; }
+.dw-play-box img { display: block; height: 77px; margin: -12.4px 0 0 -12.4px; pointer-events: none; }
+.dw-play-label { font: 700 12px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+
+.dw-doors { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+.dw-door { display: flex; flex-direction: column; gap: 14px; padding: 36px 40px 30px; text-decoration: none; transition: background-color .2s ease; }
+.dw-door h2 { font: 700 clamp(28px, 2.8vw, 40px)/1.05 var(--mono); letter-spacing: -.02em; }
+.dw-door p { font-size: 18px; max-width: 44ch; }
+.dw-door ul { list-style: none; padding: 0; display: grid; gap: 8px; margin-top: 4px; font-size: 16px; }
+.dw-door li { padding-left: 22px; position: relative; }
+.dw-door li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.dw-door-go { margin-top: auto; padding-top: 18px; display: flex; justify-content: space-between; align-items: center; font: 700 16px/1 var(--mono); border-top: 2px solid currentColor; }
+.dw-arrow { flex: none; transition: transform .25s cubic-bezier(.16, 1, .3, 1); }
+/* As ArrowNudge in the app: two quick 7px pushes right, then a rest, every 3.5 s. */
+.dw-chevrons { flex: none; animation: dw-nudge 3.5s ease-in-out infinite; }
+@keyframes dw-nudge { 0%, 12%, 24%, 100% { transform: translateX(0); } 6%, 18% { transform: translateX(7px); } }
+.dw-door-crew { background: var(--cream); border: 4px solid var(--navy); }
+.dw-door-crew:hover { background: #EFE8D6; }
+.dw-door-group { background: var(--orange); color: var(--ink); border: 4px solid var(--orange); }
+.dw-door-group:hover { background: #F49A3E; }
+
+.dw .dw-watch { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); margin: 20px auto 0; padding: 16px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-size: 17px; }
+.dw-watch strong { font-family: var(--mono); margin-right: 6px; }
+.dw-demo { display: inline-flex; align-items: center; gap: 8px; margin-left: 14px; font-weight: 700; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; white-space: nowrap; }
+.dw-demo:hover .dw-arrow { transform: translateX(4px); }
+
+.dw-half, .dw-also, .dw-faq { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); margin-top: 112px; }
+.dw-half-title { font: 700 clamp(30px, 3.4vw, 46px)/1.05 var(--mono); letter-spacing: -.02em; padding-bottom: 16px; border-bottom: 1px solid var(--rule); margin-bottom: 44px; }
+.dw-half-body { display: grid; grid-template-columns: 1fr auto; gap: 64px; align-items: start; }
+.dw-shots { display: flex; gap: 24px; align-items: flex-start; }
+.dw-steps { list-style: none; padding: 0; display: grid; gap: 36px; }
+.dw-step { display: grid; grid-template-columns: 52px 1fr; gap: 12px; align-items: start; }
+.dw-step h3 { font-size: 21px; font-weight: 700; margin-bottom: 6px; }
+.dw-step-n { font: 700 32px/.9 var(--mono); color: #B35A00; }
+.dw-shot { width: 220px; }
+.dw-shot img, .dw-shot video { display: block; width: 100%; height: auto; border: 5px solid var(--navy); border-radius: 30px; background: var(--navy); }
+.dw-shot figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
+.dw-step p { color: var(--muted); max-width: 52ch; }
+
+
+
+.dw-crew-add { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--rule); padding-left: 64px; }
+.dw-crew-add h3 { font-size: 21px; margin-bottom: 6px; }
+.dw-crew-add p { color: var(--muted); max-width: 64ch; }
+
+.dw-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 3.4vw, 48px); margin-top: 72px; }
+.dw-rule { min-width: 0; }
+.dw-rule-map { display: block; width: 100%; height: auto; margin-bottom: 18px; }
+.dw-rule-map text { font-family: var(--text); }
+.dw-rule h3 { font: 700 22px/1.1 var(--mono); margin-bottom: 8px; }
+.dw-rule p { color: var(--muted); font-size: 16px; }
+
+.dw-also dl, .dw-faq dl { display: grid; }
+.dw-also dl > div, .dw-faq-row { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 32px; padding: 22px 0; border-bottom: 1px solid var(--rule); }
+.dw-also dl > div:first-child, .dw-faq-row:first-child { padding-top: 0; }
+.dw-also dt, .dw-faq dt { font-weight: 700; font-size: 19px; }
+.dw-also dd, .dw-faq dd { color: var(--muted); max-width: 66ch; }
+
+.dw-close { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); margin-top: 112px; background: var(--navy); color: var(--sand); border-top: 14px solid var(--orange);
+  display: flex; justify-content: space-between; align-items: center; gap: 32px; padding: 44px 56px; flex-wrap: wrap; }
+.dw-close p { font: 700 clamp(24px, 2.6vw, 34px)/1.15 var(--mono); letter-spacing: -.02em; max-width: 22ch; }
+
+.dw-foot { box-sizing: border-box; width: calc(100% - 2 * var(--edge)); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
+.dw-foot a { text-decoration: none; }
+.dw-foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dw-foot-links { display: flex; gap: 18px; }
+
+@media (max-width: 1100px) {
+  /* The phones move under the steps, lined up with the step text, so the steps keep their width. */
+  .dw-half-body { grid-template-columns: 1fr; gap: 40px; }
+  .dw-shots { padding-left: 64px; }
+}
+@media (max-width: 860px) {
+  .dw-links { display: none; }
+  .dw-top-badge { margin-left: auto; }
+  .dw-promise { grid-template-columns: 1fr; padding: 48px 28px 32px; gap: 28px; }
+  .dw-stores { align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
+  .dw-play { align-items: flex-start; }
+  .dw-doors { grid-template-columns: 1fr; gap: 16px; }
+  .dw-door { padding: 28px 24px 24px; }
+  .dw-shot { width: min(220px, calc(50% - 8px)); }
+  .dw-shots { gap: 16px; }
+  .dw-half, .dw-also, .dw-faq, .dw-close { margin-top: 80px; }
+  .dw-close { padding: 32px 28px; }
+}
+@media (max-width: 640px) {
+  .dw-step { grid-template-columns: 40px 1fr; gap: 8px; }
+  .dw-crew-add, .dw-shots { padding-left: 0; }
+  .dw-demo { display: flex; width: fit-content; margin: 10px 0 0; }
+  .dw-rules { grid-template-columns: 1fr; gap: 36px; }
+  .dw-rule-map { max-width: 320px; }
+  .dw-also dl > div, .dw-faq-row { grid-template-columns: 1fr; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dw { scroll-behavior: auto; }
+  .dw-promise::before { animation: none; }
+  .dw-arrow, .dw-door { transition: none; }
+  .dw-chevrons { animation: none; }
+}
 `
-
-const page: React.CSSProperties = {
-  height: '100%',
-  overflowY: 'auto',
-  WebkitOverflowScrolling: 'touch',
-  background: '#F0F1F5',
-  fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
-}
-
-const wrap: React.CSSProperties = {
-  maxWidth: 1340,
-  margin: '0 auto',
-}
-
-const navRow: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  padding: '26px 48px 0',
-  gap: 16,
-}
-
-const brand: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 12,
-  fontSize: 24,
-  fontWeight: 800,
-  color: '#14151A',
-  letterSpacing: '-0.5px',
-  whiteSpace: 'nowrap',
-  flex: 'none',
-}
-
-const brandIcon: React.CSSProperties = {
-  width: 44,
-  height: 44,
-  borderRadius: 11,
-  boxShadow: '0 1px 3px rgba(20,21,26,.2)',
-}
-
-const navLinks: React.CSSProperties = {
-  display: 'flex',
-  gap: 26,
-  fontSize: 14.5,
-  fontWeight: 600,
-  color: '#4B4D57',
-}
-
-const navLink: React.CSSProperties = {
-  color: 'inherit',
-  textDecoration: 'none',
-}
-
-const navCta: React.CSSProperties = {
-  display: 'block',
-  flex: 'none',
-  lineHeight: 0,
-}
-
-const navBadge: React.CSSProperties = {
-  height: 40,
-  display: 'block',
-}
-
-const hero: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 1.15fr',
-  gap: 24,
-  padding: '48px 48px 24px',
-  alignItems: 'center',
-}
-
-const headline: React.CSSProperties = {
-  margin: '0 0 18px',
-  lineHeight: 1.1,
-  fontWeight: 800,
-  color: '#14151A',
-  letterSpacing: '-1px',
-  fontSize: 46,
-}
-
-const subhead: React.CSSProperties = {
-  margin: '0 0 28px',
-  fontSize: 17,
-  lineHeight: 1.55,
-  color: '#5B5D68',
-  maxWidth: 440,
-}
-
-const heroCtaRow: React.CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'flex-start',
-  gap: 14,
-  marginBottom: 30,
-}
-
-// Both store badges are 48px tall at the visible edge so they sit level side by side.
-const BADGE_HEIGHT = 48
-
-const storeLink: React.CSSProperties = {
-  display: 'block',
-  lineHeight: 0,
-}
-
-const heroBadge: React.CSSProperties = {
-  height: BADGE_HEIGHT,
-  display: 'block',
-}
-
-const comingSoonWrap: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  gap: 4,
-  cursor: 'not-allowed',
-  userSelect: 'none',
-}
-
-// Google's badge PNG carries transparent padding (visible badge is ~565x168 of 646x250), so it is
-// scaled up and the box crops the padding so the visible badge matches BADGE_HEIGHT.
-const PLAY_BADGE_SCALE = BADGE_HEIGHT / (168 / 250)
-const playBadgeBox: React.CSSProperties = {
-  display: 'block',
-  height: BADGE_HEIGHT,
-  width: (565 / 250) * PLAY_BADGE_SCALE,
-  overflow: 'hidden',
-  filter: 'grayscale(1)',
-  opacity: 0.45,
-}
-
-const playBadgeImg: React.CSSProperties = {
-  display: 'block',
-  height: PLAY_BADGE_SCALE,
-  marginTop: -(40 / 250) * PLAY_BADGE_SCALE,
-  marginLeft: -(40 / 250) * PLAY_BADGE_SCALE,
-  pointerEvents: 'none',
-}
-
-const comingSoonLabel: React.CSSProperties = {
-  fontSize: 11.5,
-  fontWeight: 700,
-  letterSpacing: '0.5px',
-  textTransform: 'uppercase',
-  color: '#8B8D97',
-}
-
-const phones: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'center',
-  alignItems: 'flex-start',
-}
-
-const phoneA: React.CSSProperties = {
-  width: '58%',
-  maxWidth: 242,
-  boxShadow: '0 20px 60px rgba(20,21,26,.35)',
-  borderRadius: 34,
-}
-
-const phoneAImg: React.CSSProperties = {
-  width: '100%',
-  borderRadius: 34,
-  display: 'block',
-}
-
-const phoneB: React.CSSProperties = {
-  width: '58%',
-  maxWidth: 242,
-  marginLeft: '-24%',
-  marginTop: 60,
-  position: 'relative',
-  zIndex: 1,
-  borderRadius: 34,
-  overflow: 'hidden',
-  boxShadow: '0 20px 60px rgba(20,21,26,.35)',
-}
-
-const phoneBVideo: React.CSSProperties = {
-  width: '100%',
-  display: 'block',
-}
-
-const sectionStyle: React.CSSProperties = {
-  padding: '8px 48px 8px',
-}
-
-const eyebrowHeading: React.CSSProperties = {
-  fontSize: 14,
-  fontWeight: 800,
-  letterSpacing: '1.5px',
-  textTransform: 'uppercase',
-  color: '#8B8D97',
-  margin: '0 0 22px',
-}
-
-const startButtons: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 22,
-  margin: '0 0 28px',
-}
-
-const startOption: React.CSSProperties = {
-  display: 'flex',
-  gap: 24,
-  alignItems: 'flex-start',
-}
-
-const startButtonImg: React.CSSProperties = {
-  width: 320,
-  flex: 'none',
-  maxWidth: '100%',
-  height: 'auto',
-  display: 'block',
-}
-
-const startIntro: React.CSSProperties = {
-  fontSize: 13.5,
-  fontWeight: 500,
-  color: '#6B6D77',
-  margin: '0 0 16px',
-}
-
-const startOptionText: React.CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-}
-
-const stepList: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 2,
-}
-
-const stepRow: React.CSSProperties = {
-  display: 'flex',
-  gap: 18,
-  alignItems: 'flex-start',
-  background: '#fff',
-  borderRadius: 14,
-  padding: '20px 22px',
-}
-
-const stepBadge: React.CSSProperties = {
-  width: 30,
-  height: 30,
-  borderRadius: '50%',
-  background: '#3B82F6',
-  color: '#fff',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  fontWeight: 800,
-  fontSize: 13,
-  flex: 'none',
-}
-
-const stepTitle: React.CSSProperties = {
-  fontSize: 15.5,
-  fontWeight: 700,
-  color: '#14151A',
-  marginBottom: 3,
-}
-
-const stepBody: React.CSSProperties = {
-  fontSize: 13.5,
-  color: '#6B6D77',
-}
-
-const features: React.CSSProperties = {
-  padding: '28px 48px 56px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 22,
-}
-
-const featureCard: React.CSSProperties = {
-  background: '#fff',
-  borderRadius: 16,
-  overflow: 'hidden',
-}
-
-const featureBody: React.CSSProperties = {
-  padding: 22,
-}
-
-const featureTitle: React.CSSProperties = {
-  fontSize: 15.5,
-  fontWeight: 700,
-  color: '#14151A',
-  marginBottom: 6,
-}
-
-const featureText: React.CSSProperties = {
-  fontSize: 13.5,
-  color: '#6B6D77',
-  lineHeight: 1.5,
-}
-
-const featureImage: React.CSSProperties = {
-  display: 'block',
-  width: '100%',
-  maxWidth: 282,
-  height: 'auto',
-  marginTop: 16,
-}
-
-const faq: React.CSSProperties = {
-  padding: '0 48px 56px',
-}
-
-const faqCard: React.CSSProperties = {
-  background: '#fff',
-  borderRadius: 14,
-  padding: '20px 22px',
-}
-
-const faqQuestion: React.CSSProperties = {
-  fontSize: 15.5,
-  fontWeight: 700,
-  color: '#14151A',
-  marginBottom: 6,
-}
-
-const faqAnswer: React.CSSProperties = {
-  fontSize: 13.5,
-  lineHeight: 1.5,
-  color: '#6B6D77',
-}
-
-const faqList: React.CSSProperties = {
-  margin: '8px 0 0',
-  paddingLeft: 20,
-}
-
-const footer: React.CSSProperties = {
-  borderTop: '1px solid rgba(20,21,26,.08)',
-  padding: '20px 48px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  flexWrap: 'wrap',
-  gap: 12,
-}
-
-const footerLinks: React.CSSProperties = {
-  display: 'flex',
-  gap: 16,
-}
-
-const footerText: React.CSSProperties = {
-  fontSize: 13,
-  color: '#8B8D97',
-  textDecoration: 'none',
-}
