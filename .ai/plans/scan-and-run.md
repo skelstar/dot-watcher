@@ -1,7 +1,7 @@
 # Scan and Run: join a race without an account
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
-initials or number).
+initials or number, the mock-up review).
 Status: not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
@@ -32,9 +32,9 @@ Mock-ups: https://claude.ai/artifact/28DP9jWDR3E4ZUwMCDNwa2 (private to Sean).
    install they tap **Paste** in the app, or **Open in the app** back on the web page: no second scan.
 3. **Check the race.** The join sheet shows its name, its organiser and who will see them.
 4. **Enter their race number**, and a name if they like. Tap **Join**, or **Join and Go now** at the start line.
-5. **Share with family**, if they like. This can be done before Go or while tracking.
+5. **Share with family**, if they like, with the share button. This can be done before Go or while tracking.
 6. **Press Go** when ready. The app explains why it needs location, then the phone asks.
-7. **Race.** The Go map shows their race, Share with family and Stop.
+7. **Race.** The Go map shows their race, a share button and Stop.
 
 Someone who is signed in does steps 3 to 7 the same way. "I have an account" is on the join sheet for guests.
 
@@ -183,7 +183,7 @@ don't go inside the dot. Instead:
 
 ### 4. iPhone and Android: one join sheet, and a guest's view
 
-- [ ] First launch without a code: Paste, Enter code, or I have an account, and a line saying to scan the poster
+- [ ] First launch without a code: Paste, Enter a code, or "account: I already have one", and a line saying to scan the poster
       again with the Camera app. No in-app scanner (Sean, 15 December), so no camera permission, as in the Crew plan.
 - [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
       fill in for Number.
@@ -191,15 +191,23 @@ don't go inside the dot. Instead:
       initials, labelled "Your number". Guests joining an initials group type initials. Keep the rule chip and lines,
       Join and Join and Go now. The same sheet for guests and signed-in runners.
 - [ ] Guests' join sheet also shows the deletion date and "I have an account".
-- [ ] After joining: the race's card shows the race number, Share with family and Go.
+- [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
+      it ends, above Go.
 - [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden.
-- [ ] Guests' Go map: only their race's dots, when the last position was sent, Share with family, Stop.
-- [ ] Share with family sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
+- [ ] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
+      sees you as" the number tag (or initials dot), and for guests "Nobody outside the group sees you". Signed in, also
+      "Your crew sees you as" the initials dot and "People nearby see you as" the grey dot.
+- [ ] Guests' Go map: only their race's dots, when the last position was sent, a share button (the icon alone) and
+      Stop.
+- [ ] Stop is a tap, not a hold, with a "Stop tracking?" confirm (Sean, 15 December). Same for everyone.
+- [ ] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
 - [ ] Before that runner starts, the link says "Not started yet".
 - [ ] Explain location before asking. If it's refused, show how to fix it.
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.
 - [ ] If the race has ended, say so and offer Enter another code.
-- [ ] After the race, offer "Keep using DotWatcher?" and Delete my data.
+- [ ] After the race, say it has ended and list what an account adds: crew who see you whenever you hold Go, an
+      alert when someone in your crew starts tracking (while you're tracking too), your own groups, and other groups
+      nearby or by code. Then Make an account and Delete my data now, and the deletion date.
 - [ ] Show each entrant as a small dot with a race-number tag, as in "Race numbers on the map". Do this on iPhone, Android and the
       web watch page. Ordinary sessions keep today's initials dots.
 - [ ] Group the tags of runners who are close together, with a line from each tag to its dot.
@@ -221,6 +229,9 @@ don't go inside the dot. Instead:
 - [ ] Web `/join` page: show "Let your family follow you", the group's name, and the right store button for each
       phone.
 - [ ] Admin page: printable poster with the join QR code, join code, race name and the same message. Leave the watch code off.
+      A Print poster button on the group's row opens it with a print style, so the browser's Print (or Save as PDF for a
+      print shop) gives one A4 page. Later, when organisers who aren't admins can make races, a Poster button in the app
+      could share the PDF (Print, AirDrop, email) from the phone's share sheet.
 
 ### 6. Keep or delete the account
 
