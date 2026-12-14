@@ -28,7 +28,8 @@ Mock-ups: https://claude.ai/artifact/28DP9jWDR3E4ZUwMCDNwa2 (private to Sean).
 ## What the runner does
 
 1. **Scan** the QR code on the race poster or in the organiser's email.
-2. **Get the app** from the web page that opens. If the app is installed, it opens straight away.
+2. **Get the app** from the web page that opens. If the app is installed, it opens straight away. After a new
+   install they tap **Paste** in the app, or **Open in the app** back on the web page: no second scan.
 3. **Check the race.** The join sheet shows its name, its organiser and who will see them.
 4. **Enter their race number**, and a name if they like. Tap **Join**, or **Join and Go now** at the start line.
 5. **Share with family**, if they like. This can be done before Go or while tracking.
@@ -46,13 +47,14 @@ The race number (then called the bib), watch code, guest lifetime and race creat
 |---|---|
 | How is a runner identified? | Race number (required), plus an optional name. See "Race numbers" |
 | Is there an account? | Yes, a hidden guest account made when they tap Join |
-| How does the app find the race? | QR code first, typed code as backup |
+| How does the app find the race? | QR code first (with the phone's Camera app), typed code as backup |
 | Who can watch? | Anyone with the race's watch code, which is separate from its join code |
 | How long do guest accounts last? | 30 days after the race ends |
 | Who can make a race? | Admins only, for the first trial |
 | Does joining start tracking? | No. The runner presses Go. "Join and Go now" does both, as for groups today |
 | What if they already have an account? | They join with it. No guest account is made |
 | Is there a separate guest app? | No (changed 14 December). See "One join for everyone" |
+| How does a new iPhone install get the code? | Copied on the web page, then Paste or "Open in the app" (15 December) |
 
 ### One join for everyone
 
@@ -181,7 +183,8 @@ don't go inside the dot. Instead:
 
 ### 4. iPhone and Android: one join sheet, and a guest's view
 
-- [ ] First launch without a code: Scan, Enter code, or I have an account.
+- [ ] First launch without a code: Paste, Enter code, or I have an account, and a line saying to scan the poster
+      again with the Camera app. No in-app scanner (Sean, 15 December), so no camera permission, as in the Crew plan.
 - [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
       fill in for Number.
 - [ ] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
@@ -207,8 +210,16 @@ don't go inside the dot. Instead:
 - [ ] iPhone: open the join sheet from a link while signed out.
 - [ ] Android: claim `/join/` links.
 - [ ] Android: pass the code through the Play Store on a new install.
-- [ ] iPhone: scan inside the app after a new install, as the App Store can't pass the code through.
-- [ ] Web `/join` page: show "Let your family follow your race", the race name, and the right store button for each phone.
+- [ ] iPhone: the App Store can't pass the code to a new install, so (Sean, 15 December):
+  - [ ] Web page: tapping the App Store button also copies the group's link, and says "Group code copied".
+  - [ ] Web page: an "Installed? Open in the app" button, a universal link to `/join/CODE`. Safari keeps the page
+        open during the install, so this opens the join sheet with the code.
+  - [ ] First launch: iOS's own Paste button (`UIPasteControl`), which reads the copied link without the paste
+        warning. Never read the clipboard without that tap.
+  - [ ] Typing the code stays as a fallback, and scanning the poster again with the Camera app opens the join sheet
+        once the app is installed. Later, an App Clip could join without installing; not for the trial.
+- [ ] Web `/join` page: show "Let your family follow you", the group's name, and the right store button for each
+      phone.
 - [ ] Admin page: printable poster with the join QR code, join code, race name and the same message. Leave the watch code off.
 
 ### 6. Keep or delete the account
