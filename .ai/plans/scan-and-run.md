@@ -85,8 +85,8 @@ Sean chose this on 15 December 2026. There is no "race" type of group.
   initials aren't shown to the group.
 - It can't be changed once the group is made, as people have already joined with one kind of label.
 - Crew in the same group still see each other by initials. Everyone else sees the number.
-- The app's own words stay general: **Join**, "group". Only the organiser's words change: the group's name
-  ("Ridge Run 50k") and the number's name ("Sail number").
+- The app's own words stay general: **Join**, "group". Only the group's name ("Ridge Run 50k") is the
+  organiser's.
 - In this plan, **a race** means a group shown by number that guests may join. For the first trial only admins
   can make one. Whether guests may join is a separate switch from the label choice.
 - Mock-ups: "New group: initials or number" in the "One join for everyone" row.
@@ -97,11 +97,11 @@ Sean chose this on 14 December 2026, so races aren't only for runners.
 
 - A race number is whatever the race uses to tell entrants apart: a bib number in a running race, a sail
   number in a yacht race ("NZL32"), a car number in a rally.
-- The organiser names the field when making the race ("Bib number", "Sail number"…). The join sheet, the
-  race's card and the organiser screen use that name. If they don't name it, it is "Race number".
+- The app calls it just **Number** ("Your number", "Number 214"), with no step to name it, so making a group
+  stays quick (Sean, 15 December). Letting organisers name it ("Bib number", "Sail number") can come later.
 - It takes letters and numbers. The length limit is still to settle (about 6 characters).
-- The plan says "race number" throughout. Bib is the running example.
-- The mock-ups use the default "Race number", and "Join, a yacht race (guest)" shows a named one (sail number).
+- The plan says "race number" for the idea. Bib is the running example.
+- The mock-ups say "number". "Join, a yacht race (guest)" shows one with letters (NZL32).
 
 ### Race numbers on the map
 
@@ -156,14 +156,14 @@ don't go inside the dot. Instead:
 
 ### 2. Server: race numbers
 
-- [ ] Store how the group shows people (initials or number) and the number's name ("Bib number", "Sail number")
-      with the group, set when it is made. Refuse changes afterwards.
+- [ ] Store how the group shows people (initials or number) with the group, set when it is made. Refuse changes
+      afterwards.
 - [ ] Number groups: show each member by number, except to their crew, who still get initials.
 - [ ] Store the race number with the race membership, separate from the name.
 - [ ] Refuse a race number already used in that race, with a clear message.
 - [ ] Let the organiser free a race number, so a runner with a new phone can join again.
 - [ ] Accept letters and numbers. Compare them ignoring case and spaces, so "nzl 32" is NZL32.
-- [ ] Send the race number and the race's name for it as extra fields. Older apps ignore it.
+- [ ] Send the race number and how the group shows people as extra fields. Older apps ignore them.
 
 ### 3. Server and web: races and the watch code
 
@@ -182,12 +182,11 @@ don't go inside the dot. Instead:
 ### 4. iPhone and Android: one join sheet, and a guest's view
 
 - [ ] First launch without a code: Scan, Enter code, or I have an account.
-- [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. With Number, choose
-      its name: Race number (default), Bib number, Sail number, Team number or Other.
+- [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
+      fill in for Number.
 - [ ] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
-      initials, labelled with the group's name for it. Guests joining an initials group type initials. Keep the rule
-      chip and lines, Join and Join and Go now. The same
-      sheet for guests and signed-in runners.
+      initials, labelled "Your number". Guests joining an initials group type initials. Keep the rule chip and lines,
+      Join and Join and Go now. The same sheet for guests and signed-in runners.
 - [ ] Guests' join sheet also shows the deletion date and "I have an account".
 - [ ] After joining: the race's card shows the race number, Share with family and Go.
 - [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden.
