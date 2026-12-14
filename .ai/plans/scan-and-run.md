@@ -1,9 +1,11 @@
 # Scan and Run: join a race without an account
 
-*DotWatcher plan, 3 December 2026. Status: not started.*
+*DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
+initials or number, the mock-up review).
+Status: not started.*
 
-**Goal:** a runner who has never seen the app scans a race's QR code, types a bib number and taps Join. There is no
-email or password, and the main screen shows only their race.
+**Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
+Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
 
 Tick boxes as work lands. Build and test checks are left to CI (`AGENTS.md`). CI doesn't compile iOS on push, so run
 the iOS preview workflow by hand.
@@ -26,30 +28,97 @@ Mock-ups: https://claude.ai/artifact/28DP9jWDR3E4ZUwMCDNwa2 (private to Sean).
 ## What the runner does
 
 1. **Scan** the QR code on the race poster or in the organiser's email.
-2. **Get the app** from the web page that opens. If the app is installed, it opens straight away.
-3. **Check the race.** The app shows its name and organiser.
-4. **Enter a bib number**, and a name if they like. Tap **Join race**.
-5. **Share with family**, if they like. This can be done before Start or while running.
-6. **Tap Start** when ready. The app explains why it needs location, then the phone asks.
-7. **Run.** The screen shows the map, Share with family and Stop.
+2. **Get the app** from the web page that opens. If the app is installed, it opens straight away. After a new
+   install they tap **Paste** in the app, or **Open in the app** back on the web page: no second scan.
+3. **Check the race.** The join sheet shows its name, its organiser and who will see them.
+4. **Enter their race number**, and a name if they like. Tap **Join**, or **Join and Go now** at the start line.
+5. **Share with family**, if they like, with the share button. This can be done before Go or while tracking.
+6. **Press Go** when ready. The app explains why it needs location, then the phone asks.
+7. **Race.** The Go map shows their race, a share button and Stop.
 
-A small "Full app" link is always there. "I have an account" is on the Join screen.
+Someone who is signed in does steps 3 to 7 the same way. "I have an account" is on the join sheet for guests.
 
 ## Decisions
 
-The bib, watch code, guest lifetime and race creation choices were agreed by Sean on 3 December 2026.
+The race number (then called the bib), watch code, guest lifetime and race creation choices were agreed by Sean on
+3 December 2026.
 
 | Question | Choice |
 |---|---|
-| How is a runner identified? | Bib number (required), plus an optional name |
+| How is a runner identified? | Race number (required), plus an optional name. See "Race numbers" |
 | Is there an account? | Yes, a hidden guest account made when they tap Join |
-| How does the app find the race? | QR code first, typed code as backup |
+| How does the app find the race? | QR code first (with the phone's Camera app), typed code as backup |
 | Who can watch? | Anyone with the race's watch code, which is separate from its join code |
 | How long do guest accounts last? | 30 days after the race ends |
 | Who can make a race? | Admins only, for the first trial |
-| Does joining start tracking? | No. The runner taps Start |
+| Does joining start tracking? | No. The runner presses Go. "Join and Go now" does both, as for groups today |
 | What if they already have an account? | They join with it. No guest account is made |
-| Does this change the app for others? | No. The simple screen is only for guests |
+| Is there a separate guest app? | No (changed 14 December). See "One join for everyone" |
+| How does a new iPhone install get the code? | Copied on the web page, then Paste or "Open in the app" (15 December) |
+
+### One join for everyone
+
+Sean chose this on 14 December 2026, replacing the guest-only "simple screens".
+
+Joining a race is the same whether you are signed in or not, and it is today's join sheet (`NearbyJoinSheet`):
+
+1. Give the label the group asks for: its number, or initials (see "Initials or number").
+2. Read who will see you, from the group's rule (`group-rules.md`).
+3. Tap **Join** (or **Join and Go now**). Press **Go** when ready.
+
+A guest still gets a hidden guest account when they tap Join, so "not signed in" means "guest" on the server. Inside
+the race, the group's rule decides who sees whom, for guests and signed-in runners alike. Being signed in only adds
+what is outside the race:
+
+| | Guest | Signed in |
+|---|---|---|
+| The race's dots | By the race's rule | By the race's rule |
+| Crew, other groups, nearby grey dots | Not shown | As today |
+| Seen by people outside the race | Never (not on the public map) | As today |
+
+### Initials or number
+
+Sean chose this on 15 December 2026. There is no "race" type of group.
+
+- Every person in a group needs one label on the map. When making a group, the organiser picks **People are shown
+  by: Initials or Number**. Initials is the default, as today.
+- **Initials:** signed-in people use their account's initials and type nothing. Guests type initials.
+- **Number:** everyone types the number they were given, signed in or not, plus an optional name. The account's
+  initials aren't shown to the group.
+- It can't be changed once the group is made, as people have already joined with one kind of label.
+- Crew in the same group still see each other by initials. Everyone else sees the number.
+- The app's own words stay general: **Join**, "group". Only the group's name ("Ridge Run 50k") is the
+  organiser's.
+- In this plan, **a race** means a group shown by number that guests may join. For the first trial only admins
+  can make one. Whether guests may join is a separate switch from the label choice.
+- Mock-ups: "New group: initials or number" in the "One join for everyone" row.
+
+### Race numbers
+
+Sean chose this on 14 December 2026, so races aren't only for runners.
+
+- A race number is whatever the race uses to tell entrants apart: a bib number in a running race, a sail
+  number in a yacht race ("NZL32"), a car number in a rally.
+- The app calls it just **Number** ("Your number", "Number 214"), with no step to name it, so making a group
+  stays quick (Sean, 15 December). Letting organisers name it ("Bib number", "Sail number") can come later.
+- It takes letters and numbers. The length limit is still to settle (about 6 characters).
+- The plan says "race number" for the idea. Bib is the running example.
+- The mock-ups say "number". "Join, a yacht race (guest)" shows one with letters (NZL32).
+
+### Race numbers on the map
+
+Sean chose this on 14 December 2026. It is drawn in the mock-ups' "Race-number tags on the map" row.
+
+Today every dot label is cut to two characters, so 1234, 1299 and 12345 would all show "12". Race numbers
+don't go inside the dot. Instead:
+
+- The dot is small, about 14 pt across (today's is 33 pt on iPhone, 35 dp on Android).
+- The race number goes in a tag that runs up and to the right at 45°. The number is tilted with it.
+- The end of the tag nearest the dot is a square point (a 90° corner) aimed at the dot.
+- Every race number uses a tag, even one or two characters long, so the map looks the same throughout.
+- When runners are close, their tags group together, flush along their long edges, in the same left-to-right
+  order as the dots. The group moves a little away from the dots, and a thin line joins each tag to its dot.
+- The race number never gets cut short.
 
 ## What exists today
 
@@ -62,7 +131,7 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 | iPhone links | `/join/CODE` is set up, but waits for sign-in | Open the race screen instead |
 | Android links | Only `/crew/` links open the app | Add `/join/` |
 | QR codes | Both apps can draw them | Reading them inside the app |
-| Names on dots | Most places use two letters | Room for bib numbers |
+| Names on dots | Every label is cut to two characters | Race-number tags (see "Race numbers on the map") |
 | Watching | The join code also lets anyone watch and replay | A separate watch-only code |
 | Race names | 4-8 characters, unless it is a nearby session (up to 30) | Longer race names |
 
@@ -70,31 +139,38 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 
 ### 1. Server: guest accounts
 
-- [ ] Add `POST /auth/guest`. It takes a race code, bib and optional name.
+- [ ] Add `POST /auth/guest`. It takes a race code, race number and optional name.
 - [ ] In one step, check the race is open, make the account, join as a runner and return a token and the race.
 - [ ] Make repeat taps safe: the phone sends a random request ID, so a retry can't make a second account.
 - [ ] Add a guest marker to users. Guests have no password and can't use `/auth/login`.
-- [ ] Give each guest a random username. Never use the bib or name in it.
+- [ ] Give each guest a random username. Never use the race number or name in it.
 - [ ] Limit new guests by network address and by race. Set this high enough for 200 people on one Wi-Fi network.
 - [ ] Add a `guest-join` switch, off at first. Switching it off stops new guests but not current runners.
 - [ ] Stop guests creating sessions or using crew. Check this on the server, not only in the app.
 - [ ] Keep guests off the public casual map. Today, session positions can be copied there
       (`LocationsController.cs`).
+- [ ] Show guests only their race: no crew, other groups or nearby grey dots in what they fetch, and never show a
+      guest to anyone outside the race.
+- [ ] Races use the group rules (`group-rules.md`). The admin picks one when making the race.
 - [ ] Add whether the race has ended to the public race details.
 - [ ] Allow longer names for races.
 - [ ] Tests: ended race, wrong code, retry, limits, login refused, casual copy refused, account deletion.
 
-### 2. Server: bibs
+### 2. Server: race numbers
 
-- [ ] Store the bib with the race membership, separate from the name.
-- [ ] Refuse a bib already used in that race, with a clear message.
-- [ ] Let the organiser free a bib, so a runner with a new phone can join again.
-- [ ] Send the bib as an extra field. Older apps ignore it.
+- [ ] Store how the group shows people (initials or number) with the group, set when it is made. Refuse changes
+      afterwards.
+- [ ] Number groups: show each member by number, except to their crew, who still get initials.
+- [ ] Store the race number with the race membership, separate from the name.
+- [ ] Refuse a race number already used in that race, with a clear message.
+- [ ] Let the organiser free a race number, so a runner with a new phone can join again.
+- [ ] Accept letters and numbers. Compare them ignoring case and spaces, so "nzl 32" is NZL32.
+- [ ] Send the race number and how the group shows people as extra fields. Older apps ignore them.
 
 ### 3. Server and web: races and the watch code
 
 - [ ] Let an admin create a race. Other accounts can't during the first trial; check this on the server.
-- [ ] Mark races, so these rules leave ordinary sessions as they are.
+- [ ] Mark groups that guests may join (admin-only for the trial), so these rules leave other groups as they are.
 - [ ] Give each race a join code and a separate watch code.
 - [ ] Join code: shows the race details and lets people join. It can't be used for live positions or replay.
 - [ ] Watch code: lets people watch and replay. It can't be used to join.
@@ -105,28 +181,57 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 - [ ] Let an admin replace either code if it leaks.
 - [ ] Tests: each code is refused for the other's job; ordinary sessions work as before.
 
-### 4. iPhone and Android: the simple screens
+### 4. iPhone and Android: one join sheet, and a guest's view
 
-- [ ] First launch without a code: Scan, Enter code, or I have an account.
-- [ ] Race screen: race name, organiser, bib, name, who can see you, Join race.
-- [ ] Ready screen: race name, bib, Share with family, Start.
-- [ ] Running screen: map, when the last position was sent, Share with family, Stop.
-- [ ] Share with family sends the watch link, opened on that runner's bib. Say that it shows the whole race.
+- [ ] First launch without a code: Paste, Enter a code, or "account: I already have one", and a line saying to scan the poster
+      again with the Camera app. No in-app scanner (Sean, 15 December), so no camera permission, as in the Crew plan.
+- [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
+      fill in for Number.
+- [ ] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
+      initials, labelled "Your number". Guests joining an initials group type initials. Keep the rule chip and lines,
+      Join and Join and Go now. The same sheet for guests and signed-in runners.
+- [ ] Guests' join sheet also shows the deletion date and "I have an account".
+- [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
+      it ends, above Go.
+- [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden.
+- [ ] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
+      sees you as" the number tag (or initials dot), and for guests "Nobody outside the group sees you". Signed in, also
+      "Your crew sees you as" the initials dot and "People nearby see you as" the grey dot.
+- [ ] Guests' Go map: only their race's dots, when the last position was sent, a share button (the icon alone) and
+      Stop.
+- [ ] Stop is a tap, not a hold, with a "Stop tracking?" confirm (Sean, 15 December). Same for everyone.
+- [ ] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
 - [ ] Before that runner starts, the link says "Not started yet".
 - [ ] Explain location before asking. If it's refused, show how to fix it.
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.
 - [ ] If the race has ended, say so and offer Enter another code.
-- [ ] After the race, offer "Keep using DotWatcher?" and Delete my data.
-- [ ] Show bibs of up to four digits on the dots and in the runner list.
+- [ ] After the race, say it has ended and list what an account adds: crew who see you whenever you hold Go, an
+      alert when someone in your crew starts tracking (while you're tracking too), your own groups, and other groups
+      nearby or by code. Then Make an account and Delete my data now, and the deletion date.
+- [ ] Show each entrant as a small dot with a race-number tag, as in "Race numbers on the map". Do this on iPhone, Android and the
+      web watch page. Ordinary sessions keep today's initials dots.
+- [ ] Group the tags of runners who are close together, with a line from each tag to its dot.
+- [ ] Show the whole race number in the entrant list.
 
 ### 5. Links, scanning and poster
 
-- [ ] iPhone: open the race screen from a link while signed out.
+- [ ] iPhone: open the join sheet from a link while signed out.
 - [ ] Android: claim `/join/` links.
 - [ ] Android: pass the code through the Play Store on a new install.
-- [ ] iPhone: scan inside the app after a new install, as the App Store can't pass the code through.
-- [ ] Web `/join` page: show "Let your family follow your race", the race name, and the right store button for each phone.
+- [ ] iPhone: the App Store can't pass the code to a new install, so (Sean, 15 December):
+  - [ ] Web page: tapping the App Store button also copies the group's link, and says "Group code copied".
+  - [ ] Web page: an "Installed? Open in the app" button, a universal link to `/join/CODE`. Safari keeps the page
+        open during the install, so this opens the join sheet with the code.
+  - [ ] First launch: iOS's own Paste button (`UIPasteControl`), which reads the copied link without the paste
+        warning. Never read the clipboard without that tap.
+  - [ ] Typing the code stays as a fallback, and scanning the poster again with the Camera app opens the join sheet
+        once the app is installed. Later, an App Clip could join without installing; not for the trial.
+- [ ] Web `/join` page: show "Let your family follow you", the group's name, and the right store button for each
+      phone.
 - [ ] Admin page: printable poster with the join QR code, join code, race name and the same message. Leave the watch code off.
+      A Print poster button on the group's row opens it with a print style, so the browser's Print (or Save as PDF for a
+      print shop) gives one A4 page. Later, when organisers who aren't admins can make races, a Poster button in the app
+      could share the PDF (Print, AirDrop, email) from the phone's share sheet.
 
 ### 6. Keep or delete the account
 
@@ -138,17 +243,17 @@ The bib, watch code, guest lifetime and race creation choices were agreed by Sea
 ### 7. Organiser screen (web)
 
 - [ ] Show it only to admins and the race's owner. Check this on the server.
-- [ ] List every bib with its state (Not started, Sharing or Stopped) and when it was last seen.
+- [ ] List every race number with its state (Not started, Sharing or Stopped) and when it was last seen.
 - [ ] Put runners who are Sharing but not seen for 15 minutes at the top. Say "Not seen", never "Missing".
-- [ ] Find a bib. Tap it to see its last position on the map.
-- [ ] Remove a runner or free a bib.
+- [ ] Find a race number. Tap it to see its last position on the map.
+- [ ] Remove an entrant or free a race number.
 - [ ] Say that the list only covers people who joined in the app, and that a late update may just mean no signal.
 - [ ] Work on a phone and a laptop.
 
 ## Order
 
-1. **Server: guest accounts, bibs, races and watch code** (1 to 3), behind the switch.
-2. **Simple screens** on both phones (4), using a typed code.
+1. **Server: guest accounts, race numbers, races and watch code** (1 to 3), behind the switch.
+2. **Race number on the join sheet and the guest's view** on both phones (4), using a typed code.
 3. **Links, scanning and poster** (5).
 4. **Organiser screen** (7), as the trial needs it.
 5. **Try it at a small race** before turning it on for everyone.
@@ -160,25 +265,30 @@ Steps 1 and 2 are the smallest useful version.
 
 | Risk | What happens | Answer |
 |---|---|---|
-| App deleted or phone lost | The guest can't sign back in | Organiser frees the bib, runner joins again |
+| App deleted or phone lost | The guest can't sign back in | Organiser frees the race number, entrant joins again |
 | Location set to "while using" | Tracking may stop when the phone is locked | Explain it, then test on real phones |
 | Poor signal at the start | Runner can't join | Send the link the day before |
 | Join code shared publicly | Strangers can join, but not watch by code | Admin removes them or replaces the code |
 | Watch code shared publicly | Strangers can follow every runner | Admin replaces the code |
 | Organiser trusts the list too much | A runner in trouble is missed, or a search starts for no reason | Show the warning; keep normal race checks |
-| Wrong bib typed | A runner takes someone else's bib | Organiser can free it |
+| Wrong race number typed | An entrant takes someone else's number | Organiser can free it |
 | Live token setting is short | Guests stop sending positions mid-race | Check it before launch |
 
 ## Done when
 
 - On a new phone, with the app installed, someone can go from scan to joined in under 30 seconds.
 - No email or password is asked for.
+- Guests and signed-in runners join a race through the same join sheet.
+- An organiser can make a group shown by number, and members outside your crew see your number, not your initials.
+- A guest sees only their race on the map, and nobody outside the race sees them.
 - A guest is tracked for a full hour with the phone locked, on iPhone and Android.
 - A race's join code can't be used to watch, and its watch code can't be used to join.
-- A runner can send their family a link that opens on their bib.
-- An organiser can see when each bib was last heard from, and other people can't open that screen.
+- A runner can send their family a link that opens on their race number.
+- An organiser can see when each race number was last heard from, and other people can't open that screen.
 - Only admins can create races.
 - Guest accounts are deleted 30 days after their last race ends.
 - A guest never appears on the public casual map.
+- A five-character race number (12345 or NZL32) shows in full on the map, and entrants close together can still be
+  told apart.
 - Existing accounts and older app versions work as before.
 - A guest can delete their account and data.
