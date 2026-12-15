@@ -35,7 +35,7 @@ env:
 jobs:
   preview:
     runs-on: xcode-27 # GitHub's Xcode 27 image, as for TestFlight
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -71,7 +71,7 @@ jobs:
 
       - name: Take screenshots
         if: ${{ inputs.screenshots }}
-        timeout-minutes: 20 # a stuck simulator fails the step instead of using the whole job (14 scenes x 2 devices take ~15)
+        timeout-minutes: 35 # a stuck simulator fails the step instead of using the whole job (19 scenes x 2 devices take ~15-20)
         run: |
           set -euo pipefail
           app=$(find "$RUNNER_TEMP/build/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" | head -1)
