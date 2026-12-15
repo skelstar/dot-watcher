@@ -129,6 +129,8 @@ struct ShownByPicture: View {
 struct RaceNumberTag: View {
     let number: String
     var color = Color(red: 0xC2 / 255, green: 0x18 / 255, blue: 0x5B / 255)
+    /// The drawing's frame, with the dot in its bottom-left corner. Big enough for a 6-character number.
+    var canvas = CGSize(width: 60, height: 50)
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -153,7 +155,33 @@ struct RaceNumberTag: View {
                 .overlay(Circle().stroke(.white, lineWidth: 2))
                 .frame(width: 14, height: 14)
         }
-        .frame(width: 60, height: 50, alignment: .bottomLeading)
+        .frame(width: canvas.width, height: canvas.height, alignment: .bottomLeading)
+    }
+}
+
+/// A runner on the map in a group shown by number (.ai/plans/scan-and-run.md, "Race numbers on the map"): the small
+/// dot exactly on their position, and their whole number on a tag up and to the right. The marker is centred on its
+/// frame, so the tag's drawing sits in the top-right quarter of a frame twice its size, with the dot in the middle.
+/// A stale position is drawn faded.
+struct RaceNumberMapPin: View {
+    let number: String
+    let color: Color
+    var isStale = false
+
+    /// Room for a 6-character tag at 45°.
+    private static let canvas = CGSize(width: 84, height: 72)
+    /// Where `RaceNumberTag` puts the dot's centre, from its bottom-left corner.
+    private static let dotInset: CGFloat = 8
+
+    var body: some View {
+        RaceNumberTag(number: number, color: color, canvas: Self.canvas)
+            .frame(
+                width: 2 * (Self.canvas.width - Self.dotInset),
+                height: 2 * (Self.canvas.height - Self.dotInset),
+                alignment: .topTrailing)
+            .opacity(isStale ? 0.5 : 1)
+            .accessibilityElement()
+            .accessibilityLabel("Number \(number)")
     }
 }
 

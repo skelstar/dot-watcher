@@ -8,8 +8,8 @@ Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, s
 iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan-and-run-guest-start`) the
 "Before you go" lines (`scan-and-run-before-go`) the guest's Go map (`scan-and-run-guest-map`) Android guest join
 (`scan-and-run-android-guest`) the Android guest start screen (`scan-and-run-android-guest-start`) the Android
-"Before you go" lines (`scan-and-run-android-before-go`) and the Android guest Go map
-(`scan-and-run-android-guest-map`); the rest not started.*
+"Before you go" lines (`scan-and-run-android-before-go`) the Android guest Go map
+(`scan-and-run-android-guest-map`) and iPhone race-number tags (`scan-and-run-map-tags`); the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -260,7 +260,10 @@ don't go inside the dot. Instead:
       alert when someone in your crew starts tracking (while you're tracking too), your own groups, and other groups
       nearby or by code. Then Make an account and Delete my data now, and the deletion date.
 - [ ] Show each entrant as a small dot with a race-number tag, as in "Race numbers on the map". Do this on iPhone, Android and the
-      web watch page. Ordinary sessions keep today's initials dots.
+      web watch page. Ordinary sessions keep today's initials dots. *Server: Go-map positions shown because of a
+      number group carry `raceNumber` (crew, who see initials, don't). iPhone done on the Go map (`RaceNumberMapPin`):
+      a 14 pt dot on the position, the whole number on a 45° tag with a square point, the own dot too; faded when
+      stale. Android and the web to do.*
 - [ ] Group the tags of runners who are close together, with a line from each tag to its dot.
 - [ ] Show the whole race number in the entrant list.
 

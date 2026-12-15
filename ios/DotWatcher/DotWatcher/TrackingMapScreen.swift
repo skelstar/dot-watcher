@@ -19,6 +19,8 @@ struct MapPin: Identifiable {
     var isInGroup = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
+    /// In a group shown by number: drawn as a small dot with this number on a tag, not an initials dot.
+    var raceNumber: String? = nil
 }
 
 /// Adding, replacing and removing a route from the map's Route button. Each action throws to show
@@ -215,19 +217,26 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let people = pins.map { pin in
             let age = pin.timestamp.map { date.timeIntervalSince($0) }
             return LinzMapMarker(id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1) {
-                RunnerMapPin(
-                    name: pin.id,
-                    label: pin.displayName,
-                    size: pinSize,
-                    isHighlighted: pin.isSelf,
-                    isFaint: pin.isFaint,
-                    heading: pin.heading,
-                    isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
-                    isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,
-                    sendCountdown: pin.isSelf ? sendCountdown : nil
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    if pin.isLocked { LockBadge().offset(x: 4, y: 4) }
+                if let number = pin.raceNumber, !number.isEmpty {
+                    RaceNumberMapPin(
+                        number: number,
+                        color: pin.isSelf ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.id),
+                        isStale: age.map { $0 > MapPinAge.staleAfter } ?? false)
+                } else {
+                    RunnerMapPin(
+                        name: pin.id,
+                        label: pin.displayName,
+                        size: pinSize,
+                        isHighlighted: pin.isSelf,
+                        isFaint: pin.isFaint,
+                        heading: pin.heading,
+                        isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
+                        isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,
+                        sendCountdown: pin.isSelf ? sendCountdown : nil
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        if pin.isLocked { LockBadge().offset(x: 4, y: 4) }
+                    }
                 }
             }
         }
