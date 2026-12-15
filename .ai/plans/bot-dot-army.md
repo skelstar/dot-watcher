@@ -1,6 +1,6 @@
 # Bot-dot army — Plan
 
-*DotWatcher — plan, November 2026, revised 16 December 2026 ("no impact"). Status: the old design was built on branch `bot-dots` (never merged); it is being replaced by the design in the next section. Nothing is merged.*
+*DotWatcher — plan, November 2026, revised 16 December 2026 ("no impact", then "server commands, dumb service"). Status: the old design was built on branch `bot-dots` (never merged); it is being replaced by the design in the next section. Nothing is merged.*
 
 Goal: a separate service that runs "bot-dots" (robot runners). They send positions like real runners, so people see
 them as **grey dots** on the casual map, and a person can add one as **crew** to practise the crew flow. The service
@@ -40,7 +40,7 @@ What's new tile). That is the opposite of "no impact", so it is replaced.
    is in the audience and has "show me to people nearby" on (the same reciprocal rule as real strangers). Both
    `GET /casual/live` and the `POST /location` reply go through it. `isBot` is only in the JSON when true, so a
    poll with no bot-dots is byte-for-byte what it is today.
-4. **Where to put them: `GET /bots/cells`** (admin bearer, 404 when off): coarse geohash-6 cells with a count of
+4. **~~Where to put them: `GET /bots/cells`~~ Superseded by Revision 4 (the server plans placement itself).** (admin bearer, 404 when off): coarse geohash-6 cells with a count of
    real people who are live and visible to non-crew. It only *reads* the casual snapshot the server already
    builds (`GetCasualSnapshot`), changes no query, returns no user ids and no exact positions.
 5. **What a bot-dot can never do** (because it has no account): join or create a group, be crew, join a session or
@@ -61,8 +61,61 @@ account register/login/start/stop client, `users.botdot-` prefix rule, the purge
 `CasualLiveEntry`, the admin user-list flag, and the changed live SQL.
 
 **Rebuild order:** (1) this plan, (2) `bot-dots-server` from staging: `BotDotStore`, `PUT /bots/positions`,
-`GET /bots/cells`, the append step, the audience feature, tests that prove "off = identical output" and "no table
+the fleet planner and `PUT /fleet` client (Revision 4), the append step, the audience feature, tests that prove "off = identical output" and "no table
 is written", (3) `bot-dots-service` from `origin/bot-dots`, with the poster reduced to one batch `PUT`.
+
+---
+
+## Revision 4 (16 December 2026): the server commands, the service moves
+
+Sean's pivot, on top of Revision 3 (which still holds: no accounts, no rows, in-memory positions, two switches).
+**The server is the brain; the bot-service is deliberately dumb.** It doesn't know about users, groups, cells or
+who sees what. It is told which dots to run, and it sends positions back. Two uses from day one: **ambient** grey dots
+for general use, and **demos** such as simulating a 100 km ultra-marathon.
+
+**Decisions (answered 16 Dec):**
+1. **The server pushes commands to the service** (not the service polling). The service exposes a tiny HTTP endpoint
+   (`BotService:Token` bearer, in-cluster only). The server needs `Bots:ServiceUrl`.
+2. **The command is the whole desired fleet, not "spawn one".** `PUT /fleet` with every dot that should be running.
+   The service diffs against what it has: starts new ids, retires missing ones, leaves the rest. The server sends it
+   on any change **and every 30 s as a heartbeat**, so a restarted service is back in step within 30 s and nothing is
+   lost. Movement is a pure function of `(path, persona, seed, startAt, now)`, so a restarted dot rejoins where it
+   should be. The service holds no state worth keeping.
+3. **The server allocates the id and the name** (`b-17`, "Bot 17", or a made-up runner name for a demo). The service
+   echoes the id with every position; the server drops positions for ids it didn't issue.
+4. **The service still picks its own routes for ambient dots** (it keeps Valhalla and `Wanderer`). The ambient
+   command is `{ id, name, kind: "wander", centre (cell centre), minM, maxM, persona, until }`. It carries a coarse
+   cell centre, never a user position. **Demo dots are given a path**: `{ id, name, kind: "follow", path, startAt,
+   paceSecPerKm, spreadPct, persona }`, since a 100 km course is a known GPX, not a wander.
+5. **Who decides what is shown is the server alone.** Each dot has a `kind` (ambient, demo). The server maps it
+   to a display rule: ambient to the grey nearby layer (reciprocal opt-in, 5 km, and the `bot-dots` audience from
+   Revision 3), demo to its demo session. The service never sees any of that.
+6. **The ambient planner moves into the server.** The server already knows where live people are, so it works out
+   "K minus real, capped, by time of day" per cell itself (K, caps and curves are server config) and puts the result
+   in the fleet message. `GET /bots/cells` is **dropped**; the service learns no one's whereabouts.
+7. **Demos are an in-memory demo session** (like `dw-demo`): runners are bot-dots, nothing stored, no replay,
+   no real group or Go run touched. Started by `POST /admin/bots/demos` (admin bearer): `{ name, path, startAt,
+   count, finish-time spread, names }`. The server allocates ids and names and adds them to the fleet message; ending
+   or restarting the server ends the demo. A stored, replayable demo (real session rows) is **not** in scope; it would
+   need its own switch because it breaks the no-impact rule.
+
+**Wire summary**
+```
+server ──PUT /fleet (desired dots, every change + 30 s)──► bot-service     (server -> service, Bots:ServiceUrl)
+server ◄──PUT /bots/positions [{id,lat,lon,heading,at}] every 15 s── bot-service   (service -> server, unknown ids dropped)
+admin  ──POST /admin/bots/demos──► server                                   (starts a demo; server then commands it)
+```
+
+**What changes in the build:** server gains `BotFleetPlanner` (ambient counts and ids), `BotDemoStore`, the
+`PUT /fleet` client with heartbeat, plus Revision 3's store and append step. Service loses the cells client and spawner
+(its policy moves to the server) but keeps movement, `Wanderer`, `Router`, and gains the `/fleet` endpoint and a
+`follow` runner.
+
+**Still open:**
+- How people open a demo in the apps: a join code, a QR, or a tile? (`dw-demo` has an entry point to copy.)
+- Ultra demo: do names come from a list you supply, and should finish times and some drop-outs be in the command?
+- Staging and Production are separate processes: the service takes commands from **one** (Production). Is a second
+  commander ever needed, e.g. to demo on Staging?
 
 ---
 
