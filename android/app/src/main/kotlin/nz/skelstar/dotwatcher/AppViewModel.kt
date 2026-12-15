@@ -818,7 +818,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Who is signed in, for the account sheet. [username] is null for a sign-in that predates it
      *  being stored. */
     val account: AccountInfo
-        get() = AccountInfo(repository.username, repository.displayName.orEmpty())
+        get() = AccountInfo(repository.username, repository.displayName.orEmpty(), isGuest = repository.isGuest)
 
     fun setInitials(initials: String) = repository.setDisplayName(initials)
 
@@ -867,4 +867,5 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 }
 
 /** The signed-in account as shown in the account sheet. */
-data class AccountInfo(val username: String?, val displayName: String)
+/** Who is signed in. [isGuest]: a guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). */
+data class AccountInfo(val username: String?, val displayName: String, val isGuest: Boolean = false)

@@ -277,7 +277,11 @@ fun SessionScreen(
     BackHandler(enabled = editing) { editor.finish() }
     LaunchedEffect(editing) { nearbyOpen = false }
     val isHere: (TileKind) -> Boolean = { kind ->
-        when (kind) {
+        when {
+            // A guest (joined a race without an account, .ai/plans/scan-and-run.md) gets their race and Go. Crew, a new
+            // group and the groups nearby need an account; the server refuses guests all three.
+            account.isGuest && kind in setOf(TileKind.Crew, TileKind.Create, TileKind.Event) -> false
+            else -> when (kind) {
             // Does nothing yet, so testers only.
             TileKind.News -> isTileTester
             // Hidden entirely until the server says it has crew (see CrewTile).
@@ -287,6 +291,7 @@ fun SessionScreen(
             TileKind.Go -> outOnGo || casualState.isAvailable
             TileKind.Event -> nearby.isNotEmpty()
             else -> true
+            }
         }
     }
     // In edit mode every tile is here, so even one that is hidden today can be put somewhere.
