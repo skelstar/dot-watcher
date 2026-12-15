@@ -137,7 +137,13 @@ public static class CasualVisibility
             if (tie?.Look == GroupLook.Named)
             {
                 participants.Add(tie.Label);
-                positions.Add([ToCasualPosition(entry, tie.Label, isSelf: false, inGroup: true) with { RaceNumber = tie.RaceNumber }]);
+                // In a group shown by number the number is the whole name: the account's initials, which DisplayName
+                // otherwise carries for the dot's letters, aren't shown to the group (.ai/plans/scan-and-run.md).
+                positions.Add([ToCasualPosition(entry, tie.Label, isSelf: false, inGroup: true) with
+                {
+                    RaceNumber = tie.RaceNumber,
+                    DisplayName = tie.RaceNumber ?? entry.Position.RunnerName,
+                }]);
                 AddRoute(entry, tie.Label);
                 continue;
             }

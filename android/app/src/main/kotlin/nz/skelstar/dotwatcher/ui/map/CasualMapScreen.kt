@@ -304,7 +304,9 @@ fun CasualMapScreen(
     // letters from the account's initials (displayName), as the pins do.
     val me = ownName ?: displayName
     val peopleNames = sessionNames(me, positions)
-    val peopleLabels = positions.mapNotNull { p -> p.displayName?.let { p.runnerName to it } }.toMap()
+    // A group shown by number (.ai/plans/scan-and-run.md): the dot carries the whole number, not initials.
+    val peopleLabels = positions.mapNotNull { p -> (p.raceNumber ?: p.displayName)?.let { p.runnerName to it } }.toMap()
+    val raceNumbered = positions.filter { it.raceNumber != null }.map { it.runnerName }.toSet()
     fun toggleFollow(name: String) {
         followedRunner = if (name == followedRunner) null else name
         fitAll = followedRunner == null
@@ -320,6 +322,7 @@ fun CasualMapScreen(
             followed = followedRunner,
             labels = peopleLabels,
             faint = inGroup,
+            raceNumbered = raceNumbered,
             onSelect = { name ->
                 showPeople = false
                 followedRunner = name
@@ -502,6 +505,7 @@ fun CasualMapScreen(
                 countLabel = "You and ${peopleNames.size - 1} crew out",
                 labels = peopleLabels,
                 faint = inGroup,
+                raceNumbered = raceNumbered,
                 onFollow = ::toggleFollow,
                 onShowAll = { showPeople = true },
                 onBlock = { blockCandidate = it },

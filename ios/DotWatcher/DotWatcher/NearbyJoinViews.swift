@@ -250,9 +250,16 @@ struct NearbyJoinSheet: View {
     let onJoined: () -> Void
     /// Groups, before Go: "Join and Go now" joins, then this starts Go. Nil hides it.
     var onJoinAndGo: (() -> Void)? = nil
+    /// Joining by code: the group turned out to have ended, so offer another code (.ai/plans/scan-and-run.md). Called
+    /// after the sheet is dismissed. Nil hides it.
+    var onEnterAnotherCode: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var isBusy = false
     @State private var errorText: String?
+    /// The group ended while the sheet was open: joining can't work, so the sheet offers another code instead.
+    @State private var hasEnded = false
+    /// The last try didn't reach the server (no signal, say). What they typed stays, and Join reads "Try again".
+    @State private var didFailToConnect = false
     @State private var code = ""
     @State private var raceNumber = ""
     @State private var memberName = ""
@@ -353,18 +360,36 @@ struct NearbyJoinSheet: View {
                     .font(.app(.subheadline, weight: .semibold))
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
+            } else if location.isOffline {
+                Text("No signal right now. What you've typed stays here, and Join works again once you have signal.")
+                    .font(.app(.subheadline))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Button {
-                Task { await join(thenGo: false) }
-            } label: {
-                Text(isBusy ? "Joining…" : "Join group")
-                    .frame(maxWidth: .infinity)
+            if hasEnded {
+                if let onEnterAnotherCode {
+                    Button {
+                        dismiss()
+                        onEnterAnotherCode()
+                    } label: {
+                        Text("Enter another code")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            } else {
+                Button {
+                    Task { await join(thenGo: false) }
+                } label: {
+                    Text(isBusy ? "Joining…" : didFailToConnect ? "Try again" : "Join group")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canJoin)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!canJoin)
 
-            if onJoinAndGo != nil {
+            if onJoinAndGo != nil && !hasEnded {
                 Button {
                     Task { await join(thenGo: true) }
                 } label: {
@@ -460,6 +485,7 @@ struct NearbyJoinSheet: View {
     private func run(thenGo: Bool, _ call: () async throws -> Void) async {
         isBusy = true
         errorText = nil
+        didFailToConnect = false
         defer { isBusy = false }
         do {
             try await call()
@@ -488,11 +514,23 @@ struct NearbyJoinSheet: View {
             errorText = "You can't join this run from here. Move closer to the start and try again."
         } catch DotWatcherAPIError.badResponse(410, _) {
             errorText = "This group has ended."
+            hasEnded = true
         } catch DotWatcherAPIError.badResponse(429, _) {
             errorText = "Too many attempts. Try again in a little while."
+        } catch DotWatcherAPIError.network(_) {
+            failedToConnect()
+        } catch is URLError {
+            failedToConnect()
         } catch {
             errorText = error.localizedDescription
         }
+    }
+
+    /// It didn't reach the server: everything they typed is still here, and the same tap tries again. A guest's request
+    /// id stays the same, so a join that did land isn't made twice.
+    private func failedToConnect() {
+        didFailToConnect = true
+        errorText = "Couldn't reach DotWatcher. Check your signal, then tap Try again."
     }
 }
 

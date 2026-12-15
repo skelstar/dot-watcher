@@ -22,8 +22,9 @@ public record RunnerPosition(
     // Set only on casual positions (GET /casual/live and the POST /location reply for casual), so
     // one shape serves named and casual sessions; see .ai/plans/unify-position-model.md.
     // InSession is the lock: out in a named session rather than casually. IsSelf marks the caller's
-    // own dot. DisplayName is always the account's display name (its initials), for the letters on the dot, because
-    // RunnerName can be a crew nickname ("Sean" would be cut down to "SE").
+    // own dot. DisplayName is the account's display name (its initials), for the letters on the dot, because
+    // RunnerName can be a crew nickname ("Sean" would be cut down to "SE"). In a group shown by number it's the number
+    // instead, so the group never gets the account's initials (.ai/plans/scan-and-run.md).
     bool InSession = false,
     bool IsSelf = false,
     string? DisplayName = null,

@@ -80,7 +80,9 @@ sealed interface AuthUiState {
 sealed interface SessionUiState {
     data object Idle : SessionUiState
     data object Loading : SessionUiState
-    data class Error(val message: String) : SessionUiState
+    /** [ended]: the group has ended, so a join sheet offers another code. [canRetry]: the request never reached the
+     *  server (no signal, say), so the same tap can try again with what was typed (.ai/plans/scan-and-run.md). */
+    data class Error(val message: String, val ended: Boolean = false, val canRetry: Boolean = false) : SessionUiState
 }
 
 /** What looking a group up by its code came to (see AppViewModel.lookUpInvite). */
@@ -88,7 +90,8 @@ sealed interface InviteLookup {
     /** The group, as the join sheet's group, and the code it was found by. */
     data class Found(val code: String, val event: NearbyEvent) : InviteLookup
 
-    data class Failed(val message: String) : InviteLookup
+    /** [canRetry]: the lookup never reached the server, so Next tries again with the same code. */
+    data class Failed(val message: String, val canRetry: Boolean = false) : InviteLookup
 }
 
 /**
@@ -680,7 +683,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val response = result.getOrNull()
             _sessionState.value = raceNumberRefusal(response) ?: when (response?.code()) {
                 404 -> SessionUiState.Error("There's no group with that code. Check it with the organiser.")
-                410 -> SessionUiState.Error("This group has ended.")
+                410 -> SessionUiState.Error("This group has ended.", ended = true)
                 else -> handleSessionResult(result)
             }
         }
@@ -703,7 +706,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun lookUpCode(code: String, asGuest: Boolean): InviteLookup {
         val cleaned = code.trim().uppercase()
         val response = runCatching { repository.getInviteDetails(cleaned) }
-            .getOrElse { return InviteLookup.Failed(it.networkMessage()) }
+            .getOrElse { return InviteLookup.Failed(it.networkMessage(), canRetry = true) }
         val details = response.body()
         return when {
             response.code() == 404 -> InviteLookup.Failed("There's no group with that code. Check it with the organiser.")
@@ -732,7 +735,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _sessionState.value = SessionUiState.Loading
             val result = runCatching { repository.joinAsGuest(inviteCode, requestId, initials, entry) }
             val response = result.getOrElse {
-                _sessionState.value = SessionUiState.Error(it.networkMessage())
+                _sessionState.value = SessionUiState.Error(it.networkMessage(), canRetry = true)
                 return@launch
             }
             _sessionState.value = raceNumberRefusal(response) ?: when {
@@ -744,7 +747,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     SessionUiState.Idle
                 }
                 response.code() == 404 -> SessionUiState.Error("There's no group with that code. Check it with the organiser.")
-                response.code() == 410 -> SessionUiState.Error("This group has ended.")
+                response.code() == 410 -> SessionUiState.Error("This group has ended.", ended = true)
                 else -> SessionUiState.Error(response.errorMessageOrStatus())
             }
         }
@@ -771,7 +774,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         onSuccess: (SessionMembership) -> Unit = {},
     ): SessionUiState {
         val response = result.getOrElse {
-            return SessionUiState.Error(it.networkMessage())
+            return SessionUiState.Error(it.networkMessage(), canRetry = true)
         }
         val membership = response.body()
         return if (response.isSuccessful && membership != null) {

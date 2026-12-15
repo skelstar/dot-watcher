@@ -95,8 +95,13 @@ fun NearbyJoinSheet(
     onJoinAsGuest: ((initials: String?, entry: RaceEntry?) -> Unit)? = null,
     /** Guests: "I have an account", back to signing in. */
     onHaveAccount: (() -> Unit)? = null,
+    /** Joining by code: the group turned out to have ended, so offer another code (.ai/plans/scan-and-run.md). Null
+     *  hides it. */
+    onEnterAnotherCode: (() -> Unit)? = null,
 ) {
     val asGuest = onJoinAsGuest != null
+    val error = state as? SessionUiState.Error
+    val hasEnded = error?.ended == true
     val needsCode = event.needsCode == true
     var code by remember { mutableStateOf("") }
     val trimmedCode = code.trim()
@@ -183,25 +188,42 @@ fun NearbyJoinSheet(
                 )
             }
 
-            (state as? SessionUiState.Error)?.let {
-                Text(text = it.message, color = MaterialTheme.colorScheme.error)
+            error?.let {
+                // No signal: everything typed above stays, and the same button tries again. A guest's request id stays
+                // the same, so a join that did land isn't made twice.
+                val text = if (it.canRetry) "${it.message} What you've typed is kept: tap Try again." else it.message
+                Text(text = text, color = MaterialTheme.colorScheme.error)
             }
 
-            Button(
-                onClick = {
-                    val joinAsGuest = onJoinAsGuest
-                    if (joinAsGuest != null) {
-                        joinAsGuest(guestInitials.takeIf { asksForInitials }, entry)
-                    } else {
-                        onJoin(if (needsCode) trimmedCode else null, entry)
+            if (hasEnded) {
+                onEnterAnotherCode?.let { anotherCode ->
+                    Button(onClick = anotherCode, modifier = Modifier.fillMaxWidth()) {
+                        Text("Enter another code")
                     }
-                },
-                enabled = canJoin,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (state is SessionUiState.Loading) "Joining…" else "Join group")
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val joinAsGuest = onJoinAsGuest
+                        if (joinAsGuest != null) {
+                            joinAsGuest(guestInitials.takeIf { asksForInitials }, entry)
+                        } else {
+                            onJoin(if (needsCode) trimmedCode else null, entry)
+                        }
+                    },
+                    enabled = canJoin,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            state is SessionUiState.Loading -> "Joining…"
+                            error?.canRetry == true -> "Try again"
+                            else -> "Join group"
+                        },
+                    )
+                }
             }
-            onJoinAndGo?.takeIf { !asGuest }?.let { joinAndGo ->
+            onJoinAndGo?.takeIf { !asGuest && !hasEnded }?.let { joinAndGo ->
                 OutlinedButton(
                     onClick = { joinAndGo(if (needsCode) trimmedCode else null, entry) },
                     enabled = canJoin,

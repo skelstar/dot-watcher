@@ -115,6 +115,8 @@ import nz.skelstar.dotwatcher.network.NearbyEvent
 import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
+import nz.skelstar.dotwatcher.ui.groups.GuestGroupEndedSheet
+import nz.skelstar.dotwatcher.ui.auth.inviteCodeFromPasted
 import nz.skelstar.dotwatcher.ui.groups.GroupTile
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import nz.skelstar.dotwatcher.groups.GroupsModel
@@ -449,6 +451,22 @@ fun SessionScreen(
 
     if (showHelp) HelpSheet(onDismiss = { showHelp = false })
 
+    // A guest's group has ended (.ai/plans/scan-and-run.md): say so, and offer another code or deleting now. Once per
+    // run of the app; the server stops listing an ended group.
+    var guestEndedDismissed by remember { mutableStateOf(false) }
+    if (account.isGuest && groupsState.loaded && groupsState.joined.isEmpty() && !guestEndedDismissed) {
+        GuestGroupEndedSheet(
+            groupName = groupsState.lastGroup?.sessionName,
+            endsAt = groupsState.lastGroup?.endsAt,
+            onEnterCode = {
+                guestEndedDismissed = true
+                showJoinDialog = true
+            },
+            onDeleteData = onDeleteAccount,
+            onDismiss = { guestEndedDismissed = true },
+        )
+    }
+
     if (showGroupList) {
         GroupsOnMapSheet(
             groups = groupsState.joined,
@@ -588,6 +606,10 @@ fun SessionScreen(
                 onJoinSession(found.code, entry)
             },
             onDismiss = { codeCandidate = null },
+            onEnterAnotherCode = {
+                codeCandidate = null
+                showJoinDialog = true
+            },
             onJoinAndGo = if (!outOnGo && casualState.isAvailable) {
                 { _, entry ->
                     joinAttempted = true
@@ -747,6 +769,8 @@ internal fun JoinSessionDialog(
     var inviteCode by remember { mutableStateOf("") }
     var looking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The lookup didn't reach the server (no signal): the code stays, and Next reads "Try again".
+    var canRetry by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
@@ -765,7 +789,8 @@ internal fun JoinSessionDialog(
             )
             Spacer(modifier = Modifier.height(12.dp))
             TextButton(onClick = {
-                clipboard.getText()?.text?.let { pasted -> inviteCode = pasted }
+                // A link the race's web page copied gives its code (.ai/plans/scan-and-run.md).
+                clipboard.getText()?.text?.let { pasted -> inviteCode = inviteCodeFromPasted(pasted) ?: pasted }
             }) {
                 Icon(
                     imageVector = Icons.Default.ContentPaste,
@@ -798,10 +823,14 @@ internal fun JoinSessionDialog(
                 onClick = {
                     looking = true
                     error = null
+                    canRetry = false
                     scope.launch {
                         when (val result = onLookUp(inviteCode)) {
                             is InviteLookup.Found -> onFound(result)
-                            is InviteLookup.Failed -> error = result.message
+                            is InviteLookup.Failed -> {
+                                error = result.message
+                                canRetry = result.canRetry
+                            }
                         }
                         looking = false
                     }
@@ -810,7 +839,13 @@ internal fun JoinSessionDialog(
                 enabled = !looking && inviteCode.length == 6,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (looking) "Looking…" else "Next")
+                Text(
+                    when {
+                        looking -> "Looking…"
+                        canRetry -> "Try again"
+                        else -> "Next"
+                    },
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
             TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {

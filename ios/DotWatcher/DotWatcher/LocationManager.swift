@@ -265,6 +265,13 @@ final class LocationManager {
     }
     /// The groups the person is in, newest first.
     var groupMemberships: [SessionMembership] { memberships }
+    /// A guest's last group (.ai/plans/scan-and-run.md): its name and when it ends, kept so the start screen can say it
+    /// has ended, and when their data goes, once the server no longer lists it.
+    private(set) var guestLastGroup: GuestLastGroup? = GuestLastGroup.stored {
+        didSet { GuestLastGroup.store(guestLastGroup) }
+    }
+    /// A guest whose group has ended: the server's list came back with nothing in it. Set by `loadSessions`.
+    private(set) var guestGroupHasEnded = false
     /// The active session's GPX route (track points), empty when it has none. Kept in sync by `loadRoute()`.
     private(set) var routeCoordinates: [CLLocationCoordinate2D] = []
     var hasRoute: Bool { !routeCoordinates.isEmpty }
@@ -635,6 +642,8 @@ final class LocationManager {
         accessToken = nil
         currentUser = nil
         memberships = []
+        guestLastGroup = nil
+        guestGroupHasEnded = false
         features = []
         sessionId = ""
         Self.storeToken(nil)
@@ -648,6 +657,12 @@ final class LocationManager {
         defer { isLoadingSessions = false }
         do {
             memberships = try await send(path: "/me/sessions")
+            if isGuest {
+                if let group = memberships.first {
+                    guestLastGroup = GuestLastGroup(name: group.sessionName, endsAt: group.endsAt)
+                }
+                guestGroupHasEnded = memberships.isEmpty
+            }
             // An earlier request that failed (a cancelled one at launch, say) leaves "Network error." in the
             // status line. This one got through, so that text is out of date.
             if !isTracking, Self.isNetworkProblemText(status) {

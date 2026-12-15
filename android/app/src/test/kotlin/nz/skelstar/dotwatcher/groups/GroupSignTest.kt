@@ -10,26 +10,30 @@ class GroupSignTest {
         ownerDisplayName = owner, isOwner = isOwner, raceNumber = raceNumber,
     )
 
-    @Test fun `one group is just GROUP`() {
+    @Test fun `your own group is just GROUP`() {
         assertEquals("GROUP", groupSignHeader(1))
     }
 
-    @Test fun `several groups are counted`() {
-        assertEquals("3 GROUPS", groupSignHeader(3))
+    @Test fun `a group someone else organised is GROUP JOINED`() {
+        assertEquals("GROUP JOINED", groupSignHeader(1, joined = true))
     }
 
-    @Test fun `your own group with its time left`() {
-        assertEquals("Yours · 9 h 6 m left", groupSignLine(group(isOwner = true), GroupTime("21:36", "9 h 6 m left")))
+    @Test fun `several groups are counted`() {
+        assertEquals("3 GROUPS", groupSignHeader(3, joined = true))
+    }
+
+    @Test fun `your own group with when it ends`() {
+        assertEquals("Yours · ends 21:36", groupSignLine(group(isOwner = true), "21:36"))
     }
 
     @Test fun `a group someone else organised, by their name`() {
-        assertEquals("Kiri's · 35 m left", groupSignLine(group(isOwner = false), GroupTime("12:00", "35 m left")))
+        assertEquals("Kiri's · ends Sun 18:00", groupSignLine(group(isOwner = false), "Sun 18:00"))
     }
 
     @Test fun `a group shown by number adds the joiner's number`() {
         assertEquals(
-            "Kiri's · Number 214 · 35 m left",
-            groupSignLine(group(isOwner = false, raceNumber = "214"), GroupTime("12:00", "35 m left")),
+            "Kiri's · Number 214 · ends 12:00",
+            groupSignLine(group(isOwner = false, raceNumber = "214"), "12:00"),
         )
     }
 

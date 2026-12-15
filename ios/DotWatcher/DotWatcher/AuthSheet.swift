@@ -21,6 +21,7 @@ struct AuthSheet: View {
     @State private var showRaceCode = false
     @State private var isLookingUp = false
     @State private var raceCodeError: String?
+    @State private var raceCodeRetry: CodeLookupRetry?
     @State private var guestCandidate: CodeJoinCandidate?
 
     private var isValidEmail: Bool {
@@ -62,17 +63,43 @@ struct AuthSheet: View {
                         .disabled(isBusy)
                     }
                 } else {
+                    // First launch (.ai/plans/scan-and-run.md): Paste first, for a code copied on the race's web page,
+                    // then typing it, then signing in. iOS's own Paste button reads the clipboard only when tapped, and
+                    // without the paste warning; the app never reads it otherwise.
                     Section {
-                        Button("Join with a code") { showRaceCode = true }
+                        HStack {
+                            Text("Copied a group code from the web page?")
+                            Spacer()
+                            PasteButton(payloadType: String.self) { strings in
+                                Task { @MainActor in pasted(strings.first ?? "") }
+                            }
+                            .labelStyle(.titleAndIcon)
+                            .buttonBorderShape(.capsule)
+                            .disabled(isLookingUp)
+                        }
+                        Button("Enter a code") { showRaceCode = true }
                             .disabled(isLookingUp)
                         if let raceCodeError {
                             Text(raceCodeError)
                                 .foregroundStyle(.red)
+                            if let retry = raceCodeRetry {
+                                Button(retry.title) {
+                                    self.raceCodeError = nil
+                                    raceCodeRetry = nil
+                                    switch retry {
+                                    case .anotherCode:
+                                        raceCode = ""
+                                        showRaceCode = true
+                                    case .tryAgain:
+                                        Task { await lookUpRace() }
+                                    }
+                                }
+                            }
                         }
                     } header: {
-                        Text("Joining a race?")
+                        Text("Joining a group?")
                     } footer: {
-                        Text("Use the code on the race poster. No account needed.")
+                        Text("No account needed. Or scan the poster again with your Camera app.")
                     }
                     Section {
                         Picker("Mode", selection: $mode) {
@@ -108,6 +135,8 @@ struct AuthSheet: View {
                         }
                         SecureField("Password", text: $password)
                             .textContentType(.password)
+                    } header: {
+                        Text(mode == .signIn ? "I already have an account" : "Make an account")
                     }
 
                     Section {
@@ -149,7 +178,15 @@ struct AuthSheet: View {
                 NearbyJoinSheet(
                     event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
                     onHaveAccount: { mode = .signIn },
-                    onJoined: { dismiss() }
+                    onJoined: { dismiss() },
+                    onEnterAnotherCode: {
+                        // After the join sheet has gone: a sheet presented while another is leaving is dropped.
+                        Task {
+                            try? await Task.sleep(for: .seconds(0.5))
+                            raceCode = ""
+                            showRaceCode = true
+                        }
+                    }
                 )
                 .presentationDetents([.medium, .large])
             }
@@ -241,10 +278,22 @@ struct AuthSheet: View {
         isBusy = false
     }
 
+    /// Something was pasted: a code (or the link the race's web page copied) looks the group up, as typing it would.
+    private func pasted(_ text: String) {
+        guard let code = InviteLink.code(fromPasted: text) else {
+            raceCodeError = "That isn't a group code. Copy it again on the race's web page, or enter it below."
+            raceCodeRetry = .anotherCode
+            return
+        }
+        raceCode = code
+        Task { await lookUpRace() }
+    }
+
     /// The race code was entered: look the group up, and open the guest join sheet if it takes guests.
     private func lookUpRace() async {
         isLookingUp = true
         raceCodeError = nil
+        raceCodeRetry = nil
         defer { isLookingUp = false }
         let code = raceCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let started = Date()
@@ -255,8 +304,10 @@ struct AuthSheet: View {
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             if details.canJoin == false {
                 raceCodeError = "That code is for watching on the web. To join, use the code on the poster."
+                raceCodeRetry = .anotherCode
             } else if details.ended == true {
                 raceCodeError = "That group has ended."
+                raceCodeRetry = .anotherCode
             } else if details.allowGuests != true {
                 raceCodeError = "This group needs an account. Sign in or create one below, then join with the code."
             } else {
@@ -265,8 +316,11 @@ struct AuthSheet: View {
             }
         } catch DotWatcherAPIError.badResponse(404, _) {
             raceCodeError = "There's no group with that code. Check it with the organiser."
+            raceCodeRetry = .anotherCode
         } catch {
-            raceCodeError = error.localizedDescription
+            // No signal, say: the code stays as typed, so Try again needs nothing more from them.
+            raceCodeError = location.isOffline ? "No signal. Your code is kept, so try again when you have one." : error.localizedDescription
+            raceCodeRetry = .tryAgain
         }
     }
 

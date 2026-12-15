@@ -359,3 +359,29 @@ struct RaceNumberFields: View {
         .onAppear { numberFocused = number.isEmpty }
     }
 }
+
+/// A guest's last group (.ai/plans/scan-and-run.md): enough to say "Ridge Run 50k has ended" and when their data is
+/// deleted, 30 days after it ends, once the server has stopped listing it. Kept in UserDefaults across launches.
+struct GuestLastGroup: Codable, Equatable {
+    let name: String
+    let endsAt: String?
+
+    private static let key = "guestLastGroup"
+
+    static var stored: GuestLastGroup? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(GuestLastGroup.self, from: $0) }
+    }
+
+    static func store(_ group: GuestLastGroup?) {
+        if let group, let data = try? JSONEncoder().encode(group) {
+            UserDefaults.standard.set(data, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    /// When the guest's data is deleted: 30 days after the group ends. Nil when the end isn't known.
+    var deletedOn: Date? {
+        GroupTime.parse(endsAt ?? "").flatMap { Calendar.current.date(byAdding: .day, value: 30, to: $0) }
+    }
+}
