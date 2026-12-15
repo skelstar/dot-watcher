@@ -41,6 +41,9 @@ builder.Services.AddSingleton<NearbyLimiter>();
 builder.Services.AddSingleton<GuestJoinLimiter>();
 builder.Services.AddSingleton<CrewFinder>();
 builder.Services.AddSingleton<FeatureFlags>();
+// Bot-dots (see .ai/plans/bot-dot-army.md): registered always, but inert unless Bots:Enabled.
+builder.Services.AddSingleton<BotDotStore>();
+builder.Services.AddSingleton<BotTokens>();
 builder.Services.AddSingleton<PaletteProvider>();
 builder.Services.AddHostedService<CasualMaintenanceService>();
 builder.Services.AddSingleton<ActivityRecorder>();
@@ -297,6 +300,11 @@ store.EnsureDemoSession(
     demoSessionConfig.GetValue<double>("LoopPeriodSeconds", 360));
 
 store.EnsureCasualSession();
+if (app.Configuration.GetValue<bool>("Bots:Enabled"))
+{
+    store.BotDots = app.Services.GetRequiredService<BotDotStore>();
+    store.BotDotsForEveryone = string.Equals(app.Configuration["Bots:Audience"], "everyone", StringComparison.OrdinalIgnoreCase);
+}
 store.CasualSnapshotLifetime = TimeSpan.FromSeconds(app.Configuration.GetValue<double>("Casual:SnapshotSeconds", 5));
 
 // Migrate any existing NDJSON recordings into SQLite

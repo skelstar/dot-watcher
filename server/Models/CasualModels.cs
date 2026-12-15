@@ -39,7 +39,11 @@ public record NearbyDot(
     double? Heading,
     bool InSession,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool InGroup = false
+    bool InGroup = false,
+    // A bot-dot (see .ai/plans/bot-dot-army.md). Omitted from the JSON when false, so a poll with no bot-dots in it
+    // is byte-for-byte what it was before bot-dots existed.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsBot = false
 );
 
 /// <summary>Participants and positions use the same shape as POST /location (positions are one-element arrays).</summary>

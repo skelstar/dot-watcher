@@ -6,6 +6,8 @@ namespace DotWatcher.Server.Controllers;
 public class LocationsController(
     SessionStore store,
     UserTokenAuth userAuth,
+    BotTokens botTokens,
+    BotDotStore botDots,
     TimeProvider timeProvider,
     ILogger<LocationsController> logger) : ControllerBase
 {
@@ -17,6 +19,11 @@ public class LocationsController(
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public IActionResult AddLocation([FromBody] LocationUpdate? update)
     {
+        // A bot-dot posts like a phone, with a bot token instead of a user token. Off (the default) this never
+        // matches, so every request takes the path below as it always did.
+        if (botTokens.TryMatch(Request, out var bot))
+            return AddBotLocation(update, bot);
+
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
@@ -55,6 +62,25 @@ public class LocationsController(
         var participants = store.GetParticipants(validatedUpdate.SessionId, user.UserId);
         var positions = store.GetLatestPositions(validatedUpdate.SessionId, user.UserId);
         return Ok(new { participants, positions });
+    }
+
+    // A bot-dot's post: kept in memory only, never in the database. Its name and kind come from the server's own
+    // record of it, not from the body, and it is told nothing about anyone else.
+    private IActionResult AddBotLocation(LocationUpdate? update, BotIdentity bot)
+    {
+        if (update is null)
+            return BadRequest(new { error = "Request body is required." });
+
+        if (update.SessionId != SessionStore.CasualSessionId)
+            return BadRequest(new { error = "Invalid session ID." });
+
+        var stored = update with { RunnerName = bot.Name };
+        if (!LocationUpdateValidation.TryValidate(stored, out var validated, out var errors))
+            return BadRequest(new { error = "Invalid location update.", details = errors });
+
+        botDots.SetPosition(bot.Id, new BotPosition(
+            validated.Latitude, validated.Longitude, validated.Heading, timeProvider.GetUtcNow()));
+        return Ok(new { participants = Array.Empty<string>(), positions = Array.Empty<RunnerPosition[]>() });
     }
 
     // A runner in a named session who has chosen to be visible to non-crew is also out in casual,

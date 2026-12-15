@@ -35,6 +35,15 @@ public partial class SessionStore
     /// </summary>
     public TimeSpan CasualSnapshotLifetime { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// The in-memory bot-dots, or null (the default) while <c>Bots:Enabled</c> is off. Null means the live read
+    /// below does exactly what it always did.
+    /// </summary>
+    public BotDotStore? BotDots { get; set; }
+
+    /// <summary>With bot-dots on: every viewer sees them (<c>Bots:Audience</c> = everyone), not only accounts granted <see cref="Features.BotDots"/>.</summary>
+    public bool BotDotsForEveryone { get; set; }
+
     private sealed class CasualRun(string id, DateTimeOffset lastSeen, double? startLatitude, double? startLongitude)
     {
         public string Id { get; } = id;
@@ -486,6 +495,17 @@ public partial class SessionStore
         // A guest only sees their own group (see .ai/plans/scan-and-run.md), so no other groups' join areas.
         if (viewerPosition is { } here && !viewerIsGuest)
             live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };
+
+        // Bot-dots: only for someone out themselves who is visible to people nearby (the same reciprocal rule as real
+        // strangers), and only while on and in their audience. Off, this is one null check.
+        if (BotDots is { } bots && viewerPosition is { } at && viewerVisibleToNonCrew && !viewerIsGuest
+            && (BotDotsForEveryone || GetUserFeatures(viewerId).Contains(Features.BotDots)))
+        {
+            var dots = bots.NearbyAmbient(at.Latitude, at.Longitude, now);
+            if (dots.Count > 0)
+                live = live with { Nearby = live.Nearby.Concat(dots).ToList() };
+        }
+
         return live;
     }
 

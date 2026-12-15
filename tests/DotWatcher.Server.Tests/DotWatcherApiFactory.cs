@@ -57,6 +57,9 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
     /// </summary>
     public string[] EnabledForAll { get; init; } = [Features.Crew];
 
+    /// <summary>Extra config entries (e.g. <c>Bots:Enabled</c>). Empty by default.</summary>
+    public Dictionary<string, string> Settings { get; init; } = [];
+
     /// <summary>The <c>Palette:*</c> config entries (e.g. <c>GoBg</c>). Empty by default: no palette is served.</summary>
     public Dictionary<string, string> Palette { get; init; } = [];
 
@@ -80,6 +83,8 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
                 settings[$"Features:EnabledForAll:{i}"] = EnabledForAll[i];
             foreach (var (key, value) in Palette)
                 settings[$"Palette:{key}"] = value;
+            foreach (var (key, value) in Settings)
+                settings[key] = value;
             config.AddInMemoryCollection(settings);
         });
     }

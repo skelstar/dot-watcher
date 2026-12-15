@@ -21,6 +21,11 @@ public static class Features
     // build has none until a pin can be reported. Without it, dropping a pin is refused (403).
     public const string MapPins = "map-pins";
 
+    // Sees bot-dots (see .ai/plans/bot-dot-army.md) while Bots:Enabled is on and Bots:Audience is not "everyone".
+    // Granted per account through PUT /admin/users/{id}/features. Deliberately not in All: it is not a switch phones
+    // or the admin Features tab know about.
+    public const string BotDots = "bot-dots";
+
     // Joining a group without an account (see .ai/plans/scan-and-run.md): POST /auth/guest. Not granted per account
     // (a guest has none yet); an admin switches it on for everyone. Switching it off stops new guests, not current ones.
     public const string GuestJoin = "guest-join";
