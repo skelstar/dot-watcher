@@ -787,7 +787,8 @@ struct CasualMapScreen: View {
                     heading: $0.heading,
                     isLocked: $0.inSession == true,
                     isFaint: $0.inGroup == true,
-                    timestamp: positionTimestampParser.date(from: $0.timestamp)
+                    timestamp: positionTimestampParser.date(from: $0.timestamp),
+                    raceNumber: $0.raceNumber
                 )
             }
         // This device's own position straight from CoreLocation, so the dot is current without waiting
@@ -795,9 +796,11 @@ struct CasualMapScreen: View {
         let me = casual.people.first { $0.isSelf == true }
         if let coordinate = location.currentCoordinate
             ?? me.map({ CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }) {
+            // In a group shown by number, the group sees this person's number tag, so their own dot is drawn the same way.
+            let myNumber = location.groupMemberships.first { $0.shownByChoice == .number }?.raceNumber
             result.append(MapPin(
                 id: location.runnerName, coordinate: coordinate,
-                heading: location.currentHeading ?? me?.heading, isSelf: true))
+                heading: location.currentHeading ?? me?.heading, isSelf: true, raceNumber: myNumber))
         }
         return result
     }
