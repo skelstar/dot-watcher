@@ -57,6 +57,8 @@ fun AccountSheet(
     nicknameError: String? = null,
     onSaveNickname: (String) -> Unit = {},
     onEditNickname: () -> Unit = {},
+    /** A guest: opens "Make an account" (.ai/plans/scan-and-run.md, step 6). */
+    onMakeAccount: () -> Unit = {},
 ) {
     var nicknameDraft by remember(nickname) { mutableStateOf(nickname.orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -83,10 +85,11 @@ fun AccountSheet(
                 Column {
                     Text(text = "No account", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Shown as ${account.displayName}. Your details and where you went are deleted 30 days after your race ends.",
+                        text = "Shown as ${account.displayName}. Your details and where you went are deleted 30 days after your group ends, unless you make an account.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(onClick = onMakeAccount) { Text("Make an account") }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {

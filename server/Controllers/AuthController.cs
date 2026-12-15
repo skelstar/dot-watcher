@@ -210,6 +210,9 @@ public class AuthController(
         HttpContext.Items["Log:Runner"] = account.DisplayName;
         HttpContext.Items["Log:Username"] = account.Username;
         HttpContext.Items["Log:Session"] = membership.SessionId;
+        // Step 6: their account and data go 30 days after this group ends (or a later one they joined).
+        if (membership.EndsAt is { } endsAt)
+            store.KeepGuestUntilAfter(account.Id, DateTimeOffset.Parse(endsAt));
 
         var auth = ToResponse(account);
         return Ok(new
@@ -235,6 +238,51 @@ public class AuthController(
                 Participants = store.GetSessionRunners(membership.SessionId, account.Id),
             },
         });
+    }
+
+    /// <summary>
+    /// A guest makes a full account (see .ai/plans/scan-and-run.md, step 6): an email, a password and initials, as
+    /// registering takes. The account id stays the same, so their group and what they sent stay theirs, and it's no
+    /// longer deleted 30 days after the group. Returns a new token, with the new username and initials.
+    /// </summary>
+    [HttpPost("/me/account")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public IActionResult MakeAccount([FromBody] RegisterRequest? request)
+    {
+        if (!tokenAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!user.IsGuest)
+            return Conflict(new { error = "This account already has a sign-in.", reason = "not_guest" });
+
+        if (request is null)
+            return BadRequest(new { error = "Request body is required." });
+
+        var username = NormalizeUsername(request.Username);
+        var displayName = request.DisplayName?.Trim() ?? "";
+
+        if (username is null)
+            return BadRequest(new { error = "Username must be 3-64 characters." });
+
+        // "guest-" names are the server's own for guest accounts.
+        if (username.StartsWith("guest-", StringComparison.Ordinal))
+            return BadRequest(new { error = "Choose another username." });
+
+        if (request.Password is null || request.Password.Length < 8)
+            return BadRequest(new { error = "Password must be at least 8 characters." });
+
+        if (displayName.Length is < 1 or > 80)
+            return BadRequest(new { error = "Display name must be 1-80 characters." });
+
+        return store.UpgradeGuest(user.UserId, username, displayName, PasswordHasher.Hash(request.Password)) switch
+        {
+            GuestUpgradeOutcome.Taken => Conflict(new { error = "Username is already registered." }),
+            GuestUpgradeOutcome.NotGuest => Conflict(new { error = "This account already has a sign-in.", reason = "not_guest" }),
+            _ => Ok(ToResponse(new UserAccount(user.UserId, username, displayName, PasswordHash: ""))),
+        };
     }
 
     /// <summary>A guest's initials: 1 or 2 letters, in capitals. Null when it isn't.</summary>

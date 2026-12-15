@@ -3,8 +3,9 @@
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
 Status (16 December): steps 1 to 3 and most of step 4 are merged into `staging` (the PRs below, merged as one stack).
-The rest of step 4 is on `scan-and-run-step4-rest` (step 4o), step 5 on `scan-and-run-links` and step 7 on
-`scan-and-run-organiser`, each stacked on the one before. Step 6 not started.*
+The rest of step 4 is on `scan-and-run-step4-rest` (step 4o), step 5 on `scan-and-run-links`, step 7 on
+`scan-and-run-organiser` and step 6 on `scan-and-run-guest-accounts`, each stacked on the one before. Every step is
+built; none of 4o to 7 has been tried on a phone.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
@@ -342,10 +343,16 @@ don't go inside the dot. Instead:
 
 ### 6. Keep or delete the account
 
-- [ ] Let a guest add an email and password. Keep the same account ID so the run stays theirs.
-- [ ] Delete guest accounts and their data 30 days after the race ends. If they joined several races, count from
-      the last one. Adding an email and password stops this.
-- [ ] Tell guests the deletion date on the Join screen and after the race.
+- [x] Let a guest add an email and password. Keep the same account ID so the run stays theirs. *(6) `POST /me/account`
+      (an email, a password and initials, as Create takes), from "Make an account" in a guest's Account sheet and the
+      "has ended" sheet, on both phones.*
+- [x] Delete guest accounts and their data 30 days after the race ends. If they joined several races, count from
+      the last one. Adding an email and password stops this. *(6) Each guest keeps its deletion date
+      (`users.guest_delete_after`, moved later by each group joined), since finished groups are deleted after 7 days;
+      the hourly maintenance deletes guests past it as DELETE /me does. A guest with no date (joined before this) goes
+      40 days after the account was made.*
+- [x] Tell guests the deletion date on the Join screen and after the race. *(4) The join sheet and the "has ended"
+      sheet.*
 
 ### 7. Organiser screen (web)
 

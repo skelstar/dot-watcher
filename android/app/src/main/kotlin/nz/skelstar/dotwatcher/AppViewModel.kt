@@ -838,6 +838,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setInitials(initials: String) = repository.setDisplayName(initials)
 
+    /** Changes when the account itself changes without a new screen (a guest making a full account), so screens that
+     *  show [account] read it again. */
+    private val _accountVersion = MutableStateFlow(0)
+    val accountVersion: StateFlow<Int> = _accountVersion
+
+    /**
+     * A guest makes a full account (.ai/plans/scan-and-run.md, step 6): the same account, now with an email, a password
+     * and initials, so their group stays theirs and nothing is deleted. [onDone] gets null on success, else words.
+     */
+    fun makeAccount(username: String, password: String, initials: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { repository.makeAccount(username.trim(), password, initials) }
+            val response = result.getOrElse {
+                onDone(it.networkMessage())
+                return@launch
+            }
+            if (response.isSuccessful) {
+                _accountVersion.value += 1
+                crew.refresh()
+                groups.refresh()
+                onDone(null)
+            } else {
+                onDone(if (response.code() == 409) "That email already has an account." else response.errorMessageOrStatus())
+            }
+        }
+    }
+
     /** Deletes the account for good (after the UI has confirmed). On success this signs out and
      *  lands on the auth screen; on failure the runner stays signed in and [onError] says why. */
     fun deleteAccount(onError: (String) -> Unit) {

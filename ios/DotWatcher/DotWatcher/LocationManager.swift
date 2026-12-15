@@ -620,6 +620,19 @@ final class LocationManager {
         ])
     }
 
+    /// A guest makes a full account (.ai/plans/scan-and-run.md, step 6): the same account, now with an email, a password
+    /// and initials, so their group and what they sent stay theirs and it's no longer deleted.
+    func makeAccount(username: String, password: String, displayName: String) async throws {
+        let session: AuthSession = try await send(path: "/me/account", method: "POST", body: [
+            "username": username,
+            "password": password,
+            "displayName": displayName,
+        ])
+        guestLastGroup = nil
+        guestGroupHasEnded = false
+        await signedIn(accessToken: session.accessToken, user: session.user)
+    }
+
     func signOut(status nextStatus: String = "Signed out") async {
         stop()
         let tokenToRevoke = accessToken

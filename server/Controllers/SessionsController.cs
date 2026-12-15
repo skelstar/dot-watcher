@@ -455,6 +455,10 @@ public class SessionsController(
         if (!wasMember)
             NotifyOrganiser(membership.SessionId, user.UserId, membership.DisplayName);
 
+        // A guest joining another group (see .ai/plans/scan-and-run.md, step 6): they're kept until 30 days after it ends.
+        if (user.IsGuest && membership.EndsAt is { } endsAt)
+            store.KeepGuestUntilAfter(user.UserId, DateTimeOffset.Parse(endsAt));
+
         // Additive field alongside the existing SessionMembership shape (not a replacement) so
         // older clients that decode a fixed SessionMembership struct are unaffected. Uses the
         // joined-runners roster (GetSessionRunners, userId + displayName), not GetParticipants
