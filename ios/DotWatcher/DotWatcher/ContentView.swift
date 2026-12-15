@@ -435,12 +435,12 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(
-            initials: scene == .guestStart ? "214" : "SK",
+            initials: scene.isGuest ? "214" : "SK",
             features: [tileEditFeature],
             memberships: DemoMode.groups(scene),
             meetingPoints: scene == .organiserGroup
                 ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:],
-            guest: scene == .guestStart
+            guest: scene.isGuest
         )
         let crewNews = DemoMode.hasCrewNews(scene)
         crew.applyDemo(
@@ -501,6 +501,9 @@ struct ContentView: View {
         }
         if scene == .organiserGroup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
+        }
+        if scene == .beforeGoRace || scene == .beforeGoGuest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { casual.isBeforeYouGoPresented = true }
         }
     }
     #endif

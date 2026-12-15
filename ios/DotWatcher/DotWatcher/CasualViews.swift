@@ -115,6 +115,8 @@ struct BeforeYouGoSheet: View {
     let crew: [CrewMember]
     /// The groups the person is in: shown as the yellow circle and a line each.
     var groups: [SessionMembership] = []
+    /// A guest (joined a race without an account): no crew or switches, only their race sees them.
+    var isGuest = false
     @State private var duration = CasualStore.defaultDuration
     @State private var expanded = false
     let onGo: (TimeInterval) -> Void
@@ -127,10 +129,10 @@ struct BeforeYouGoSheet: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     sectionHeader("WHO CAN SEE ME")
-                    if expanded {
+                    if expanded && !isGuest {
                         WhoCanSeeMeControls(casual: casual, me: me, crew: crew, groups: groups)
                     } else {
-                        WhoSeesYouSummary(casual: casual, crew: crew, groups: groups) {
+                        WhoSeesYouSummary(casual: casual, me: me, crew: crew, groups: groups, isGuest: isGuest) {
                             withAnimation(.easeOut(duration: 0.2)) { expanded = true }
                         }
                     }
@@ -544,12 +546,19 @@ struct GroupSeesYouLine: View {
     }
 }
 
-/// "Before you go" when nothing changed since the last Go: who sees this person, a line each, and a way to the
-/// switches. Each line follows the same rules as the switches and the groups' rules.
+/// "Before you go" when nothing changed since the last Go: who sees this person, one line per audience, each ending
+/// in a small drawing of how they see you (.ai/plans/scan-and-run.md, step 4), and a way to the switches. Each line
+/// follows the same rules as the switches and the groups' rules.
+///
+/// In a group shown by number the group sees your number tag; in any other group, your initials dot. A guest
+/// (joined a race without an account) has no crew or switches: nobody outside the group sees them.
 struct WhoSeesYouSummary: View {
     var casual: CasualStore
+    /// This person's runner name, for the initials on their own dot.
+    var me: String = ""
     let crew: [CrewMember]
     var groups: [SessionMembership] = []
+    var isGuest = false
     var now = Date()
     let onChange: () -> Void
 
@@ -559,19 +568,26 @@ struct WhoSeesYouSummary: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !crew.isEmpty {
-                line(swatch: Circle().fill(Color.orange), text: crewText)
-            }
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(groups) { group in
-                line(swatch: Circle().fill(WhoSeesYouStrip.groupFill)
-                        .overlay(Circle().stroke(WhoSeesYouStrip.groupStroke, lineWidth: 1.5)),
-                     text: "\(group.sessionName): \(GroupSeesYouLine.seesYou(group, now: now))")
+                groupLine(group)
             }
-            line(swatch: Circle().fill(Color(.systemGray)), text: nearbyText)
-            Button(action: onChange) {
-                Text("Change who can see me \(Image(systemName: "chevron.right"))")
-                    .font(.app(.subheadline, weight: .semibold))
+            if !isGuest && !crew.isEmpty {
+                crewLine
+            }
+            if isGuest {
+                line("Nobody outside the group sees you.") {
+                    Image(systemName: "eye.slash")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                nearbyLine
+            }
+            if !isGuest {
+                Button(action: onChange) {
+                    Text("Change who can see me \(Image(systemName: "chevron.right"))")
+                        .font(.app(.subheadline, weight: .semibold))
+                }
             }
         }
         .padding(14)
@@ -579,23 +595,104 @@ struct WhoSeesYouSummary: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(.systemGray4), lineWidth: 1.5))
     }
 
-    private var crewText: String {
-        if let hidingGroup { return "Your crew don't see you while you're in \(hidingGroup.sessionName)." }
-        return casual.visibleToCrew ? "Your crew see you by name." : "Your crew don't see you, and you don't see them."
+    // MARK: Lines
+
+    @ViewBuilder
+    private func groupLine(_ group: SessionMembership) -> some View {
+        let organiser = group.ownerDisplayName ?? "the organiser"
+        VStack(alignment: .leading, spacing: 3) {
+            if group.isOwner == true && group.rule == .organiser {
+                line("Nobody in \(group.sessionName) sees you.") { EmptyView() }
+            } else if group.isOwner != true && group.rule == .organiser {
+                line("Only \(organiser) in \(group.sessionName) sees you, as") { selfMark(group) }
+            } else if group.isOwner != true && group.rule == .anon {
+                line("Everyone in \(group.sessionName) sees you as") { PlainDot(color: myColor) }
+            } else {
+                line("Everyone in \(group.sessionName) sees you as") { selfMark(group) }
+            }
+            Text(GroupSeesYouLine.seesYou(group, now: now))
+                .font(.app(.footnote))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
-    private var nearbyText: String {
-        if let hidingGroup { return "People nearby don't see you while you're in \(hidingGroup.sessionName)." }
-        return casual.visibleToNonCrew ? "People nearby see a dot with no name." : "People nearby don't see you."
+    @ViewBuilder
+    private var crewLine: some View {
+        if let hidingGroup {
+            line("Your crew don't see you while you're in \(hidingGroup.sessionName).") { EmptyView() }
+        } else if casual.visibleToCrew {
+            line("Your crew sees you as") { MiniInitialsDot(initials: me, color: myColor) }
+        } else {
+            line("Your crew don't see you, and you don't see them.") { EmptyView() }
+        }
     }
 
-    private func line(swatch: some View, text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            swatch.frame(width: 11, height: 11)
+    @ViewBuilder
+    private var nearbyLine: some View {
+        if let hidingGroup {
+            line("People nearby don't see you while you're in \(hidingGroup.sessionName).") { EmptyView() }
+        } else if casual.visibleToNonCrew {
+            line("People nearby see you as") { PlainDot(color: GroupRulePicture.greyDot) }
+        } else {
+            line("People nearby don't see you.") { EmptyView() }
+        }
+    }
+
+    // MARK: Drawings
+
+    private var myColor: Color { RunnerColorPalette.color(for: me) }
+
+    /// How a group draws this person: their number tag in a group shown by number, else their initials dot.
+    @ViewBuilder
+    private func selfMark(_ group: SessionMembership) -> some View {
+        if group.shownByChoice == .number, let number = group.raceNumber, !number.isEmpty {
+            RaceNumberTag(number: number, color: myColor)
+                .scaleEffect(0.8, anchor: .bottomLeading)
+                .frame(width: 52, height: 40, alignment: .bottomLeading)
+        } else {
+            MiniInitialsDot(initials: me, color: myColor)
+        }
+    }
+
+    private func line(_ text: String, @ViewBuilder picture: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 10) {
             Text(text)
                 .font(.app(.subheadline))
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            picture()
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A small initials dot, as the map draws a runner by initials.
+struct MiniInitialsDot: View {
+    let initials: String
+    let color: Color
+
+    var body: some View {
+        Text(String(initials.prefix(2)).uppercased())
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(Circle().fill(color))
+            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A small dot with no name: a stranger nearby, or a member under No names.
+struct PlainDot: View {
+    let color: Color
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
     }
 }
 
@@ -613,7 +710,7 @@ struct CasualHost: ViewModifier {
         content
             .sheet(isPresented: $casual.isBeforeYouGoPresented) {
                 BeforeYouGoSheet(casual: casual, me: location.runnerName, crew: crew.members,
-                                 groups: location.groupMemberships) { duration in
+                                 groups: location.groupMemberships, isGuest: location.isGuest) { duration in
                     casual.isBeforeYouGoPresented = false
                     Task { await casual.start(duration: duration) }
                 }

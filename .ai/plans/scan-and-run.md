@@ -5,8 +5,8 @@ initials or number, the mock-up review).
 Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, step 2 (server: race numbers) on
 `scan-and-run-numbers`, and step 3 (races and the watch code) on `scan-and-run-codes`, each stacked on the last,
 15 December. Step 4 started: joining by number on iPhone (`scan-and-run-iphone-join`) and Android (`scan-and-run-android-join`),
-iPhone guest join (`scan-and-run-iphone-guest`) and the guest's start screen (`scan-and-run-guest-start`); the rest
-not started.*
+iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan-and-run-guest-start`) and the
+"Before you go" lines (`scan-and-run-before-go`); the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -234,7 +234,10 @@ don't go inside the dot. Instead:
       is deleted and offers "Delete my data now". Android to do.*
 - [ ] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
       sees you as" the number tag (or initials dot), and for guests "Nobody outside the group sees you". Signed in, also
-      "Your crew sees you as" the initials dot and "People nearby see you as" the grey dot.
+      "Your crew sees you as" the initials dot and "People nearby see you as" the grey dot. *iPhone done
+      (`WhoSeesYouSummary`): each group's line ends in the number tag or initials dot (a plain dot under No names,
+      "Only Mia sees you, as" under Organiser only), with the group's own sentence under it. Guests get no crew line,
+      no switches and no "Change who can see me". Android to do.*
 - [ ] Guests' Go map: only their race's dots, when the last position was sent, a share button (the icon alone) and
       Stop.
 - [ ] Stop is a tap, not a hold, with a "Stop tracking?" confirm (Sean, 15 December). Same for everyone.
