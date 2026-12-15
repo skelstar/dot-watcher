@@ -3,7 +3,7 @@
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
 Status (16 December): steps 1 to 3 and most of step 4 are merged into `staging` (the PRs below, merged as one stack).
-The rest of step 4 is on `scan-and-run-step4-rest`. Steps 5 to 7 not started.*
+The rest of step 4 is on `scan-and-run-step4-rest` (step 4o). Steps 5 to 7 not started.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
@@ -232,11 +232,14 @@ don't go inside the dot. Instead:
 
 ### 4. iPhone and Android: one join sheet, and a guest's view
 
-- [ ] First launch without a code: Paste, Enter a code, or "account: I already have one", and a line saying to scan the poster
+- [x] First launch without a code: Paste, Enter a code, or "account: I already have one", and a line saying to scan the poster
       again with the Camera app. No in-app scanner (Sean, 15 December), so no camera permission, as in the Crew plan.
       *iPhone, first part: the sign-in screen has "Joining a race? Join with a code", which looks the group up and
       opens the guest join sheet if it takes guests. Android the same. The full first-launch screen (Paste first) is
-      still to do.*
+      still to do.* *Done (4o): the signed-out screen starts with "Joining a group?": Paste (a code, or the
+      `/join/` link the web page copies), Enter a code, "Or scan the poster again with your Camera app", then "I already
+      have an account". iPhone uses SwiftUI's `PasteButton` (no paste warning), here and on the code sheet; Android
+      reads the clipboard only when Paste is tapped. It's a form, not the sign-look screen in the mock-up.*
 - [x] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
       fill in for Number. *Done on both phones (`ShownByPicker`).*
 - [x] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
@@ -249,8 +252,9 @@ don't go inside the dot. Instead:
       in an initials group, the sheet joins through `POST /auth/guest` (one request id per sheet, so retries find the
       same account) and signs in with the guest account. The date is 30 days after the group ends; deletion itself is
       step 6 and must be live before guest join is switched on. Android the same (`AuthScreen`, `joinAsGuest`).*
-- [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
-      it ends, above Go. *Both phones: the group sign's line now has "· Number 214"; the label and end time to do.*
+- [x] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
+      it ends, above Go. *Both phones: "GROUP JOINED" (your own group stays "GROUP"), and the line reads "Kiri's ·
+      Number 214 · ends 18:00" (4o).*
 - [x] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden. *iPhone done:
       crew, New group and the nearby tile are hidden (the server refuses guests all three), and the crew store doesn't
       ask. The Account sheet has no username, crew or sign out (a guest can't sign back in); it says when their data
@@ -271,13 +275,20 @@ don't go inside the dot. Instead:
 - [x] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
       *iPhone: "Share the race" sends `/code/{watchCode}?follow=214` and says it shows the whole race, every runner.
       Android the same. The web page follows that runner once they're on the map (`?follow=`).*
-- [ ] Before that runner starts, the link says "Not started yet".
-- [ ] Explain location before asking. If it's refused, show how to fix it.
-- [ ] If there is no signal, keep the code and what they typed, and offer Try again.
-- [ ] If the race has ended, say so and offer Enter another code.
-- [ ] After the race, say it has ended and list what an account adds: crew who see you whenever you hold Go, an
+- [x] Before that runner starts, the link says "Not started yet". *Web (4o): "214 hasn't started yet. Their dot shows
+      here once they press Go."*
+- [x] Explain location before asking. If it's refused, show how to fix it. *iPhone (4o): "Before you go" says what
+      to choose before the phone asks, warns at While Using, and when it's off says so with Open Settings and holds Go
+      back. Android already had both (`BackgroundLocationRequiredScreen`).*
+- [x] If there is no signal, keep the code and what they typed, and offer Try again. *Both phones (4o): the code
+      lookup and the join sheet keep everything, and the button reads Try again.*
+- [x] If the race has ended, say so and offer Enter another code. *Both phones (4o), also for an unknown code or a
+      watch code.*
+- [x] After the race, say it has ended and list what an account adds: crew who see you whenever you hold Go, an
       alert when someone in your crew starts tracking (while you're tracking too), your own groups, and other groups
-      nearby or by code. Then Make an account and Delete my data now, and the deletion date.
+      nearby or by code. Then Make an account and Delete my data now, and the deletion date. *Both phones (4o): a guest
+      whose group has ended (the server stops listing it) gets this sheet, with Join another group in place of Make an
+      account, which needs step 6's server work first.*
 - [x] Show each entrant as a small dot with a race-number tag, as in "Race numbers on the map". Do this on iPhone, Android and the
       web watch page. Ordinary sessions keep today's initials dots. *Server: Go-map positions shown because of a
       number group carry `raceNumber` (crew, who see initials, don't). iPhone done on the Go map (`RaceNumberMapPin`):
@@ -294,7 +305,9 @@ don't go inside the dot. Instead:
       the dots' left-to-right order, 34 pt up and to the right of the group's middle, each with a thin line to its
       dot. Laid out from the map's scale each time it settles (`onScaleChanged`). Android the same, from the map's
       projection each second. Web the same, on each map move and poll.*
-- [ ] Show the whole race number in the entrant list.
+- [x] Show the whole race number in the entrant list. *Both phones (4o): the Go map's people chip and list show the
+      whole number on the dot. Found on the way: in a number group, members' Go positions carried their account initials
+      in `displayName`; the server now sends the number there instead.*
 
 ### 5. Links, scanning and poster
 
