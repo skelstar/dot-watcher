@@ -84,3 +84,17 @@ export function tagOffsets(points: Map<string, ScreenPoint>): Map<string, Screen
 export function isGrouped(offset: ScreenPoint): boolean {
   return Math.hypot(offset.x, offset.y) > DOT_RADIUS + GAP + 1
 }
+
+/**
+ * Whether the runner a shared race link follows (`?follow=214`, .ai/plans/scan-and-run.md) is on the map yet, by name
+ * or race number, ignoring case. False when there's no one to follow, so callers check that first.
+ */
+export function followedRunnerIsOnMap(
+  follow: string | null | undefined,
+  positions: { runnerName: string; raceNumber?: string | null }[][] | undefined,
+): boolean {
+  const target = follow?.trim().toUpperCase()
+  if (!target || !positions) return false
+  return positions.some(track =>
+    track.some(p => p.runnerName.toUpperCase() === target || p.raceNumber?.toUpperCase() === target))
+}

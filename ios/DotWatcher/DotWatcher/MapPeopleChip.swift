@@ -11,6 +11,8 @@ struct MapPerson: Identifiable, Hashable {
     var dotLabel: String? = nil
     /// In a group with the viewer but not crew: drawn faint, as on the map.
     var isFaint = false
+    /// `dotLabel` is a race number (.ai/plans/scan-and-run.md): the dot shows all of it, not two letters.
+    var isRaceNumber = false
 
     /// The dot's fill and, for a faint dot, its letters (in the full colour).
     func colors(me: String) -> (fill: Color, label: Color?) {
@@ -55,7 +57,8 @@ struct MapPeopleChip: View {
                         fontSize: 11,
                         fillColor: person.colors(me: me).fill,
                         labelColor: person.colors(me: me).label,
-                        isDisconnected: pin == nil || (age.map { $0 > MapPinAge.disconnectedAfter } ?? false)
+                        isDisconnected: pin == nil || (age.map { $0 > MapPinAge.disconnectedAfter } ?? false),
+                        showsWholeLabel: person.isRaceNumber
                     )
                     .overlay(
                         Circle()
@@ -137,7 +140,8 @@ struct MapPeopleSheet: View {
                                     fontSize: 13,
                                     fillColor: person.colors(me: me).fill,
                                     labelColor: person.colors(me: me).label,
-                                    isDisconnected: age == nil || (age ?? 0) > MapPinAge.disconnectedAfter
+                                    isDisconnected: age == nil || (age ?? 0) > MapPinAge.disconnectedAfter,
+                                    showsWholeLabel: person.isRaceNumber
                                 )
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(person.id == me ? "You" : person.id).font(.app(.headline))

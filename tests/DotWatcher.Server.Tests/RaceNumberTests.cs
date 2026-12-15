@@ -237,6 +237,24 @@ public class RaceNumberTests
         Assert.Null(Assert.Single(caraSees, p => p.RunnerName == "OR").RaceNumber);
     }
 
+    [Fact]
+    public async Task ANumberGroup_NeverSendsTheGroupAMembersInitials()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, organiser) = await NumberGroupAsync(client);
+        var bob = await AuthTestHelpers.RegisterAsync(client, "bob", "BO");
+        await JoinAsync(client, bob, race.InviteCode, raceNumber: "1032");
+
+        await GoAsync(client, bob, HereLatitude);
+        await GoAsync(client, organiser, HereLatitude + 0.001);
+
+        var json = await (await SendAsync(client, HttpMethod.Get, "/casual/live", organiser)).Content.ReadAsStringAsync();
+        var bobSeen = Assert.Single((await GetLiveAsync(client, organiser)).Positions.SelectMany(p => p), p => p.RunnerName == "1032");
+        Assert.Equal("1032", bobSeen.DisplayName);
+        Assert.DoesNotContain("\"BO\"", json);
+    }
+
     // ---- guests ----------------------------------------------------------------------------------
 
     [Fact]

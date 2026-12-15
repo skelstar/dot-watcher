@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ALONE, TAG_HEIGHT, isGrouped, tagGroups, tagOffsets } from './raceTags.ts'
+import { ALONE, TAG_HEIGHT, followedRunnerIsOnMap, isGrouped, tagGroups, tagOffsets } from './raceTags.ts'
 
 test('runners far apart each keep their tag beside their dot', () => {
   const offsets = tagOffsets(new Map([['214', { x: 0, y: 0 }], ['87', { x: 200, y: 0 }]]))
@@ -26,4 +26,13 @@ test("grouped tags sit flush, in the dots' left-to-right order, up and to the ri
   assert.ok(left.x < right.x)
   assert.ok(left.y < 0 && right.y < 0)
   assert.ok(isGrouped(offsets.get('left')!))
+})
+
+test("a shared link's runner is on the map by race number or name, ignoring case", () => {
+  const positions = [[{ runnerName: 'x1', raceNumber: 'NZL32' }], [{ runnerName: 'Mia', raceNumber: null }]]
+  assert.equal(followedRunnerIsOnMap('nzl32', positions), true)
+  assert.equal(followedRunnerIsOnMap(' mia ', positions), true)
+  assert.equal(followedRunnerIsOnMap('214', positions), false)
+  assert.equal(followedRunnerIsOnMap(null, positions), false)
+  assert.equal(followedRunnerIsOnMap('214', undefined), false)
 })

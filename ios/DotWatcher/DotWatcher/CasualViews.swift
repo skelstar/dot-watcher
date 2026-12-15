@@ -1025,7 +1025,10 @@ struct CasualMapScreen: View {
     private var people: [MapPerson] {
         [MapPerson(id: location.runnerName)] + casual.people
             .filter { $0.isSelf != true }
-            .map { MapPerson(id: $0.runnerName, dotLabel: $0.displayName, isFaint: $0.inGroup == true) }
+            .map {
+                MapPerson(id: $0.runnerName, dotLabel: $0.raceNumber ?? $0.displayName, isFaint: $0.inGroup == true,
+                          isRaceNumber: $0.raceNumber != nil)
+            }
     }
 
     /// Someone on the map by name, with their account if the server sent it.
