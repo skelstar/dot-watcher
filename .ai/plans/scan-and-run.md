@@ -2,10 +2,10 @@
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
-Status (16 December): steps 1 to 3 and most of step 4 are merged into `staging` (the PRs below, merged as one stack).
-The rest of step 4 is on `scan-and-run-step4-rest` (step 4o), step 5 on `scan-and-run-links`, step 7 on
-`scan-and-run-organiser` and step 6 on `scan-and-run-guest-accounts`, each stacked on the one before. Every step is
-built; none of 4o to 7 has been tried on a phone.*
+Status (16 December): all seven steps are built and merged into `staging` (the PRs below). Not yet released to
+`main`, and not yet tried on a phone. Next: release and deploy the server, TestFlight and Play builds, try it on
+phones (the tag spacing especially), then a small race. Keep the `guest-join` switch off for anyone but testers until
+then.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
@@ -26,6 +26,10 @@ built; none of 4o to 7 has been tried on a phone.*
 | 4l | iPhone: grouping close tags | `scan-and-run-tag-groups` | #559 |
 | 4m | Android: race-number tags | `scan-and-run-android-tags` | #560 |
 | 4n | Web: race-number tags, and a group's watch feed from Go | `scan-and-run-web-tags` | #561 |
+| 4o | Both phones, web and server: the rest of step 4 | `scan-and-run-step4-rest` | #563 |
+| 5 | Links, the web join page and the poster | `scan-and-run-links` | #564 |
+| 7 | Web: the organiser's screen | `scan-and-run-organiser` | #565 |
+| 6 | Keep or delete the guest account | `scan-and-run-guest-accounts` | #566 |
 | | Simulator: create and join races (on step 3) | `simulator-races` | #551 |
 
 None of the phone work has been tried on a phone yet; the tag spacing especially may need adjusting.
