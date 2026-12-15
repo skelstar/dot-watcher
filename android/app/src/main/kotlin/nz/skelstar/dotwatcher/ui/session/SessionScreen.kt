@@ -490,6 +490,7 @@ fun SessionScreen(
             onVisibleChange = casual::setVisibleToNonCrew,
             onHideStartAreaChange = casual::setHideStartArea,
             groups = groupsState.joined,
+            isGuest = account.isGuest,
             onGo = { duration ->
                 showBeforeYouGo = false
                 casual.clearError()
