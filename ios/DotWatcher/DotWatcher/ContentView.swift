@@ -194,6 +194,11 @@ struct ContentView: View {
 
     var body: some View {
         bodyWithSheets
+            // A guest's group has ended (.ai/plans/scan-and-run.md): say so, and offer another code or deleting now.
+            .modifier(GuestGroupEnded(location: location, onEnterCode: {
+                noSessionInviteCode = ""
+                showJoinSheet = true
+            }))
             .onOpenURL { url in
                 // A crew link (https://…/crew/{CODE}): from a tap, or the camera app scanning a crew QR
                 // code. Only leads to the "Add X to your crew?" confirmation; never adds anyone itself.

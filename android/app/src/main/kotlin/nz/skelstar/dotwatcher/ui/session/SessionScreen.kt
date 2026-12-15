@@ -115,6 +115,7 @@ import nz.skelstar.dotwatcher.network.NearbyEvent
 import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
+import nz.skelstar.dotwatcher.ui.groups.GuestGroupEndedSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupTile
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import nz.skelstar.dotwatcher.groups.GroupsModel
@@ -448,6 +449,22 @@ fun SessionScreen(
     }
 
     if (showHelp) HelpSheet(onDismiss = { showHelp = false })
+
+    // A guest's group has ended (.ai/plans/scan-and-run.md): say so, and offer another code or deleting now. Once per
+    // run of the app; the server stops listing an ended group.
+    var guestEndedDismissed by remember { mutableStateOf(false) }
+    if (account.isGuest && groupsState.loaded && groupsState.joined.isEmpty() && !guestEndedDismissed) {
+        GuestGroupEndedSheet(
+            groupName = groupsState.lastGroup?.sessionName,
+            endsAt = groupsState.lastGroup?.endsAt,
+            onEnterCode = {
+                guestEndedDismissed = true
+                showJoinDialog = true
+            },
+            onDeleteData = onDeleteAccount,
+            onDismiss = { guestEndedDismissed = true },
+        )
+    }
 
     if (showGroupList) {
         GroupsOnMapSheet(

@@ -86,6 +86,11 @@ data class GroupsUiState(
     val joined: List<SessionMembership> = emptyList(),
     /** Words for the person when leaving went wrong; null otherwise. */
     val error: String? = null,
+    /** The list has come from the server at least once, so an empty [joined] really means no groups. */
+    val loaded: Boolean = false,
+    /** The newest group seen this run of the app, kept after it ends, so a guest can be told it has ended
+     *  (.ai/plans/scan-and-run.md). */
+    val lastGroup: SessionMembership? = null,
 )
 
 /** Groups for the signed-in account, owned by [nz.skelstar.dotwatcher.AppViewModel], like crew and events. */
@@ -104,7 +109,8 @@ class GroupsModel(
     suspend fun refreshNow() {
         val response = runCatching { repository.getMySessions() }.getOrNull()
         if (response?.isSuccessful == true) {
-            _state.update { it.copy(joined = response.body().orEmpty()) }
+            val joined = response.body().orEmpty()
+            _state.update { it.copy(joined = joined, loaded = true, lastGroup = joined.firstOrNull() ?: it.lastGroup) }
         }
     }
 

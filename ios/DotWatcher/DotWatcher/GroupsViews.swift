@@ -1077,3 +1077,103 @@ struct EntryCodeSection: View {
         }
     }
 }
+
+// MARK: - A guest's group has ended
+
+/// A guest's start screen once their group has ended (.ai/plans/scan-and-run.md, "After the race"): it says so, what
+/// an account adds, and when their data goes, with Delete my data now and another code. Shown once per launch; the
+/// server stops listing an ended group, which is how the phone knows.
+struct GuestGroupEnded: ViewModifier {
+    var location: LocationManager
+    /// Opens the code sheet, after this one has gone.
+    let onEnterCode: () -> Void
+    @State private var dismissed = false
+    @State private var confirmDelete = false
+    @State private var deleteError: String?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(
+            get: { location.isGuest && location.guestGroupHasEnded && !dismissed },
+            set: { if !$0 { dismissed = true } }
+        )) {
+            sheet
+                .presentationDetents([.large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
+    }
+
+    private var sheet: some View {
+        let group = location.guestLastGroup
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("\(group?.name ?? "Your group") has ended")
+                    .font(.app(.title2, weight: .bold))
+                Text("Thanks for joining. An account adds:")
+                VStack(alignment: .leading, spacing: 12) {
+                    row("person.2", "Your crew, who see you by name whenever you hold Go.")
+                    row("bell", "An alert when someone in your crew starts tracking, while you're tracking too.")
+                    row("plus.circle", "Your own groups, for a club outing or a race, and you pick who sees who.")
+                    row("star", "Other groups nearby, or with a code.")
+                }
+                Text("Making an account from here is coming in an update.")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    dismissed = true
+                    // After this sheet has gone: a sheet presented while another is leaving is dropped.
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.5))
+                        onEnterCode()
+                    }
+                } label: {
+                    Text("Join another group")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button("Delete my data now", role: .destructive) { confirmDelete = true }
+                    .frame(maxWidth: .infinity)
+                if let deleteError {
+                    Text(deleteError).foregroundStyle(.red)
+                }
+                Text(deletionLine(group?.deletedOn))
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+        }
+        .sheetCloseButton()
+        .alert("Delete your data now?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    do {
+                        try await location.deleteAccount()
+                    } catch {
+                        deleteError = error.localizedDescription
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes where you went and your place in the group. This can't be undone.")
+        }
+    }
+
+    private func row(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .frame(width: 24)
+                .foregroundStyle(Color.accentColor)
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func deletionLine(_ date: Date?) -> String {
+        guard let date else { return "Otherwise your data is deleted 30 days after the group ended." }
+        return "Otherwise your data is deleted on \(date.formatted(.dateTime.day().month(.wide)))."
+    }
+}

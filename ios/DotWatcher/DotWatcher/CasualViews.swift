@@ -117,6 +117,9 @@ struct BeforeYouGoSheet: View {
     var groups: [SessionMembership] = []
     /// A guest (joined a race without an account): no crew or switches, only their race sees them.
     var isGuest = false
+    /// Where the phone's location permission stands, so the sheet can explain it before the phone asks, and say how
+    /// to fix it when it's off (.ai/plans/scan-and-run.md).
+    var locationStatus: CLAuthorizationStatus = .authorizedAlways
     @State private var duration = CasualStore.defaultDuration
     @State private var expanded = false
     let onGo: (TimeInterval) -> Void
@@ -151,6 +154,8 @@ struct BeforeYouGoSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
+                LocationPermissionNote(status: locationStatus)
+
                 Button {
                     onGo(duration)
                 } label: {
@@ -161,6 +166,7 @@ struct BeforeYouGoSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(goGreen)
                 .controlSize(.large)
+                .disabled(LocationPermissionNote.isOff(locationStatus))
             }
             .padding(24)
         }
@@ -171,6 +177,57 @@ struct BeforeYouGoSheet: View {
         Text(text)
             .font(.app(.caption, weight: .semibold))
             .foregroundStyle(.secondary)
+    }
+}
+
+/// "Before you go"'s word about location (.ai/plans/scan-and-run.md): what to choose before the phone first asks, a
+/// warning when it's only allowed while the app is open (the dot may stop with the phone locked), and how to turn it
+/// back on when it's off. Nothing once it's Always.
+struct LocationPermissionNote: View {
+    let status: CLAuthorizationStatus
+    @Environment(\.openURL) private var openURL
+
+    /// Location is off for DotWatcher: Go can't move anyone's dot, so it waits until it's on.
+    static func isOff(_ status: CLAuthorizationStatus) -> Bool { status == .denied || status == .restricted }
+
+    var body: some View {
+        if let words {
+            VStack(alignment: .leading, spacing: 10) {
+                Label {
+                    Text(words)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: Self.isOff(status) ? "location.slash" : "location")
+                }
+                if status != .notDetermined && status != .restricted {
+                    Button("Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .font(.app(.subheadline))
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                (Self.isOff(status) ? Color.red : Color.orange).opacity(status == .notDetermined ? 0.0 : 0.12),
+                in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private var words: String? {
+        switch status {
+        case .notDetermined:
+            "Next, your phone asks to use your location. Choose Allow While Using App, then Change to Always Allow when it asks, so your dot keeps moving with the phone locked."
+        case .authorizedWhenInUse:
+            "Location is set to While Using the App, so your dot may stop when the phone is locked. In Settings, choose Location, then Always."
+        case .denied:
+            "Location is off for DotWatcher, so your dot can't move. In Settings, choose Location, then Always."
+        case .restricted:
+            "Location is turned off on this phone (Screen Time or a work profile), so your dot can't move."
+        default:
+            nil
+        }
     }
 }
 
@@ -710,7 +767,8 @@ struct CasualHost: ViewModifier {
         content
             .sheet(isPresented: $casual.isBeforeYouGoPresented) {
                 BeforeYouGoSheet(casual: casual, me: location.runnerName, crew: crew.members,
-                                 groups: location.groupMemberships, isGuest: location.isGuest) { duration in
+                                 groups: location.groupMemberships, isGuest: location.isGuest,
+                                 locationStatus: location.locationAuthorization) { duration in
                     casual.isBeforeYouGoPresented = false
                     Task { await casual.start(duration: duration) }
                 }
