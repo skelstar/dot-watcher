@@ -76,63 +76,77 @@ fun AccountSheet(
         ) {
             Text("Account", style = MaterialTheme.typography.titleLarge)
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialsDot(initials = savedInitials)
-                Spacer(modifier = Modifier.width(16.dp))
+            // A guest (joined a race without an account, .ai/plans/scan-and-run.md): no username, initials, crew name or
+            // sign out, since a guest account has no password to sign back in with. They can delete their data now.
+            if (account.isGuest) {
+                // No initials dot: in a race shown by number it would cut "214" to two characters.
                 Column {
+                    Text(text = "No account", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = account.username ?: "Signed in",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "Other people see these initials on your dot.",
+                        text = "Shown as ${account.displayName}. Your details and where you went are deleted 30 days after your race ends.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    InitialsDot(initials = savedInitials)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text(
+                            text = account.username ?: "Signed in",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "Other people see these initials on your dot.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
 
-            OutlinedTextField(
-                value = initialsDraft,
-                onValueChange = { input ->
-                    initialsDraft = input.filter { it.isLetter() }.take(INITIALS_LENGTH).uppercase()
-                },
-                label = { Text("Initials") },
-                singleLine = true,
-                supportingText = { Text("Sent when you start or join a session. Signing in again resets them.") },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedButton(
-                onClick = {
-                    onSaveInitials(initialsDraft)
-                    savedInitials = initialsDraft
-                },
-                enabled = !deleting && initialsDraft.length == INITIALS_LENGTH && initialsDraft != savedInitials,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Save initials") }
-
-            if (showNickname) {
                 OutlinedTextField(
-                    value = nicknameDraft,
-                    onValueChange = {
-                        if (it.length <= MAX_NICKNAME_LENGTH) {
-                            nicknameDraft = it.replace("\n", "")
-                            onEditNickname()
-                        }
+                    value = initialsDraft,
+                    onValueChange = { input ->
+                        initialsDraft = input.filter { it.isLetter() }.take(INITIALS_LENGTH).uppercase()
                     },
-                    label = { Text("Name your crew sees") },
+                    label = { Text("Initials") },
                     singleLine = true,
-                    isError = nicknameError != null,
-                    supportingText = {
-                        Text(nicknameError ?: "Shown to people in your crew. Leave blank to show your initials.")
-                    },
+                    supportingText = { Text("Sent when you start or join a session. Signing in again resets them.") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedButton(
-                    onClick = { onSaveNickname(nicknameDraft) },
-                    enabled = !deleting && nicknameDraft.trim() != nickname.orEmpty(),
+                    onClick = {
+                        onSaveInitials(initialsDraft)
+                        savedInitials = initialsDraft
+                    },
+                    enabled = !deleting && initialsDraft.length == INITIALS_LENGTH && initialsDraft != savedInitials,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Save name") }
+                ) { Text("Save initials") }
+
+                if (showNickname) {
+                    OutlinedTextField(
+                        value = nicknameDraft,
+                        onValueChange = {
+                            if (it.length <= MAX_NICKNAME_LENGTH) {
+                                nicknameDraft = it.replace("\n", "")
+                                onEditNickname()
+                            }
+                        },
+                        label = { Text("Name your crew sees") },
+                        singleLine = true,
+                        isError = nicknameError != null,
+                        supportingText = {
+                            Text(nicknameError ?: "Shown to people in your crew. Leave blank to show your initials.")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { onSaveNickname(nicknameDraft) },
+                        enabled = !deleting && nicknameDraft.trim() != nickname.orEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Save name") }
+                }
             }
 
             OutlinedButton(
@@ -140,11 +154,13 @@ fun AccountSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Blocked users") }
 
-            OutlinedButton(
-                onClick = onSignOut,
-                enabled = !deleting,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Sign out") }
+            if (!account.isGuest) {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    enabled = !deleting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Sign out") }
+            }
 
             if (deleting) {
                 CircularProgressIndicator()
@@ -153,7 +169,7 @@ fun AccountSheet(
                     onClick = { confirmDelete = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Delete account", color = MaterialTheme.colorScheme.error)
+                    Text(if (account.isGuest) "Delete my data now" else "Delete account", color = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -170,9 +186,15 @@ fun AccountSheet(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete your account?") },
+            title = { Text(if (account.isGuest) "Delete your data now?" else "Delete your account?") },
             text = {
-                Text("This permanently deletes your account and any sessions you own. It can't be undone.")
+                Text(
+                    if (account.isGuest) {
+                        "This removes you from your race and deletes where you went. It can't be undone."
+                    } else {
+                        "This permanently deletes your account and any sessions you own. It can't be undone."
+                    }
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -181,7 +203,7 @@ fun AccountSheet(
                     error = null
                     onDeleteAccount { message ->
                         deleting = false
-                        error = "Couldn't delete your account: $message"
+                        error = (if (account.isGuest) "Couldn't delete your data: " else "Couldn't delete your account: ") + message
                     }
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },

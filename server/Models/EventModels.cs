@@ -26,11 +26,14 @@ public record NearbyEvent(
     string? EndsAt = null,
     // The group's rule (see .ai/plans/group-rules.md), so the join sheet can say who will see the joiner.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Visibility = null
+    string? Visibility = null,
+    // How the group shows people ("initials" or "number", see .ai/plans/scan-and-run.md), so the join sheet asks
+    // for a number when it needs one. Additive; older clients ignore it.
+    string ShownBy = GroupShownBy.Initials
 );
 
 /// <summary>A joinable nearby session as found by the store. Distance is the real figure; the
 /// controller rounds it before it reaches a client.</summary>
 public record NearbySessionMatch(
     string SessionId, string Title, string OrganiserName, double DistanceMeters, bool NeedsCode = false,
-    DateTimeOffset? EndsAt = null, string Visibility = GroupVisibility.Everyone);
+    DateTimeOffset? EndsAt = null, string Visibility = GroupVisibility.Everyone, string ShownBy = GroupShownBy.Initials);

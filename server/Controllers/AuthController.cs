@@ -148,12 +148,13 @@ public class AuthController(
         if (!IsValidRequestId(request.RequestId))
             return BadRequest(new { error = "requestId must be 16-64 letters, digits or dashes." });
 
-        if (NormalizeGuestInitials(request.Initials) is not { } initials)
-            return BadRequest(new { error = "Initials must be 1 or 2 letters." });
-
-        if (string.IsNullOrWhiteSpace(request.InviteCode)
-            || store.GetGuestJoinTarget(request.InviteCode, timeProvider.GetUtcNow()) is not { } target)
+        if (string.IsNullOrWhiteSpace(request.InviteCode))
             return NotFound(new { error = "Invite not found." });
+
+        if (store.GetGuestJoinTarget(request.InviteCode, timeProvider.GetUtcNow()) is not { } target)
+            return store.ResolveSessionCode(request.InviteCode) is { CanJoin: false }
+                ? SessionCodeRefusal.WatchCodeCantJoin()
+                : NotFound(new { error = "Invite not found." });
 
         if (!target.Open)
             return StatusCode(StatusCodes.Status410Gone, new { error = "This group has ended and can no longer be joined." });
@@ -163,16 +164,44 @@ public class AuthController(
 
         // A retry of the same tap finds its account and is never limited; only new accounts count.
         var account = store.GetGuestByRequestId(request.RequestId!);
+
+        // The label they're shown by: their number in a number group, else the initials they typed. Checked before an
+        // account is made, so a refusal leaves nothing behind.
+        var race = store.PrepareRaceJoin(target.SessionId, account?.Id, request.RaceNumber, request.Name);
+        if (RaceJoinRefusal.For(race) is { } refused)
+            return refused;
+
+        string label;
+        if (race.Outcome == RaceJoinOutcome.NotNumberGroup)
+        {
+            if (NormalizeGuestInitials(request.Initials) is not { } initials)
+                return BadRequest(new { error = "Initials must be 1 or 2 letters." });
+            label = initials;
+        }
+        else
+        {
+            label = race.Label!;
+        }
+
         if (account is null)
         {
             var address = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             if (!guestLimiter.TryAccept(address, target.SessionId))
                 return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many people are joining right now. Try again in a minute." });
 
-            account = store.CreateGuest(request.RequestId!, initials).Account;
+            account = store.CreateGuest(request.RequestId!, label).Account;
         }
 
-        var (membership, archived, _) = store.JoinSessionByInvite(request.InviteCode, account.Id, account.DisplayName, "runner");
+        (SessionMembership? membership, bool archived, bool blocked) joined;
+        try
+        {
+            joined = store.JoinSessionByInvite(request.InviteCode, account.Id, label, "runner", race.Entry);
+        }
+        catch (Exception ex) when (RaceJoinRefusal.IsTakenRace(ex))
+        {
+            return RaceJoinRefusal.Taken(race.Entry?.Number);
+        }
+        var (membership, archived, _) = joined;
         if (archived)
             return StatusCode(StatusCodes.Status410Gone, new { error = "This group has ended and can no longer be joined." });
         if (membership is null)
@@ -200,6 +229,9 @@ public class AuthController(
                 membership.EndsAt,
                 membership.IsOwner,
                 membership.Visibility,
+                membership.ShownBy,
+                membership.RaceNumber,
+                membership.WatchCode,
                 Participants = store.GetSessionRunners(membership.SessionId, account.Id),
             },
         });

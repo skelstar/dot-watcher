@@ -11,7 +11,7 @@ public partial class SessionStore
         s.id, s.session_name, s.invite_code, s.owner_user_id, u.username, u.display_name,
         (SELECT COUNT(*) FROM session_members m WHERE m.session_id = s.id AND m.left_at IS NULL),
         s.created_at, s.max_length_hours, s.archived_at, s.nearby, s.nearby_radius_m,
-        s.anchor_lat, s.anchor_lon, s.entry_code, s.allow_guests
+        s.anchor_lat, s.anchor_lon, s.entry_code, s.allow_guests, s.shown_by, s.watch_code
         """;
 
     /// <summary>Every group, newest first, with its status as of <paramref name="now"/>.</summary>
@@ -77,7 +77,9 @@ public partial class SessionStore
             JoinLatitude: reader.IsDBNull(12) ? null : reader.GetDouble(12),
             JoinLongitude: reader.IsDBNull(13) ? null : reader.GetDouble(13),
             EntryCode: reader.IsDBNull(14) ? null : reader.GetString(14),
-            AllowGuests: reader.GetBoolean(15));
+            AllowGuests: reader.GetBoolean(15),
+            ShownBy: GroupShownBy.FromStored(reader.GetString(16)),
+            WatchCode: reader.IsDBNull(17) ? null : reader.GetString(17));
     }
 
     /// <summary>Everyone who has been in the group, current members first, then by when they joined.</summary>
@@ -86,7 +88,7 @@ public partial class SessionStore
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT m.user_id, u.username, m.display_name, m.role, m.joined_at, m.left_at
+            SELECT m.user_id, u.username, m.display_name, m.role, m.joined_at, m.left_at, m.race_number, m.member_name
             FROM session_members m
             JOIN users u ON u.id = m.user_id
             WHERE m.session_id = @sessionId
@@ -99,7 +101,8 @@ public partial class SessionStore
         {
             members.Add(new AdminGroupMember(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6), reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
         return members;
     }
@@ -154,6 +157,12 @@ public partial class SessionStore
         update.Parameters.AddWithValue("@allowGuests", NpgsqlDbType.Boolean, (object?)changes.AllowGuests ?? DBNull.Value);
         update.Parameters.AddWithValue("@sessionId", sessionId);
         update.ExecuteNonQuery();
+
+        // A group guests may join is a race (see .ai/plans/scan-and-run.md, step 3): it's watched by its own code, so
+        // the join code on the poster can't show where anyone is. Turning guests off again keeps the watch code.
+        if (changes.AllowGuests == true)
+            EnsureWatchCode(sessionId);
+
         return AdminGroupUpdateOutcome.Ok;
     }
 

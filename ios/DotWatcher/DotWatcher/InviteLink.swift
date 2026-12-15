@@ -25,7 +25,9 @@ enum InviteLink {
         base.appendingPathComponent("code/\(code)")
     }
 
-    static func shareMessage(base: URL, code: String) -> String {
+    /// `watchCode` is a race's separate watch code (see .ai/plans/scan-and-run.md, step 3): its invite code can't be
+    /// used to watch, so the watch link uses this instead. Nil for a group watched by its invite code.
+    static func shareMessage(base: URL, code: String, watchCode: String? = nil) -> String {
         """
         Join my DotWatcher session!
 
@@ -35,7 +37,7 @@ enum InviteLink {
         Invite code: \(code)
 
         Just want to watch?
-        \(watchURL(base: base, code: code).absoluteString)
+        \(watchURL(base: base, code: watchCode ?? code).absoluteString)
         """
     }
 }

@@ -76,6 +76,9 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     state = authState,
                     onRegister = viewModel::register,
                     onLogin = viewModel::login,
+                    joinState = sessionState,
+                    onLookUpRace = viewModel::lookUpRaceAsGuest,
+                    onJoinAsGuest = viewModel::joinAsGuest,
                 )
 
                 Destination.Restoring -> Box(
@@ -104,6 +107,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onCreateGroup = viewModel::createGroup,
                     onEndGroupThenCreate = viewModel::endGroupThenCreate,
                     onJoinSession = viewModel::joinSession,
+                    onLookUpInvite = viewModel::lookUpInvite,
                     onSignOut = viewModel::signOut,
                     account = viewModel.account,
                     onDeleteAccount = viewModel::deleteAccount,
@@ -143,6 +147,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     groups = viewModel.groups,
                     onHome = viewModel::showStartScreen,
                     organiserActions = viewModel::organiserActions,
+                    isGuest = viewModel.repository.isGuest,
                 )
 
                 // One branch for both, so the map is not rebuilt when the runner answers the share sheet.

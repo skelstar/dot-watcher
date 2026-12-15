@@ -42,6 +42,11 @@ export type SessionMembership = {
   role: string
   displayName: string
   ownerDisplayName: string
+  // A race's watch code (.ai/plans/scan-and-run.md, step 3): its invite code then only joins, so the live view
+  // watches with this. Absent for an ordinary group.
+  watchCode?: string | null
+  // "number" when the group shows people by race number.
+  shownBy?: string
 }
 
 class ApiError extends Error {}
@@ -94,11 +99,14 @@ export async function createSession(user: AuthedUser, sessionName: string): Prom
   return res.json()
 }
 
-export async function joinSession(user: AuthedUser, inviteCode: string, displayName: string): Promise<SessionMembership> {
+// `raceNumber` is needed to join a group shown by number (a race); left out for any other group.
+export async function joinSession(
+  user: AuthedUser, inviteCode: string, displayName: string, raceNumber?: string,
+): Promise<SessionMembership> {
   const res = await fetch(`${SERVER_URL}/session-invites/${encodeURIComponent(inviteCode)}/join`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.accessToken}` },
-    body: JSON.stringify({ displayName, role: 'runner' }),
+    body: JSON.stringify({ displayName, role: 'runner', ...(raceNumber && { raceNumber }) }),
   })
   if (!res.ok) throw new ApiError(await errorMessage(res, `Join failed (${res.status}).`))
   return res.json()
@@ -383,4 +391,80 @@ export async function watchOnce(link: WatchLink, browserId: string): Promise<voi
 // colliding on a shared default name.
 export function randomSessionName(): string {
   return `SIM${Math.random().toString(36).slice(2, 7).toUpperCase()}`.slice(0, 8)
+}
+
+// ---- Races (.ai/plans/scan-and-run.md) ------------------------------------------------------------
+// A race is a group shown by number that people can join without an account, with a join code and a separate
+// watch code. Only an admin can make one, so this needs VITE_BEARER_TOKEN.
+
+function requireAdminToken(): string {
+  if (!ADMIN_BEARER_TOKEN) throw new ApiError('Making a race needs VITE_BEARER_TOKEN (the admin token) in .env.')
+  return ADMIN_BEARER_TOKEN
+}
+
+// Makes a race owned by `owner` (POST /admin/groups) and returns it as the organiser's membership, with its watch code.
+export async function createRace(owner: AuthedUser, sessionName: string, lengthHours = 12): Promise<SessionMembership> {
+  const res = await fetch(`${SERVER_URL}/admin/groups`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAdminToken()}` },
+    body: JSON.stringify({ ownerUsername: owner.username, sessionName, lengthHours }),
+  })
+  if (res.status === 404 || res.status === 405) throw new ApiError("This server can't make races yet (no POST /admin/groups).")
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Making the race failed (${res.status}).`))
+  const race = await res.json()
+  return {
+    sessionId: race.sessionId,
+    sessionName: race.sessionName,
+    inviteCode: race.inviteCode,
+    role: 'runner',
+    displayName: owner.displayName,
+    ownerDisplayName: race.ownerDisplayName,
+    watchCode: race.watchCode ?? null,
+    shownBy: race.shownBy,
+  }
+}
+
+// Switches a feature on for everyone (PUT /admin/features/{feature}); "guest-join" lets people join races
+// without an account.
+export async function switchFeatureOn(feature: string): Promise<void> {
+  const res = await fetch(`${SERVER_URL}/admin/features/${encodeURIComponent(feature)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${requireAdminToken()}` },
+    body: JSON.stringify({ enabled: true }),
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Switching ${feature} on failed (${res.status}).`))
+}
+
+// Joins a race without an account (POST /auth/guest): the server makes a guest account and joins in one step.
+// `requestId` should stay the same for retries of one join. A race shown by number needs `raceNumber`; one shown
+// by initials needs `initials` (1-2 letters).
+export async function joinAsGuest(
+  inviteCode: string, requestId: string, opts: { raceNumber?: string; initials?: string },
+): Promise<{ user: AuthedUser; membership: SessionMembership }> {
+  const res = await fetch(`${SERVER_URL}/auth/guest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      inviteCode,
+      requestId,
+      ...(opts.raceNumber && { raceNumber: opts.raceNumber }),
+      ...(opts.initials && { initials: opts.initials }),
+    }),
+  })
+  if (!res.ok) throw new ApiError(await errorMessage(res, `Joining as a guest failed (${res.status}).`))
+  const data = await res.json()
+  return {
+    user: {
+      accessToken: data.accessToken,
+      userId: data.user.userId,
+      username: data.user.username,
+      displayName: data.user.displayName,
+    },
+    membership: data.session,
+  }
+}
+
+// A request id for one guest join: 16-64 letters, digits or dashes.
+export function newGuestRequestId(): string {
+  return `sim-${randomToken()}${randomToken()}`
 }

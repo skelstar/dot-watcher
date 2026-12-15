@@ -16,6 +16,12 @@ struct AuthSheet: View {
     @State private var error: String?
     @State private var isBusy = false
     @State private var showDeleteConfirmation = false
+    // Joining a race without an account (.ai/plans/scan-and-run.md): the code, then the guest join sheet.
+    @State private var raceCode = ""
+    @State private var showRaceCode = false
+    @State private var isLookingUp = false
+    @State private var raceCodeError: String?
+    @State private var guestCandidate: CodeJoinCandidate?
 
     private var isValidEmail: Bool {
         username.trimmingCharacters(in: .whitespaces)
@@ -31,7 +37,9 @@ struct AuthSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if location.isAuthenticated {
+                if location.isAuthenticated && location.isGuest {
+                    guestSections
+                } else if location.isAuthenticated {
                     Section {
                         LabeledContent("User", value: location.currentUser?.username ?? "")
                         LabeledContent("Initials") {
@@ -54,6 +62,18 @@ struct AuthSheet: View {
                         .disabled(isBusy)
                     }
                 } else {
+                    Section {
+                        Button("Join with a code") { showRaceCode = true }
+                            .disabled(isLookingUp)
+                        if let raceCodeError {
+                            Text(raceCodeError)
+                                .foregroundStyle(.red)
+                        }
+                    } header: {
+                        Text("Joining a race?")
+                    } footer: {
+                        Text("Use the code on the race poster. No account needed.")
+                    }
                     Section {
                         Picker("Mode", selection: $mode) {
                             Text("Sign In").tag(AuthMode.signIn)
@@ -119,14 +139,54 @@ struct AuthSheet: View {
                     }
                 }
             }
-            .alert("Delete account?", isPresented: $showDeleteConfirmation) {
+            .sheet(isPresented: $showRaceCode) {
+                JoinCodeSheet(code: $raceCode, isBusy: isLookingUp) {
+                    Task { await lookUpRace() }
+                }
+                .presentationDetents([.height(380)])
+            }
+            .sheet(item: $guestCandidate) { candidate in
+                NearbyJoinSheet(
+                    event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
+                    onHaveAccount: { mode = .signIn },
+                    onJoined: { dismiss() }
+                )
+                .presentationDetents([.medium, .large])
+            }
+            .alert(location.isGuest ? "Delete your data now?" : "Delete account?", isPresented: $showDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     Task { await deleteAccount() }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes your account, memberships, owned sessions, and stored location rows linked to your account. This cannot be undone.")
+                Text(location.isGuest
+                    ? "This removes you from your race and deletes where you went. This can't be undone."
+                    : "This removes your account, memberships, owned sessions, and stored location rows linked to your account. This cannot be undone.")
             }
+        }
+    }
+
+    /// A guest's account sheet (.ai/plans/scan-and-run.md): no username, crew or sign out, since a guest account has
+    /// no password to sign back in with. They can delete their data now rather than wait.
+    @ViewBuilder
+    private var guestSections: some View {
+        Section {
+            LabeledContent("Shown as", value: location.runnerName)
+        } header: {
+            Text("No account")
+        } footer: {
+            Text("You joined without an account. Your details and where you went are deleted 30 days after your race ends.")
+        }
+        Section("Privacy") {
+            NavigationLink("Blocked Users") {
+                BlockedUsersView(location: location)
+            }
+        }
+        Section {
+            Button("Delete my data now", role: .destructive) {
+                showDeleteConfirmation = true
+            }
+            .disabled(isBusy)
         }
     }
 
@@ -179,6 +239,35 @@ struct AuthSheet: View {
             self.error = error.localizedDescription
         }
         isBusy = false
+    }
+
+    /// The race code was entered: look the group up, and open the guest join sheet if it takes guests.
+    private func lookUpRace() async {
+        isLookingUp = true
+        raceCodeError = nil
+        defer { isLookingUp = false }
+        let code = raceCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let started = Date()
+        do {
+            let details = try await location.inviteDetails(code: code)
+            // The code sheet is still going away: a sheet presented before it has gone is dropped.
+            let wait = 0.45 - Date().timeIntervalSince(started)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            if details.canJoin == false {
+                raceCodeError = "That code is for watching on the web. To join, use the code on the poster."
+            } else if details.ended == true {
+                raceCodeError = "That group has ended."
+            } else if details.allowGuests != true {
+                raceCodeError = "This group needs an account. Sign in or create one below, then join with the code."
+            } else {
+                raceCode = ""
+                guestCandidate = CodeJoinCandidate(code: code, event: details.asEvent(code: code))
+            }
+        } catch DotWatcherAPIError.badResponse(404, _) {
+            raceCodeError = "There's no group with that code. Check it with the organiser."
+        } catch {
+            raceCodeError = error.localizedDescription
+        }
     }
 
     private func deleteAccount() async {

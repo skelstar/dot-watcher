@@ -165,7 +165,8 @@ struct SessionMapScreen: View {
     @ViewBuilder
     private var inviteShare: some View {
         if let inviteCode = location.activeMembership?.inviteCode {
-            ShareLink(item: InviteLink.shareMessage(base: location.webBaseURL, code: inviteCode)) {
+            ShareLink(item: InviteLink.shareMessage(
+                base: location.webBaseURL, code: inviteCode, watchCode: location.activeMembership?.watchCode)) {
                 Image(systemName: "square.and.arrow.up")
                     .font(.app(size: 18, weight: .semibold))
                     .foregroundStyle(.black)

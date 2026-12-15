@@ -18,6 +18,15 @@ public partial class SessionStore
             CREATE UNIQUE INDEX IF NOT EXISTS idx_users_guest_request ON users(guest_request_id)
                 WHERE guest_request_id IS NOT NULL;
             ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS allow_guests BOOLEAN NOT NULL DEFAULT FALSE;
+
+            -- Step 2, race numbers: how the group shows people (initials or number), and each member's number with an
+            -- optional name for the organiser's list. A number is unique among the group's current members only, so
+            -- one freed by the organiser (or by leaving) can be used again.
+            ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS shown_by TEXT NOT NULL DEFAULT 'initials';
+            ALTER TABLE session_members ADD COLUMN IF NOT EXISTS race_number TEXT;
+            ALTER TABLE session_members ADD COLUMN IF NOT EXISTS member_name TEXT;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_session_members_race_number ON session_members(session_id, race_number)
+                WHERE race_number IS NOT NULL AND left_at IS NULL;
             """;
         cmd.ExecuteNonQuery();
     }

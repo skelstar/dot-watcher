@@ -1,14 +1,28 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { APP_STORE_URL } from './appStore.ts'
 import { page, card, icon, headline, body, codeStyle, storeLink, badge } from './cardPageStyles.ts'
 
 interface Props {
   code: string
+  serverUrl: string
 }
 
 // Shown at /join/{code} when the iOS app didn't claim the link (app not installed, or the link was
 // opened on a desktop/Android device). iOS devices with the app never see this page.
-export default function JoinPage({ code }: Props) {
+export default function JoinPage({ code, serverUrl }: Props) {
+  // A race's join code can't be used to watch (see .ai/plans/scan-and-run.md, step 3), so the "watch live" link only
+  // shows once the server says this code can. Family watch with the race's watch code, which a runner shares.
+  const [canWatch, setCanWatch] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    fetch(`${serverUrl}/session-invites/${encodeURIComponent(code)}`)
+      .then(res => (res.ok ? res.json() as Promise<{ canWatch?: boolean }> : null))
+      // An older server doesn't say, and its codes all watch.
+      .then(info => { if (!cancelled && info) setCanWatch(info.canWatch !== false) })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [serverUrl, code])
+
   return (
     <main style={page}>
       <div style={card}>
@@ -19,9 +33,11 @@ export default function JoinPage({ code }: Props) {
         <a href={APP_STORE_URL} target="_blank" rel="noopener" style={storeLink}>
           <img src="/landing/assets/app-store-badge.svg" alt="Download on the App Store" style={badge} />
         </a>
-        <p style={watchText}>
-          Just want to watch? <a href={`/code/${code}`} style={watchLink}>Watch live on the web</a>
-        </p>
+        {canWatch && (
+          <p style={watchText}>
+            Just want to watch? <a href={`/code/${code}`} style={watchLink}>Watch live on the web</a>
+          </p>
+        )}
       </div>
     </main>
   )

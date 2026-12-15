@@ -48,7 +48,8 @@ public class EventsController(UserTokenAuth userAuth, SessionStore store, Nearby
                 match.OrganiserName,
                 match.NeedsCode,
                 match.EndsAt?.ToString("O"),
-                match.Visibility);
+                match.Visibility,
+                match.ShownBy);
         }).ToList();
 
         return Ok(events);

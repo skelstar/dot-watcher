@@ -38,7 +38,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.UUID
 import nz.skelstar.dotwatcher.AuthUiState
+import nz.skelstar.dotwatcher.InviteLookup
+import nz.skelstar.dotwatcher.SessionUiState
+import nz.skelstar.dotwatcher.groups.RaceEntry
+import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
+import nz.skelstar.dotwatcher.ui.session.JoinSessionDialog
 import nz.skelstar.dotwatcher.ui.CodeBoxField
 import nz.skelstar.dotwatcher.ui.GroupDivider
 import nz.skelstar.dotwatcher.ui.GroupedCard
@@ -62,8 +68,16 @@ fun AuthScreen(
     state: AuthUiState,
     onRegister: (username: String, password: String, displayName: String) -> Unit,
     onLogin: (username: String, password: String) -> Unit,
+    /** Joining a race without an account (.ai/plans/scan-and-run.md): [onLookUpRace] finds the group by its code,
+     *  then the guest join sheet calls [onJoinAsGuest]; [joinState] is what that join came to. */
+    joinState: SessionUiState = SessionUiState.Idle,
+    onLookUpRace: (suspend (code: String) -> InviteLookup)? = null,
+    onJoinAsGuest: (code: String, requestId: String, initials: String?, entry: RaceEntry?) -> Unit = { _, _, _, _ -> },
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
+    var showRaceCode by remember { mutableStateOf(false) }
+    var raceCandidate by remember { mutableStateOf<InviteLookup.Found?>(null) }
+    var guestJoinAttempted by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
@@ -77,6 +91,24 @@ fun AuthScreen(
         Spacer(modifier = Modifier.height(32.dp))
         Text(text = "Account", style = MaterialTheme.typography.headlineLarge)
         Spacer(modifier = Modifier.height(24.dp))
+
+        if (onLookUpRace != null) {
+            Text(
+                text = "Joining a race?",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+            )
+            GroupedCard(modifier = Modifier.fillMaxWidth()) {
+                CardActionRow(text = "Join with a code", enabled = state !is AuthUiState.Loading, onClick = { showRaceCode = true })
+            }
+            Text(
+                text = "Use the code on the race poster. No account needed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 20.dp),
+            )
+        }
 
         GroupedCard(modifier = Modifier.fillMaxWidth()) {
             // Inactive segment colors match the card's own gray fill (rather than Material3's
@@ -188,6 +220,37 @@ fun AuthScreen(
                 },
             )
         }
+    }
+
+    if (showRaceCode && onLookUpRace != null) {
+        JoinSessionDialog(
+            onLookUp = onLookUpRace,
+            onFound = { found ->
+                showRaceCode = false
+                guestJoinAttempted = false
+                raceCandidate = found
+            },
+            onCancel = { showRaceCode = false },
+        )
+    }
+
+    raceCandidate?.let { found ->
+        // One per sheet, kept for its retries: a second tap after a lost reply finds the guest account the first made.
+        val requestId = remember(found.code) { UUID.randomUUID().toString() }
+        NearbyJoinSheet(
+            event = found.event,
+            state = if (guestJoinAttempted) joinState else SessionUiState.Idle,
+            onJoin = { _, _ -> },
+            onDismiss = { raceCandidate = null },
+            onJoinAsGuest = { initials, entry ->
+                guestJoinAttempted = true
+                onJoinAsGuest(found.code, requestId, initials, entry)
+            },
+            onHaveAccount = {
+                raceCandidate = null
+                isRegisterMode = false
+            },
+        )
     }
 }
 
