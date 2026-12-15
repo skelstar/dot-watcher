@@ -435,11 +435,12 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(
-            initials: "SK",
+            initials: scene.isGuest ? "214" : "SK",
             features: [tileEditFeature],
             memberships: DemoMode.groups(scene),
             meetingPoints: scene == .organiserGroup
-                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:]
+                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:],
+            guest: scene.isGuest
         )
         let crewNews = DemoMode.hasCrewNews(scene)
         crew.applyDemo(
@@ -500,6 +501,9 @@ struct ContentView: View {
         }
         if scene == .organiserGroup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
+        }
+        if scene == .beforeGoRace || scene == .beforeGoGuest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { casual.isBeforeYouGoPresented = true }
         }
     }
     #endif
@@ -583,6 +587,9 @@ struct ContentView: View {
     }
 
     private func isTilePresentOutsideEditing(_ kind: TileKind) -> Bool {
+        // A guest (joined a race without an account, .ai/plans/scan-and-run.md) gets their race and Go. Crew, a new
+        // group and the groups nearby need an account; the server refuses guests all three.
+        if location.isGuest, [.crew, .create, .event].contains(kind) { return false }
         switch kind {
         case .crew: return crew.isAvailable
         case .go: return casual.isAvailable || location.isCasualTracking

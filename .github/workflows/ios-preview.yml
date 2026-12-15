@@ -22,7 +22,7 @@ concurrency:
 env:
   PROJECT: ios/DotWatcher/DotWatcher.xcodeproj
   SCHEME: DotWatcher
-  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide newGroup newGroupNearby newGroupCreated newGroupRules joinNoNames joinOrganiser joinNumber joinGuest newGroupNumber organiserGroup"
+  SCENES: "start edited editing nearby crewSmall crewWide goSmall goWide newGroup newGroupNearby newGroupCreated newGroupRules joinNoNames joinOrganiser joinNumber joinGuest guestStart beforeGoRace beforeGoGuest newGroupNumber organiserGroup"
 
 jobs:
   preview:

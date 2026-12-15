@@ -472,11 +472,18 @@ final class LocationManager {
     }
 
     /// Signed in with a guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md).
-    var isGuest: Bool { currentUser?.isGuest == true }
+    var isGuest: Bool {
+        #if DEBUG
+        if isDemoGuest { return true }
+        #endif
+        return currentUser?.isGuest == true
+    }
 
     #if DEBUG
     /// Demo mode (`DemoMode`, CI's screenshots): signed in as far as the screens can tell, but with no token.
     private(set) var isDemoSignedIn = false
+    /// Demo mode: signed in as a guest (the `guestStart` scene).
+    private(set) var isDemoGuest = false
     #endif
 
     var activeMembership: SessionMembership? {
@@ -1977,13 +1984,14 @@ extension LocationManager {
     /// request fails before it leaves the phone and nothing loads over the sample data on screen.
     func applyDemo(
         initials: String, features: [String], memberships: [SessionMembership] = [],
-        meetingPoints: [String: CLLocationCoordinate2D] = [:]
+        meetingPoints: [String: CLLocationCoordinate2D] = [:], guest: Bool = false
     ) {
         self.memberships = memberships
         nearbyMeetingPoints = meetingPoints
         runnerName = initials
         self.features = features
         isDemoSignedIn = true
+        isDemoGuest = guest
     }
 }
 #endif
