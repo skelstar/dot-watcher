@@ -733,7 +733,7 @@ private fun Wordmark() {
  *  characters, then Next looks the group up and opens its join sheet ([onFound]). What went wrong shows here.
  *  Opened from the Join sign. */
 @Composable
-private fun JoinSessionDialog(
+internal fun JoinSessionDialog(
     onLookUp: suspend (code: String) -> InviteLookup,
     onFound: (InviteLookup.Found) -> Unit,
     onCancel: () -> Unit,

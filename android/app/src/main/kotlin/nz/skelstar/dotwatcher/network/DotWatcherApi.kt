@@ -63,6 +63,29 @@ data class AuthenticatedUser(
     val features: List<String>? = null,
     /** Server notifications waiting (GET /me only); null when none. See [nz.skelstar.dotwatcher.location.ServerAlerts]. */
     val alerts: Int? = null,
+    /** A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Absent for others. */
+    val isGuest: Boolean = false,
+)
+
+/** `POST /auth/guest`: join a race without an account. [requestId] stays the same for retries of one join, so a
+ *  second tap after a lost reply finds the same account. [initials] for a race shown by initials; [raceNumber] (and
+ *  an optional [name]) for one shown by number. */
+@Serializable
+data class GuestJoinRequest(
+    val inviteCode: String,
+    val requestId: String,
+    val initials: String? = null,
+    val raceNumber: String? = null,
+    val name: String? = null,
+)
+
+/** `POST /auth/guest`'s reply: the guest account's sign-in and the group it joined. */
+@Serializable
+data class GuestJoinResponse(
+    val accessToken: String,
+    val expiresAt: String,
+    val user: AuthenticatedUser,
+    val session: SessionMembership,
 )
 
 @Serializable
@@ -138,6 +161,8 @@ data class InviteDetails(
     val ended: Boolean = false,
     /** False for a race's watch code, which can only watch (.ai/plans/scan-and-run.md, step 3). */
     val canJoin: Boolean = true,
+    /** Whether people can join without an account (a race). */
+    val allowGuests: Boolean = false,
     val shownBy: String? = null,
     val visibility: String? = null,
     val endsAt: String? = null,
@@ -510,6 +535,13 @@ interface DotWatcherApi {
         @Body request: LoginRequest,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthResponse>
+
+    /** Joins a race without an account: the server makes a guest account and joins in one step. */
+    @POST("auth/guest")
+    suspend fun joinAsGuest(
+        @Body request: GuestJoinRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<GuestJoinResponse>
 
     /** Unauthenticated: a crash can happen before anyone has signed in. */
     @POST("client-errors")

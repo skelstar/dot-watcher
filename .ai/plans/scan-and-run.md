@@ -6,8 +6,8 @@ Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, s
 `scan-and-run-numbers`, and step 3 (races and the watch code) on `scan-and-run-codes`, each stacked on the last,
 15 December. Step 4 started: joining by number on iPhone (`scan-and-run-iphone-join`) and Android (`scan-and-run-android-join`),
 iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan-and-run-guest-start`) the
-"Before you go" lines (`scan-and-run-before-go`) and the guest's Go map (`scan-and-run-guest-map`); the rest not
-started.*
+"Before you go" lines (`scan-and-run-before-go`) the guest's Go map (`scan-and-run-guest-map`) and Android guest join
+(`scan-and-run-android-guest`); the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -215,7 +215,8 @@ don't go inside the dot. Instead:
 - [ ] First launch without a code: Paste, Enter a code, or "account: I already have one", and a line saying to scan the poster
       again with the Camera app. No in-app scanner (Sean, 15 December), so no camera permission, as in the Crew plan.
       *iPhone, first part: the sign-in screen has "Joining a race? Join with a code", which looks the group up and
-      opens the guest join sheet if it takes guests. The full first-launch screen (Paste first) is still to do.*
+      opens the guest join sheet if it takes guests. Android the same. The full first-launch screen (Paste first) is
+      still to do.*
 - [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
       fill in for Number. *Done on both phones (`ShownByPicker`).*
 - [ ] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
@@ -226,7 +227,7 @@ don't go inside the dot. Instead:
 - [ ] Guests' join sheet also shows the deletion date and "I have an account". *iPhone done: guests type initials
       in an initials group, the sheet joins through `POST /auth/guest` (one request id per sheet, so retries find the
       same account) and signs in with the guest account. The date is 30 days after the group ends; deletion itself is
-      step 6 and must be live before guest join is switched on. Android to do.*
+      step 6 and must be live before guest join is switched on. Android the same (`AuthScreen`, `joinAsGuest`).*
 - [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
       it ends, above Go. *Both phones: the group sign's line now has "· Number 214"; the label and end time to do.*
 - [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden. *iPhone done:

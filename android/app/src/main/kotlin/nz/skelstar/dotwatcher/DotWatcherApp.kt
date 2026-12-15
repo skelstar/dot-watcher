@@ -76,6 +76,9 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     state = authState,
                     onRegister = viewModel::register,
                     onLogin = viewModel::login,
+                    joinState = sessionState,
+                    onLookUpRace = viewModel::lookUpRaceAsGuest,
+                    onJoinAsGuest = viewModel::joinAsGuest,
                 )
 
                 Destination.Restoring -> Box(

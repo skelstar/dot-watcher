@@ -695,7 +695,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * Looks a group up by the code typed, before joining, so the join sheet can say who will see the joiner and ask
      * for a number when the group shows people by number (.ai/plans/scan-and-run.md, "One join for everyone").
      */
-    suspend fun lookUpInvite(code: String): InviteLookup {
+    suspend fun lookUpInvite(code: String): InviteLookup = lookUpCode(code, asGuest = false)
+
+    /** The sign-in screen's "Join with a code": as [lookUpInvite], and the group must take guests. */
+    suspend fun lookUpRaceAsGuest(code: String): InviteLookup = lookUpCode(code, asGuest = true)
+
+    private suspend fun lookUpCode(code: String, asGuest: Boolean): InviteLookup {
         val cleaned = code.trim().uppercase()
         val response = runCatching { repository.getInviteDetails(cleaned) }
             .getOrElse { return InviteLookup.Failed(it.networkMessage()) }
@@ -707,9 +712,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 "That code is for watching on the web. To join, use the code on the poster or from the organiser."
             )
             details.ended -> InviteLookup.Failed("That group has ended.")
+            asGuest && !details.allowGuests -> InviteLookup.Failed(
+                "This group needs an account. Sign in or create one below, then join with the code."
+            )
             else -> {
                 clearSessionError()
                 InviteLookup.Found(cleaned, details.asEvent(cleaned))
+            }
+        }
+    }
+
+    /**
+     * Joins a race without an account, from the sign-in screen (.ai/plans/scan-and-run.md): the server makes a guest
+     * account and joins, and the app signs in with it and moves on to the start screen. What went wrong shows on the
+     * join sheet. [requestId] is the sheet's, kept for its retries.
+     */
+    fun joinAsGuest(inviteCode: String, requestId: String, initials: String?, entry: RaceEntry?) {
+        viewModelScope.launch {
+            _sessionState.value = SessionUiState.Loading
+            val result = runCatching { repository.joinAsGuest(inviteCode, requestId, initials, entry) }
+            val response = result.getOrElse {
+                _sessionState.value = SessionUiState.Error(it.networkMessage())
+                return@launch
+            }
+            _sessionState.value = raceNumberRefusal(response) ?: when {
+                response.isSuccessful -> {
+                    _destination.value = Destination.Session
+                    crew.consumePendingLink()
+                    groups.refreshNow()
+                    events.refresh()
+                    SessionUiState.Idle
+                }
+                response.code() == 404 -> SessionUiState.Error("There's no group with that code. Check it with the organiser.")
+                response.code() == 410 -> SessionUiState.Error("This group has ended.")
+                else -> SessionUiState.Error(response.errorMessageOrStatus())
             }
         }
     }
