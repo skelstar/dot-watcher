@@ -147,15 +147,21 @@ struct LinzMapMarker: Identifiable {
     let id: String
     let coordinate: CLLocationCoordinate2D
     let zIndex: CGFloat
+    /// The marker's frame, centred on the coordinate. Most markers fit the default; a race-number tag needs more room.
+    let size: CGSize
     let content: AnyView
 
+    /// Room for the largest ordinary marker (a 36 pt pin plus its badge).
+    static let defaultSize = CGSize(width: 64, height: 64)
+
     init<Content: View>(
-        id: String, coordinate: CLLocationCoordinate2D, zIndex: CGFloat = 0,
+        id: String, coordinate: CLLocationCoordinate2D, zIndex: CGFloat = 0, size: CGSize = LinzMapMarker.defaultSize,
         @ViewBuilder content: () -> Content
     ) {
         self.id = id
         self.coordinate = coordinate
         self.zIndex = zIndex
+        self.size = size
         self.content = AnyView(content())
     }
 }
@@ -185,6 +191,9 @@ struct LinzMapView: UIViewRepresentable {
     /// Called with the map's centre each time the camera settles, for whatever moved it (a drag, a zoom, a
     /// camera request). The crosshair's point when choosing a join location.
     var onCenterChanged: ((CLLocationCoordinate2D) -> Void)?
+    /// Called with the map's scale (metres per screen point at its centre) each time the camera settles, so markers
+    /// can be laid out by how close they are on screen (race-number tags, .ai/plans/scan-and-run.md).
+    var onScaleChanged: ((Double) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -225,6 +234,7 @@ struct LinzMapView: UIViewRepresentable {
         coordinator.onMarkerTap = onMarkerTap
         coordinator.onLongPress = onLongPress
         coordinator.onCenterChanged = onCenterChanged
+        coordinator.onScaleChanged = onScaleChanged
         coordinator.update(markers: markers)
         coordinator.update(routes: [route] + extraRoutes, joinRanges: [joinRange].compactMap { $0 } + otherJoinRanges)
         coordinator.requestedCamera = camera
@@ -237,6 +247,7 @@ struct LinzMapView: UIViewRepresentable {
         var onMarkerTap: ((String) -> Void)?
         var onLongPress: ((CLLocationCoordinate2D) -> Void)?
         var onCenterChanged: ((CLLocationCoordinate2D) -> Void)?
+        var onScaleChanged: ((Double) -> Void)?
         var requestedCamera = LinzMapCamera()
         /// How far from a marker's centre a tap still counts as on it: about a pin's radius plus a margin.
         private static let tapRadius: CGFloat = 26
@@ -266,8 +277,6 @@ struct LinzMapView: UIViewRepresentable {
         private static let routeLayerID = "route-line"
         private static let joinRangeSourceID = "join-range-source"
         private static let joinRangeFillID = "join-range-fill"
-        /// Room for the largest marker (a 36 pt pin plus its badge), centred on the coordinate.
-        private static let markerSize = CGSize(width: 64, height: 64)
 
         // MARK: Camera
 
@@ -321,6 +330,12 @@ struct LinzMapView: UIViewRepresentable {
                     }
                     entry.host.rootView = marker.content
                     entry.view.layer.zPosition = marker.zIndex
+                    if entry.view.frame.size != marker.size {
+                        // Resized about its centre, so it stays on the coordinate.
+                        let centre = entry.view.center
+                        entry.view.bounds = CGRect(origin: .zero, size: marker.size)
+                        entry.view.center = centre
+                    }
                 } else {
                     let annotation = MLNPointAnnotation()
                     annotation.coordinate = marker.coordinate
@@ -330,11 +345,11 @@ struct LinzMapView: UIViewRepresentable {
                     host.safeAreaRegions = []  // a pin under the notch must not be pushed down
                     host.view.backgroundColor = .clear
                     host.view.isUserInteractionEnabled = false
-                    host.view.frame = CGRect(origin: .zero, size: Self.markerSize)
+                    host.view.frame = CGRect(origin: .zero, size: marker.size)
                     host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 
                     let view = MLNAnnotationView(annotation: annotation, reuseIdentifier: marker.id)
-                    view.frame = CGRect(origin: .zero, size: Self.markerSize)
+                    view.frame = CGRect(origin: .zero, size: marker.size)
                     view.isEnabled = false  // nothing to select or call out
                     view.isUserInteractionEnabled = false  // drags on a pin still move the map
                     view.layer.zPosition = marker.zIndex
@@ -478,6 +493,10 @@ struct LinzMapView: UIViewRepresentable {
                 let centre = mapView.centerCoordinate
                 // Reported after this update pass: the callback sets SwiftUI state.
                 DispatchQueue.main.async { onCenterChanged(centre) }
+            }
+            if let mapView, let onScaleChanged {
+                let scale = mapView.metersPerPoint(atLatitude: mapView.centerCoordinate.latitude)
+                DispatchQueue.main.async { onScaleChanged(scale) }
             }
             guard gestureInProgress, let mapView else { return }
             gestureInProgress = false
