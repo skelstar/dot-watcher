@@ -93,6 +93,8 @@ public class WatchCodeTests
         Assert.True(info.GetProperty("canJoin").GetBoolean());
         Assert.False(info.GetProperty("canWatch").GetBoolean());
         Assert.True(info.GetProperty("allowGuests").GetBoolean());
+        Assert.Equal("number", info.GetProperty("shownBy").GetString());
+        Assert.Equal("everyone", info.GetProperty("visibility").GetString());
 
         foreach (var path in new[] { "locations", "trail", "pins", "route" })
         {
@@ -196,6 +198,61 @@ public class WatchCodeTests
         Assert.True(!join.TryGetProperty("watchCode", out var watchCode) || watchCode.ValueKind == JsonValueKind.Null);
     }
 
+    // ---- what watchers see: members out on Go ------------------------------------------------------
+
+    [Fact]
+    public async Task Watchers_SeeTheRaceRunnersOutOnGo_ByNumber()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, _) = await RaceAsync(client);
+        var runner = await AuthTestHelpers.RegisterAsync(client, "runner", "RU");
+        Assert.Equal(HttpStatusCode.OK, (await JoinAsync(client, runner, race.InviteCode, "214")).StatusCode);
+
+        await GoAsync(client, runner, -41.17);
+
+        var dots = (await ParseAsync(await client.GetAsync($"/session-invites/{race.WatchCode}/locations")))
+            .EnumerateArray().Select(group => group[0]).ToList();
+        var dot = Assert.Single(dots);
+        Assert.Equal("214", dot.GetProperty("runnerName").GetString());
+        Assert.Equal("214", dot.GetProperty("raceNumber").GetString());
+    }
+
+    [Fact]
+    public async Task UnderNoNames_WatchersSeeDotsWithNoName_AndTheOrganiserByName()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, organiser) = await RaceAsync(client, visibility: "anon");
+        var runner = await AuthTestHelpers.RegisterAsync(client, "runner", "RU");
+        Assert.Equal(HttpStatusCode.OK, (await JoinAsync(client, runner, race.InviteCode, "214")).StatusCode);
+
+        await GoAsync(client, runner, -41.17);
+        await GoAsync(client, organiser, -41.171);
+
+        var dots = (await ParseAsync(await client.GetAsync($"/session-invites/{race.WatchCode}/locations")))
+            .EnumerateArray().Select(group => group[0]).ToList();
+        Assert.Equal(2, dots.Count);
+        var nameless = Assert.Single(dots, d => d.TryGetProperty("noName", out var n) && n.GetBoolean());
+        Assert.DoesNotContain("214", nameless.GetRawText());
+        Assert.Contains(dots, d => d.GetProperty("runnerName").GetString() == "OR");
+    }
+
+    [Fact]
+    public async Task UnderOrganiserOnly_WatchersSeeNobody()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, _) = await RaceAsync(client, visibility: "organiser");
+        var runner = await AuthTestHelpers.RegisterAsync(client, "runner", "RU");
+        Assert.Equal(HttpStatusCode.OK, (await JoinAsync(client, runner, race.InviteCode, "214")).StatusCode);
+
+        await GoAsync(client, runner, -41.17);
+
+        var dots = await ParseAsync(await client.GetAsync($"/session-invites/{race.WatchCode}/locations"));
+        Assert.Equal(0, dots.GetArrayLength());
+    }
+
     // ---- replacing a leaked code -----------------------------------------------------------------
 
     [Fact]
@@ -252,28 +309,37 @@ public class WatchCodeTests
 
     // ---- helpers ---------------------------------------------------------------------------------
 
-    private static async Task<(AdminGroupSummary Race, string OrganiserToken)> RaceAsync(HttpClient client)
+    private static async Task<(AdminGroupSummary Race, string OrganiserToken)> RaceAsync(
+        HttpClient client, string visibility = "everyone")
     {
         var organiser = await AuthTestHelpers.RegisterAsync(client, "organiser", "OR");
         var response = await SendAsync(client, HttpMethod.Post, "/admin/groups", Admin,
-            new { ownerUsername = "organiser", sessionName = "Ridge Run 50k", lengthHours = 12 });
+            new { ownerUsername = "organiser", sessionName = "Ridge Run 50k", lengthHours = 12, visibility });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return ((await response.Content.ReadFromJsonAsync<AdminGroupSummary>())!, organiser);
     }
 
-    private static async Task PostPositionAsync(HttpClient client, string accessToken, string sessionId)
+    private static async Task PostPositionAsync(HttpClient client, string accessToken, string sessionId, double latitude = -41.17)
     {
         var post = await LocationsApiTests.PostLocationAsync(
             client,
             new LocationUpdate(
                 RunnerName: "ignored",
                 SessionId: sessionId,
-                Latitude: -41.17,
+                Latitude: latitude,
                 Longitude: 174.7762,
                 Heading: 90,
                 Timestamp: DateTimeOffset.UtcNow),
             accessToken);
         Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+    }
+
+    /// <summary>Out on Go (a casual run) with one position, as the app does.</summary>
+    private static async Task GoAsync(HttpClient client, string accessToken, double latitude)
+    {
+        var start = await SendAsync(client, HttpMethod.Post, "/casual/start", accessToken);
+        Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+        await PostPositionAsync(client, accessToken, SessionStore.CasualSessionId, latitude);
     }
 
     private static Task<HttpResponseMessage> JoinAsync(

@@ -21,8 +21,8 @@ import nz.skelstar.dotwatcher.network.SessionMembership
 fun groupSignHeader(count: Int): String = if (count > 1) "$count GROUPS" else "GROUP"
 
 /** The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
- *  server doesn't name the organiser), and how long is left when the server says ([time] null shows no time).
- *  Matches iOS's `groupSignLine`. */
+ *  server doesn't name the organiser), the joiner's number in a group shown by number (.ai/plans/scan-and-run.md),
+ *  and how long is left when the server says ([time] null shows no time). Matches iOS's `groupSignLine`. */
 fun groupSignLine(group: SessionMembership, time: GroupTime?): String {
     val organiser = group.ownerDisplayName?.trim().orEmpty()
     val whose = when {
@@ -30,7 +30,8 @@ fun groupSignLine(group: SessionMembership, time: GroupTime?): String {
         organiser.isEmpty() -> "Joined"
         else -> "$organiser's"
     }
-    return time?.let { "$whose · ${it.left}" } ?: whose
+    val number = group.raceNumber?.takeIf { it.isNotBlank() }?.let { " · Number $it" }.orEmpty()
+    return whose + number + (time?.let { " · ${it.left}" }.orEmpty())
 }
 
 /** What the organiser can do from their own group's card on the start screen (the session map isn't used for a

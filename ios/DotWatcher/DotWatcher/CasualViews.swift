@@ -115,6 +115,8 @@ struct BeforeYouGoSheet: View {
     let crew: [CrewMember]
     /// The groups the person is in: shown as the yellow circle and a line each.
     var groups: [SessionMembership] = []
+    /// A guest (joined a race without an account): no crew or switches, only their race sees them.
+    var isGuest = false
     @State private var duration = CasualStore.defaultDuration
     @State private var expanded = false
     let onGo: (TimeInterval) -> Void
@@ -127,10 +129,10 @@ struct BeforeYouGoSheet: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     sectionHeader("WHO CAN SEE ME")
-                    if expanded {
+                    if expanded && !isGuest {
                         WhoCanSeeMeControls(casual: casual, me: me, crew: crew, groups: groups)
                     } else {
-                        WhoSeesYouSummary(casual: casual, crew: crew, groups: groups) {
+                        WhoSeesYouSummary(casual: casual, me: me, crew: crew, groups: groups, isGuest: isGuest) {
                             withAnimation(.easeOut(duration: 0.2)) { expanded = true }
                         }
                     }
@@ -144,7 +146,7 @@ struct BeforeYouGoSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text("Sharing always stops on its own. This picks how soon. Hold the red Stop to end it sooner.")
+                    Text("Sharing always stops on its own. This picks how soon. Tap the red Stop to end it sooner.")
                         .font(.app(.caption))
                         .foregroundStyle(.secondary)
                 }
@@ -544,12 +546,19 @@ struct GroupSeesYouLine: View {
     }
 }
 
-/// "Before you go" when nothing changed since the last Go: who sees this person, a line each, and a way to the
-/// switches. Each line follows the same rules as the switches and the groups' rules.
+/// "Before you go" when nothing changed since the last Go: who sees this person, one line per audience, each ending
+/// in a small drawing of how they see you (.ai/plans/scan-and-run.md, step 4), and a way to the switches. Each line
+/// follows the same rules as the switches and the groups' rules.
+///
+/// In a group shown by number the group sees your number tag; in any other group, your initials dot. A guest
+/// (joined a race without an account) has no crew or switches: nobody outside the group sees them.
 struct WhoSeesYouSummary: View {
     var casual: CasualStore
+    /// This person's runner name, for the initials on their own dot.
+    var me: String = ""
     let crew: [CrewMember]
     var groups: [SessionMembership] = []
+    var isGuest = false
     var now = Date()
     let onChange: () -> Void
 
@@ -559,19 +568,26 @@ struct WhoSeesYouSummary: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !crew.isEmpty {
-                line(swatch: Circle().fill(Color.orange), text: crewText)
-            }
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(groups) { group in
-                line(swatch: Circle().fill(WhoSeesYouStrip.groupFill)
-                        .overlay(Circle().stroke(WhoSeesYouStrip.groupStroke, lineWidth: 1.5)),
-                     text: "\(group.sessionName): \(GroupSeesYouLine.seesYou(group, now: now))")
+                groupLine(group)
             }
-            line(swatch: Circle().fill(Color(.systemGray)), text: nearbyText)
-            Button(action: onChange) {
-                Text("Change who can see me \(Image(systemName: "chevron.right"))")
-                    .font(.app(.subheadline, weight: .semibold))
+            if !isGuest && !crew.isEmpty {
+                crewLine
+            }
+            if isGuest {
+                line("Nobody outside the group sees you.") {
+                    Image(systemName: "eye.slash")
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                nearbyLine
+            }
+            if !isGuest {
+                Button(action: onChange) {
+                    Text("Change who can see me \(Image(systemName: "chevron.right"))")
+                        .font(.app(.subheadline, weight: .semibold))
+                }
             }
         }
         .padding(14)
@@ -579,23 +595,104 @@ struct WhoSeesYouSummary: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(.systemGray4), lineWidth: 1.5))
     }
 
-    private var crewText: String {
-        if let hidingGroup { return "Your crew don't see you while you're in \(hidingGroup.sessionName)." }
-        return casual.visibleToCrew ? "Your crew see you by name." : "Your crew don't see you, and you don't see them."
+    // MARK: Lines
+
+    @ViewBuilder
+    private func groupLine(_ group: SessionMembership) -> some View {
+        let organiser = group.ownerDisplayName ?? "the organiser"
+        VStack(alignment: .leading, spacing: 3) {
+            if group.isOwner == true && group.rule == .organiser {
+                line("Nobody in \(group.sessionName) sees you.") { EmptyView() }
+            } else if group.isOwner != true && group.rule == .organiser {
+                line("Only \(organiser) in \(group.sessionName) sees you, as") { selfMark(group) }
+            } else if group.isOwner != true && group.rule == .anon {
+                line("Everyone in \(group.sessionName) sees you as") { PlainDot(color: myColor) }
+            } else {
+                line("Everyone in \(group.sessionName) sees you as") { selfMark(group) }
+            }
+            Text(GroupSeesYouLine.seesYou(group, now: now))
+                .font(.app(.footnote))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
-    private var nearbyText: String {
-        if let hidingGroup { return "People nearby don't see you while you're in \(hidingGroup.sessionName)." }
-        return casual.visibleToNonCrew ? "People nearby see a dot with no name." : "People nearby don't see you."
+    @ViewBuilder
+    private var crewLine: some View {
+        if let hidingGroup {
+            line("Your crew don't see you while you're in \(hidingGroup.sessionName).") { EmptyView() }
+        } else if casual.visibleToCrew {
+            line("Your crew sees you as") { MiniInitialsDot(initials: me, color: myColor) }
+        } else {
+            line("Your crew don't see you, and you don't see them.") { EmptyView() }
+        }
     }
 
-    private func line(swatch: some View, text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            swatch.frame(width: 11, height: 11)
+    @ViewBuilder
+    private var nearbyLine: some View {
+        if let hidingGroup {
+            line("People nearby don't see you while you're in \(hidingGroup.sessionName).") { EmptyView() }
+        } else if casual.visibleToNonCrew {
+            line("People nearby see you as") { PlainDot(color: GroupRulePicture.greyDot) }
+        } else {
+            line("People nearby don't see you.") { EmptyView() }
+        }
+    }
+
+    // MARK: Drawings
+
+    private var myColor: Color { RunnerColorPalette.color(for: me) }
+
+    /// How a group draws this person: their number tag in a group shown by number, else their initials dot.
+    @ViewBuilder
+    private func selfMark(_ group: SessionMembership) -> some View {
+        if group.shownByChoice == .number, let number = group.raceNumber, !number.isEmpty {
+            RaceNumberTag(number: number, color: myColor)
+                .scaleEffect(0.8, anchor: .bottomLeading)
+                .frame(width: 52, height: 40, alignment: .bottomLeading)
+        } else {
+            MiniInitialsDot(initials: me, color: myColor)
+        }
+    }
+
+    private func line(_ text: String, @ViewBuilder picture: () -> some View) -> some View {
+        HStack(alignment: .center, spacing: 10) {
             Text(text)
                 .font(.app(.subheadline))
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            picture()
         }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A small initials dot, as the map draws a runner by initials.
+struct MiniInitialsDot: View {
+    let initials: String
+    let color: Color
+
+    var body: some View {
+        Text(String(initials.prefix(2)).uppercased())
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(Circle().fill(color))
+            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A small dot with no name: a stranger nearby, or a member under No names.
+struct PlainDot: View {
+    let color: Color
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+            .frame(width: 16, height: 16)
+            .accessibilityHidden(true)
     }
 }
 
@@ -613,7 +710,7 @@ struct CasualHost: ViewModifier {
         content
             .sheet(isPresented: $casual.isBeforeYouGoPresented) {
                 BeforeYouGoSheet(casual: casual, me: location.runnerName, crew: crew.members,
-                                 groups: location.groupMemberships) { duration in
+                                 groups: location.groupMemberships, isGuest: location.isGuest) { duration in
                     casual.isBeforeYouGoPresented = false
                     Task { await casual.start(duration: duration) }
                 }
@@ -655,7 +752,11 @@ struct CasualHost: ViewModifier {
 /// when both have chosen to be seen) anonymous dots within 5 km. There is no session behind it, so no
 /// invite; instead the rail has a watch link, an eye that opens "Who can see me" and the crew button. The
 /// bottom-left chip is the dots of this person and their crew who are out, as on the session map: tap one to
-/// follow them. Stopping is a hold.
+/// follow them. Stopping is a tap on Stop, then "Stop tracking?".
+///
+/// A guest (joined a race without an account, .ai/plans/scan-and-run.md) sees only their race's dots (the server
+/// sends no others), when their last position was sent, a share button for the race's watch link, and Stop: no
+/// "Who can see me" or crew.
 struct CasualMapScreen: View {
     var casual: CasualStore
     @Bindable var crew: CrewStore
@@ -665,6 +766,7 @@ struct CasualMapScreen: View {
     @State private var map = TrackingMapController()
     @State private var showWhoCanSeeMe = false
     @State private var showShare = false
+    @State private var showRaceShare = false
     @State private var showPeople = false
     /// Who a touch and hold on a dot picked, showing the block or report choice; nil when none is up.
     @State private var blockCandidate: BlockOrReportTarget?
@@ -685,7 +787,8 @@ struct CasualMapScreen: View {
                     heading: $0.heading,
                     isLocked: $0.inSession == true,
                     isFaint: $0.inGroup == true,
-                    timestamp: positionTimestampParser.date(from: $0.timestamp)
+                    timestamp: positionTimestampParser.date(from: $0.timestamp),
+                    raceNumber: $0.raceNumber
                 )
             }
         // This device's own position straight from CoreLocation, so the dot is current without waiting
@@ -693,9 +796,11 @@ struct CasualMapScreen: View {
         let me = casual.people.first { $0.isSelf == true }
         if let coordinate = location.currentCoordinate
             ?? me.map({ CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }) {
+            // In a group shown by number, the group sees this person's number tag, so their own dot is drawn the same way.
+            let myNumber = location.groupMemberships.first { $0.shownByChoice == .number }?.raceNumber
             result.append(MapPin(
                 id: location.runnerName, coordinate: coordinate,
-                heading: location.currentHeading ?? me?.heading, isSelf: true))
+                heading: location.currentHeading ?? me?.heading, isSelf: true, raceNumber: myNumber))
         }
         return result
     }
@@ -726,19 +831,34 @@ struct CasualMapScreen: View {
             crosshairActions: MapCrosshairAction.joinLocations(for: location),
             onStop: { casual.stop() },
             railTop: {
-                MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch me") {
-                    showShare = true
-                    Task { await casual.makeWatchLink() }
+                if location.isGuest {
+                    MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch the race") {
+                        showRaceShare = true
+                    }
+                } else {
+                    MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch me") {
+                        showShare = true
+                        Task { await casual.makeWatchLink() }
+                    }
                 }
             },
             railMiddle: {
-                MapRailButton(symbol: "eye", label: "Who can see me") { showWhoCanSeeMe = true }
-                // The crew sheet, where crew can be added mid-run (the chip used to open it).
-                if crew.isAvailable {
-                    MapRailButton(symbol: "person.2", label: "Crew") { crew.isFlowPresented = true }
+                // A guest has no crew or switches: only their race sees them.
+                if !location.isGuest {
+                    MapRailButton(symbol: "eye", label: "Who can see me") { showWhoCanSeeMe = true }
+                    // The crew sheet, where crew can be added mid-run (the chip used to open it).
+                    if crew.isAvailable {
+                        MapRailButton(symbol: "person.2", label: "Crew") { crew.isFlowPresented = true }
+                    }
                 }
             },
-            bottomLeading: { peopleChip }
+            bottomLeading: {
+                if location.isGuest {
+                    LastSentChip(lastSent: location.lastSent)
+                } else {
+                    peopleChip
+                }
+            }
         )
         .task {
             // Only while the app is visible: the tracking loop keeps sending this device's position
@@ -757,6 +877,10 @@ struct CasualMapScreen: View {
         .sheet(isPresented: $showShare) {
             ShareRunSheet(casual: casual)
                 .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showRaceShare) {
+            ShareRaceSheet(race: location.groupMemberships.first, webBaseURL: location.webBaseURL)
+                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showPeople) {
             MapPeopleSheet(
@@ -866,6 +990,102 @@ struct CasualMapScreen: View {
 }
 
 // MARK: - Map pieces
+
+/// A guest's share button (.ai/plans/scan-and-run.md): the race's watch link, for family. It shows the whole race,
+/// and opens on this entrant's number (`follow`, for the web page to pick up). A race's join code can't watch, so the
+/// link uses its watch code; any other group is watched by its invite code.
+struct ShareRaceSheet: View {
+    let race: SessionMembership?
+    let webBaseURL: URL
+    @Environment(\.openURL) private var openURL
+
+    /// The watch link, with `?follow=214` when the entrant has a number.
+    static func watchURL(race: SessionMembership, base: URL) -> URL {
+        let url = InviteLink.watchURL(base: base, code: race.watchCode ?? race.inviteCode)
+        guard let number = race.raceNumber, !number.isEmpty,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.queryItems = [URLQueryItem(name: "follow", value: number)]
+        return parts.url ?? url
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Share the race")
+                    .font(.app(.largeTitle, weight: .bold))
+                if let race {
+                    let url = Self.watchURL(race: race, base: webBaseURL)
+                    Text(explanation(race))
+                        .font(.app(.subheadline))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ShareLink(item: url, message: Text(message(race))) {
+                        Text("Share link")
+                            .font(.app(.headline))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(goGreen)
+                    .controlSize(.large)
+                    Button { openURL(url) } label: {
+                        Text("Open in browser").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    Button { UIPasteboard.general.string = url.absoluteString } label: {
+                        Text("Copy link").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                } else {
+                    Text("You're not in a race right now.")
+                        .font(.app(.subheadline))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(24)
+        }
+        .sheetCloseButton()
+    }
+
+    private func explanation(_ race: SessionMembership) -> String {
+        let you = race.raceNumber.map { " You're number \($0)." } ?? ""
+        return "Send this to family and friends. It shows the whole of \(race.sessionName) live on a web map, every "
+            + "runner, not only you.\(you) No app and no account needed."
+    }
+
+    private func message(_ race: SessionMembership) -> String {
+        let number = race.raceNumber.map { " I'm number \($0)." } ?? ""
+        return "Follow \(race.sessionName) live.\(number) This link shows the whole race."
+    }
+}
+
+/// A guest's chip on the Go map: when their last position reached the server.
+struct LastSentChip: View {
+    let lastSent: Date?
+
+    var body: some View {
+        // A fixed start: `.periodic(from: .now, …)` would restart every time the map redraws (each second), and never
+        // tick (see TrackingMapScreen's timelineStart).
+        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 5)) { context in
+            Label(text(now: context.date), systemImage: "dot.radiowaves.up.forward")
+                .font(.app(size: 13.5, weight: .semibold))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Color.white.opacity(0.92), in: Capsule())
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+        }
+    }
+
+    private func text(now: Date) -> String {
+        guard let lastSent else { return "Not sent yet" }
+        let seconds = max(0, Int(now.timeIntervalSince(lastSent)))
+        if seconds < 10 { return "Sent just now" }
+        if seconds < 60 { return "Sent \(seconds) s ago" }
+        return "Sent \(seconds / 60) min ago"
+    }
+}
 
 /// "Share your run": a secret link to a web map of just this person, for someone with no app or account.
 /// It can be sent through the share sheet, opened in the browser, or copied. The link stops working when

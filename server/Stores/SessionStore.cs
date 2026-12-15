@@ -907,7 +907,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.CommandText = """
             SELECT s.id, s.session_name, owner.display_name, s.nearby_radius_m,
                    s.anchor_lat, s.anchor_lon, s.anchor_accuracy_m, s.created_at, s.max_length_hours,
-                   s.entry_code IS NOT NULL, s.visibility
+                   s.entry_code IS NOT NULL, s.visibility, s.shown_by
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.nearby
@@ -943,7 +943,7 @@ public partial class SessionStore(string connectionString) : IDisposable
 
             var endsAt = GroupEndsAt(DateTimeOffset.Parse(reader.GetString(7)), maxLengthHours);
             matches.Add(new NearbySessionMatch(reader.GetString(0), reader.GetString(1), reader.GetString(2), distance, reader.GetBoolean(9), endsAt,
-                GroupVisibility.FromStored(reader.GetString(10))));
+                GroupVisibility.FromStored(reader.GetString(10)), GroupShownBy.FromStored(reader.GetString(11))));
         }
 
         return matches.OrderBy(m => m.DistanceMeters).Take(NearbyJoin.MaxListed).ToList();
@@ -1120,7 +1120,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT s.session_name, owner.display_name, s.allow_guests
+            SELECT s.session_name, owner.display_name, s.allow_guests, s.shown_by, s.visibility, s.created_at, s.max_length_hours
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.id = @sessionId
@@ -1128,7 +1128,9 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.Parameters.AddWithValue("@sessionId", sessionId);
         using var reader = cmd.ExecuteReader();
         return reader.Read()
-            ? new SessionInfo(reader.GetString(0), reader.GetString(1), AllowGuests: reader.GetBoolean(2))
+            ? new SessionInfo(reader.GetString(0), reader.GetString(1), AllowGuests: reader.GetBoolean(2),
+                ShownBy: GroupShownBy.FromStored(reader.GetString(3)), Visibility: GroupVisibility.FromStored(reader.GetString(4)),
+                EndsAt: EndsAtIso(reader, 5, 6))
             : null;
     }
 

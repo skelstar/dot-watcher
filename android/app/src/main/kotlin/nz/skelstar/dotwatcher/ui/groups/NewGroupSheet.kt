@@ -76,6 +76,7 @@ import nz.skelstar.dotwatcher.groups.CreateGroupOutcome
 import nz.skelstar.dotwatcher.groups.DEFAULT_GROUP_LENGTH_HOURS
 import nz.skelstar.dotwatcher.groups.GROUP_LENGTH_OPTIONS
 import nz.skelstar.dotwatcher.groups.GroupRule
+import nz.skelstar.dotwatcher.groups.GroupShownBy
 import nz.skelstar.dotwatcher.groups.NEW_GROUP_SAMPLE_NAME
 import nz.skelstar.dotwatcher.groups.NewGroupDraft
 import nz.skelstar.dotwatcher.location.Fix
@@ -113,6 +114,7 @@ fun NewGroupSheet(
     var nearby by remember { mutableStateOf(NearbyDraft()) }
     var alertOnJoin by remember { mutableStateOf(false) }
     var rule by remember { mutableStateOf(GroupRule.Everyone) }
+    var shownBy by remember { mutableStateOf(GroupShownBy.Initials) }
 
     var created by remember { mutableStateOf<SessionMembership?>(null) }
     var isCreating by remember { mutableStateOf(false) }
@@ -136,6 +138,7 @@ fun NewGroupSheet(
         nearby = nearby.copy(title = trimmedName).takeIf { nearbyIsOn },
         alertOnJoin = alertOnJoin,
         rule = rule,
+        shownBy = shownBy,
     )
     fun create(action: suspend () -> CreateGroupOutcome) {
         scope.launch {
@@ -181,6 +184,7 @@ fun NewGroupSheet(
                             )
                         }
                         GroupRulePicker(rule = rule, onRuleChange = { rule = it })
+                        ShownByPicker(shownBy = shownBy, onChange = { shownBy = it })
                         AlertField(alertOnJoin, trimmedName, onChange = { alertOnJoin = it })
                     }
                     Footer(

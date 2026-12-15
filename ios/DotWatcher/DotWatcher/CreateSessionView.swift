@@ -25,6 +25,7 @@ struct CreateSessionView: View {
     /// What the tile preview shows before a name is typed (faded), and the name field's placeholder.
     static let sampleName = "Saturday long run"
     private static let ruleAnchor = "who-sees-who"
+    private static let shownByAnchor = "shown-by"
 
     @Binding var name: String
     @Binding var maxLengthHours: Int
@@ -34,6 +35,8 @@ struct CreateSessionView: View {
     @Binding var alertOnJoin: Bool
     /// "Who sees who": the group's rule (see `GroupRule`).
     @Binding var rule: GroupRule
+    /// "People are shown by": initials or number (.ai/plans/scan-and-run.md). Fixed once the group is made.
+    @Binding var shownBy: GroupShownBy
     let nearbyAvailable: Bool
     let locationState: NearbyLocationState
     let onAllowLocation: () -> Void
@@ -118,6 +121,8 @@ struct CreateSessionView: View {
                         }
                         GroupRulePicker(rule: $rule)
                             .id(Self.ruleAnchor)
+                        ShownByPicker(shownBy: $shownBy)
+                            .id(Self.shownByAnchor)
                         alertField
                     }
                     .padding(.horizontal, 20)
@@ -127,6 +132,7 @@ struct CreateSessionView: View {
                 // Opened with a rule already chosen (the demo scene): show it.
                 .onAppear {
                     if rule != .everyone { proxy.scrollTo(Self.ruleAnchor, anchor: .top) }
+                    if shownBy != .initials { proxy.scrollTo(Self.shownByAnchor, anchor: .top) }
                 }
             }
             footer
@@ -142,7 +148,7 @@ struct CreateSessionView: View {
         }
         // The name has the keyboard as soon as the sheet opens. Not when it opens on a chosen rule (the demo scene),
         // which scrolls to the rule instead.
-        .onAppear { if rule == .everyone { nameFocused = true } }
+        .onAppear { if rule == .everyone && shownBy == .initials { nameFocused = true } }
     }
 
     /// Ends editing in whichever field has the keyboard: the name or the entry code.

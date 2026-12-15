@@ -6,6 +6,11 @@ import { MapLibreMap, Marker, LngLat, LngLatBounds, type AnimationOptions } from
 import type { RunnerPosition } from './types.ts'
 import Arrow, { ARROW_SIZE } from './components/Arrow.tsx'
 import Dot from './components/Dot.tsx'
+import RaceTag from './components/RaceTag.tsx'
+import { ALONE, tagOffsets, type ScreenPoint } from './raceTags.ts'
+
+/** A dot with no name (a group's No names rule): grey, as the phones draw a stranger nearby. */
+const NO_NAME_GREY = '#9EA3A8'
 
 interface MarkerEntry {
   marker: Marker
@@ -33,10 +38,21 @@ export function useRunnerMarkers(
   runnersWithGap: Set<string> = new Set(),
   runnersSleeping: Set<string> = new Set(),
   runnersUltraConstrained: Set<string> = new Set(),
+  /** A runner to follow once they appear (a shared race link's `?follow=214`), matched by name or race number. */
+  followOnLoad?: string | null,
 ): RunnerMarkersResult {
   const markersRef = useRef<Record<string, MarkerEntry>>({})
   const latestPositionsRef = useRef<Record<string, [number, number]>>({})
-  const latestMarkerRef = useRef<Record<string, { root: Root; heading: number | null; colour: string; timestamp: string }>>({})
+  const latestMarkerRef = useRef<Record<string, {
+    root: Root
+    heading: number | null
+    colour: string
+    timestamp: string
+    // A group shown by number: drawn as a race-number tag. noName: a dot with no name (No names).
+    raceNumber?: string | null
+    noName?: boolean
+  }>>({})
+  const pendingFollowRef = useRef<string | null>(followOnLoad?.trim().toUpperCase() || null)
   const virtualNowRef = useRef<number | null>(null)
   const signalLossRef = useRef<Set<string>>(runnersWithGpsSignalLoss)
   signalLossRef.current = runnersWithGpsSignalLoss
@@ -118,7 +134,9 @@ export function useRunnerMarkers(
         if (existing && existing.isLatest === isLatest) {
           existing.marker.setLngLat(lngLat)
           if (isLatest) {
-            latestMarkerRef.current[runnerName] = { root: existing.root, heading, colour, timestamp: pos.timestamp }
+            latestMarkerRef.current[runnerName] = {
+              root: existing.root, heading, colour, timestamp: pos.timestamp, raceNumber: pos.raceNumber, noName: pos.noName,
+            }
           }
         } else {
           if (existing) {
@@ -137,7 +155,9 @@ export function useRunnerMarkers(
           const el = document.createElement('div')
           const root = createRoot(el)
           if (isLatest) {
-            latestMarkerRef.current[runnerName] = { root, heading, colour, timestamp: pos.timestamp }
+            latestMarkerRef.current[runnerName] = {
+              root, heading, colour, timestamp: pos.timestamp, raceNumber: pos.raceNumber, noName: pos.noName,
+            }
           } else {
             root.render(createElement(Dot, { colour }))
           }
@@ -169,6 +189,17 @@ export function useRunnerMarkers(
     updateVisibleRunners(map)
     recluster(map)
 
+    // A shared race link opens on that runner once they're on the map.
+    const pending = pendingFollowRef.current
+    if (pending) {
+      const match = Object.entries(latestMarkerRef.current).find(([name, info]) =>
+        name.toUpperCase() === pending || info.raceNumber?.toUpperCase() === pending)
+      if (match) {
+        pendingFollowRef.current = null
+        followRunner(match[0])
+      }
+    }
+
     const followed = followedRunnerRef.current
     if (followed) {
       const pos = latestPositionsRef.current[followed]
@@ -188,8 +219,23 @@ export function useRunnerMarkers(
   }, [positions, nowMs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function recluster(map: MapLibreMap) {
-    const runners = Object.entries(latestPositionsRef.current)
-    if (runners.length === 0) return
+    const all = Object.entries(latestPositionsRef.current)
+    if (all.length === 0) return
+    // Race-number tags and nameless dots have their own layout (raceTags.ts); the rest share labels as before.
+    const isTagged = (name: string) => {
+      const info = latestMarkerRef.current[name]
+      return !!info && (!!info.raceNumber || !!info.noName)
+    }
+    const runners = all.filter(([name]) => !isTagged(name))
+    const tagged = all.filter(([name]) => isTagged(name))
+    const offsets = tagOffsets(new Map<string, ScreenPoint>(
+      tagged
+        .filter(([name]) => !!latestMarkerRef.current[name]?.raceNumber)
+        .map(([name, lngLat]) => {
+          const p = map.project(new LngLat(lngLat[0], lngLat[1]))
+          return [name, { x: p.x, y: p.y }]
+        }),
+    ))
 
     const THRESHOLD_PX = 60
     const assigned = new Set<string>()
@@ -221,6 +267,17 @@ export function useRunnerMarkers(
     // of missing/stationary/normal — signalLoss is a separate overlay that can combine with any
     // of them (see Arrow.tsx).
     for (const [name, info] of Object.entries(latestMarkerRef.current)) {
+      if (info.raceNumber || info.noName) {
+        const stale = gapRef.current.has(name) || sleepingRef.current.has(name)
+        info.root.render(createElement(RaceTag, {
+          number: info.raceNumber || null,
+          colour: info.noName ? NO_NAME_GREY : info.colour,
+          offset: offsets.get(name) ?? ALONE,
+          stale,
+          onClick: () => followRunner(name),
+        }))
+        continue
+      }
       const label = labels.get(name) ?? name
       const missing = gapRef.current.has(name)
       const stationary = !missing && sleepingRef.current.has(name)
