@@ -317,9 +317,16 @@ public class CrewController(
         return Ok(new ProfileResponse(nickname));
     }
 
-    // 401 when not signed in.
-    private IActionResult? Gate(out AuthenticatedUser user) =>
-        userAuth.TryAuthenticate(Request, out user) ? null : Unauthorized();
+    // 401 when not signed in. 403 for a guest (see .ai/plans/scan-and-run.md): crew needs an account.
+    private IActionResult? Gate(out AuthenticatedUser user)
+    {
+        if (!userAuth.TryAuthenticate(Request, out user))
+            return Unauthorized();
+
+        return user.IsGuest
+            ? StatusCode(StatusCodes.Status403Forbidden, new { error = "Crew needs an account.", reason = "guest" })
+            : null;
+    }
 
     private ObjectResult InvalidCode() =>
         NotFound(new { error = "That crew code isn't valid any more." });

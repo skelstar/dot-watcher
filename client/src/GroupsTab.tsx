@@ -23,6 +23,8 @@ interface AdminGroup {
   joinLatitude: number | null
   joinLongitude: number | null
   entryCode: string | null
+  // Scan and Run (.ai/plans/scan-and-run.md): people can join without an account. Missing on an older server.
+  allowGuests?: boolean
 }
 
 interface AdminGroupMember {
@@ -158,6 +160,7 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
   const [latitude, setLatitude] = useState(group.joinLatitude?.toString() ?? '')
   const [longitude, setLongitude] = useState(group.joinLongitude?.toString() ?? '')
   const [entryCode, setEntryCode] = useState(group.entryCode ?? '')
+  const [allowGuests, setAllowGuests] = useState(group.allowGuests ?? false)
   const [members, setMembers] = useState<AdminGroupMember[] | null>(null)
   const [addUsername, setAddUsername] = useState('')
   const [addDisplayName, setAddDisplayName] = useState('')
@@ -214,6 +217,7 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
       changes.joinLongitude = longitude === '' ? null : Number(longitude)
     }
     if (entryCode.trim().toUpperCase() !== (group.entryCode ?? '')) changes.entryCode = entryCode
+    if (allowGuests !== (group.allowGuests ?? false)) changes.allowGuests = allowGuests
     if (Object.keys(changes).length === 0) {
       setMessage({ text: 'Nothing changed.', isError: false })
       return
@@ -315,6 +319,16 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
             </select>
           </div>
         </div>
+        {group.allowGuests !== undefined && (
+          <div style={field}>
+            <span style={fieldLabel}>Guests</span>
+            <label style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', fontSize: '0.875rem' }}>
+              <input type="checkbox" checked={allowGuests} onChange={e => setAllowGuests(e.target.checked)} />
+              Let people join without an account
+            </label>
+            <span style={hint}>Also needs "Join without an account" switched on, in the Users tab.</span>
+          </div>
+        )}
       </div>
       <div style={{ ...field, marginTop: '1rem' }}>
         <span style={fieldLabel}>Join location</span>

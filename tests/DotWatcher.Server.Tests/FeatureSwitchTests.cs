@@ -9,7 +9,7 @@ namespace DotWatcher.Server.Tests;
 public class FeatureSwitchTests
 {
     [Fact]
-    public async Task EveryFeature_IsOnByDefault()
+    public async Task EveryFeature_IsOnByDefault_ExceptGuestJoin()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
@@ -17,8 +17,25 @@ public class FeatureSwitchTests
         var switches = (await (await SendAsync(client, HttpMethod.Get, "/admin/features", "test-token"))
             .Content.ReadFromJsonAsync<List<FeatureSwitch>>())!;
 
-        Assert.Equal(new[] { "tile-edit", "map-pins" }, switches.Select(s => s.Feature));
-        Assert.All(switches, s => Assert.True(s.Enabled));
+        Assert.Equal(new[] { "tile-edit", "map-pins", "guest-join" }, switches.Select(s => s.Feature));
+        Assert.All(switches.Where(s => s.Feature != Features.GuestJoin), s => Assert.True(s.Enabled));
+        // Joining without an account stays off until an admin switches it on (see .ai/plans/scan-and-run.md).
+        Assert.False(switches.Single(s => s.Feature == Features.GuestJoin).Enabled);
+    }
+
+    [Fact]
+    public async Task GuestJoin_CanBeSwitchedOnAndOffAgain()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Put, "/admin/features/guest-join", "test-token", new { enabled = true })).StatusCode);
+        var on = (await (await SendAsync(client, HttpMethod.Get, "/admin/features", "test-token")).Content.ReadFromJsonAsync<List<FeatureSwitch>>())!;
+        Assert.True(on.Single(s => s.Feature == Features.GuestJoin).Enabled);
+
+        await SendAsync(client, HttpMethod.Put, "/admin/features/guest-join", "test-token", new { enabled = false });
+        var off = (await (await SendAsync(client, HttpMethod.Get, "/admin/features", "test-token")).Content.ReadFromJsonAsync<List<FeatureSwitch>>())!;
+        Assert.False(off.Single(s => s.Feature == Features.GuestJoin).Enabled);
     }
 
     [Fact]

@@ -12,7 +12,11 @@ public record AuthenticatedUser(
     UserConfig? Config = null,
     // How many server notifications are waiting; GET /me only. Absent when none.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? Alerts = null
+    int? Alerts = null,
+    // A guest account (see .ai/plans/scan-and-run.md): made by joining a group without signing up. Sent only when
+    // true; older clients never see it, and never get a guest.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsGuest = false
 );
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
@@ -26,7 +30,19 @@ public record UserAccount(
     string Id,
     string Username,
     string DisplayName,
-    string PasswordHash
+    string PasswordHash,
+    // A guest has no password and can't sign in with /auth/login (see .ai/plans/scan-and-run.md).
+    bool IsGuest = false
+);
+
+/// <summary>
+/// POST /auth/guest: join a group that takes guests, without an account. <c>RequestId</c> is the phone's random id
+/// for this Join tap (16-64 letters, digits or dashes), so a retry gets the same account.
+/// </summary>
+public record GuestJoinRequest(
+    string? InviteCode = null,
+    string? Initials = null,
+    string? RequestId = null
 );
 
 public record RegisterRequest(
@@ -284,7 +300,9 @@ public record AdminGroupSummary(
     int? NearbyRadiusMeters,
     double? JoinLatitude,
     double? JoinLongitude,
-    string? EntryCode
+    string? EntryCode,
+    // Whether people can join it without an account (see .ai/plans/scan-and-run.md). Admin-set, for the trial.
+    bool AllowGuests = false
 );
 
 /// <summary>Someone who is or was in a group; <c>LeftAt</c> null means they're still in.</summary>
@@ -306,7 +324,8 @@ public record AdminUpdateGroupRequest(
     int? NearbyRadiusMeters = null,
     double? JoinLatitude = null,
     double? JoinLongitude = null,
-    string? EntryCode = null
+    string? EntryCode = null,
+    bool? AllowGuests = null
 );
 
 /// <summary>POST /admin/groups/{id}/members: an existing account by username; <c>DisplayName</c> null uses theirs.</summary>

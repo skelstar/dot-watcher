@@ -62,6 +62,9 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
+        if (user.IsGuest)
+            return GuestRefused();
+
         request ??= new CreateSessionRequest();
 
         var wantsNearby = request.Nearby == true;
@@ -128,6 +131,10 @@ public class SessionsController(
             visibility);
         return Ok(membership);
     }
+
+    // What a guest account (see .ai/plans/scan-and-run.md) can't do: make groups, or join ones that need an account.
+    private ObjectResult GuestRefused() =>
+        StatusCode(StatusCodes.Status403Forbidden, new { error = "This needs an account.", reason = "guest" });
 
     // "Get a notification when someone joins (in app)": tell the organiser, if they chose it. A notification must never fail a join.
     private void NotifyOrganiser(string sessionId, string joinerId, string joinerName)
@@ -328,6 +335,11 @@ public class SessionsController(
 
         request ??= new JoinSessionRequest();
 
+        // A guest joins only groups that take guests (see .ai/plans/scan-and-run.md). One that doesn't exist is the
+        // ordinary 404 below.
+        if (user.IsGuest && store.GetGuestJoinTarget(inviteCode, timeProvider.GetUtcNow()) is { AllowGuests: false })
+            return GuestRefused();
+
         var displayName = string.IsNullOrWhiteSpace(request.DisplayName)
             ? user.DisplayName
             : request.DisplayName.Trim();
@@ -395,6 +407,10 @@ public class SessionsController(
     {
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
+
+        // Guests only see their own group, so they're never offered nearby ones; refused like every other no here.
+        if (user.IsGuest)
+            return NotFound(new { error = "This session isn't available." });
 
         if (!nearbyLimiter.TryAcceptJoin(user.UserId))
             return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many attempts. Try again later." });

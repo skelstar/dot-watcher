@@ -73,7 +73,7 @@ public class AdminGroupsController(SessionStore store, BearerTokenAuth auth) : C
             return BadRequest(new { error = $"An entry code is {EntryCode.MinLength}-{EntryCode.MaxLength} letters or numbers." });
 
         var changes = new AdminGroupChanges(name, request.LengthHours, request.Nearby, request.NearbyRadiusMeters,
-            request.JoinLatitude, request.JoinLongitude, code, clearCode);
+            request.JoinLatitude, request.JoinLongitude, code, clearCode, request.AllowGuests);
         return store.UpdateAdminGroup(sessionId, changes) switch
         {
             AdminGroupUpdateOutcome.NotFound => NotFound(),

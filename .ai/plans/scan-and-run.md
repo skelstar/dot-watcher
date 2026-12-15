@@ -2,7 +2,7 @@
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
-Status: not started.*
+Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, 15 December; the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -139,22 +139,29 @@ don't go inside the dot. Instead:
 
 ### 1. Server: guest accounts
 
-- [ ] Add `POST /auth/guest`. It takes a race code, race number and optional name.
-- [ ] In one step, check the race is open, make the account, join as a runner and return a token and the race.
-- [ ] Make repeat taps safe: the phone sends a random request ID, so a retry can't make a second account.
-- [ ] Add a guest marker to users. Guests have no password and can't use `/auth/login`.
-- [ ] Give each guest a random username. Never use the race number or name in it.
-- [ ] Limit new guests by network address and by race. Set this high enough for 200 people on one Wi-Fi network.
-- [ ] Add a `guest-join` switch, off at first. Switching it off stops new guests but not current runners.
-- [ ] Stop guests creating sessions or using crew. Check this on the server, not only in the app.
-- [ ] Keep guests off the public casual map. Today, session positions can be copied there
-      (`LocationsController.cs`).
-- [ ] Show guests only their race: no crew, other groups or nearby grey dots in what they fetch, and never show a
-      guest to anyone outside the race.
-- [ ] Races use the group rules (`group-rules.md`). The admin picks one when making the race.
-- [ ] Add whether the race has ended to the public race details.
-- [ ] Allow longer names for races.
-- [ ] Tests: ended race, wrong code, retry, limits, login refused, casual copy refused, account deletion.
+- [x] Add `POST /auth/guest`. It takes the group's code, initials and a request ID. The race number (and optional
+      name) comes with step 2; until then guests join initials groups only.
+- [x] In one step, check the race is open, make the account, join as a runner and return a token and the race.
+- [x] Make repeat taps safe: the phone sends a random request ID, so a retry can't make a second account.
+- [x] Add a guest marker to users. Guests have no password and can't use `/auth/login`. `/me` and sign-in replies
+      say `isGuest: true` for a guest only.
+- [x] Give each guest a random username. Never use the race number or name in it.
+- [x] Limit new guests by network address (600 an hour) and by race (1000 an hour). Behind the proxy every phone can
+      look like one address, so the address limit is well above 200 people on one Wi-Fi network. Retries don't count.
+- [x] Add a `guest-join` switch, off at first. Switching it off stops new guests but not current runners. It's on the
+      admin page's Users tab, with the other switches.
+- [x] Stop guests creating sessions or using crew. Check this on the server, not only in the app.
+- [x] Keep guests off the public casual map. Today, session positions can be copied there
+      (`LocationsController.cs`). A guest can't turn on "seen by people nearby", and the casual read ignores it for
+      guests anyway.
+- [x] Show guests only their race: no crew, other groups or nearby grey dots in what they fetch, and never show a
+      guest to anyone outside the race. They can't join groups that need an account, or nearby ones, and don't get
+      other groups' join areas or "group near you" alerts.
+- [x] Races use the group rules (`group-rules.md`). The admin picks one when making the race. (Already so.)
+- [x] Add whether the race has ended to the public race details. (`ended` was already there; `allowGuests` is new.)
+- [x] Allow longer names for races. (Any group name is already 1-30 characters.)
+- [x] Tests: ended race, wrong code, retry, limits, login refused, casual copy refused, account deletion
+      (`GuestJoinTests.cs`).
 
 ### 2. Server: race numbers
 
@@ -170,7 +177,8 @@ don't go inside the dot. Instead:
 ### 3. Server and web: races and the watch code
 
 - [ ] Let an admin create a race. Other accounts can't during the first trial; check this on the server.
-- [ ] Mark groups that guests may join (admin-only for the trial), so these rules leave other groups as they are.
+- [x] Mark groups that guests may join (admin-only for the trial), so these rules leave other groups as they are.
+      Done with step 1: `allow_guests` on the group, set in the admin page's Groups tab.
 - [ ] Give each race a join code and a separate watch code.
 - [ ] Join code: shows the race details and lets people join. It can't be used for live positions or replay.
 - [ ] Watch code: lets people watch and replay. It can't be used to join.

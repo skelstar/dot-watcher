@@ -21,6 +21,10 @@ public static class Features
     // build has none until a pin can be reported. Without it, dropping a pin is refused (403).
     public const string MapPins = "map-pins";
 
+    // Joining a group without an account (see .ai/plans/scan-and-run.md): POST /auth/guest. Not granted per account
+    // (a guest has none yet); an admin switches it on for everyone. Switching it off stops new guests, not current ones.
+    public const string GuestJoin = "guest-join";
+
     /// <summary>
     /// Open to every account, and nothing on the server checks them. They are still sent at sign-in and by
     /// GET /me: phones already installed hide groups and Create without them. Stop once no such build is in use.
@@ -29,6 +33,9 @@ public static class Features
 
     /// <summary>Granted per account.</summary>
     public static readonly IReadOnlyList<string> All = [TileEdit, MapPins];
+
+    /// <summary>Global switches that stay off until an admin switches them on (PUT /admin/features/{feature}).</summary>
+    public static readonly IReadOnlyList<string> OffUntilSwitchedOn = [GuestJoin];
 }
 
 /// <summary>
@@ -42,6 +49,8 @@ public sealed class FeatureFlags
     private const long SwitchCacheMs = 5000;
     private volatile IReadOnlyList<string>? _switchedOff;
     private long _switchedOffAt;
+    private volatile IReadOnlyList<string>? _switchedOn;
+    private long _switchedOnAt;
 
     public FeatureFlags(IConfiguration configuration, SessionStore store)
     {
@@ -65,10 +74,31 @@ public sealed class FeatureFlags
         return fresh;
     }
 
+    /// <summary>
+    /// Whether a global switch is on. A feature in <see cref="Features.OffUntilSwitchedOn"/> is on only once an admin
+    /// has switched it on; any other is on unless switched off. Cached for a few seconds, as <see cref="SwitchedOff"/>.
+    /// </summary>
+    public bool IsOn(string feature)
+    {
+        if (!Features.OffUntilSwitchedOn.Contains(feature))
+            return !SwitchedOff().Contains(feature);
+
+        var cached = _switchedOn;
+        if (cached is null || Environment.TickCount64 - _switchedOnAt >= SwitchCacheMs)
+        {
+            cached = _store.GetSwitchedOnFeatures();
+            _switchedOn = cached;
+            _switchedOnAt = Environment.TickCount64;
+        }
+
+        return cached.Contains(feature);
+    }
+
     public void SetSwitch(string feature, bool enabled)
     {
         _store.SetFeatureSwitch(feature, enabled);
         _switchedOff = null;
+        _switchedOn = null;
     }
 
     /// <summary>Trims, lower-cases, drops blanks and duplicates, and sorts, so storage is stable.</summary>

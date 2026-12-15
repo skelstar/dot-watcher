@@ -11,7 +11,7 @@ public partial class SessionStore
         s.id, s.session_name, s.invite_code, s.owner_user_id, u.username, u.display_name,
         (SELECT COUNT(*) FROM session_members m WHERE m.session_id = s.id AND m.left_at IS NULL),
         s.created_at, s.max_length_hours, s.archived_at, s.nearby, s.nearby_radius_m,
-        s.anchor_lat, s.anchor_lon, s.entry_code
+        s.anchor_lat, s.anchor_lon, s.entry_code, s.allow_guests
         """;
 
     /// <summary>Every group, newest first, with its status as of <paramref name="now"/>.</summary>
@@ -76,7 +76,8 @@ public partial class SessionStore
             NearbyRadiusMeters: reader.IsDBNull(11) ? null : reader.GetInt16(11),
             JoinLatitude: reader.IsDBNull(12) ? null : reader.GetDouble(12),
             JoinLongitude: reader.IsDBNull(13) ? null : reader.GetDouble(13),
-            EntryCode: reader.IsDBNull(14) ? null : reader.GetString(14));
+            EntryCode: reader.IsDBNull(14) ? null : reader.GetString(14),
+            AllowGuests: reader.GetBoolean(15));
     }
 
     /// <summary>Everyone who has been in the group, current members first, then by when they joined.</summary>
@@ -136,7 +137,8 @@ public partial class SessionStore
                 anchor_lat = COALESCE(@lat, anchor_lat),
                 anchor_lon = COALESCE(@lon, anchor_lon),
                 anchor_accuracy_m = CASE WHEN @lat IS NULL THEN anchor_accuracy_m ELSE NULL END,
-                entry_code = CASE WHEN @clearCode THEN NULL ELSE COALESCE(@code, entry_code) END
+                entry_code = CASE WHEN @clearCode THEN NULL ELSE COALESCE(@code, entry_code) END,
+                allow_guests = COALESCE(@allowGuests, allow_guests)
             WHERE id = @sessionId
             """;
         update.Parameters.AddWithValue("@name", NpgsqlDbType.Text, (object?)changes.SessionName ?? DBNull.Value);
@@ -149,6 +151,7 @@ public partial class SessionStore
         update.Parameters.AddWithValue("@lon", NpgsqlDbType.Double, (object?)changes.JoinLongitude ?? DBNull.Value);
         update.Parameters.AddWithValue("@clearCode", changes.ClearEntryCode);
         update.Parameters.AddWithValue("@code", NpgsqlDbType.Text, (object?)changes.EntryCode ?? DBNull.Value);
+        update.Parameters.AddWithValue("@allowGuests", NpgsqlDbType.Boolean, (object?)changes.AllowGuests ?? DBNull.Value);
         update.Parameters.AddWithValue("@sessionId", sessionId);
         update.ExecuteNonQuery();
         return AdminGroupUpdateOutcome.Ok;
@@ -242,4 +245,5 @@ public record AdminGroupChanges(
     double? JoinLatitude = null,
     double? JoinLongitude = null,
     string? EntryCode = null,
-    bool ClearEntryCode = false);
+    bool ClearEntryCode = false,
+    bool? AllowGuests = null);

@@ -84,7 +84,13 @@ const PROTECTED_USERNAMES = new Set(['dw-demo', 'dw-casual'])
 
 // Features an account can be granted (server: GET/PUT /admin/features).
 type FeatureSwitch = { feature: string; enabled: boolean }
-const FEATURE_LABELS: Record<string, string> = { 'tile-edit': 'Tile editing', 'map-pins': 'Map pins' }
+const FEATURE_LABELS: Record<string, string> = {
+  'tile-edit': 'Tile editing',
+  'map-pins': 'Map pins',
+  'guest-join': 'Join without an account',
+}
+// Switches for everyone that are never granted per account, and start off (Scan and Run: a guest has no account yet).
+const SWITCH_ONLY = new Set(['guest-join'])
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
@@ -718,7 +724,10 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
               {featureSwitches.map(sw => (
                 <tr key={sw.feature}>
                   <td style={td}>{FEATURE_LABELS[sw.feature] ?? sw.feature}</td>
-                  <td style={td}>{sw.enabled ? 'On' : 'Off for everyone'}</td>
+                  <td style={td}>
+                    {sw.enabled ? 'On' : 'Off for everyone'}
+                    {SWITCH_ONLY.has(sw.feature) && ' (needs no grant; groups take guests in the Groups tab)'}
+                  </td>
                   <td style={td}>
                     <button
                       style={sw.enabled ? deleteBtn : secondaryBtn}
@@ -805,7 +814,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                     {/* The system accounts get no grants: their features come from the server itself. */}
                     {!PROTECTED_USERNAMES.has(user.username) && (
                       <div style={grantRow}>
-                        {featureSwitches.map(sw => {
+                        {featureSwitches.filter(sw => !SWITCH_ONLY.has(sw.feature)).map(sw => {
                           const granted = (user.features ?? []).includes(sw.feature)
                           const label = FEATURE_LABELS[sw.feature] ?? sw.feature
                           return (

@@ -317,6 +317,7 @@ public partial class SessionStore(string connectionString) : IDisposable
 
         InitializeActivity(conn);
         InitializeNotifications(conn);
+        InitializeGuests(conn);
     }
 
     // Idempotent - safe to call on every startup. Resolves (creating if missing) the permanent
@@ -431,14 +432,14 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT id, username, display_name, password_hash
+            SELECT id, username, display_name, password_hash, is_guest
             FROM users
             WHERE username = @username
             """;
         cmd.Parameters.AddWithValue("@username", username);
         using var reader = cmd.ExecuteReader();
         return reader.Read()
-            ? new UserAccount(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3))
+            ? new UserAccount(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4))
             : null;
     }
 
@@ -511,6 +512,19 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT feature FROM feature_switches WHERE enabled = FALSE";
+        using var reader = cmd.ExecuteReader();
+        var features = new List<string>();
+        while (reader.Read())
+            features.Add(reader.GetString(0));
+        return features;
+    }
+
+    /// <summary>The features an admin has switched on for everyone (only meaningful for ones that start off).</summary>
+    public IReadOnlyList<string> GetSwitchedOnFeatures()
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT feature FROM feature_switches WHERE enabled = TRUE";
         using var reader = cmd.ExecuteReader();
         var features = new List<string>();
         while (reader.Read())
@@ -1106,14 +1120,16 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT s.session_name, owner.display_name
+            SELECT s.session_name, owner.display_name, s.allow_guests
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.invite_code = @inviteCode
             """;
         cmd.Parameters.AddWithValue("@inviteCode", normalizedInvite);
         using var reader = cmd.ExecuteReader();
-        return reader.Read() ? new SessionInfo(reader.GetString(0), reader.GetString(1)) : null;
+        return reader.Read()
+            ? new SessionInfo(reader.GetString(0), reader.GetString(1), AllowGuests: reader.GetBoolean(2))
+            : null;
     }
 
     /// <summary>

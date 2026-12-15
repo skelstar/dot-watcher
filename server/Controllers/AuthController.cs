@@ -9,6 +9,7 @@ public class AuthController(
     FeatureFlags features,
     PaletteProvider palette,
     AuthAttemptLimiter attemptLimiter,
+    GuestJoinLimiter guestLimiter,
     TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Gets the caller's account, including the features it can use. Clients call this to pick up a newly granted feature without signing in again.</summary>
@@ -105,8 +106,9 @@ public class AuthController(
             return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many failed login attempts." });
         }
 
+        // A guest has no password, so it can never sign in here; checked anyway rather than left to the empty hash.
         var account = store.GetUserByUsername(username);
-        if (account is null || !PasswordHasher.Verify(request.Password, account.PasswordHash))
+        if (account is null || account.IsGuest || !PasswordHasher.Verify(request.Password, account.PasswordHash))
         {
             attemptLimiter.RecordFailure(attemptKey);
             HttpContext.Items["Log:LoginResult"] = "failed";
@@ -121,6 +123,97 @@ public class AuthController(
         HttpContext.Items["Log:Runner"] = account.DisplayName;
         return Ok(ToResponse(account));
     }
+
+    /// <summary>
+    /// Joins a group without an account (see .ai/plans/scan-and-run.md): makes a guest account and joins the group as
+    /// a runner, in one step, and returns a token with the group. Only groups an admin marked as taking guests, and only
+    /// while the guest-join switch is on. The phone sends a random request id per Join tap, so a retry (after a lost
+    /// reply, say) gets the same account rather than a second one.
+    /// </summary>
+    [HttpPost("/auth/guest")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public IActionResult JoinAsGuest([FromBody] GuestJoinRequest? request)
+    {
+        if (!features.IsOn(Features.GuestJoin))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Joining without an account isn't open yet.", reason = "guest_join_off" });
+
+        if (request is null)
+            return BadRequest(new { error = "Request body is required." });
+
+        if (!IsValidRequestId(request.RequestId))
+            return BadRequest(new { error = "requestId must be 16-64 letters, digits or dashes." });
+
+        if (NormalizeGuestInitials(request.Initials) is not { } initials)
+            return BadRequest(new { error = "Initials must be 1 or 2 letters." });
+
+        if (string.IsNullOrWhiteSpace(request.InviteCode)
+            || store.GetGuestJoinTarget(request.InviteCode, timeProvider.GetUtcNow()) is not { } target)
+            return NotFound(new { error = "Invite not found." });
+
+        if (!target.Open)
+            return StatusCode(StatusCodes.Status410Gone, new { error = "This group has ended and can no longer be joined." });
+
+        if (!target.AllowGuests)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "This group needs an account to join.", reason = "guests_not_allowed" });
+
+        // A retry of the same tap finds its account and is never limited; only new accounts count.
+        var account = store.GetGuestByRequestId(request.RequestId!);
+        if (account is null)
+        {
+            var address = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            if (!guestLimiter.TryAccept(address, target.SessionId))
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many people are joining right now. Try again in a minute." });
+
+            account = store.CreateGuest(request.RequestId!, initials).Account;
+        }
+
+        var (membership, archived, _) = store.JoinSessionByInvite(request.InviteCode, account.Id, account.DisplayName, "runner");
+        if (archived)
+            return StatusCode(StatusCodes.Status410Gone, new { error = "This group has ended and can no longer be joined." });
+        if (membership is null)
+            return NotFound(new { error = "Invite not found." });
+
+        HttpContext.Items["Log:Runner"] = account.DisplayName;
+        HttpContext.Items["Log:Username"] = account.Username;
+        HttpContext.Items["Log:Session"] = membership.SessionId;
+
+        var auth = ToResponse(account);
+        return Ok(new
+        {
+            auth.AccessToken,
+            auth.ExpiresAt,
+            auth.User,
+            Session = new
+            {
+                membership.SessionId,
+                membership.SessionName,
+                membership.InviteCode,
+                membership.Role,
+                membership.DisplayName,
+                membership.OwnerDisplayName,
+                membership.CreatedAt,
+                membership.EndsAt,
+                membership.IsOwner,
+                membership.Visibility,
+                Participants = store.GetSessionRunners(membership.SessionId, account.Id),
+            },
+        });
+    }
+
+    /// <summary>A guest's initials: 1 or 2 letters, in capitals. Null when it isn't.</summary>
+    public static string? NormalizeGuestInitials(string? value)
+    {
+        var initials = value?.Trim().ToUpperInvariant();
+        return initials is { Length: >= 1 and <= 2 } && initials.All(char.IsLetter) ? initials : null;
+    }
+
+    private static bool IsValidRequestId(string? value) =>
+        value is { Length: >= 16 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
     /// <summary>Revokes the caller's current access token.</summary>
     [HttpPost("/auth/logout")]
@@ -153,7 +246,7 @@ public class AuthController(
         return new AuthResponse(
             token.Value,
             token.ExpiresAt,
-            new AuthenticatedUser(account.Id, account.Username, account.DisplayName, features.ForUser(account.Id), new UserConfig(palette.For(Request.Headers["X-App-Version"]))));
+            new AuthenticatedUser(account.Id, account.Username, account.DisplayName, features.ForUser(account.Id), new UserConfig(palette.For(Request.Headers["X-App-Version"])), IsGuest: account.IsGuest));
     }
 
     private static string? NormalizeUsername(string? value)
