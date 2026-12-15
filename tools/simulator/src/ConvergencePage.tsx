@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { convergenceIcon, phoneMarkerIcon, runnerColour } from './lib/icons'
 import {
-  createSession, deleteSimAccounts, makeCrew, randomSessionName, registerParticipant, removeCrew, setEntryCode, setSessionNearby,
+  createRace, createSession, deleteSimAccounts, makeCrew, randomSessionName, registerParticipant, removeCrew, setEntryCode,
+  setSessionNearby, switchFeatureOn, IS_LOCAL_SERVER,
   NEARBY_RADII, SERVER_URL, CLIENT_URL, type AuthedUser, type NearbyStatus, type SessionMembership,
 } from './lib/dotwatcherApi'
 import PhoneSimulator from './PhoneSimulator'
@@ -43,6 +44,10 @@ const TICK_OPTIONS = [
 
 export default function ConvergencePage() {
   const [sessionName, setSessionName] = useState('')
+  // Make a race (.ai/plans/scan-and-run.md) rather than an ordinary group: shown by number, joinable without an
+  // account, with a separate watch code. Needs the admin token.
+  const [asRace, setAsRace] = useState(false)
+  const [raceNote, setRaceNote] = useState<string | null>(null)
   const [session, setSession] = useState<SessionMembership | null>(null)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -102,7 +107,21 @@ export default function ConvergencePage() {
       setNearbyError(null)
       setEntryCodeSet(null)
       const name = sessionName.trim() || randomSessionName()
-      const membership = await createSession(organizer, name)
+      setRaceNote(null)
+      const membership = asRace ? await createRace(organizer, name) : await createSession(organizer, name)
+      if (asRace) {
+        // Guests can only join once the guest-join switch is on. Only switched on here for a local server: on prod
+        // it would open joining without an account to everyone.
+        if (IS_LOCAL_SERVER) {
+          try {
+            await switchFeatureOn('guest-join')
+          } catch (err) {
+            setRaceNote(err instanceof Error ? err.message : 'Could not switch guest-join on.')
+          }
+        } else {
+          setRaceNote('Not a local server, so guest-join was left as it is. Phones joining as guests need it on.')
+        }
+      }
       setSession(membership)
 
       // A new session is a full reset — old phone tiles' accounts just got swept up above.
@@ -353,7 +372,8 @@ export default function ConvergencePage() {
   }
 
   const activePhones = phones.map(p => snapshots[p.id]).filter((s): s is PhoneSnapshot => !!s)
-  const liveClientUrl = session ? `${CLIENT_URL}/code/${session.inviteCode}` : null
+  // A race's join code doesn't show positions, so a race is watched by its watch code.
+  const liveClientUrl = session ? `${CLIENT_URL}/code/${session.watchCode ?? session.inviteCode}` : null
   const showingLiveClient = !!(session && showLiveClient && liveClientUrl)
 
   // [lon, lat] to match Mapbox/GeoJSON coordinate order, which is what the client-side listener
@@ -396,14 +416,22 @@ export default function ConvergencePage() {
           <button style={createBtn(creating)} disabled={creating} onClick={handleCreateSessionClick}>
             {creating ? 'Creating…' : session ? 'New session' : 'Create session'}
           </button>
+          <label style={raceToggle} title="Shown by number, joinable without an account, with a separate watch code. Needs VITE_BEARER_TOKEN.">
+            <input type="checkbox" checked={asRace} onChange={e => setAsRace(e.target.checked)} disabled={creating} />
+            Race
+          </label>
         </div>
+        {raceNote && <div style={mutedText}>{raceNote}</div>}
         {createError && <div style={errorText}>{createError}</div>}
         {cleanupNote && <div style={mutedText}>{cleanupNote}</div>}
         {session && (
           <div style={sessionInfo}>
-            <span>Invite code: <strong style={inviteCodeText}>{session.inviteCode}</strong></span>
+            <span>{session.watchCode ? 'Join code' : 'Invite code'}: <strong style={inviteCodeText}>{session.inviteCode}</strong></span>
             <button style={copyBtn} onClick={handleCopyInvite}>{copied ? 'Copied!' : 'Copy'}</button>
-            <span style={mutedText}>· {session.sessionName} · server {SERVER_URL}</span>
+            {session.watchCode && (
+              <span>Watch code: <strong style={inviteCodeText}>{session.watchCode}</strong></span>
+            )}
+            <span style={mutedText}>· {session.sessionName}{session.shownBy === 'number' ? ' · race (by number)' : ''} · server {SERVER_URL}</span>
           </div>
         )}
         <p style={hint}>
@@ -550,6 +578,7 @@ export default function ConvergencePage() {
             initialDisplayName={p.initialName}
             autoJoin={p.autoJoin}
             defaultInviteCode={session?.inviteCode ?? ''}
+            isRace={session?.shownBy === 'number'}
             position={positions[p.id] ?? null}
             convergencePoint={convergencePoint}
             route={routes[p.id] ?? null}
@@ -640,6 +669,7 @@ export default function ConvergencePage() {
 const panel: React.CSSProperties = { marginBottom: '1.5rem', paddingBottom: '1.25rem', borderBottom: '1px solid #e2e8f0' }
 const panelTitle: React.CSSProperties = { fontSize: '1rem', fontWeight: 700, marginBottom: '0.6rem' }
 const sessionRow: React.CSSProperties = { display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }
+const raceToggle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.9rem', whiteSpace: 'nowrap' }
 const sessionNameInput: React.CSSProperties = { flex: 1, padding: '0.45rem 0.7rem', border: '1px solid #cbd5e1', borderRadius: 6 }
 const createBtn = (disabled: boolean): React.CSSProperties => ({
   padding: '0.45rem 1.1rem', borderRadius: 6, border: 'none', fontWeight: 700, fontSize: '0.9rem',

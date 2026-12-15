@@ -36,6 +36,7 @@ public class NearbyListTests
         Assert.Equal("Organised by Alice", item.GetProperty("subtitle").GetString()); // text, for older builds
         Assert.Equal("Alice", item.GetProperty("organiser").GetString());           // drawn as a dot by newer ones
         Assert.Equal("everyone", item.GetProperty("visibility").GetString());      // the group's rule, for the join sheet
+        Assert.Equal("initials", item.GetProperty("shownBy").GetString());         // so the join sheet knows not to ask for a number
         Assert.DoesNotContain("-36.85", body);
         Assert.DoesNotContain("174.76", body);
     }
@@ -205,11 +206,28 @@ public class NearbyListTests
     public void RoundDistance_RoundsToTheNearest50(double meters, int expected) =>
         Assert.Equal(expected, NearbyJoin.RoundDistance(meters));
 
+    [Fact]
+    public async Task List_SaysAGroupShowsPeopleByNumber_SoTheJoinSheetAsksForOne()
+    {
+        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var client = factory.CreateClient();
+        var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
+        await CreateNearbyAsync(client, organiser, shownBy: "number");
+        var joiner = await AuthTestHelpers.RegisterAsync(client, "bob", "Bob");
+
+        var response = await ListAsync(client, joiner, Lat, Lon, accuracy: 5);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var item = Assert.Single(json.RootElement.EnumerateArray());
+        Assert.Equal("number", item.GetProperty("shownBy").GetString());
+    }
+
     private static async Task<SessionMembership> CreateNearbyAsync(
-        HttpClient client, string token, int? radius = null, double accuracy = 8)
+        HttpClient client, string token, int? radius = null, double accuracy = 8, string? shownBy = null)
     {
         var response = await SendAsync(client, HttpMethod.Post, "/sessions", token, new
         {
+            shownBy,
             sessionName = "Sunday long run",
             nearby = true,
             nearbyRadiusMeters = radius,

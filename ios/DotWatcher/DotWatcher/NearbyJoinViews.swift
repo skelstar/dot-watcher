@@ -233,9 +233,20 @@ struct NearbyRangePreview: View {
 /// When the run asks for an entry code (`NearbyEvent.needsCode`) the sheet has a field for it.
 /// The group's rule (`GroupRule`, .ai/plans/group-rules.md) shows as a chip, then as the joiner's own map, with one
 /// line; Organiser only's line is highlighted, since it hides the joiner from their crew.
+///
+/// The same sheet joins by invite code (`inviteCode`, with the group from `InviteDetails.asEvent`), so joining is the
+/// same however the group was found (.ai/plans/scan-and-run.md, "One join for everyone"). A group shown by number asks
+/// for the joiner's number, and an optional name.
 struct NearbyJoinSheet: View {
     let event: NearbyEvent
     var location: LocationManager
+    /// Set when joining by invite code rather than from the nearby list: no position is needed.
+    var inviteCode: String? = nil
+    /// Joining without an account (with `inviteCode`): the server makes a guest account as it joins. Initials are typed
+    /// here in a group shown by initials, and the sheet says when the guest's details are deleted.
+    var asGuest = false
+    /// Guests: "I have an account", back to signing in.
+    var onHaveAccount: (() -> Void)? = nil
     let onJoined: () -> Void
     /// Groups, before Go: "Join and Go now" joins, then this starts Go. Nil hides it.
     var onJoinAndGo: (() -> Void)? = nil
@@ -243,9 +254,20 @@ struct NearbyJoinSheet: View {
     @State private var isBusy = false
     @State private var errorText: String?
     @State private var code = ""
+    @State private var raceNumber = ""
+    @State private var memberName = ""
+    @State private var guestInitials = ""
+    /// One per sheet, kept for its retries: a second tap after a lost reply finds the guest account the first made.
+    @State private var guestRequestId = UUID().uuidString
 
-    private var needsCode: Bool { event.needsCode == true }
-    private var canJoin: Bool { !isBusy && !location.isOffline && (!needsCode || EntryCode.isValid(code)) }
+    private var needsCode: Bool { inviteCode == nil && event.needsCode == true }
+    private var asksForNumber: Bool { event.shownByChoice == .number }
+    private var asksForInitials: Bool { asGuest && !asksForNumber }
+    private var canJoin: Bool {
+        !isBusy && !location.isOffline && (!needsCode || EntryCode.isValid(code))
+            && (!asksForNumber || RaceNumber.isValid(raceNumber))
+            && (!asksForInitials || !guestInitials.isEmpty)
+    }
 
     var body: some View {
         // Scrolls: with groups (the code field, a second button) it is taller than the half-height sheet.
@@ -288,7 +310,26 @@ struct NearbyJoinSheet: View {
                 }
                 infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
                 infoRow("clock", groupUntilText)
-                infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
+                if asGuest {
+                    infoRow("person.crop.circle.badge.questionmark", guestLine)
+                } else {
+                    infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
+                }
+            }
+
+            if asksForNumber {
+                RaceNumberFields(number: $raceNumber, name: $memberName)
+            }
+
+            if asksForInitials {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Your initials")
+                        .font(.app(.body, weight: .semibold))
+                    CodeBoxField(text: $guestInitials, length: 2, lettersOnly: true)
+                    Text("Everyone in the group sees you by them.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if needsCode {
@@ -334,11 +375,28 @@ struct NearbyJoinSheet: View {
                 .disabled(!canJoin)
             }
 
+            if asGuest, let onHaveAccount {
+                Button("I have an account") {
+                    dismiss()
+                    onHaveAccount()
+                }
+                .frame(maxWidth: .infinity)
+            }
+
             Button("Not now", role: .cancel) { dismiss() }
                 .frame(maxWidth: .infinity)
                 .foregroundStyle(.secondary)
         }
         .padding(28)
+    }
+
+    /// Guests: no account, and when what they sent is deleted (30 days after the group ends, see
+    /// .ai/plans/scan-and-run.md, step 6).
+    private var guestLine: String {
+        let base = "No account needed. Your details and where you went are deleted 30 days after the group ends"
+        guard let ends = GroupTime.parse(event.endsAt ?? ""),
+              let deleted = Calendar.current.date(byAdding: .day, value: 30, to: ends) else { return base + "." }
+        return base + ", on \(deleted.formatted(.dateTime.day().month(.wide)))."
     }
 
     private func infoRow(_ symbol: String, _ text: String) -> some View {
@@ -352,7 +410,10 @@ struct NearbyJoinSheet: View {
     }
 
     private var ruleLine: String {
-        event.rule.joinLine(organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt)
+        if asksForNumber && event.rule == .everyone {
+            return "Everyone in this group sees you by your number on their map, wherever they are, while you're out. Your crew still see your initials."
+        }
+        return event.rule.joinLine(organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt)
     }
 
     private var groupUntilText: String {
@@ -362,33 +423,71 @@ struct NearbyJoinSheet: View {
         return "Until the group ends. You can leave any time."
     }
 
+    private var entry: RaceEntryDraft? {
+        asksForNumber ? RaceEntryDraft(number: raceNumber, name: memberName) : nil
+    }
+
     private func join(thenGo: Bool) async {
+        if asGuest, let inviteCode {
+            await run(thenGo: false) {
+                try await location.joinAsGuest(
+                    code: inviteCode, requestId: guestRequestId,
+                    initials: asksForInitials ? guestInitials : nil, entry: entry)
+            }
+            return
+        }
+        if let inviteCode {
+            await run(thenGo: thenGo) {
+                try await location.joinInvite(code: inviteCode, displayName: location.runnerName, entry: entry)
+            }
+            return
+        }
         guard let sessionId = event.sessionId else { return }
         isBusy = true
-        errorText = nil
-        defer { isBusy = false }
-
         guard let fix = await location.currentFix() else {
+            isBusy = false
             errorText = "Couldn't get your location. Check that Location is allowed for DotWatcher and try again."
             return
         }
-        do {
+        await run(thenGo: thenGo) {
             try await location.joinNearby(
-                sessionId: sessionId, fix: fix, displayName: location.runnerName, entryCode: needsCode ? code : nil)
+                sessionId: sessionId, fix: fix, displayName: location.runnerName, entryCode: needsCode ? code : nil,
+                entry: entry)
+        }
+    }
+
+    /// Makes the join call and turns each refusal into words for the person.
+    private func run(thenGo: Bool, _ call: () async throws -> Void) async {
+        isBusy = true
+        errorText = nil
+        defer { isBusy = false }
+        do {
+            try await call()
             dismiss()
             if thenGo, let onJoinAndGo {
                 onJoinAndGo()
             } else {
                 onJoined()
             }
+        } catch DotWatcherAPIError.badResponse(409, let message) {
+            // A group shown by number: someone in it already has that number. The server's words name it.
+            errorText = message ?? "Someone in this group already has that number. Check it, or ask the organiser."
+        } catch DotWatcherAPIError.badResponse(400, let message) where asksForNumber {
+            errorText = message ?? "Check your number: 1 to \(RaceNumber.maxLength) letters or numbers."
+        } catch DotWatcherAPIError.badResponse(403, let message) where inviteCode != nil {
+            errorText = message ?? "You can't join this group."
         } catch DotWatcherAPIError.badResponse(403, let message) {
-            // The only 403 this call gives is a missing or wrong entry code.
+            // The only 403 a nearby join gives is a missing or wrong entry code.
             errorText = code.isEmpty
                 ? "Enter the code the organiser gave you."
                 : (message ?? "That code doesn't match. Check with the organiser.")
+        } catch DotWatcherAPIError.badResponse(404, _) where inviteCode != nil {
+            errorText = "There's no group with that code. Check it with the organiser."
         } catch DotWatcherAPIError.badResponse(404, _) {
             // One answer for every refusal, by design: too far, ended, switched off or gone.
             errorText = "You can't join this run from here. Move closer to the start and try again."
+        } catch DotWatcherAPIError.badResponse(410, _) {
+            errorText = "This group has ended."
         } catch DotWatcherAPIError.badResponse(429, _) {
             errorText = "Too many attempts. Try again in a little while."
         } catch {

@@ -41,6 +41,8 @@ interface Props {
   trails?: { runners: Set<string>; toggle: (name: string) => void }
   /** Overlays specific to one kind of map (account button, replay controls, toasts). */
   children?: ReactNode
+  /** A runner to follow once they appear, by name or race number (a shared race link's `?follow=214`). */
+  follow?: string | null
 }
 
 // Tilting the map by hand (right-drag / ctrl-drag, or a two-finger vertical drag on touch)
@@ -50,7 +52,7 @@ const AUTO_3D_PITCH_DEG = 10
 const AUTO_FLAT_PITCH_DEG = 3
 
 /** The full-screen map with the runner dots, legend and map controls shared by every runner map. */
-export default function RunnerMap({ mapRef, data, trails, children }: Props) {
+export default function RunnerMap({ mapRef, data, trails, children, follow }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [mapStyleId, setMapStyleId] = useState<MapStyleId>(DEFAULT_MAP_STYLE_ID)
 
@@ -134,6 +136,7 @@ export default function RunnerMap({ mapRef, data, trails, children }: Props) {
     data.runnersWithGap,
     data.runnersSleeping,
     data.runnersUltraConstrained,
+    follow,
   )
   useSimulatorRouteOverlay(mapRef)
 

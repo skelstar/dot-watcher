@@ -63,7 +63,9 @@ import nz.skelstar.dotwatcher.ui.landing.openState
 import nz.skelstar.dotwatcher.ui.landing.NearbyTile
 import nz.skelstar.dotwatcher.AccountInfo
 import nz.skelstar.dotwatcher.BuildConfig
+import nz.skelstar.dotwatcher.InviteLookup
 import nz.skelstar.dotwatcher.SessionUiState
+import nz.skelstar.dotwatcher.groups.RaceEntry
 import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.data.TileLayoutStore
@@ -151,7 +153,9 @@ fun SessionScreen(
     state: SessionUiState,
     onCreateGroup: suspend (NewGroupDraft) -> CreateGroupOutcome,
     onEndGroupThenCreate: suspend (sessionId: String, NewGroupDraft) -> CreateGroupOutcome,
-    onJoinSession: (inviteCode: String) -> Unit,
+    onJoinSession: (inviteCode: String, entry: RaceEntry?) -> Unit,
+    /** Looks a group up by its code, before its join sheet opens. */
+    onLookUpInvite: suspend (code: String) -> InviteLookup,
     onSignOut: () -> Unit,
     account: AccountInfo,
     onDeleteAccount: (onError: (String) -> Unit) -> Unit,
@@ -164,7 +168,7 @@ fun SessionScreen(
     events: EventsModel,
     groups: GroupsModel,
     onStartCasual: (Duration) -> Unit,
-    onJoinNearby: (sessionId: String, entryCode: String?) -> Unit,
+    onJoinNearby: (sessionId: String, entryCode: String?, entry: RaceEntry?) -> Unit,
     /** While out on a Go run: back to the Go map (this screen is reached from its "‹ Home"). */
     onBackToMap: () -> Unit = {},
     /** Groups: the organiser's controls for a group they organised (see [GroupSheet]). */
@@ -184,6 +188,8 @@ fun SessionScreen(
     val scope = rememberCoroutineScope()
     // A nearby run the person tapped, showing its join sheet; null when none is up.
     var nearbyCandidate by remember { mutableStateOf<NearbyEvent?>(null) }
+    // A group found by the code typed, showing the same join sheet; null when none is up.
+    var codeCandidate by remember { mutableStateOf<InviteLookup.Found?>(null) }
     var joinAttempted by remember { mutableStateOf(false) }
     var showBeforeYouGo by remember { mutableStateOf(false) }
     val casualState by casual.state.collectAsState()
@@ -271,7 +277,11 @@ fun SessionScreen(
     BackHandler(enabled = editing) { editor.finish() }
     LaunchedEffect(editing) { nearbyOpen = false }
     val isHere: (TileKind) -> Boolean = { kind ->
-        when (kind) {
+        when {
+            // A guest (joined a race without an account, .ai/plans/scan-and-run.md) gets their race and Go. Crew, a new
+            // group and the groups nearby need an account; the server refuses guests all three.
+            account.isGuest && kind in setOf(TileKind.Crew, TileKind.Create, TileKind.Event) -> false
+            else -> when (kind) {
             // Does nothing yet, so testers only.
             TileKind.News -> isTileTester
             // Hidden entirely until the server says it has crew (see CrewTile).
@@ -281,6 +291,7 @@ fun SessionScreen(
             TileKind.Go -> outOnGo || casualState.isAvailable
             TileKind.Event -> nearby.isNotEmpty()
             else -> true
+            }
         }
     }
     // In edit mode every tile is here, so even one that is hidden today can be put somewhere.
@@ -479,6 +490,7 @@ fun SessionScreen(
             onVisibleChange = casual::setVisibleToNonCrew,
             onHideStartAreaChange = casual::setHideStartArea,
             groups = groupsState.joined,
+            isGuest = account.isGuest,
             onGo = { duration ->
                 showBeforeYouGo = false
                 casual.clearError()
@@ -532,21 +544,21 @@ fun SessionScreen(
         NearbyJoinSheet(
             event = event,
             state = if (joinAttempted) state else SessionUiState.Idle,
-            onJoin = { entryCode ->
+            onJoin = { entryCode, entry ->
                 event.sessionId?.let {
                     joinAttempted = true
                     goAfterJoin = false
-                    onJoinNearby(it, entryCode)
+                    onJoinNearby(it, entryCode, entry)
                 }
             },
             onDismiss = { nearbyCandidate = null },
             // Only before Go: someone already out just joins, and goes back to the map.
             onJoinAndGo = if (!outOnGo && casualState.isAvailable) {
-                { entryCode ->
+                { entryCode, entry ->
                     event.sessionId?.let {
                         joinAttempted = true
                         goAfterJoin = true
-                        onJoinNearby(it, entryCode)
+                        onJoinNearby(it, entryCode, entry)
                     }
                 }
             } else {
@@ -566,12 +578,45 @@ fun SessionScreen(
         }
     }
 
+    codeCandidate?.let { found ->
+        NearbyJoinSheet(
+            event = found.event,
+            state = if (joinAttempted) state else SessionUiState.Idle,
+            onJoin = { _, entry ->
+                joinAttempted = true
+                goAfterJoin = false
+                onJoinSession(found.code, entry)
+            },
+            onDismiss = { codeCandidate = null },
+            onJoinAndGo = if (!outOnGo && casualState.isAvailable) {
+                { _, entry ->
+                    joinAttempted = true
+                    goAfterJoin = true
+                    onJoinSession(found.code, entry)
+                }
+            } else {
+                null
+            },
+        )
+        // As for a nearby group: close once the group shows as joined, found by the code it was joined with.
+        LaunchedEffect(groupsState.joined, found.code) {
+            if (groupsState.joined.any { it.inviteCode.equals(found.code, ignoreCase = true) }) {
+                codeCandidate = null
+                if (goAfterJoin) {
+                    goAfterJoin = false
+                    showBeforeYouGo = true
+                }
+            }
+        }
+    }
+
     if (showJoinDialog) {
         JoinSessionDialog(
-            enabled = state !is SessionUiState.Loading,
-            onJoin = { code ->
+            onLookUp = onLookUpInvite,
+            onFound = { found ->
                 showJoinDialog = false
-                onJoinSession(code)
+                joinAttempted = false
+                codeCandidate = found
             },
             onCancel = { showJoinDialog = false },
         )
@@ -691,14 +736,18 @@ private fun Wordmark() {
 }
 
 /** The invite-code entry that used to be the inline "Join a Session" card: paste or type the six
- *  characters, then join. Opened from the Join sign. */
+ *  characters, then Next looks the group up and opens its join sheet ([onFound]). What went wrong shows here.
+ *  Opened from the Join sign. */
 @Composable
-private fun JoinSessionDialog(
-    enabled: Boolean,
-    onJoin: (inviteCode: String) -> Unit,
+internal fun JoinSessionDialog(
+    onLookUp: suspend (code: String) -> InviteLookup,
+    onFound: (InviteLookup.Found) -> Unit,
     onCancel: () -> Unit,
 ) {
     var inviteCode by remember { mutableStateOf("") }
+    var looking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
     Dialog(onDismissRequest = onCancel) {
@@ -733,23 +782,35 @@ private fun JoinSessionDialog(
                 length = 6,
             )
             Spacer(modifier = Modifier.height(12.dp))
-            // Joining makes you a group member: say who sees you before you do it, as on iOS.
+            // Next shows the group, and who will see you, before you join (the join sheet), as on iOS.
             Text(
-                text = "Everyone in the group sees you by name on their map, wherever they are, while you're out. " +
-                    "Nobody sees you until you press Go.",
+                text = "Next you'll see the group and who will see you, before you join.",
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            error?.let {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = it, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
+            }
             Spacer(modifier = Modifier.height(20.dp))
             Button(
-                onClick = { onJoin(inviteCode) },
-                // Requires the full 6 characters, matching iOS's noSessionJoinCard
-                // (`disabled(... || noSessionInviteCode.count < 6)`).
-                enabled = enabled && inviteCode.length == 6,
+                onClick = {
+                    looking = true
+                    error = null
+                    scope.launch {
+                        when (val result = onLookUp(inviteCode)) {
+                            is InviteLookup.Found -> onFound(result)
+                            is InviteLookup.Failed -> error = result.message
+                        }
+                        looking = false
+                    }
+                },
+                // Requires the full 6 characters, matching iOS's code sheet.
+                enabled = !looking && inviteCode.length == 6,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Join Session")
+                Text(if (looking) "Looking…" else "Next")
             }
             Spacer(modifier = Modifier.height(4.dp))
             TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {

@@ -410,7 +410,7 @@ private fun OrganiserGroupSheet(
                     SheetRow(label = "Invite code") {
                         SelectionContainer { CodeText(group.inviteCode) }
                         Button(
-                            onClick = { context.shareGroupInvite(group.inviteCode) },
+                            onClick = { context.shareGroupInvite(group.inviteCode, group.watchCode) },
                             contentPadding = ButtonDefaults.TextButtonContentPadding,
                         ) { Text("Share") }
                     }
@@ -536,13 +536,14 @@ private fun CodeText(code: String) {
     Text(text = code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp)
 }
 
-/** Shares a group's invite: the same message as iOS's `InviteLink.shareMessage` and the session map's Share. */
-internal fun Context.shareGroupInvite(code: String) {
+/** Shares a group's invite: the same message as iOS's `InviteLink.shareMessage` and the session map's Share.
+ *  [watchCode] is a race's separate watch code, which the watch link uses as its invite code can't watch. */
+internal fun Context.shareGroupInvite(code: String, watchCode: String? = null) {
     val base = BuildConfig.WEB_BASE_URL.trimEnd('/')
     val message = "Join my DotWatcher session!\n\n" +
         "Tap to join in the app:\n$base/join/$code\n\n" +
         "Invite code: $code\n\n" +
-        "Just want to watch?\n$base/code/$code"
+        "Just want to watch?\n$base/code/${watchCode ?: code}"
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, message)

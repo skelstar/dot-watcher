@@ -96,7 +96,7 @@ export default function App() {
   }
 
   if (joinCode) {
-    return <JoinPage code={joinCode} />
+    return <JoinPage code={joinCode} serverUrl={SERVER_URL} />
   }
 
   if (legalPage) {

@@ -16,8 +16,11 @@ struct AppUser: Codable {
     let features: [String]?
     /// How many server notifications are waiting (GET /me only); see `ServerAlerts`. Not saved.
     let alerts: Int?
+    /// A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Saved, so the app
+    /// still knows after a restart. Nil (an ordinary account) from older servers and for everyone else.
+    let isGuest: Bool?
 
-    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts }
+    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts, isGuest }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -27,6 +30,7 @@ struct AppUser: Codable {
         config = try? c.decodeIfPresent(UserConfig.self, forKey: .config)
         features = try? c.decodeIfPresent([String].self, forKey: .features)
         alerts = try? c.decodeIfPresent(Int.self, forKey: .alerts)
+        isGuest = try? c.decodeIfPresent(Bool.self, forKey: .isGuest)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -34,6 +38,7 @@ struct AppUser: Codable {
         try c.encode(userId, forKey: .userId)
         try c.encode(username, forKey: .username)
         try c.encode(displayName, forKey: .displayName)
+        try c.encodeIfPresent(isGuest, forKey: .isGuest)
     }
 }
 
@@ -92,6 +97,13 @@ struct AuthSession: Codable {
     let user: AppUser
 }
 
+/// `POST /auth/guest`'s reply: a guest account's sign-in and the group it joined.
+struct GuestJoinReply: Decodable {
+    let accessToken: String
+    let user: AppUser
+    let session: SessionMembership
+}
+
 struct SessionRunner: Codable, Hashable {
     let userId: String
     let displayName: String
@@ -122,6 +134,48 @@ struct SessionMembership: Codable, Identifiable {
     /// The group's rule for who sees whom ("everyone", "anon", "organiser"); nil from older servers. Read it as
     /// `rule` (see `GroupRule`).
     var visibility: String? = nil
+    /// How the group shows people ("initials" or "number"); nil from older servers. Read it as `shownByChoice`.
+    var shownBy: String? = nil
+    /// The caller's number in a group shown by number; nil otherwise and from older servers.
+    var raceNumber: String? = nil
+    /// A race's watch code, for family to watch on the web (its invite code then only joins). Nil for a group
+    /// watched by its invite code, and from older servers. See .ai/plans/scan-and-run.md, step 3.
+    var watchCode: String? = nil
+}
+
+/// A group's public details from its code (`GET /session-invites/{code}`). Every field after the name and organiser
+/// is newer than some servers, so each has a default that matches what an older server meant.
+struct InviteDetails: Decodable {
+    let sessionName: String
+    let ownerDisplayName: String
+    var ended: Bool? = nil
+    /// False for a race's watch code, which can only watch (.ai/plans/scan-and-run.md, step 3).
+    var canJoin: Bool? = nil
+    /// Whether people can join without an account (a race); nil (no) from older servers.
+    var allowGuests: Bool? = nil
+    var shownBy: String? = nil
+    var visibility: String? = nil
+    var endsAt: String? = nil
+
+    /// The details as the join sheet's group, so joining by code uses the same sheet as joining nearby.
+    func asEvent(code: String) -> NearbyEvent {
+        NearbyEvent(
+            id: "code-\(code)", eyebrow: "Group code \(code)", title: sessionName,
+            subtitle: "Organised by \(ownerDisplayName)", sessionId: nil, organiser: ownerDisplayName,
+            endsAt: endsAt, visibility: visibility, shownBy: shownBy)
+    }
+}
+
+/// What a joiner typed for a group shown by number: their number and an optional name.
+struct RaceEntryDraft {
+    var number: String
+    var name: String
+
+    func add(to body: inout [String: Any]) {
+        body["raceNumber"] = number
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { body["name"] = trimmed }
+    }
 }
 
 /// A group's rule, as the server returns it to the organiser after changing it.
@@ -417,9 +471,19 @@ final class LocationManager {
         return accessToken != nil && currentUser != nil
     }
 
+    /// Signed in with a guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md).
+    var isGuest: Bool {
+        #if DEBUG
+        if isDemoGuest { return true }
+        #endif
+        return currentUser?.isGuest == true
+    }
+
     #if DEBUG
     /// Demo mode (`DemoMode`, CI's screenshots): signed in as far as the screens can tell, but with no token.
     private(set) var isDemoSignedIn = false
+    /// Demo mode: signed in as a guest (the `guestStart` scene).
+    private(set) var isDemoGuest = false
     #endif
 
     var activeMembership: SessionMembership? {
@@ -682,7 +746,8 @@ final class LocationManager {
     @discardableResult
     func createSession(
         name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
-        entryCode: String? = nil, alertOnJoin: Bool = false, rule: GroupRule = .everyone
+        entryCode: String? = nil, alertOnJoin: Bool = false, rule: GroupRule = .everyone,
+        shownBy: GroupShownBy = .initials
     ) async throws -> SessionMembership {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -694,6 +759,8 @@ final class LocationManager {
         if alertOnJoin { body["alertOnJoin"] = true }
         // Left out for Everyone, so an older server (which doesn't know rules) still accepts it.
         if rule != .everyone { body["visibility"] = rule.rawValue }
+        // Likewise left out for Initials, today's behaviour.
+        if shownBy != .initials { body["shownBy"] = shownBy.rawValue }
         if let nearby {
             body["nearby"] = true
             body["nearbyRadiusMeters"] = nearby.radiusMeters
@@ -760,11 +827,15 @@ final class LocationManager {
     ///
     /// The session is only remembered as a group: it isn't selected, so nothing starts tracking in
     /// it and the session map doesn't come up. The group sees the person once they're out on Go.
-    func joinNearby(sessionId targetId: String, fix: CLLocation, displayName: String?, entryCode: String? = nil) async throws {
+    func joinNearby(
+        sessionId targetId: String, fix: CLLocation, displayName: String?, entryCode: String? = nil,
+        entry: RaceEntryDraft? = nil
+    ) async throws {
         let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         var body = Self.positionBody(fix)
         body["displayName"] = (name?.isEmpty ?? true) ? NSNull() : name!
         if let entryCode { body["entryCode"] = entryCode }
+        entry?.add(to: &body)
         let membership: SessionMembership = try await send(
             path: "/nearby/sessions/\(targetId)/join", method: "POST", body: body)
         upsertMembership(membership)
@@ -849,18 +920,25 @@ final class LocationManager {
         }
     }
 
-    func joinInvite(code: String, displayName: String?) async throws {
+    func joinInvite(code: String, displayName: String?, entry: RaceEntryDraft? = nil) async throws {
         let inviteCode = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var body: [String: Any] = [
+            "displayName": (name?.isEmpty ?? true) ? NSNull() : name!,
+            "role": "runner",
+        ]
+        entry?.add(to: &body)
         let membership: SessionMembership = try await send(
-            path: "/session-invites/\(inviteCode)/join",
-            method: "POST",
-            body: [
-                "displayName": (name?.isEmpty ?? true) ? NSNull() : name!,
-                "role": "runner",
-            ])
+            path: "/session-invites/\(inviteCode)/join", method: "POST", body: body)
         upsertMembership(membership)
         // An invite join is a group join, as from a nearby tile: nothing starts tracking.
+    }
+
+    /// A group's public details from its code (`GET /session-invites/{code}`), for the join sheet: its name and
+    /// organiser, its rule, whether it shows people by number, and whether this code can join it. No sign-in needed.
+    func inviteDetails(code: String) async throws -> InviteDetails {
+        let inviteCode = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return try await send(path: "/session-invites/\(inviteCode)", authorized: false)
     }
 
     func selectSession(_ membership: SessionMembership) {
@@ -1486,17 +1564,37 @@ final class LocationManager {
 
     private func authenticate(path: String, body: [String: Any]) async throws {
         let session: AuthSession = try await send(path: path, method: "POST", body: body, authorized: false)
-        accessToken = session.accessToken
-        currentUser = session.user
-        Self.storeToken(session.accessToken)
-        if let data = try? JSONEncoder().encode(session.user) {
+        await signedIn(accessToken: session.accessToken, user: session.user)
+    }
+
+    private func signedIn(accessToken token: String, user: AppUser) async {
+        accessToken = token
+        currentUser = user
+        Self.storeToken(token)
+        if let data = try? JSONEncoder().encode(user) {
             UserDefaults.standard.set(data, forKey: "currentUser")
         }
-        runnerName = session.user.displayName.uppercased()
-        PaletteStore.save(session.user.config)
-        if let features = session.user.features { self.features = features }
+        runnerName = user.displayName.uppercased()
+        PaletteStore.save(user.config)
+        if let features = user.features { self.features = features }
         status = "Signed in"
         await loadSessions()
+    }
+
+    /// Joins a race without an account (.ai/plans/scan-and-run.md, step 1's `POST /auth/guest`): the server makes a
+    /// guest account and joins the group in one step, and this signs in with it. `requestId` is the join sheet's,
+    /// kept for its retries, so a second tap after a lost reply finds the same account instead of making another.
+    /// `initials` for a group shown by initials, `entry` for one shown by number.
+    func joinAsGuest(code: String, requestId: String, initials: String?, entry: RaceEntryDraft?) async throws {
+        var body: [String: Any] = [
+            "inviteCode": code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+            "requestId": requestId,
+        ]
+        if let initials { body["initials"] = initials }
+        entry?.add(to: &body)
+        let reply: GuestJoinReply = try await send(path: "/auth/guest", method: "POST", body: body, authorized: false)
+        await signedIn(accessToken: reply.accessToken, user: reply.user)
+        upsertMembership(reply.session)
     }
 
     /// Opted in to `allowsUltraConstrainedNetworkAccess` (iOS 26.1+; a plain `.shared`-equivalent
@@ -1886,13 +1984,14 @@ extension LocationManager {
     /// request fails before it leaves the phone and nothing loads over the sample data on screen.
     func applyDemo(
         initials: String, features: [String], memberships: [SessionMembership] = [],
-        meetingPoints: [String: CLLocationCoordinate2D] = [:]
+        meetingPoints: [String: CLLocationCoordinate2D] = [:], guest: Bool = false
     ) {
         self.memberships = memberships
         nearbyMeetingPoints = meetingPoints
         runnerName = initials
         self.features = features
         isDemoSignedIn = true
+        isDemoGuest = guest
     }
 }
 #endif

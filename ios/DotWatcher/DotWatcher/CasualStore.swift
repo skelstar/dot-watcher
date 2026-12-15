@@ -43,6 +43,9 @@ struct CasualPosition: Decodable {
     /// The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
     /// from older servers.
     let userId: String?
+    /// Shown because of a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on a
+    /// tag. Nil for crew (who see initials), initials groups, and from older servers.
+    var raceNumber: String? = nil
 }
 
 /// Someone who is not in your crew: a position and nothing else, so there is no name or id to show.

@@ -245,6 +245,8 @@ export function useSessionTimeline(source: TimelineSource | null): SessionTimeli
             stopped = true
             setInvalidInvite(true)
           }
+          // A race's join code never gets positions, so asking again is pointless.
+          if (res.status === 403) stopped = true
           return
         }
         const runnerGroups: RunnerPosition[][] = await res.json()

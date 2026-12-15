@@ -318,6 +318,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         InitializeActivity(conn);
         InitializeNotifications(conn);
         InitializeGuests(conn);
+        InitializeWatchCodes(conn);
     }
 
     // Idempotent - safe to call on every startup. Resolves (creating if missing) the permanent
@@ -906,7 +907,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.CommandText = """
             SELECT s.id, s.session_name, owner.display_name, s.nearby_radius_m,
                    s.anchor_lat, s.anchor_lon, s.anchor_accuracy_m, s.created_at, s.max_length_hours,
-                   s.entry_code IS NOT NULL, s.visibility
+                   s.entry_code IS NOT NULL, s.visibility, s.shown_by
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
             WHERE s.nearby
@@ -942,7 +943,7 @@ public partial class SessionStore(string connectionString) : IDisposable
 
             var endsAt = GroupEndsAt(DateTimeOffset.Parse(reader.GetString(7)), maxLengthHours);
             matches.Add(new NearbySessionMatch(reader.GetString(0), reader.GetString(1), reader.GetString(2), distance, reader.GetBoolean(9), endsAt,
-                GroupVisibility.FromStored(reader.GetString(10))));
+                GroupVisibility.FromStored(reader.GetString(10)), GroupShownBy.FromStored(reader.GetString(11))));
         }
 
         return matches.OrderBy(m => m.DistanceMeters).Take(NearbyJoin.MaxListed).ToList();
@@ -1112,26 +1113,24 @@ public partial class SessionStore(string connectionString) : IDisposable
         return cmd.ExecuteScalar() as string;
     }
 
-    // Public, tokenless summary for the no-login invite-code viewing path (web client's
-    // /code/{code}) — just enough to show who created the session before any positions exist.
-    public SessionInfo? GetSessionInfoByInviteCode(string inviteCode)
+    // Public, tokenless summary for the no-login viewing path (web client's /code/{code}), found by either of its codes
+    // (see ResolveSessionCode): just enough to show who created the session before any positions exist.
+    public SessionInfo? GetSessionInfo(string sessionId)
     {
-        var normalizedInvite = NormalizeSessionName(inviteCode);
-        if (normalizedInvite is null)
-            return null;
-
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT s.session_name, owner.display_name, s.allow_guests
+            SELECT s.session_name, owner.display_name, s.allow_guests, s.shown_by, s.visibility, s.created_at, s.max_length_hours
             FROM app_sessions s
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
-            WHERE s.invite_code = @inviteCode
+            WHERE s.id = @sessionId
             """;
-        cmd.Parameters.AddWithValue("@inviteCode", normalizedInvite);
+        cmd.Parameters.AddWithValue("@sessionId", sessionId);
         using var reader = cmd.ExecuteReader();
         return reader.Read()
-            ? new SessionInfo(reader.GetString(0), reader.GetString(1), AllowGuests: reader.GetBoolean(2))
+            ? new SessionInfo(reader.GetString(0), reader.GetString(1), AllowGuests: reader.GetBoolean(2),
+                ShownBy: GroupShownBy.FromStored(reader.GetString(3)), Visibility: GroupVisibility.FromStored(reader.GetString(4)),
+                EndsAt: EndsAtIso(reader, 5, 6))
             : null;
     }
 
@@ -1146,7 +1145,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number, s.watch_code
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1167,7 +1166,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number, s.watch_code
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1204,7 +1203,8 @@ public partial class SessionStore(string connectionString) : IDisposable
                 OwnerRadius(reader),
                 GroupVisibility.FromStored(reader.GetString(11)),
                 GroupShownBy.FromStored(reader.GetString(12)),
-                reader.IsDBNull(13) ? null : reader.GetString(13)));
+                reader.IsDBNull(13) ? null : reader.GetString(13),
+                reader.IsDBNull(14) ? null : reader.GetString(14)));
 
         return sessions;
     }
@@ -1231,7 +1231,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number, s.watch_code
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1244,7 +1244,7 @@ public partial class SessionStore(string connectionString) : IDisposable
             ? new SessionMembership(reader.GetString(0), reader.GetString(1), inviteCode ?? reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6), EndsAtIso(reader, 6, 7),
                 reader.GetBoolean(8), reader.GetBoolean(8) ? reader.GetBoolean(9) : null, OwnerRadius(reader),
                 GroupVisibility.FromStored(reader.GetString(11)), GroupShownBy.FromStored(reader.GetString(12)),
-                reader.IsDBNull(13) ? null : reader.GetString(13))
+                reader.IsDBNull(13) ? null : reader.GetString(13), reader.IsDBNull(14) ? null : reader.GetString(14))
             : null;
     }
 

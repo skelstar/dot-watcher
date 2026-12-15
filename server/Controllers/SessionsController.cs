@@ -362,6 +362,10 @@ public class SessionsController(
 
         request ??= new JoinSessionRequest();
 
+        // A race's watch code is for watching only (see .ai/plans/scan-and-run.md, step 3).
+        if (store.ResolveSessionCode(inviteCode) is { CanJoin: false })
+            return SessionCodeRefusal.WatchCodeCantJoin();
+
         // A guest joins only groups that take guests (see .ai/plans/scan-and-run.md). One that doesn't exist is the
         // ordinary 404 below.
         if (user.IsGuest && store.GetGuestJoinTarget(inviteCode, timeProvider.GetUtcNow()) is { AllowGuests: false })
@@ -433,6 +437,7 @@ public class SessionsController(
             membership.Visibility,
             membership.ShownBy,
             membership.RaceNumber,
+            membership.WatchCode,
             Participants = participants,
         });
     }
@@ -519,6 +524,7 @@ public class SessionsController(
             membership.Visibility,
             membership.ShownBy,
             membership.RaceNumber,
+            membership.WatchCode,
             Participants = participants,
         });
     }
@@ -529,11 +535,39 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetSessionInfoByInviteCode(string inviteCode)
     {
-        var info = store.GetSessionInfoByInviteCode(inviteCode);
-        if (info is null || store.GetSessionIdByInviteCode(inviteCode) is not { } sessionId)
+        // A race's join code and its watch code both show its details (see .ai/plans/scan-and-run.md, step 3), and
+        // say what the code given can do. Neither code is ever in the reply.
+        if (store.ResolveSessionCode(inviteCode) is not { } code || store.GetSessionInfo(code.SessionId) is not { } info)
             return NotFound(new { error = "Invite not found." });
 
-        return Ok(info with { Ended = store.IsSessionOver(sessionId, timeProvider.GetUtcNow()) });
+        return Ok(info with
+        {
+            Ended = store.IsSessionOver(code.SessionId, timeProvider.GetUtcNow()),
+            AllowGuests = info.AllowGuests && code.CanJoin,
+            CanJoin = code.CanJoin,
+            CanWatch = code.CanWatch,
+        });
+    }
+
+    /// <summary>
+    /// The session a watcher's code names: an invite code, or a race's watch code. A race's join code is refused, as
+    /// it's on the poster for anyone to see (see .ai/plans/scan-and-run.md, step 3).
+    /// </summary>
+    private bool TryResolveForWatching(string code, out string sessionId, out IActionResult refusal)
+    {
+        sessionId = "";
+        refusal = NotFound(new { error = "Invite not found." });
+        if (store.ResolveSessionCode(code) is not { } resolved)
+            return false;
+
+        if (!resolved.CanWatch)
+        {
+            refusal = SessionCodeRefusal.JoinCodeCantWatch();
+            return false;
+        }
+
+        sessionId = resolved.SessionId;
+        return true;
     }
 
     /// <summary>Gets the latest live position per runner for a session, by invite code. No auth required.</summary>
@@ -542,15 +576,21 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetLocationsByInviteCode(string inviteCode)
     {
-        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
-        if (sessionId is null)
-            return NotFound(new { error = "Invite not found." });
+        if (!TryResolveForWatching(inviteCode, out var sessionId, out var refusal))
+            return refusal;
 
         // Watchers only see a session live, so one that is over has nothing to show.
-        if (store.IsSessionOver(sessionId, timeProvider.GetUtcNow()))
+        var now = timeProvider.GetUtcNow();
+        if (store.IsSessionOver(sessionId, now))
             return Ok(Array.Empty<RunnerPosition[]>());
 
-        return Ok(store.GetLatestPositions(sessionId));
+        // A group's members are out on Go, whose positions aren't the group's own: add each one's live Go position,
+        // as the group's rule lets a watcher see it (see SessionStore.GroupWatch.cs). Anyone who sent to the session
+        // itself (the session map) is shown from that, as before.
+        var own = store.GetLatestPositions(sessionId);
+        var named = own.Select(p => p[0].RunnerName).ToHashSet();
+        var fromGo = store.GetGroupWatchPositions(sessionId, now).Where(p => !named.Contains(p[0].RunnerName));
+        return Ok(own.Concat(fromGo).ToList());
     }
 
     /// <summary>
@@ -562,9 +602,8 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetTrailByInviteCode(string inviteCode)
     {
-        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
-        if (sessionId is null)
-            return NotFound(new { error = "Invite not found." });
+        if (!TryResolveForWatching(inviteCode, out var sessionId, out var refusal))
+            return refusal;
 
         var now = timeProvider.GetUtcNow();
         if (store.IsSessionOver(sessionId, now))
@@ -584,8 +623,8 @@ public class SessionsController(
         if (!auth.IsAuthorized(Request))
             return Unauthorized();
 
-        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
-        if (sessionId is null)
+        // The admin may use either of a race's codes.
+        if (store.ResolveSessionCode(inviteCode)?.SessionId is not { } sessionId)
             return NotFound(new { error = "Invite not found." });
 
         if (!store.HasRecording(sessionId))
@@ -604,8 +643,8 @@ public class SessionsController(
         if (!auth.IsAuthorized(Request))
             return Unauthorized();
 
-        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
-        if (sessionId is null)
+        // The admin may use either of a race's codes.
+        if (store.ResolveSessionCode(inviteCode)?.SessionId is not { } sessionId)
             return NotFound(new { error = "Invite not found." });
 
         var meta = store.GetRecordingMeta(sessionId);
@@ -618,9 +657,8 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRouteByInviteCode(string inviteCode)
     {
-        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
-        if (sessionId is null)
-            return NotFound(new { error = "Invite not found." });
+        if (!TryResolveForWatching(inviteCode, out var sessionId, out var refusal))
+            return refusal;
 
         var gpx = store.GetRoute(sessionId);
         return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
@@ -632,10 +670,9 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetPinsByInviteCode(string inviteCode)
     {
-        var sessionId = store.GetSessionIdByInviteCode(inviteCode);
-        return sessionId is null
-            ? NotFound(new { error = "Invite not found." })
-            : Ok(store.GetSessionPins(sessionId, viewerId: null));
+        return TryResolveForWatching(inviteCode, out var sessionId, out var refusal)
+            ? Ok(store.GetSessionPins(sessionId, viewerId: null))
+            : refusal;
     }
 
     /// <summary>
