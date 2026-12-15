@@ -9,11 +9,19 @@
 # Demo mode (ios/DotWatcher/DotWatcher/DemoMode.swift, Debug builds only): `-demoScene <name>` fills the start
 # screen with sample data and never reaches the server. Add a scene there and to SCENES below.
 #
+# Build only: untick "Take screenshots" when running it, or `gh workflow run ios-preview.yml --ref <branch>
+# -f screenshots=false`. Then it's just the compile check, and stops after the build.
+#
 # Not a required check: it never blocks a merge. A newer run on the same branch cancels one still going.
 name: iOS preview
 
 on:
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Take screenshots (untick to only check that it builds)
+        type: boolean
+        default: true
 
 concurrency:
   group: ios-preview-${{ github.ref }}
@@ -62,6 +70,7 @@ jobs:
           tail -n 200 "$RUNNER_TEMP/build.log"
 
       - name: Take screenshots
+        if: ${{ inputs.screenshots }}
         timeout-minutes: 20 # a stuck simulator fails the step instead of using the whole job (14 scenes x 2 devices take ~15)
         run: |
           set -euo pipefail
@@ -106,6 +115,7 @@ jobs:
           ls -l screenshots
 
       - name: Keep the screenshots
+        if: ${{ inputs.screenshots }}
         uses: actions/upload-artifact@v4
         with:
           name: ios-preview
