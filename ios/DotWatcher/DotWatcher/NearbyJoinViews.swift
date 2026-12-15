@@ -242,6 +242,11 @@ struct NearbyJoinSheet: View {
     var location: LocationManager
     /// Set when joining by invite code rather than from the nearby list: no position is needed.
     var inviteCode: String? = nil
+    /// Joining without an account (with `inviteCode`): the server makes a guest account as it joins. Initials are typed
+    /// here in a group shown by initials, and the sheet says when the guest's details are deleted.
+    var asGuest = false
+    /// Guests: "I have an account", back to signing in.
+    var onHaveAccount: (() -> Void)? = nil
     let onJoined: () -> Void
     /// Groups, before Go: "Join and Go now" joins, then this starts Go. Nil hides it.
     var onJoinAndGo: (() -> Void)? = nil
@@ -251,12 +256,17 @@ struct NearbyJoinSheet: View {
     @State private var code = ""
     @State private var raceNumber = ""
     @State private var memberName = ""
+    @State private var guestInitials = ""
+    /// One per sheet, kept for its retries: a second tap after a lost reply finds the guest account the first made.
+    @State private var guestRequestId = UUID().uuidString
 
     private var needsCode: Bool { inviteCode == nil && event.needsCode == true }
     private var asksForNumber: Bool { event.shownByChoice == .number }
+    private var asksForInitials: Bool { asGuest && !asksForNumber }
     private var canJoin: Bool {
         !isBusy && !location.isOffline && (!needsCode || EntryCode.isValid(code))
             && (!asksForNumber || RaceNumber.isValid(raceNumber))
+            && (!asksForInitials || !guestInitials.isEmpty)
     }
 
     var body: some View {
@@ -300,11 +310,26 @@ struct NearbyJoinSheet: View {
                 }
                 infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
                 infoRow("clock", groupUntilText)
-                infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
+                if asGuest {
+                    infoRow("person.crop.circle.badge.questionmark", guestLine)
+                } else {
+                    infoRow("eye", "Your run stays yours: joining doesn't change how you track.")
+                }
             }
 
             if asksForNumber {
                 RaceNumberFields(number: $raceNumber, name: $memberName)
+            }
+
+            if asksForInitials {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Your initials")
+                        .font(.app(.body, weight: .semibold))
+                    CodeBoxField(text: $guestInitials, length: 2, lettersOnly: true)
+                    Text("Everyone in the group sees you by them.")
+                        .font(.app(.footnote))
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if needsCode {
@@ -350,11 +375,28 @@ struct NearbyJoinSheet: View {
                 .disabled(!canJoin)
             }
 
+            if asGuest, let onHaveAccount {
+                Button("I have an account") {
+                    dismiss()
+                    onHaveAccount()
+                }
+                .frame(maxWidth: .infinity)
+            }
+
             Button("Not now", role: .cancel) { dismiss() }
                 .frame(maxWidth: .infinity)
                 .foregroundStyle(.secondary)
         }
         .padding(28)
+    }
+
+    /// Guests: no account, and when what they sent is deleted (30 days after the group ends, see
+    /// .ai/plans/scan-and-run.md, step 6).
+    private var guestLine: String {
+        let base = "No account needed. Your details and where you went are deleted 30 days after the group ends"
+        guard let ends = GroupTime.parse(event.endsAt ?? ""),
+              let deleted = Calendar.current.date(byAdding: .day, value: 30, to: ends) else { return base + "." }
+        return base + ", on \(deleted.formatted(.dateTime.day().month(.wide)))."
     }
 
     private func infoRow(_ symbol: String, _ text: String) -> some View {
@@ -386,6 +428,14 @@ struct NearbyJoinSheet: View {
     }
 
     private func join(thenGo: Bool) async {
+        if asGuest, let inviteCode {
+            await run(thenGo: false) {
+                try await location.joinAsGuest(
+                    code: inviteCode, requestId: guestRequestId,
+                    initials: asksForInitials ? guestInitials : nil, entry: entry)
+            }
+            return
+        }
         if let inviteCode {
             await run(thenGo: thenGo) {
                 try await location.joinInvite(code: inviteCode, displayName: location.runnerName, entry: entry)

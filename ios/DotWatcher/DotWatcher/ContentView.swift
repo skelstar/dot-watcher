@@ -341,7 +341,7 @@ struct ContentView: View {
         }
         .sheet(item: $codeCandidate) { candidate in
             NearbyJoinSheet(
-                event: candidate.event, location: location, inviteCode: candidate.code,
+                event: candidate.event, location: location, inviteCode: candidate.code, asGuest: candidate.asGuest,
                 onJoined: {
                     pendingLinkCode = nil
                     afterNearbyJoin()
@@ -435,11 +435,12 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(
-            initials: "SK",
+            initials: scene.isGuest ? "214" : "SK",
             features: [tileEditFeature],
             memberships: DemoMode.groups(scene),
             meetingPoints: scene == .organiserGroup
-                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:]
+                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:],
+            guest: scene.isGuest
         )
         let crewNews = DemoMode.hasCrewNews(scene)
         crew.applyDemo(
@@ -491,15 +492,18 @@ struct ContentView: View {
         if let event = DemoMode.joinEvent(scene) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nearbyCandidate = event }
         }
-        if scene == .joinNumber {
+        if scene == .joinNumber || scene == .joinGuest {
             let code = DemoMode.numberJoinCode
-            let event = DemoMode.numberJoinEvent().asEvent(code: code)
+            let event = DemoMode.numberJoinEvent(shownBy: scene == .joinGuest ? .initials : .number).asEvent(code: code)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                codeCandidate = CodeJoinCandidate(code: code, event: event)
+                codeCandidate = CodeJoinCandidate(code: code, event: event, asGuest: scene == .joinGuest)
             }
         }
         if scene == .organiserGroup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
+        }
+        if scene == .beforeGoRace || scene == .beforeGoGuest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { casual.isBeforeYouGoPresented = true }
         }
     }
     #endif
@@ -583,6 +587,9 @@ struct ContentView: View {
     }
 
     private func isTilePresentOutsideEditing(_ kind: TileKind) -> Bool {
+        // A guest (joined a race without an account, .ai/plans/scan-and-run.md) gets their race and Go. Crew, a new
+        // group and the groups nearby need an account; the server refuses guests all three.
+        if location.isGuest, [.crew, .create, .event].contains(kind) { return false }
         switch kind {
         case .crew: return crew.isAvailable
         case .go: return casual.isAvailable || location.isCasualTracking
@@ -940,6 +947,11 @@ struct ContentView: View {
     /// link arrives before sign-in or while the app is still starting.
     private func resolvePendingLink() {
         guard let code = pendingLinkCode, location.isAuthenticated else { return }
+        // Already in it: a guest who joined the race from the sign-in screen, say.
+        if location.memberships.contains(where: { $0.inviteCode.caseInsensitiveCompare(code) == .orderedSame }) {
+            pendingLinkCode = nil
+            return
+        }
         noSessionInviteCode = code
         showJoinSheet = true
     }
@@ -975,5 +987,7 @@ struct ContentView: View {
 struct CodeJoinCandidate: Identifiable {
     let code: String
     let event: NearbyEvent
+    /// Joining without an account (the sign-in screen's "Join with a code", and the `joinGuest` demo scene).
+    var asGuest = false
     var id: String { code }
 }
