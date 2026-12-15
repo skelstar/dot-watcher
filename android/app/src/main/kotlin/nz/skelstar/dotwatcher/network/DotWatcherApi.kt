@@ -90,6 +90,8 @@ data class CreateSessionRequest(
     val alertOnJoin: Boolean? = null,
     /** Who sees who ("anon" or "organiser"; see GroupRule). Left out for Everyone, so an older server still accepts it. */
     val visibility: String? = null,
+    /** How the group shows people ("number"; see GroupShownBy). Left out for Initials, today's behaviour. */
+    val shownBy: String? = null,
 )
 
 /** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
@@ -122,7 +124,36 @@ data class EntryCodeBody(val entryCode: String? = null)
 data class JoinSessionRequest(
     val displayName: String? = null,
     val role: String? = null,
+    /** In a group shown by number (.ai/plans/scan-and-run.md): the joiner's number and an optional name. */
+    val raceNumber: String? = null,
+    val name: String? = null,
 )
+
+/** A group's public details from its code (`GET /session-invites/{code}`), for the join sheet. Everything after the
+ *  name and organiser is newer than some servers; each default matches what an older server meant. */
+@Serializable
+data class InviteDetails(
+    val sessionName: String,
+    val ownerDisplayName: String,
+    val ended: Boolean = false,
+    /** False for a race's watch code, which can only watch (.ai/plans/scan-and-run.md, step 3). */
+    val canJoin: Boolean = true,
+    val shownBy: String? = null,
+    val visibility: String? = null,
+    val endsAt: String? = null,
+) {
+    /** The details as the join sheet's group, so joining by code uses the same sheet as joining nearby. */
+    fun asEvent(code: String): NearbyEvent = NearbyEvent(
+        id = "code-$code",
+        eyebrow = "Group code $code",
+        title = sessionName,
+        subtitle = "Organised by $ownerDisplayName",
+        organiser = ownerDisplayName,
+        endsAt = endsAt,
+        visibility = visibility,
+        shownBy = shownBy,
+    )
+}
 
 @Serializable
 data class SessionMembership(
@@ -148,6 +179,10 @@ data class SessionMembership(
     /** A race's watch code, for family to watch on the web (its invite code then only joins); null for a group
      *  watched by its invite code, and from older servers. See .ai/plans/scan-and-run.md, step 3. */
     val watchCode: String? = null,
+    /** How the group shows people ("initials" or "number"); null from older servers. See GroupShownBy. */
+    val shownBy: String? = null,
+    /** The caller's number in a group shown by number; null otherwise and from older servers. */
+    val raceNumber: String? = null,
 )
 
 /** Someone who has joined a session, whether or not they are sending positions. Blocking needs the id. */
@@ -267,6 +302,8 @@ data class NearbyEvent(
     val endsAt: String? = null,
     /** The group's rule for who sees whom; null from older servers. Read it as `rule` (see GroupRule). */
     val visibility: String? = null,
+    /** How the group shows people ("initials" or "number"); null from older servers. See GroupShownBy. */
+    val shownBy: String? = null,
 )
 
 // --- Nearby join (server: Controllers/SessionsController.cs) ---------------------------
@@ -280,6 +317,9 @@ data class JoinNearbyRequest(
     val displayName: String? = null,
     /** The organiser's entry code, when the tile said one is needed. Case and spaces don't matter. */
     val entryCode: String? = null,
+    /** In a group shown by number: the joiner's number and an optional name. */
+    val raceNumber: String? = null,
+    val name: String? = null,
 )
 
 /** The organiser's Ping: a fresh fix sets the join location; [enabled] and [radiusMeters] change the setting.
@@ -717,6 +757,13 @@ interface DotWatcherApi {
         @Header("Authorization") bearerToken: String,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<Unit>
+
+    /** A group's public details by its code; no auth. 404 when no group has that code. */
+    @GET("session-invites/{inviteCode}")
+    suspend fun getInviteDetails(
+        @Path("inviteCode") inviteCode: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<InviteDetails>
 
     /** The session's GPX route by invite code; no auth. 404 when the session has none. */
     @GET("session-invites/{inviteCode}/route")

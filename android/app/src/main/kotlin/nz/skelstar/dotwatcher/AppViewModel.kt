@@ -34,10 +34,13 @@ import nz.skelstar.dotwatcher.location.NearbyFixSource
 import nz.skelstar.dotwatcher.location.TrackingState
 import nz.skelstar.dotwatcher.groups.CreateGroupOutcome
 import nz.skelstar.dotwatcher.groups.NewGroupDraft
+import nz.skelstar.dotwatcher.groups.RACE_NUMBER_MAX_LENGTH
+import nz.skelstar.dotwatcher.groups.RaceEntry
 import nz.skelstar.dotwatcher.nearby.NEARBY_DEFAULT_RADIUS_METRES
 import nz.skelstar.dotwatcher.nearby.NearbyCreate
 import nz.skelstar.dotwatcher.nearby.isUsableForJoinLocation
 import nz.skelstar.dotwatcher.network.DotWatcherApiClient
+import nz.skelstar.dotwatcher.network.NearbyEvent
 import nz.skelstar.dotwatcher.network.NearbyStatus
 import nz.skelstar.dotwatcher.network.SessionMembership
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
@@ -78,6 +81,14 @@ sealed interface SessionUiState {
     data object Idle : SessionUiState
     data object Loading : SessionUiState
     data class Error(val message: String) : SessionUiState
+}
+
+/** What looking a group up by its code came to (see AppViewModel.lookUpInvite). */
+sealed interface InviteLookup {
+    /** The group, as the join sheet's group, and the code it was found by. */
+    data class Found(val code: String, val event: NearbyEvent) : InviteLookup
+
+    data class Failed(val message: String) : InviteLookup
 }
 
 /**
@@ -441,6 +452,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 alertOnJoin = draft.alertOnJoin,
                 maxLengthHours = draft.lengthHours,
                 rule = draft.rule,
+                shownBy = draft.shownBy,
             )
         }.getOrElse { return CreateGroupOutcome.Failed(it.networkMessage()) }
 
@@ -481,7 +493,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * Joining doesn't start tracking in the session: the person stays on the start screen and the group sees
      * them by name once they press Go.
      */
-    fun joinNearby(sessionId: String, entryCode: String? = null) {
+    fun joinNearby(sessionId: String, entryCode: String? = null, entry: RaceEntry? = null) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
             val fix = nearbyFix.current()
@@ -492,10 +504,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             val result = runCatching {
-                repository.joinNearbySession(sessionId, fix, displayName = repository.displayName, entryCode = entryCode)
+                repository.joinNearbySession(
+                    sessionId, fix, displayName = repository.displayName, entryCode = entryCode, entry = entry)
             }
             val response = result.getOrNull()
-            _sessionState.value = when (response?.code()) {
+            _sessionState.value = raceNumberRefusal(response) ?: when (response?.code()) {
                 // One answer for every refusal, by design: too far, ended, switched off or gone.
                 404 -> SessionUiState.Error("You can't join this run from here. Move closer to the start and try again.")
                 429 -> SessionUiState.Error("Too many attempts. Try again in a little while.")
@@ -657,11 +670,59 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Where the person is now, for the Create dialog's map of the join area; null without a fix. */
     suspend fun previewFix(): Fix? = nearbyFix.current()
 
-    fun joinSession(inviteCode: String) {
+    /** Joins by invite code, from the join sheet the code opened (see [lookUpInvite]). */
+    fun joinSession(inviteCode: String, entry: RaceEntry? = null) {
         viewModelScope.launch {
             _sessionState.value = SessionUiState.Loading
-            val result = runCatching { repository.joinSession(inviteCode, displayName = repository.displayName) }
-            _sessionState.value = handleSessionResult(result)
+            val result = runCatching {
+                repository.joinSession(inviteCode, displayName = repository.displayName, entry = entry)
+            }
+            val response = result.getOrNull()
+            _sessionState.value = raceNumberRefusal(response) ?: when (response?.code()) {
+                404 -> SessionUiState.Error("There's no group with that code. Check it with the organiser.")
+                410 -> SessionUiState.Error("This group has ended.")
+                else -> handleSessionResult(result)
+            }
+        }
+    }
+
+    /** Clears a join sheet's last error, for a sheet opening afresh. */
+    fun clearSessionError() {
+        if (_sessionState.value is SessionUiState.Error) _sessionState.value = SessionUiState.Idle
+    }
+
+    /**
+     * Looks a group up by the code typed, before joining, so the join sheet can say who will see the joiner and ask
+     * for a number when the group shows people by number (.ai/plans/scan-and-run.md, "One join for everyone").
+     */
+    suspend fun lookUpInvite(code: String): InviteLookup {
+        val cleaned = code.trim().uppercase()
+        val response = runCatching { repository.getInviteDetails(cleaned) }
+            .getOrElse { return InviteLookup.Failed(it.networkMessage()) }
+        val details = response.body()
+        return when {
+            response.code() == 404 -> InviteLookup.Failed("There's no group with that code. Check it with the organiser.")
+            !response.isSuccessful || details == null -> InviteLookup.Failed(response.errorMessageOrStatus())
+            !details.canJoin -> InviteLookup.Failed(
+                "That code is for watching on the web. To join, use the code on the poster or from the organiser."
+            )
+            details.ended -> InviteLookup.Failed("That group has ended.")
+            else -> {
+                clearSessionError()
+                InviteLookup.Found(cleaned, details.asEvent(cleaned))
+            }
+        }
+    }
+
+    /** A group shown by number refusing the number given: taken (409) or not a number it takes (400). */
+    private fun raceNumberRefusal(response: Response<*>?): SessionUiState.Error? {
+        val error = response?.parsedError()
+        return when {
+            response?.code() == 409 ->
+                SessionUiState.Error(error?.error ?: "Someone in this group already has that number. Check it, or ask the organiser.")
+            response?.code() == 400 && error?.reason?.startsWith("number_") == true ->
+                SessionUiState.Error(error.error ?: "Check your number: 1 to $RACE_NUMBER_MAX_LENGTH letters or numbers.")
+            else -> null
         }
     }
 

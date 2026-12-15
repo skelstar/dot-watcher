@@ -24,6 +24,8 @@ data class NewGroupDraft(
     val nearby: NearbyDraft?,
     val alertOnJoin: Boolean,
     val rule: GroupRule,
+    /** "People are shown by" (.ai/plans/scan-and-run.md). Fixed once the group is made. */
+    val shownBy: GroupShownBy = GroupShownBy.Initials,
 )
 
 /** What pressing Create group came to. */

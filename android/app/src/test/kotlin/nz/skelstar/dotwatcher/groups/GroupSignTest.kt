@@ -5,9 +5,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GroupSignTest {
-    private fun group(isOwner: Boolean, owner: String? = "Kiri") = SessionMembership(
+    private fun group(isOwner: Boolean, owner: String? = "Kiri", raceNumber: String? = null) = SessionMembership(
         sessionId = "s1", sessionName = "Hunua 50k", inviteCode = "K7Q4", role = "runner", displayName = "Sam",
-        ownerDisplayName = owner, isOwner = isOwner,
+        ownerDisplayName = owner, isOwner = isOwner, raceNumber = raceNumber,
     )
 
     @Test fun `one group is just GROUP`() {
@@ -24,6 +24,13 @@ class GroupSignTest {
 
     @Test fun `a group someone else organised, by their name`() {
         assertEquals("Kiri's · 35 m left", groupSignLine(group(isOwner = false), GroupTime("12:00", "35 m left")))
+    }
+
+    @Test fun `a group shown by number adds the joiner's number`() {
+        assertEquals(
+            "Kiri's · Number 214 · 35 m left",
+            groupSignLine(group(isOwner = false, raceNumber = "214"), GroupTime("12:00", "35 m left")),
+        )
     }
 
     @Test fun `no organiser name or end time from an older server`() {

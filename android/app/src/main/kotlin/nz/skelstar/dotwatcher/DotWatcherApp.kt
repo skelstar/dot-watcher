@@ -104,6 +104,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onCreateGroup = viewModel::createGroup,
                     onEndGroupThenCreate = viewModel::endGroupThenCreate,
                     onJoinSession = viewModel::joinSession,
+                    onLookUpInvite = viewModel::lookUpInvite,
                     onSignOut = viewModel::signOut,
                     account = viewModel.account,
                     onDeleteAccount = viewModel::deleteAccount,

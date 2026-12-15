@@ -1,6 +1,9 @@
 package nz.skelstar.dotwatcher.data
 
 import nz.skelstar.dotwatcher.groups.GroupRule
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.RaceEntry
+import nz.skelstar.dotwatcher.network.InviteDetails
 import nz.skelstar.dotwatcher.network.AlertOnJoinBody
 import nz.skelstar.dotwatcher.network.AlertSeenRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
@@ -145,6 +148,7 @@ class DotWatcherRepository(
         alertOnJoin: Boolean = false,
         maxLengthHours: Int? = null,
         rule: GroupRule = GroupRule.Everyone,
+        shownBy: GroupShownBy = GroupShownBy.Initials,
     ): Response<SessionMembership> {
         val token = requireToken()
         val request = CreateSessionRequest(
@@ -152,6 +156,7 @@ class DotWatcherRepository(
             displayName = displayName,
             maxLengthHours = maxLengthHours,
             visibility = rule.serverValue.takeIf { rule != GroupRule.Everyone },
+            shownBy = shownBy.serverValue.takeIf { shownBy != GroupShownBy.Initials },
             nearby = nearby?.let { true },
             nearbyRadiusMeters = nearby?.radiusMeters,
             latitude = nearby?.fix?.latitude,
@@ -167,10 +172,16 @@ class DotWatcherRepository(
         inviteCode: String,
         displayName: String?,
         role: String = "runner",
+        entry: RaceEntry? = null,
     ): Response<SessionMembership> {
         val token = requireToken()
-        return api.joinSession(inviteCode, bearer(token), JoinSessionRequest(displayName, role))
+        return api.joinSession(
+            inviteCode, bearer(token), JoinSessionRequest(displayName, role, entry?.number, entry?.nameToSend))
     }
+
+    /** A group's public details by its code, for the join sheet. No sign-in needed. */
+    suspend fun getInviteDetails(inviteCode: String): Response<InviteDetails> =
+        api.getInviteDetails(inviteCode.trim().uppercase())
 
     suspend fun postLocation(
         sessionId: String,
@@ -295,11 +306,13 @@ class DotWatcherRepository(
         fix: Fix,
         displayName: String?,
         entryCode: String? = null,
+        entry: RaceEntry? = null,
     ): Response<SessionMembership> =
         api.joinNearbySession(
             sessionId,
             bearer(requireToken()),
-            JoinNearbyRequest(fix.latitude, fix.longitude, fix.accuracyMetres, displayName, entryCode),
+            JoinNearbyRequest(
+                fix.latitude, fix.longitude, fix.accuracyMetres, displayName, entryCode, entry?.number, entry?.nameToSend),
         )
 
     suspend fun updateNearby(
