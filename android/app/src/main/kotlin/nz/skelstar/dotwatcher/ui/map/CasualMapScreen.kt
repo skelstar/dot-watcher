@@ -26,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import nz.skelstar.dotwatcher.BuildConfig
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.shownByChoice
 import nz.skelstar.dotwatcher.casual.CasualModel
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.data.DotWatcherRepository
@@ -135,6 +137,10 @@ fun CasualMapScreen(
     val crosshairActions = joinLocationActions(groupsState?.joined.orEmpty(), organiserActions)
     val showsCrosshair = crosshairActions.isNotEmpty() && !fitAll && followedRunner == null
 
+    /** This person's number in a group shown by number they're in, for their own dot's tag; null otherwise. */
+    fun ownRaceNumber(): String? =
+        groupsState?.joined.orEmpty().firstOrNull { it.shownByChoice == GroupShownBy.Number }?.raceNumber
+
     suspend fun loadLive() {
         val live = runCatching { repository.casualLive() }.getOrNull()?.body() ?: return
         val everyone = live.positions.mapNotNull { it.firstOrNull() }
@@ -147,6 +153,8 @@ fun CasualMapScreen(
                 timestamp = it.timestamp,
                 isUltraConstrained = it.isUltraConstrained,
                 displayName = it.displayName,
+                // In a group shown by number your own dot is drawn as the group sees it: your number on a tag.
+                raceNumber = if (it.isSelf) ownRaceNumber() else it.raceNumber,
             )
         }
         locked = everyone.filter { it.inSession }.map { it.runnerName }.toSet()

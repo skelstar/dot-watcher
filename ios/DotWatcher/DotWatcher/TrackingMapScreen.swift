@@ -134,6 +134,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var selectedPin: MapMessagePin?
     /// The map's centre after it last settled, for the crosshair's buttons.
     @State private var mapCentre: CLLocationCoordinate2D?
+    /// The map's scale (metres per point) when it last settled, for grouping close race-number tags.
+    @State private var metersPerPoint: Double?
 
     private static var runnerMarkerPrefix: String { "runner-" }
     private static var messagePinMarkerPrefix: String { "msgpin-" }
@@ -173,7 +175,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 onUserMovedCamera: { controller.userMovedCamera() },
                 onMarkerTap: handleMarkerTap,
                 onLongPress: longPressHandler,
-                onCenterChanged: { mapCentre = $0 }
+                onCenterChanged: { mapCentre = $0 },
+                onScaleChanged: { metersPerPoint = $0 }
             )
             .onChange(of: context.date) { _, _ in reframe() }
             .overlay {
@@ -214,13 +217,25 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let sendCountdown: Double? = location.isTracking && !location.pausedForBattery
             ? ceil(location.nextPostAt(from: date).timeIntervalSince(date)) / location.interval
             : nil
+        // Race-number tags of runners close together on screen are grouped (`RaceTagLayout`).
+        let tagOffsets: [String: CGVector] = metersPerPoint.map { scale in
+            let numbered = Dictionary(
+                pins.filter { !($0.raceNumber ?? "").isEmpty }.map { ($0.id, $0.coordinate) },
+                uniquingKeysWith: { first, _ in first })
+            return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale))
+        } ?? [:]
         let people = pins.map { pin in
             let age = pin.timestamp.map { date.timeIntervalSince($0) }
-            return LinzMapMarker(id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1) {
+            let isTagged = !(pin.raceNumber ?? "").isEmpty
+            return LinzMapMarker(
+                id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1,
+                size: isTagged ? RaceNumberMapPin.markerSize : LinzMapMarker.defaultSize
+            ) {
                 if let number = pin.raceNumber, !number.isEmpty {
                     RaceNumberMapPin(
                         number: number,
                         color: pin.isSelf ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.id),
+                        tagOffset: tagOffsets[pin.id] ?? RaceTagLayout.alone,
                         isStale: age.map { $0 > MapPinAge.staleAfter } ?? false)
                 } else {
                     RunnerMapPin(
