@@ -683,7 +683,7 @@ public partial class SessionStore(string connectionString) : IDisposable
     public SessionMembership CreateSessionForUser(
         string userId, string displayName, string? requestedName = null, int? maxLengthHours = null,
         NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false,
-        string visibility = GroupVisibility.Everyone)
+        string visibility = GroupVisibility.Everyone, string shownBy = GroupShownBy.Initials)
     {
         // Every group name is 1-30 characters and keeps its case, nearby or not (older phones send capitals).
         // It isn't the invite code, which is always generated below.
@@ -698,12 +698,13 @@ public partial class SessionStore(string connectionString) : IDisposable
         sessionCmd.CommandText = """
             INSERT INTO app_sessions (id, session_name, invite_code, owner_user_id, created_at, max_length_hours,
                                       nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code, alert_on_join,
-                                      visibility)
+                                      visibility, shown_by)
             VALUES (@sessionId, @sessionName, @inviteCode, @ownerUserId, @createdAt, @maxLengthHours,
                     @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode, @alertOnJoin,
-                    @visibility)
+                    @visibility, @shownBy)
             """;
         sessionCmd.Parameters.AddWithValue("@visibility", visibility);
+        sessionCmd.Parameters.AddWithValue("@shownBy", shownBy);
         sessionCmd.Parameters.AddWithValue("@entryCode", NpgsqlTypes.NpgsqlDbType.Text, (object?)entryCode ?? DBNull.Value);
         sessionCmd.Parameters.AddWithValue("@alertOnJoin", alertOnJoin);
         sessionCmd.Parameters.AddWithValue("@nearby", nearby is not null);
@@ -737,7 +738,7 @@ public partial class SessionStore(string connectionString) : IDisposable
 
         return new SessionMembership(sessionId, sessionName, inviteCode, "runner", displayName, displayName, now,
             GroupEndsAt(DateTimeOffset.Parse(now), maxLengthHours).ToString("O"), IsOwner: true, Nearby: nearby is not null,
-            NearbyRadiusMeters: nearby?.RadiusMeters, Visibility: visibility);
+            NearbyRadiusMeters: nearby?.RadiusMeters, Visibility: visibility, ShownBy: shownBy);
     }
 
     /// <summary>
@@ -957,7 +958,8 @@ public partial class SessionStore(string connectionString) : IDisposable
     /// </summary>
     public NearbyJoinResult JoinNearbySession(
         string sessionId, string userId, string displayName,
-        double latitude, double longitude, double? accuracy, DateTimeOffset now, string? entryCode = null)
+        double latitude, double longitude, double? accuracy, DateTimeOffset now, string? entryCode = null,
+        RaceEntry? entry = null)
     {
         using var conn = Connect();
         using var lookup = conn.CreateCommand();
@@ -999,7 +1001,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         if (!EntryCode.Matches(storedCode, entryCode))
             return new NearbyJoinResult(null, WrongCode: true);
 
-        UpsertMembership(conn, sessionId, userId, "runner", displayName, now.ToString("O"));
+        UpsertMembership(conn, sessionId, userId, "runner", displayName, now.ToString("O"), entry: entry);
         return new NearbyJoinResult(GetMembership(conn, sessionId, userId, inviteCode));
     }
 
@@ -1053,7 +1055,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         return EntryCodeOutcome.Ok;
     }
 
-    public (SessionMembership? Membership, bool Archived, bool Blocked) JoinSessionByInvite(string inviteCode, string userId, string displayName, string role = "viewer")
+    public (SessionMembership? Membership, bool Archived, bool Blocked) JoinSessionByInvite(
+        string inviteCode, string userId, string displayName, string role = "viewer", RaceEntry? entry = null)
     {
         var normalizedInvite = NormalizeSessionName(inviteCode);
         if (normalizedInvite is null)
@@ -1082,7 +1085,7 @@ public partial class SessionStore(string connectionString) : IDisposable
             return (null, false, true);
 
         var joinedAt = DateTimeOffset.UtcNow.ToString("O");
-        UpsertMembership(conn, sessionId, userId, role, displayName, joinedAt, preserveExistingRole: true);
+        UpsertMembership(conn, sessionId, userId, role, displayName, joinedAt, preserveExistingRole: true, entry: entry);
 
         return (GetMembership(conn, sessionId, userId, storedInviteCode)!, false, false);
     }
@@ -1143,7 +1146,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1164,7 +1167,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1199,7 +1202,9 @@ public partial class SessionStore(string connectionString) : IDisposable
                 reader.GetBoolean(8),
                 reader.GetBoolean(8) ? reader.GetBoolean(9) : null,
                 OwnerRadius(reader),
-                GroupVisibility.FromStored(reader.GetString(11))));
+                GroupVisibility.FromStored(reader.GetString(11)),
+                GroupShownBy.FromStored(reader.GetString(12)),
+                reader.IsDBNull(13) ? null : reader.GetString(13)));
 
         return sessions;
     }
@@ -1226,7 +1231,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT s.id, s.session_name, s.invite_code, m.role, m.display_name, owner.display_name, s.created_at, s.max_length_hours,
-                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility
+                   s.owner_user_id = m.user_id, s.nearby, s.nearby_radius_m, s.visibility, s.shown_by, m.race_number
             FROM session_members m
             JOIN app_sessions s ON s.id = m.session_id
             JOIN session_members owner ON owner.session_id = s.id AND owner.user_id = s.owner_user_id
@@ -1238,7 +1243,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         return reader.Read()
             ? new SessionMembership(reader.GetString(0), reader.GetString(1), inviteCode ?? reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5), reader.GetString(6), EndsAtIso(reader, 6, 7),
                 reader.GetBoolean(8), reader.GetBoolean(8) ? reader.GetBoolean(9) : null, OwnerRadius(reader),
-                GroupVisibility.FromStored(reader.GetString(11)))
+                GroupVisibility.FromStored(reader.GetString(11)), GroupShownBy.FromStored(reader.GetString(12)),
+                reader.IsDBNull(13) ? null : reader.GetString(13))
             : null;
     }
 
@@ -2514,22 +2520,32 @@ public partial class SessionStore(string connectionString) : IDisposable
         string role,
         string displayName,
         string joinedAt,
-        bool preserveExistingRole = false)
+        bool preserveExistingRole = false,
+        RaceEntry? entry = null)
     {
         using var cmd = conn.CreateCommand();
         var roleUpdate = preserveExistingRole ? "" : "role = excluded.role,";
+        // A race number (see .ai/plans/scan-and-run.md) given on a rejoin replaces the old one. A rejoin without one keeps
+        // it only if they never left: someone else may hold it since. The unique index refuses a number another current
+        // member has (PostgresErrorCodes.UniqueViolation). In SET, session_members.* is the row as it was.
         cmd.CommandText = $"""
-            INSERT INTO session_members (session_id, user_id, role, display_name, joined_at, left_at)
-            VALUES (@sessionId, @userId, @role, @displayName, @joinedAt, NULL)
+            INSERT INTO session_members (session_id, user_id, role, display_name, joined_at, left_at, race_number, member_name)
+            VALUES (@sessionId, @userId, @role, @displayName, @joinedAt, NULL, @raceNumber, @memberName)
             ON CONFLICT(session_id, user_id)
             DO UPDATE SET {roleUpdate} display_name = excluded.display_name,
-                          joined_at = excluded.joined_at, left_at = NULL
+                          joined_at = excluded.joined_at, left_at = NULL,
+                          race_number = CASE WHEN excluded.race_number IS NOT NULL THEN excluded.race_number
+                                             WHEN session_members.left_at IS NULL THEN session_members.race_number END,
+                          member_name = CASE WHEN excluded.race_number IS NOT NULL THEN excluded.member_name
+                                             WHEN session_members.left_at IS NULL THEN session_members.member_name END
             """;
         cmd.Parameters.AddWithValue("@sessionId", sessionId);
         cmd.Parameters.AddWithValue("@userId", userId);
         cmd.Parameters.AddWithValue("@role", role);
         cmd.Parameters.AddWithValue("@displayName", displayName);
         cmd.Parameters.AddWithValue("@joinedAt", joinedAt);
+        cmd.Parameters.AddWithValue("@raceNumber", NpgsqlTypes.NpgsqlDbType.Text, (object?)entry?.Number ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@memberName", NpgsqlTypes.NpgsqlDbType.Text, (object?)entry?.Name ?? DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 

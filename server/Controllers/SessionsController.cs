@@ -121,6 +121,14 @@ public class SessionsController(
             visibility = rule;
         }
 
+        var shownBy = GroupShownBy.Initials;
+        if (request.ShownBy is not null)
+        {
+            if (GroupShownBy.Normalize(request.ShownBy) is not { } choice)
+                return BadRequest(new { error = "shownBy must be initials or number." });
+            shownBy = choice;
+        }
+
         // One active session per organiser. Best-effort: Staging and Production share a database and
         // an older Production build can still create a second session.
         if (store.FindActiveOwnedSessionId(user.UserId, timeProvider.GetUtcNow()) is { } activeSessionId)
@@ -128,7 +136,7 @@ public class SessionsController(
 
         var membership = store.CreateSessionForUser(
             user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true,
-            visibility);
+            visibility, shownBy);
         return Ok(membership);
     }
 
@@ -256,6 +264,25 @@ public class SessionsController(
     }
 
     /// <summary>
+    /// Owner only, in a group shown by number (see .ai/plans/scan-and-run.md): frees a race number by taking whoever
+    /// holds it out of the group, so the runner can join again with it (on a new phone, say). Anyone else gets 404, so
+    /// group ids can't be probed.
+    /// </summary>
+    [HttpDelete("/sessions/{sessionId}/numbers/{number}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult FreeRaceNumber(string sessionId, string number)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.FreeRaceNumber(sessionId, user.UserId, number) == FreeRaceNumberOutcome.Ok
+            ? NoContent()
+            : NotFound(new { error = "Nobody in this group has that number." });
+    }
+
+    /// <summary>
     /// Owner only. Ends the session for everyone: it is archived, so nobody can join or rejoin and it
     /// stops appearing nearby, and every member is marked as having left. Replay and the recording stay.
     /// </summary>
@@ -348,14 +375,31 @@ public class SessionsController(
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
         var role = request?.Role?.Trim().ToLowerInvariant() == "runner" ? "runner" : "viewer";
+        var existingId = store.GetSessionIdByInviteCode(inviteCode);
         // Already in it: joining again is a no-op, and doesn't alert the organiser.
-        var wasMember = store.GetSessionIdByInviteCode(inviteCode) is { } existingId
-            && store.GetMembership(existingId, user.UserId) is not null;
-        var (membership, archived, blocked) = store.JoinSessionByInvite(
-            inviteCode,
-            user.UserId,
-            displayName,
-            role);
+        var wasMember = existingId is not null && store.GetMembership(existingId, user.UserId) is not null;
+
+        // A group shown by number (see .ai/plans/scan-and-run.md): the number is their name in it.
+        RaceEntry? entry = null;
+        if (existingId is not null)
+        {
+            var race = store.PrepareRaceJoin(existingId, user.UserId, request?.RaceNumber, request?.Name);
+            if (RaceJoinRefusal.For(race) is { } refused)
+                return refused;
+            entry = race.Entry;
+            displayName = race.Label ?? displayName;
+        }
+
+        (SessionMembership? membership, bool archived, bool blocked) joined;
+        try
+        {
+            joined = store.JoinSessionByInvite(inviteCode, user.UserId, displayName, role, entry);
+        }
+        catch (Exception ex) when (RaceJoinRefusal.IsTakenRace(ex))
+        {
+            return RaceJoinRefusal.Taken(entry?.Number);
+        }
+        var (membership, archived, blocked) = joined;
 
         if (archived)
             return StatusCode(StatusCodes.Status410Gone, new { error = "This session has ended and can no longer be joined." });
@@ -387,6 +431,8 @@ public class SessionsController(
             membership.EndsAt,
             membership.IsOwner,
             membership.Visibility,
+            membership.ShownBy,
+            membership.RaceNumber,
             Participants = participants,
         });
     }
@@ -429,8 +475,25 @@ public class SessionsController(
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
         var wasMember = store.GetMembership(sessionId, user.UserId) is not null;
-        var result = store.JoinNearbySession(
-            sessionId, user.UserId, displayName, latitude, longitude, request.Accuracy, timeProvider.GetUtcNow(), request.EntryCode);
+
+        // A group shown by number (see .ai/plans/scan-and-run.md). Checked before the distance and code: the id is only
+        // ever learnt from the nearby list, and saying a group wants a number tells nothing about where it is.
+        var race = store.PrepareRaceJoin(sessionId, user.UserId, request.RaceNumber, request.Name);
+        if (RaceJoinRefusal.For(race) is { } refused)
+            return refused;
+        displayName = race.Label ?? displayName;
+
+        NearbyJoinResult result;
+        try
+        {
+            result = store.JoinNearbySession(
+                sessionId, user.UserId, displayName, latitude, longitude, request.Accuracy, timeProvider.GetUtcNow(), request.EntryCode,
+                race.Entry);
+        }
+        catch (Exception ex) when (RaceJoinRefusal.IsTakenRace(ex))
+        {
+            return RaceJoinRefusal.Taken(race.Entry?.Number);
+        }
         if (result.Membership is { } joined && !wasMember)
             NotifyOrganiser(joined.SessionId, user.UserId, joined.DisplayName);
 
@@ -454,6 +517,8 @@ public class SessionsController(
             membership.EndsAt,
             membership.IsOwner,
             membership.Visibility,
+            membership.ShownBy,
+            membership.RaceNumber,
             Participants = participants,
         });
     }

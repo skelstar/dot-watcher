@@ -2,7 +2,8 @@
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
-Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, 15 December; the rest not started.*
+Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, and step 2 (server: race numbers) on
+`scan-and-run-numbers`, stacked on it, 15 December; the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -165,14 +166,20 @@ don't go inside the dot. Instead:
 
 ### 2. Server: race numbers
 
-- [ ] Store how the group shows people (initials or number) with the group, set when it is made. Refuse changes
-      afterwards.
-- [ ] Number groups: show each member by number, except to their crew, who still get initials.
-- [ ] Store the race number with the race membership, separate from the name.
-- [ ] Refuse a race number already used in that race, with a clear message.
-- [ ] Let the organiser free a race number, so a runner with a new phone can join again.
-- [ ] Accept letters and numbers. Compare them ignoring case and spaces, so "nzl 32" is NZL32.
-- [ ] Send the race number and how the group shows people as extra fields. Older apps ignore them.
+- [x] Store how the group shows people (initials or number) with the group, set when it is made. Refuse changes
+      afterwards. (`shownBy` on `POST /sessions`; nothing can change it later.)
+- [x] Number groups: show each member by number, except to their crew, who still get initials. The organiser keeps
+      their initials and needs no number.
+- [x] Store the race number with the race membership, separate from the name. Joins (by code, nearby, or as a guest)
+      take `raceNumber` and an optional `name` (up to 40 characters). A member rejoining without one keeps theirs.
+- [x] Refuse a race number already used in that race, with a clear message (409, `reason: number_taken`). A join
+      without one is refused with `reason: number_required`, which also tells an older app to update.
+- [x] Let the organiser free a race number, so a runner with a new phone can join again
+      (`DELETE /sessions/{id}/numbers/{number}`: whoever holds it leaves the group).
+- [x] Accept letters and numbers. Compare them ignoring case and spaces, so "nzl 32" is NZL32. Up to 6 characters for
+      now (`RaceNumber.MaxLength`), as the limit is still open.
+- [x] Send the race number and how the group shows people as extra fields. Older apps ignore them.
+      (`shownBy` and `raceNumber` on memberships; `shownBy`, and members' numbers and names, on the admin page's API.)
 
 ### 3. Server and web: races and the watch code
 
