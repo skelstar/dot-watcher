@@ -40,7 +40,8 @@ public partial class SessionStore
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT other.user_id, other.display_name, s.created_at, s.max_length_hours, s.visibility, s.owner_user_id
+            SELECT other.user_id, other.display_name, s.created_at, s.max_length_hours, s.visibility, s.owner_user_id,
+                   CASE WHEN s.shown_by = 'number' THEN other.race_number END
             FROM session_members me
             JOIN app_sessions s ON s.id = me.session_id
             JOIN session_members other
@@ -69,7 +70,7 @@ public partial class SessionStore
             var look = CasualVisibility.LookInGroup(rule, viewerIsOrganiser: ownerId == viewerId, otherIsOrganiser: ownerId == otherId);
             if (!shared.TryGetValue(otherId, out var ties))
                 shared[otherId] = ties = [];
-            ties.Add(new GroupTie(reader.GetString(1), look));
+            ties.Add(new GroupTie(reader.GetString(1), look, reader.IsDBNull(6) ? null : reader.GetString(6)));
         }
 
         return shared.ToDictionary(pair => pair.Key, pair => CasualVisibility.CombineTies(pair.Value)!);

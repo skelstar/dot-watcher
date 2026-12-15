@@ -52,6 +52,11 @@ class AuthTokenStore(context: Context) {
         get() = read(KEY_FEATURES)?.split(',')?.filter { it.isNotBlank() }.orEmpty()
         set(value) = write(KEY_FEATURES, value.joinToString(","))
 
+    /** Signed in with a guest account (joined a race without signing up, .ai/plans/scan-and-run.md). */
+    var isGuest: Boolean
+        get() = read(KEY_IS_GUEST) == "true"
+        set(value) = write(KEY_IS_GUEST, if (value) "true" else null)
+
     val isSignedIn: Boolean
         get() = accessToken != null
 
@@ -140,5 +145,6 @@ class AuthTokenStore(context: Context) {
         const val KEY_DISPLAY_NAME = "display_name"
         const val KEY_USERNAME = "username"
         const val KEY_FEATURES = "features"
+        const val KEY_IS_GUEST = "is_guest"
     }
 }

@@ -41,6 +41,11 @@ enum DemoMode {
         case joinGuest
         /// A guest's start screen after joining a race by number: their race and Go, no crew or new group.
         case guestStart
+        /// "Before you go" in a race shown by number: signed in (crew and people nearby too), and as a guest.
+        case beforeGoRace, beforeGoGuest
+
+        /// Whether the scene is a guest's.
+        var isGuest: Bool { self == .guestStart || self == .beforeGoGuest }
         /// The New group sheet with "People are shown by: Number" chosen.
         case newGroupNumber
         /// The organiser's sheet for their own nearby group (.ai/mockups/group-sheet-tidy.html).
@@ -96,7 +101,7 @@ enum DemoMode {
     /// The groups a scene is in.
     static func groups(_ scene: Scene) -> [SessionMembership] {
         if scene == .organiserGroup { return [organiserGroup] }
-        if scene == .guestStart {
+        if [.guestStart, .beforeGoRace, .beforeGoGuest].contains(scene) {
             return [SessionMembership(
                 sessionId: "demo-race", sessionName: "Ridge Run 50k", inviteCode: "KMRTWX", role: "runner",
                 displayName: "214", ownerDisplayName: "Mia", participants: nil,
