@@ -63,7 +63,7 @@ public class LocationsController(
     // named session's own post, hence the catch.
     private void CopyToCasual(ValidatedLocationUpdate update, AuthenticatedUser user)
     {
-        if (update.SessionId == store.DemoSessionId)
+        if (update.SessionId == store.DemoSessionId || user.IsGuest)
             return;
 
         try
@@ -106,8 +106,9 @@ public class LocationsController(
         HttpContext.Items["Log:Runner"] = validatedUpdate.RunnerName;
         HttpContext.Items["Log:LocationTimestamp"] = validatedUpdate.Timestamp.ToString("HH:mm:ss");
 
-        // Group near you: a live position inside a group's join zone. It must never fail the post.
-        if (result.Outcome == CasualPostOutcome.Live)
+        // Group near you: a live position inside a group's join zone. It must never fail the post. Never for a guest,
+        // who only sees their own group (see .ai/plans/scan-and-run.md).
+        if (result.Outcome == CasualPostOutcome.Live && !user.IsGuest)
         {
             try { store.CheckGroupsNearby(user.UserId, validatedUpdate.Latitude, validatedUpdate.Longitude, now); }
             catch (Exception ex) { logger.LogWarning(ex, "Could not check groups near a runner"); }
@@ -118,7 +119,8 @@ public class LocationsController(
             account.VisibleToNonCrew,
             account.VisibleToCrew,
             result.Self,
-            now);
+            now,
+            viewerIsGuest: user.IsGuest);
         return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 

@@ -569,6 +569,15 @@ Downloads the full NDJSON recording for a session. Each line is one `LocationUpd
 Watchers get `GET /session-invites/{inviteCode}/locations` (live) and `/trail` (the last 30 minutes), both empty once
 the session is over.
 
+**Races have two codes** (Scan and Run, `.ai/plans/scan-and-run.md`, step 3). A group guests may join gets a separate
+8-letter watch code. Its invite code (the join code, on the poster) still joins it and shows its details at
+`GET /session-invites/{code}`, but `/locations`, `/trail`, `/route` and `/pins` refuse it with 403
+`reason: join_code`. The watch code works for those routes and the details, but joining with it is refused with 403
+`reason: watch_code`. The details say which with `canJoin` and `canWatch`, and members get `watchCode` with their
+membership. A group without a watch code works as before. The admin recording routes take either code.
+Admins make a race with `POST /admin/groups`, and replace a leaked code with `POST /admin/groups/{id}/codes/join` or
+`/codes/watch`.
+
 Admin recording uploads use the same `LocationUpdate` validation as live posts. The URL session code overrides any session code inside each NDJSON row, and failed validation preserves the previous recording.
 
 **Response:** `application/x-ndjson` file download named `{sessionCode}.ndjson`.
