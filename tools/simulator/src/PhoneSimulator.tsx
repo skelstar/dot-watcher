@@ -10,6 +10,8 @@ import {
   createCrewCode,
   redeemCrewCode,
   joinNearbyGroup,
+  joinAsGuest,
+  newGuestRequestId,
   type NearbyGroup,
   postLocation,
   leaveSession,
@@ -56,6 +58,9 @@ type Props = {
   initialDisplayName?: string
   autoJoin?: boolean
   defaultInviteCode: string
+  // The page's session is a race (.ai/plans/scan-and-run.md): shown by number, joinable without an account. The
+  // phone then starts with a number filled in and joins as a guest, which can both be changed before joining.
+  isRace?: boolean
   position: LatLon | null
   convergencePoint: LatLon | null
   route: LatLon[] | null
@@ -73,13 +78,19 @@ type Props = {
 }
 
 export default function PhoneSimulator({
-  id, index, initialDisplayName, autoJoin, defaultInviteCode, position, convergencePoint, route, speedMps, tickMs,
+  id, index, initialDisplayName, autoJoin, defaultInviteCode, isRace = false, position, convergencePoint, route, speedMps, tickMs,
   onSnapshot, onPositionChange, onRequestStartPoint, onRouteChange, onRemove, crewOptions = [], onToggleCrew,
 }: Props) {
   // Short by default — this is the actual displayName registered with the server, so it's
   // what the real client (and its own marker labels) will show too, not just a local label.
   const [displayName, setDisplayName] = useState(initialDisplayName ?? `P${index + 1}`)
   const [inviteCode, setInviteCode] = useState(defaultInviteCode)
+  // A race number, sent with the join when filled in (a race needs one). Different per phone so they don't clash.
+  const [raceNumber, setRaceNumber] = useState(isRace ? String(100 + id) : '')
+  // Join without an account (POST /auth/guest) instead of signing up first. Only before the phone has an account.
+  const [asGuest, setAsGuest] = useState(isRace)
+  // One request id per guest join, kept for its retries, as the app does.
+  const guestRequestIdRef = useRef(newGuestRequestId())
   const [status, setStatus] = useState<PhoneStatus>('idle')
   const [quality, setQuality] = useState<Quality>('good')
   const [batteryMode, setBatteryMode] = useState<BatteryMode>('normal')
@@ -210,9 +221,21 @@ export default function PhoneSimulator({
     if (!inviteCode.trim()) return
     setStatus('joining')
     setError(null)
+    const number = raceNumber.trim() || undefined
     try {
+      if (asGuest && !userRef.current) {
+        // A guest: the server makes the account as it joins. A race shown by initials takes the name's letters.
+        const initials = displayName.replace(/[^A-Za-z]/g, '').slice(0, 2) || 'GU'
+        const joined = await joinAsGuest(inviteCode.trim(), guestRequestIdRef.current, number ? { raceNumber: number } : { initials })
+        userRef.current = joined.user
+        setHasAccount(true)
+        await reportOpened(joined.user)
+        sessionIdRef.current = joined.membership.sessionId
+        setStatus('ready')
+        return
+      }
       const user = await ensureAccount()
-      const membership = await joinSession(user, inviteCode.trim(), displayName)
+      const membership = await joinSession(user, inviteCode.trim(), displayName, number)
       sessionIdRef.current = membership.sessionId
       setStatus('ready')
     } catch (err) {
@@ -757,6 +780,27 @@ export default function PhoneSimulator({
           )}
         </div>
       )}
+      {(status === 'idle' || status === 'joining') && (
+        <div style={joinRow}>
+          <input
+            style={{ ...codeInput, maxWidth: '6.5rem' }}
+            value={raceNumber}
+            onChange={e => setRaceNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+            placeholder="NUMBER"
+            title="Race number: needed to join a group shown by number, left out when empty"
+            disabled={status === 'joining'}
+          />
+          <label style={guestToggle} title="Join without an account (POST /auth/guest). Needs the guest-join switch on and a group that takes guests.">
+            <input
+              type="checkbox"
+              checked={asGuest && !hasAccount}
+              onChange={e => setAsGuest(e.target.checked)}
+              disabled={hasAccount || status === 'joining'}
+            />
+            As guest
+          </label>
+        </div>
+      )}
 
       {status === 'idle' && (
         <div style={joinRow}>
@@ -1009,6 +1053,7 @@ const changePointBtn: React.CSSProperties = {
 
 const joinRow: React.CSSProperties = { display: 'flex', gap: '0.4rem', marginBottom: '0.5rem', flexWrap: 'wrap' }
 const codeInput: React.CSSProperties = { flex: 1, minWidth: 100, padding: '0.35rem 0.5rem', border: '1px solid #cbd5e1', borderRadius: 6, fontFamily: 'monospace', letterSpacing: '0.05em', fontSize: '0.85rem' }
+const guestToggle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.85rem', whiteSpace: 'nowrap' }
 const errorText: React.CSSProperties = { color: '#dc2626', fontSize: '0.78rem', marginBottom: '0.5rem' }
 const hint: React.CSSProperties = { fontSize: '0.76rem', color: '#64748b', margin: '0 0 0.4rem' }
 
