@@ -264,6 +264,44 @@ public class SessionsController(
     }
 
     /// <summary>
+    /// Owner only (see .ai/plans/scan-and-run.md, step 7): everyone in the group, with whether they've started, are
+    /// sharing or have stopped, and when they were last heard from. Sharing but not heard from for 15 minutes is
+    /// "not seen", first. Anyone else gets 404, so group ids can't be probed.
+    /// </summary>
+    [HttpGet("/sessions/{sessionId}/entrants")]
+    [ProducesResponseType(typeof(IReadOnlyList<Entrant>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetEntrants(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!store.IsGroupOwner(sessionId, user.UserId) || store.GetEntrants(sessionId, timeProvider.GetUtcNow()) is not { } entrants)
+            return NotFound();
+
+        return Ok(entrants);
+    }
+
+    /// <summary>
+    /// Owner only (see .ai/plans/scan-and-run.md, step 7): takes someone out of the group, as if they'd left, and frees
+    /// their race number. Anyone else, or someone not in it, gets 404.
+    /// </summary>
+    [HttpDelete("/sessions/{sessionId}/members/{userId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult RemoveEntrant(string sessionId, string userId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.RemoveEntrant(sessionId, user.UserId, userId)
+            ? NoContent()
+            : NotFound(new { error = "They aren't in this group." });
+    }
+
+    /// <summary>
     /// Owner only, in a group shown by number (see .ai/plans/scan-and-run.md): frees a race number by taking whoever
     /// holds it out of the group, so the runner can join again with it (on a new phone, say). Anyone else gets 404, so
     /// group ids can't be probed.

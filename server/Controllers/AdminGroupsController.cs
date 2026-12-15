@@ -110,6 +110,19 @@ public class AdminGroupsController(SessionStore store, BearerTokenAuth auth) : C
         return Ok(store.GetAdminGroupMembers(sessionId));
     }
 
+    /// <summary>The organiser's screen for an admin (see .ai/plans/scan-and-run.md, step 7): as GET /sessions/{id}/entrants.</summary>
+    [HttpGet("/admin/groups/{sessionId}/entrants")]
+    [ProducesResponseType(typeof(IReadOnlyList<Entrant>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetEntrants(string sessionId)
+    {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
+        return store.GetEntrants(sessionId, DateTimeOffset.UtcNow) is { } entrants ? Ok(entrants) : NotFound();
+    }
+
     /// <summary>Changes the fields given and returns the group as it is now.</summary>
     [HttpPatch("/admin/groups/{sessionId}")]
     [ProducesResponseType(typeof(AdminGroupSummary), StatusCodes.Status200OK)]

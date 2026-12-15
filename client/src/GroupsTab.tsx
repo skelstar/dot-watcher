@@ -400,6 +400,9 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
               End group
             </button>}
         <button style={secondaryBtn} type="button" onClick={() => setShowPoster(true)}>Print poster</button>
+        {/* Same tab: the admin token lives in this tab's sessionStorage, and the entrants list needs it. */}
+        <a style={{ ...secondaryBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+          href={`/organise/${group.sessionId}?name=${encodeURIComponent(group.sessionName)}`}>Entrants</a>
         <button style={deleteBtn} type="button" disabled={busy} onClick={() => void remove()}>Delete</button>
       </div>
       </form>
