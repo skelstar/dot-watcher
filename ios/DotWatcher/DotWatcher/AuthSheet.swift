@@ -16,6 +16,12 @@ struct AuthSheet: View {
     @State private var error: String?
     @State private var isBusy = false
     @State private var showDeleteConfirmation = false
+    // Joining a race without an account (.ai/plans/scan-and-run.md): the code, then the guest join sheet.
+    @State private var raceCode = ""
+    @State private var showRaceCode = false
+    @State private var isLookingUp = false
+    @State private var raceCodeError: String?
+    @State private var guestCandidate: CodeJoinCandidate?
 
     private var isValidEmail: Bool {
         username.trimmingCharacters(in: .whitespaces)
@@ -54,6 +60,18 @@ struct AuthSheet: View {
                         .disabled(isBusy)
                     }
                 } else {
+                    Section {
+                        Button("Join with a code") { showRaceCode = true }
+                            .disabled(isLookingUp)
+                        if let raceCodeError {
+                            Text(raceCodeError)
+                                .foregroundStyle(.red)
+                        }
+                    } header: {
+                        Text("Joining a race?")
+                    } footer: {
+                        Text("Use the code on the race poster. No account needed.")
+                    }
                     Section {
                         Picker("Mode", selection: $mode) {
                             Text("Sign In").tag(AuthMode.signIn)
@@ -119,6 +137,20 @@ struct AuthSheet: View {
                     }
                 }
             }
+            .sheet(isPresented: $showRaceCode) {
+                JoinCodeSheet(code: $raceCode, isBusy: isLookingUp) {
+                    Task { await lookUpRace() }
+                }
+                .presentationDetents([.height(380)])
+            }
+            .sheet(item: $guestCandidate) { candidate in
+                NearbyJoinSheet(
+                    event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
+                    onHaveAccount: { mode = .signIn },
+                    onJoined: { dismiss() }
+                )
+                .presentationDetents([.medium, .large])
+            }
             .alert("Delete account?", isPresented: $showDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     Task { await deleteAccount() }
@@ -179,6 +211,35 @@ struct AuthSheet: View {
             self.error = error.localizedDescription
         }
         isBusy = false
+    }
+
+    /// The race code was entered: look the group up, and open the guest join sheet if it takes guests.
+    private func lookUpRace() async {
+        isLookingUp = true
+        raceCodeError = nil
+        defer { isLookingUp = false }
+        let code = raceCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let started = Date()
+        do {
+            let details = try await location.inviteDetails(code: code)
+            // The code sheet is still going away: a sheet presented before it has gone is dropped.
+            let wait = 0.45 - Date().timeIntervalSince(started)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            if details.canJoin == false {
+                raceCodeError = "That code is for watching on the web. To join, use the code on the poster."
+            } else if details.ended == true {
+                raceCodeError = "That group has ended."
+            } else if details.allowGuests != true {
+                raceCodeError = "This group needs an account. Sign in or create one below, then join with the code."
+            } else {
+                raceCode = ""
+                guestCandidate = CodeJoinCandidate(code: code, event: details.asEvent(code: code))
+            }
+        } catch DotWatcherAPIError.badResponse(404, _) {
+            raceCodeError = "There's no group with that code. Check it with the organiser."
+        } catch {
+            raceCodeError = error.localizedDescription
+        }
     }
 
     private func deleteAccount() async {

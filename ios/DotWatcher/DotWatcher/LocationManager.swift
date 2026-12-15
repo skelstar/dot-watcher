@@ -16,8 +16,11 @@ struct AppUser: Codable {
     let features: [String]?
     /// How many server notifications are waiting (GET /me only); see `ServerAlerts`. Not saved.
     let alerts: Int?
+    /// A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Saved, so the app
+    /// still knows after a restart. Nil (an ordinary account) from older servers and for everyone else.
+    let isGuest: Bool?
 
-    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts }
+    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts, isGuest }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -27,6 +30,7 @@ struct AppUser: Codable {
         config = try? c.decodeIfPresent(UserConfig.self, forKey: .config)
         features = try? c.decodeIfPresent([String].self, forKey: .features)
         alerts = try? c.decodeIfPresent(Int.self, forKey: .alerts)
+        isGuest = try? c.decodeIfPresent(Bool.self, forKey: .isGuest)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -34,6 +38,7 @@ struct AppUser: Codable {
         try c.encode(userId, forKey: .userId)
         try c.encode(username, forKey: .username)
         try c.encode(displayName, forKey: .displayName)
+        try c.encodeIfPresent(isGuest, forKey: .isGuest)
     }
 }
 
@@ -92,6 +97,13 @@ struct AuthSession: Codable {
     let user: AppUser
 }
 
+/// `POST /auth/guest`'s reply: a guest account's sign-in and the group it joined.
+struct GuestJoinReply: Decodable {
+    let accessToken: String
+    let user: AppUser
+    let session: SessionMembership
+}
+
 struct SessionRunner: Codable, Hashable {
     let userId: String
     let displayName: String
@@ -139,6 +151,8 @@ struct InviteDetails: Decodable {
     var ended: Bool? = nil
     /// False for a race's watch code, which can only watch (.ai/plans/scan-and-run.md, step 3).
     var canJoin: Bool? = nil
+    /// Whether people can join without an account (a race); nil (no) from older servers.
+    var allowGuests: Bool? = nil
     var shownBy: String? = nil
     var visibility: String? = nil
     var endsAt: String? = nil
@@ -456,6 +470,9 @@ final class LocationManager {
         #endif
         return accessToken != nil && currentUser != nil
     }
+
+    /// Signed in with a guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md).
+    var isGuest: Bool { currentUser?.isGuest == true }
 
     #if DEBUG
     /// Demo mode (`DemoMode`, CI's screenshots): signed in as far as the screens can tell, but with no token.
@@ -1540,17 +1557,37 @@ final class LocationManager {
 
     private func authenticate(path: String, body: [String: Any]) async throws {
         let session: AuthSession = try await send(path: path, method: "POST", body: body, authorized: false)
-        accessToken = session.accessToken
-        currentUser = session.user
-        Self.storeToken(session.accessToken)
-        if let data = try? JSONEncoder().encode(session.user) {
+        await signedIn(accessToken: session.accessToken, user: session.user)
+    }
+
+    private func signedIn(accessToken token: String, user: AppUser) async {
+        accessToken = token
+        currentUser = user
+        Self.storeToken(token)
+        if let data = try? JSONEncoder().encode(user) {
             UserDefaults.standard.set(data, forKey: "currentUser")
         }
-        runnerName = session.user.displayName.uppercased()
-        PaletteStore.save(session.user.config)
-        if let features = session.user.features { self.features = features }
+        runnerName = user.displayName.uppercased()
+        PaletteStore.save(user.config)
+        if let features = user.features { self.features = features }
         status = "Signed in"
         await loadSessions()
+    }
+
+    /// Joins a race without an account (.ai/plans/scan-and-run.md, step 1's `POST /auth/guest`): the server makes a
+    /// guest account and joins the group in one step, and this signs in with it. `requestId` is the join sheet's,
+    /// kept for its retries, so a second tap after a lost reply finds the same account instead of making another.
+    /// `initials` for a group shown by initials, `entry` for one shown by number.
+    func joinAsGuest(code: String, requestId: String, initials: String?, entry: RaceEntryDraft?) async throws {
+        var body: [String: Any] = [
+            "inviteCode": code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+            "requestId": requestId,
+        ]
+        if let initials { body["initials"] = initials }
+        entry?.add(to: &body)
+        let reply: GuestJoinReply = try await send(path: "/auth/guest", method: "POST", body: body, authorized: false)
+        await signedIn(accessToken: reply.accessToken, user: reply.user)
+        upsertMembership(reply.session)
     }
 
     /// Opted in to `allowsUltraConstrainedNetworkAccess` (iOS 26.1+; a plain `.shared`-equivalent

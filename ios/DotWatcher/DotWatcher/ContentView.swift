@@ -341,7 +341,7 @@ struct ContentView: View {
         }
         .sheet(item: $codeCandidate) { candidate in
             NearbyJoinSheet(
-                event: candidate.event, location: location, inviteCode: candidate.code,
+                event: candidate.event, location: location, inviteCode: candidate.code, asGuest: candidate.asGuest,
                 onJoined: {
                     pendingLinkCode = nil
                     afterNearbyJoin()
@@ -491,11 +491,11 @@ struct ContentView: View {
         if let event = DemoMode.joinEvent(scene) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nearbyCandidate = event }
         }
-        if scene == .joinNumber {
+        if scene == .joinNumber || scene == .joinGuest {
             let code = DemoMode.numberJoinCode
-            let event = DemoMode.numberJoinEvent().asEvent(code: code)
+            let event = DemoMode.numberJoinEvent(shownBy: scene == .joinGuest ? .initials : .number).asEvent(code: code)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                codeCandidate = CodeJoinCandidate(code: code, event: event)
+                codeCandidate = CodeJoinCandidate(code: code, event: event, asGuest: scene == .joinGuest)
             }
         }
         if scene == .organiserGroup {
@@ -940,6 +940,11 @@ struct ContentView: View {
     /// link arrives before sign-in or while the app is still starting.
     private func resolvePendingLink() {
         guard let code = pendingLinkCode, location.isAuthenticated else { return }
+        // Already in it: a guest who joined the race from the sign-in screen, say.
+        if location.memberships.contains(where: { $0.inviteCode.caseInsensitiveCompare(code) == .orderedSame }) {
+            pendingLinkCode = nil
+            return
+        }
         noSessionInviteCode = code
         showJoinSheet = true
     }
@@ -975,5 +980,7 @@ struct ContentView: View {
 struct CodeJoinCandidate: Identifiable {
     let code: String
     let event: NearbyEvent
+    /// Joining without an account (the sign-in screen's "Join with a code", and the `joinGuest` demo scene).
+    var asGuest = false
     var id: String { code }
 }
