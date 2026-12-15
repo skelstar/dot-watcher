@@ -32,8 +32,11 @@ struct ContentView: View {
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
     @State private var noSessionAlertOnJoin = false
     @State private var noSessionRule = GroupRule.everyone
+    @State private var noSessionShownBy = GroupShownBy.initials
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
     @State private var nearbyCandidate: NearbyEvent?
+    /// A group found by its invite code, waiting on the join sheet (the same sheet as a nearby group).
+    @State private var codeCandidate: CodeJoinCandidate?
     /// The group whose row on the group sign was tapped, showing its sheet; nil when none is up.
     @State private var openGroup: SessionMembership?
     @State private var showGroupList = false
@@ -147,6 +150,7 @@ struct ContentView: View {
                     nearby: $noSessionNearbyDraft,
                     alertOnJoin: $noSessionAlertOnJoin,
                     rule: $noSessionRule,
+                    shownBy: $noSessionShownBy,
                     nearbyAvailable: events.isAvailable,
                     locationState: location.nearbyLocationState,
                     onAllowLocation: { location.requestWhenInUseAuthorizationIfNeeded() },
@@ -335,6 +339,22 @@ struct ContentView: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
         }
+        .sheet(item: $codeCandidate) { candidate in
+            NearbyJoinSheet(
+                event: candidate.event, location: location, inviteCode: candidate.code,
+                onJoined: {
+                    pendingLinkCode = nil
+                    afterNearbyJoin()
+                },
+                onJoinAndGo: !location.isCasualTracking && casual.isAvailable
+                    ? {
+                        pendingLinkCode = nil
+                        goAfterJoin()
+                    } : nil
+            )
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
     }
 
     private var offlineBanner: some View {
@@ -460,12 +480,23 @@ struct ContentView: View {
                 noSessionCreateName = "Rogaine, Sunday"
                 noSessionRule = .organiser
             }
+            if scene == .newGroupNumber {
+                noSessionCreateName = "Ridge Run 50k"
+                noSessionShownBy = .number
+            }
             demoCreatedGroup = scene == .newGroupCreated ? DemoMode.createdGroup : nil
             // After the start screen is up, or the sheet doesn't present.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showCreateSession = true }
         }
         if let event = DemoMode.joinEvent(scene) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nearbyCandidate = event }
+        }
+        if scene == .joinNumber {
+            let code = DemoMode.numberJoinCode
+            let event = DemoMode.numberJoinEvent().asEvent(code: code)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                codeCandidate = CodeJoinCandidate(code: code, event: event)
+            }
         }
         if scene == .organiserGroup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
@@ -849,10 +880,12 @@ struct ContentView: View {
                 nearby: nearbySettings,
                 entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
                 alertOnJoin: noSessionAlertOnJoin,
-                rule: noSessionRule)
+                rule: noSessionRule,
+                shownBy: noSessionShownBy)
             noSessionCreateName = ""
             noSessionAlertOnJoin = false
             noSessionRule = .everyone
+            noSessionShownBy = .initials
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
             noSessionNearbyDraft = NearbyCreateDraft()
             createdGroupFromSheet = true
@@ -874,18 +907,32 @@ struct ContentView: View {
         return await noSessionCreateSession()
     }
 
+    /// The code was entered: look the group up, then open the join sheet for it, so joining by code says who will see
+    /// you and asks for a number just as joining nearby does (.ai/plans/scan-and-run.md, "One join for everyone").
     private func noSessionJoinSession() async {
         isBusy = true
         formError = nil
+        defer { isBusy = false }
+        let code = noSessionInviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let started = Date()
         do {
-            try await location.joinInvite(code: noSessionInviteCode, displayName: location.runnerName)
-            noSessionInviteCode = ""
-            pendingLinkCode = nil
-            afterNearbyJoin()
+            let details = try await location.inviteDetails(code: code)
+            // The code sheet is still going away: a sheet presented before it has gone is dropped.
+            let wait = 0.45 - Date().timeIntervalSince(started)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            if details.canJoin == false {
+                formError = "That code is for watching on the web. To join, use the code on the poster or from the organiser."
+            } else if details.ended == true {
+                formError = "That group has ended."
+            } else {
+                noSessionInviteCode = ""
+                codeCandidate = CodeJoinCandidate(code: code, event: details.asEvent(code: code))
+            }
+        } catch DotWatcherAPIError.badResponse(404, _) {
+            formError = "There's no group with that code. Check it with the organiser."
         } catch {
             formError = error.localizedDescription
         }
-        isBusy = false
     }
 
     /// Acts on a tapped invite link: opens the join sheet with the code filled in, and the person taps Join.
@@ -922,4 +969,11 @@ struct ContentView: View {
 #Preview("First Launch") {
     let _ = UserDefaults.standard.removeObject(forKey: "runnerName")
     ContentView()
+}
+
+/// A group found by its invite code, for the join sheet.
+struct CodeJoinCandidate: Identifiable {
+    let code: String
+    let event: NearbyEvent
+    var id: String { code }
 }

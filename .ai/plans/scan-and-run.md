@@ -4,7 +4,7 @@
 initials or number, the mock-up review).
 Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, step 2 (server: race numbers) on
 `scan-and-run-numbers`, and step 3 (races and the watch code) on `scan-and-run-codes`, each stacked on the last,
-15 December; the rest not started.*
+15 December. Step 4 started: iPhone joining by number on `scan-and-run-iphone-join`; Android and the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -212,13 +212,15 @@ don't go inside the dot. Instead:
 - [ ] First launch without a code: Paste, Enter a code, or "account: I already have one", and a line saying to scan the poster
       again with the Camera app. No in-app scanner (Sean, 15 December), so no camera permission, as in the Crew plan.
 - [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
-      fill in for Number.
+      fill in for Number. *iPhone done (`ShownByPicker`); Android to do.*
 - [ ] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
       initials, labelled "Your number". Guests joining an initials group type initials. Keep the rule chip and lines,
-      Join and Join and Go now. The same sheet for guests and signed-in runners.
+      Join and Join and Go now. The same sheet for guests and signed-in runners. *iPhone, signed in: done. Joining by
+      code now looks the group up (`GET /session-invites/{code}`, which gained `shownBy`, `visibility` and `endsAt`;
+      the nearby list gained `shownBy`) and opens the same join sheet as a nearby group. Guests and Android to do.*
 - [ ] Guests' join sheet also shows the deletion date and "I have an account".
 - [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
-      it ends, above Go.
+      it ends, above Go. *iPhone: the group sign's line now ends "· Number 214"; the label and end time to do.*
 - [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden.
 - [ ] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
       sees you as" the number tag (or initials dot), and for guests "Nobody outside the group sees you". Signed in, also

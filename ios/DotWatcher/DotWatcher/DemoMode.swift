@@ -35,13 +35,17 @@ enum DemoMode {
         case newGroupRules
         /// The join sheet for a nearby group under No names, and under Organiser only.
         case joinNoNames, joinOrganiser
+        /// The join sheet for a group shown by number, found by its code (.ai/plans/scan-and-run.md).
+        case joinNumber
+        /// The New group sheet with "People are shown by: Number" chosen.
+        case newGroupNumber
         /// The organiser's sheet for their own nearby group (.ai/mockups/group-sheet-tidy.html).
         case organiserGroup
     }
 
     /// Whether a scene opens the New group sheet.
     static func opensNewGroup(_ scene: Scene) -> Bool {
-        [.newGroup, .newGroupNearby, .newGroupCreated, .newGroupRules].contains(scene)
+        [.newGroup, .newGroupNearby, .newGroupCreated, .newGroupRules, .newGroupNumber].contains(scene)
     }
 
     /// The group a join scene opens the join sheet for, or nil.
@@ -58,6 +62,15 @@ enum DemoMode {
             subtitle: "Organised by Mia", sessionId: "demo-join-session", organiser: "Mia",
             endsAt: endsAt, visibility: rule.rawValue
         )
+    }
+
+    /// The group `joinNumber` opens the join sheet for, as if its code had been typed, and that code.
+    static let numberJoinCode = "KMRTWX"
+    static func numberJoinEvent() -> InviteDetails {
+        InviteDetails(
+            sessionName: "Ridge Run 50k", ownerDisplayName: "Mia", canJoin: true, shownBy: GroupShownBy.number.rawValue,
+            visibility: GroupRule.everyone.rawValue,
+            endsAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(9 * 3600)))
     }
 
     /// The group "Group created" shows.

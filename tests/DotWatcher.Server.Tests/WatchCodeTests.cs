@@ -93,6 +93,8 @@ public class WatchCodeTests
         Assert.True(info.GetProperty("canJoin").GetBoolean());
         Assert.False(info.GetProperty("canWatch").GetBoolean());
         Assert.True(info.GetProperty("allowGuests").GetBoolean());
+        Assert.Equal("number", info.GetProperty("shownBy").GetString());
+        Assert.Equal("everyone", info.GetProperty("visibility").GetString());
 
         foreach (var path in new[] { "locations", "trail", "pins", "route" })
         {

@@ -11,10 +11,13 @@ func groupSignHeader(count: Int) -> String {
 }
 
 /// The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
-/// server doesn't name the organiser). How long is left is in the group's sheet.
+/// server doesn't name the organiser), then the joiner's number in a group shown by number ("Kiri's · Number 214").
+/// How long is left is in the group's sheet.
 func groupSignLine(group: SessionMembership) -> String {
     let organiser = group.ownerDisplayName?.trimmingCharacters(in: .whitespaces) ?? ""
-    return group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
+    let whose = group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
+    guard let number = group.raceNumber, !number.isEmpty else { return whose }
+    return "\(whose) · Number \(number)"
 }
 
 /// When a group ends, for "until it ends, …": the clock time if that's today, else the day too ("Sun 18:00").

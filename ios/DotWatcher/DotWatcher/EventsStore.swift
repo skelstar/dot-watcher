@@ -24,6 +24,8 @@ struct NearbyEvent: Decodable, Identifiable, Equatable {
     var endsAt: String? = nil
     /// The group's rule for who sees whom; nil from older servers. Read it as `rule` (see `GroupRule`).
     var visibility: String? = nil
+    /// How the group shows people ("initials" or "number"); nil from older servers. Read it as `shownByChoice`.
+    var shownBy: String? = nil
 }
 
 /// Shares `LocationManager`'s network stack (headers, token, the 426 version gate), like `CasualStore`.
