@@ -705,9 +705,10 @@ private fun InviteCodeDialog(code: String, onShare: () -> Unit, onDismiss: () ->
     )
 }
 
-/** Opens the session's web viewer (`/code/{inviteCode}`) in the browser. */
+/** Opens the session's web viewer (`/code/{code}`) in the browser: a race's watch code, as its invite code can't
+ *  watch, else the invite code. */
 private fun Context.openWebMap(membership: SessionMembership) {
-    val url = "${BuildConfig.WEB_BASE_URL}/code/${membership.inviteCode}"
+    val url = "${BuildConfig.WEB_BASE_URL}/code/${membership.watchCode ?: membership.inviteCode}"
     startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
 }
 
@@ -720,7 +721,7 @@ private fun Context.shareInviteLink(membership: SessionMembership) {
     val message = "Join my DotWatcher session!\n\n" +
         "Tap to join in the app:\n${BuildConfig.WEB_BASE_URL}/join/$code\n\n" +
         "Invite code: $code\n\n" +
-        "Just want to watch?\n${BuildConfig.WEB_BASE_URL}/code/$code"
+        "Just want to watch?\n${BuildConfig.WEB_BASE_URL}/code/${membership.watchCode ?: code}"
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, message)

@@ -2,8 +2,9 @@
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
-Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, and step 2 (server: race numbers) on
-`scan-and-run-numbers`, stacked on it, 15 December; the rest not started.*
+Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, step 2 (server: race numbers) on
+`scan-and-run-numbers`, and step 3 (races and the watch code) on `scan-and-run-codes`, each stacked on the last,
+15 December; the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -183,18 +184,28 @@ don't go inside the dot. Instead:
 
 ### 3. Server and web: races and the watch code
 
-- [ ] Let an admin create a race. Other accounts can't during the first trial; check this on the server.
+- [x] Let an admin create a race. Other accounts can't during the first trial; check this on the server.
+      (`POST /admin/groups`, and "New race" in the admin page's Groups tab. Only an admin can let guests in, so no
+      one else can make a race.)
 - [x] Mark groups that guests may join (admin-only for the trial), so these rules leave other groups as they are.
       Done with step 1: `allow_guests` on the group, set in the admin page's Groups tab.
-- [ ] Give each race a join code and a separate watch code.
-- [ ] Join code: shows the race details and lets people join. It can't be used for live positions or replay.
-- [ ] Watch code: lets people watch and replay. It can't be used to join.
-- [ ] Check every `/session-invites/{code}` route against these rules, including the recording and route ones.
-- [ ] Never send the join code to watchers. Guests may have the watch code, to share with family.
-- [ ] Use the watch code in a race's watch links, in both apps and on the web.
-- [ ] Remove the "watch live" link from a race's `/join` page, as it uses the join code.
-- [ ] Let an admin replace either code if it leaks.
-- [ ] Tests: each code is refused for the other's job; ordinary sessions work as before.
+- [x] Give each race a join code and a separate watch code. (`watch_code`, 8 letters so it can't be taken for a
+      6-letter join code. A group gets one when guests are let in, and keeps it if they're shut out again.)
+- [x] Join code: shows the race details and lets people join. It can't be used for live positions or replay.
+      (403 `reason: join_code`.)
+- [x] Watch code: lets people watch and replay. It can't be used to join. (403 `reason: watch_code`, guests too.)
+- [x] Check every `/session-invites/{code}` route against these rules, including the recording and route ones.
+      (Details: either code, with `canJoin` and `canWatch`. Locations, trail, route and pins: watch code only. The
+      admin recording routes: either code.)
+- [x] Never send the join code to watchers. Guests may have the watch code, to share with family. (The details
+      never carry a code; every member gets `watchCode`.)
+- [x] Use the watch code in a race's watch links, in both apps and on the web. (Share messages and Android's
+      "Open web map" use `watchCode` when there is one. Not compiled locally.)
+- [x] Remove the "watch live" link from a race's `/join` page, as it uses the join code. (Shown only when the
+      details say `canWatch`.)
+- [x] Let an admin replace either code if it leaks. (`POST /admin/groups/{id}/codes/join` or `/codes/watch`, with
+      Replace buttons in the Groups tab.)
+- [x] Tests: each code is refused for the other's job; ordinary sessions work as before. (`WatchCodeTests.cs`.)
 
 ### 4. iPhone and Android: one join sheet, and a guest's view
 

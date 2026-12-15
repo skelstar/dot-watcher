@@ -59,6 +59,7 @@ test('isRangeCovered is true only when a single range fully contains the query',
 test('livePollingError names a missing invite and falls back to the status code', () => {
   assert.equal(livePollingError(404), 'Invite not found.')
   assert.equal(livePollingError(500), 'Live update failed: HTTP 500')
+  assert.equal(livePollingError(403), 'This code is for joining the race. To watch, ask a runner for the watch link.')
 })
 
 test('parseNdjson parses camelCase lines', () => {

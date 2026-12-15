@@ -447,7 +447,8 @@ struct OrganiserGroupForm: View {
                         .kerning(2)
                         .foregroundStyle(.primary)
                         .textSelection(.enabled)
-                    ShareLink(item: InviteLink.shareMessage(base: location.webBaseURL, code: group.inviteCode)) {
+                    ShareLink(item: InviteLink.shareMessage(
+                        base: location.webBaseURL, code: group.inviteCode, watchCode: group.watchCode)) {
                         Text("Share")
                             .font(.app(.subheadline, weight: .semibold))
                     }

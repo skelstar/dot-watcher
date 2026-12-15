@@ -122,6 +122,9 @@ struct SessionMembership: Codable, Identifiable {
     /// The group's rule for who sees whom ("everyone", "anon", "organiser"); nil from older servers. Read it as
     /// `rule` (see `GroupRule`).
     var visibility: String? = nil
+    /// A race's watch code, for family to watch on the web (its invite code then only joins). Nil for a group
+    /// watched by its invite code, and from older servers. See .ai/plans/scan-and-run.md, step 3.
+    var watchCode: String? = nil
 }
 
 /// A group's rule, as the server returns it to the organiser after changing it.

@@ -148,9 +148,13 @@ public class AuthController(
         if (!IsValidRequestId(request.RequestId))
             return BadRequest(new { error = "requestId must be 16-64 letters, digits or dashes." });
 
-        if (string.IsNullOrWhiteSpace(request.InviteCode)
-            || store.GetGuestJoinTarget(request.InviteCode, timeProvider.GetUtcNow()) is not { } target)
+        if (string.IsNullOrWhiteSpace(request.InviteCode))
             return NotFound(new { error = "Invite not found." });
+
+        if (store.GetGuestJoinTarget(request.InviteCode, timeProvider.GetUtcNow()) is not { } target)
+            return store.ResolveSessionCode(request.InviteCode) is { CanJoin: false }
+                ? SessionCodeRefusal.WatchCodeCantJoin()
+                : NotFound(new { error = "Invite not found." });
 
         if (!target.Open)
             return StatusCode(StatusCodes.Status410Gone, new { error = "This group has ended and can no longer be joined." });
@@ -227,6 +231,7 @@ public class AuthController(
                 membership.Visibility,
                 membership.ShownBy,
                 membership.RaceNumber,
+                membership.WatchCode,
                 Participants = store.GetSessionRunners(membership.SessionId, account.Id),
             },
         });

@@ -171,7 +171,11 @@ public record SessionMembership(
     string ShownBy = GroupShownBy.Initials,
     // The caller's race number in a number group; null (and left out) otherwise. Additive.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? RaceNumber = null
+    string? RaceNumber = null,
+    // A race's watch code (see .ai/plans/scan-and-run.md), for members to share with family: it shows the race live
+    // and its replay, but can't join. Null (and left out) for a group watched by its invite code. Additive.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? WatchCode = null
 );
 
 /// <summary>A member's race number with the optional name that goes with it (see .ai/plans/scan-and-run.md).</summary>
@@ -323,7 +327,9 @@ public record AdminGroupSummary(
     // Whether people can join it without an account (see .ai/plans/scan-and-run.md). Admin-set, for the trial.
     bool AllowGuests = false,
     // How it shows people: "initials" or "number". Fixed when the group is made.
-    string ShownBy = GroupShownBy.Initials
+    string ShownBy = GroupShownBy.Initials,
+    // A race's watch code, for watching and replay only; null for a group watched by its invite code.
+    string? WatchCode = null
 );
 
 /// <summary>Someone who is or was in a group; <c>LeftAt</c> null means they're still in.</summary>
@@ -350,6 +356,19 @@ public record AdminUpdateGroupRequest(
     double? JoinLongitude = null,
     string? EntryCode = null,
     bool? AllowGuests = null
+);
+
+/// <summary>
+/// POST /admin/groups: makes a race (see .ai/plans/scan-and-run.md, step 3), a group shown by number that guests may
+/// join, with a join code and a watch code. Owned by an existing account; <c>DisplayName</c> null uses theirs.
+/// <c>Visibility</c> is the group's rule (everyone, anon or organiser), everyone when left out.
+/// </summary>
+public record AdminCreateRaceRequest(
+    string? OwnerUsername = null,
+    string? SessionName = null,
+    int? LengthHours = null,
+    string? Visibility = null,
+    string? DisplayName = null
 );
 
 /// <summary>POST /admin/groups/{id}/members: an existing account by username; <c>DisplayName</c> null uses theirs.</summary>

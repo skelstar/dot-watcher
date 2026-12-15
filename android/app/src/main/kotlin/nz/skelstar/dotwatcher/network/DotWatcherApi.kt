@@ -145,6 +145,9 @@ data class SessionMembership(
     /** The group's rule for who sees whom ("everyone", "anon", "organiser"); null from older servers. Read it as
      *  `rule` (see GroupRule). */
     val visibility: String? = null,
+    /** A race's watch code, for family to watch on the web (its invite code then only joins); null for a group
+     *  watched by its invite code, and from older servers. See .ai/plans/scan-and-run.md, step 3. */
+    val watchCode: String? = null,
 )
 
 /** Someone who has joined a session, whether or not they are sending positions. Blocking needs the id. */
