@@ -69,6 +69,9 @@ sealed interface TrackingState {
          *  runner overrides, sends manually, or plugs in. Mirrors iOS's `pausedForBattery`;
          *  design in .ai/plans/critical-battery-pause.md. */
         val pausedForBattery: Boolean = false,
+        /** When a live position last reached the server; null until the first. A guest's Go map shows it
+         *  ("Sent 12 s ago", .ai/plans/scan-and-run.md), like iOS's `lastSent`. */
+        val lastSentAt: Instant? = null,
     ) : TrackingState
 }
 
@@ -377,7 +380,7 @@ class LocationTrackingService : Service() {
 
     private fun recordSuccess() {
         _state.update { current ->
-            if (current is TrackingState.Tracking && current.lastError != null) current.copy(lastError = null) else current
+            if (current is TrackingState.Tracking) current.copy(lastError = null, lastSentAt = Instant.now()) else current
         }
     }
 

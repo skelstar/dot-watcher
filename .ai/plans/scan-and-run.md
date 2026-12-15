@@ -7,8 +7,9 @@ Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, s
 15 December. Step 4 started: joining by number on iPhone (`scan-and-run-iphone-join`) and Android (`scan-and-run-android-join`),
 iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan-and-run-guest-start`) the
 "Before you go" lines (`scan-and-run-before-go`) the guest's Go map (`scan-and-run-guest-map`) Android guest join
-(`scan-and-run-android-guest`) the Android guest start screen (`scan-and-run-android-guest-start`) and the Android
-"Before you go" lines (`scan-and-run-android-before-go`); the rest not started.*
+(`scan-and-run-android-guest`) the Android guest start screen (`scan-and-run-android-guest-start`) the Android
+"Before you go" lines (`scan-and-run-android-before-go`) and the Android guest Go map
+(`scan-and-run-android-guest-map`); the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -244,12 +245,13 @@ don't go inside the dot. Instead:
       yet: each group's line ends in the number tag or initials dot.*
 - [ ] Guests' Go map: only their race's dots, when the last position was sent, a share button (the icon alone) and
       Stop. *iPhone done: the server already sends a guest only their race; the rail has just the share button (no
-      "Who can see me" or crew), and the bottom chip says "Sent 12 s ago". Android to do.*
+      "Who can see me" or crew), and the bottom chip says "Sent 12 s ago". Android the same (the tracking state now
+      keeps `lastSentAt`).*
 - [x] Stop is a tap, not a hold, with a "Stop tracking?" confirm (Sean, 15 December). Same for everyone.
       (Already so on both phones (`StopPill`); iPhone's "Before you go" said "Hold the red Stop", now "Tap".)
 - [ ] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
       *iPhone: "Share the race" sends `/code/{watchCode}?follow=214` and says it shows the whole race, every runner.
-      The web page doesn't read `follow` yet (to do with the race-number tags on the web).*
+      Android the same. The web page doesn't read `follow` yet (to do with the race-number tags on the web).*
 - [ ] Before that runner starts, the link says "Not started yet".
 - [ ] Explain location before asking. If it's refused, show how to fix it.
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.

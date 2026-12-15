@@ -49,6 +49,8 @@ import nz.skelstar.dotwatcher.ui.groups.joinLocationActions
 import nz.skelstar.dotwatcher.ui.groups.ownedGroupJoinRange
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import java.time.Instant
+import nz.skelstar.dotwatcher.ui.casual.LastSentChip
+import nz.skelstar.dotwatcher.ui.casual.ShareRaceSheet
 import nz.skelstar.dotwatcher.ui.casual.ShareRunSheet
 import nz.skelstar.dotwatcher.ui.casual.WatchLinkState
 import nz.skelstar.dotwatcher.ui.casual.WhoCanSeeMeSheet
@@ -80,6 +82,9 @@ fun CasualMapScreen(
     onHome: (() -> Unit)? = null,
     /** The organiser's controls for groups the person organised. */
     organiserActions: ((SessionMembership) -> GroupOrganiserActions)? = null,
+    /** A guest (joined a race without an account, .ai/plans/scan-and-run.md): the server sends only their race's dots;
+     *  the rail has just the race's share button and the chip says when their last position was sent. */
+    isGuest: Boolean = false,
 ) {
     val context = LocalContext.current
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
@@ -98,6 +103,7 @@ fun CasualMapScreen(
     var showExtendSheet by remember { mutableStateOf(false) }
     var showWhoCanSeeMe by remember { mutableStateOf(false) }
     var showShare by remember { mutableStateOf(false) }
+    var showRaceShare by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
@@ -253,6 +259,14 @@ fun CasualMapScreen(
                 }
             },
             onDismiss = { showShare = false },
+        )
+    }
+
+    if (showRaceShare) {
+        ShareRaceSheet(
+            race = groupsState?.joined?.firstOrNull(),
+            webBaseUrl = BuildConfig.WEB_BASE_URL,
+            onDismiss = { showRaceShare = false },
         )
     }
 
@@ -430,18 +444,25 @@ fun CasualMapScreen(
                 .padding(end = 14.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            RailButton(RailIcon.Share, "Share a link to watch me") {
-                if (watchLink !is WatchLinkState.Ready) makeWatchLink()
-                showShare = true
+            if (isGuest) {
+                RailButton(RailIcon.Share, "Share a link to watch the race") { showRaceShare = true }
+            } else {
+                RailButton(RailIcon.Share, "Share a link to watch me") {
+                    if (watchLink !is WatchLinkState.Ready) makeWatchLink()
+                    showShare = true
+                }
             }
             RailButton(RailIcon.Fit, "Fit all runners", active = fitAll) {
                 followedRunner = null
                 fitAll = true
                 fitAllTick++
             }
-            RailButton(RailIcon.Eye, "Who can see me") { showWhoCanSeeMe = true }
+            // A guest has no crew or switches: only their race sees them.
+            if (!isGuest) {
+                RailButton(RailIcon.Eye, "Who can see me") { showWhoCanSeeMe = true }
+            }
             // The crew sheet, where crew can be added mid-run (the bottom-left chip used to open it).
-            if (crewState.isAvailable) {
+            if (crewState.isAvailable && !isGuest) {
                 RailButton(RailIcon.Crew, "Crew") { crewStage = CrewStage.List }
             }
             RouteRailButton(routeActions) { points ->
@@ -455,8 +476,17 @@ fun CasualMapScreen(
         }
 
         // While paused for battery the card below takes the bottom edge with its own Stop.
+        if (!pausedForBattery && isGuest) {
+            LastSentChip(
+                lastSentAt = tracking?.lastSentAt,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, bottom = 26.dp),
+            )
+        }
         if (!pausedForBattery) {
-            MapPeopleChip(
+            if (!isGuest) MapPeopleChip(
                 names = peopleNames,
                 me = me,
                 positions = positions,
