@@ -3,8 +3,8 @@
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
 Status (16 December): steps 1 to 3 and most of step 4 are merged into `staging` (the PRs below, merged as one stack).
-The rest of step 4 is on `scan-and-run-step4-rest` (step 4o), and step 5 on `scan-and-run-links`, stacked on it.
-Steps 6 and 7 not started.*
+The rest of step 4 is on `scan-and-run-step4-rest` (step 4o), step 5 on `scan-and-run-links` and step 7 on
+`scan-and-run-organiser`, each stacked on the one before. Step 6 not started.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
@@ -349,13 +349,17 @@ don't go inside the dot. Instead:
 
 ### 7. Organiser screen (web)
 
-- [ ] Show it only to admins and the race's owner. Check this on the server.
-- [ ] List every race number with its state (Not started, Sharing or Stopped) and when it was last seen.
-- [ ] Put runners who are Sharing but not seen for 15 minutes at the top. Say "Not seen", never "Missing".
-- [ ] Find a race number. Tap it to see its last position on the map.
-- [ ] Remove an entrant or free a race number.
-- [ ] Say that the list only covers people who joined in the app, and that a late update may just mean no signal.
-- [ ] Work on a phone and a laptop.
+- [x] Show it only to admins and the race's owner. Check this on the server. *(7) `GET /sessions/{id}/entrants`
+      (the owner; anyone else 404) and `GET /admin/groups/{id}/entrants`. The page is `/organise/{id}`: an admin opens
+      it from "Entrants" in the Groups tab, the organiser signs in on the web.*
+- [x] List every race number with its state (Not started, Sharing or Stopped) and when it was last seen. *From
+      members' Go positions since the group was made: out on Go now is Sharing, back is Stopped.*
+- [x] Put runners who are Sharing but not seen for 15 minutes at the top. Say "Not seen", never "Missing".
+- [x] Find a race number. Tap it to see its last position on the map.
+- [x] Remove an entrant or free a race number. *One button: removing frees the number
+      (`DELETE /sessions/{id}/members/{userId}` for the owner).*
+- [x] Say that the list only covers people who joined in the app, and that a late update may just mean no signal.
+- [x] Work on a phone and a laptop. *Laid out for a phone first, up to 720 px wide. Polls every 30 s.*
 
 ## Order
 

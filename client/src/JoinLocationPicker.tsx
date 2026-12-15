@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 // LINZ only covers New Zealand and test groups are often wherever the simulators are (Apple Park by default).
 // Admin-only and low volume, which OpenStreetMap's tile policy allows with the attribution shown.
 
-const OSM_STYLE: StyleSpecification = {
+export const OSM_STYLE: StyleSpecification = {
   version: 8,
   sources: {
     osm: {
