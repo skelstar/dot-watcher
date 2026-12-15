@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontFamily
 import nz.skelstar.dotwatcher.SessionUiState
+import nz.skelstar.dotwatcher.ui.CodeBoxField
 import nz.skelstar.dotwatcher.groups.GroupShownBy
 import nz.skelstar.dotwatcher.groups.RACE_NAME_MAX_LENGTH
 import nz.skelstar.dotwatcher.groups.RaceEntry
@@ -89,7 +90,13 @@ fun NearbyJoinSheet(
     onDismiss: () -> Unit,
     /** "Join and Go now": joins, then starts Go. Null hides it (already out). */
     onJoinAndGo: ((entryCode: String?, entry: RaceEntry?) -> Unit)? = null,
+    /** Joining without an account (.ai/plans/scan-and-run.md): Join calls [onJoinAsGuest] in place of [onJoin], with
+     *  the initials typed in a group shown by initials. The sheet also says when the guest's data is deleted. */
+    onJoinAsGuest: ((initials: String?, entry: RaceEntry?) -> Unit)? = null,
+    /** Guests: "I have an account", back to signing in. */
+    onHaveAccount: (() -> Unit)? = null,
 ) {
+    val asGuest = onJoinAsGuest != null
     val needsCode = event.needsCode == true
     var code by remember { mutableStateOf("") }
     val trimmedCode = code.trim()
@@ -97,8 +104,10 @@ fun NearbyJoinSheet(
     var raceNumber by remember { mutableStateOf("") }
     var memberName by remember { mutableStateOf("") }
     val entry = if (asksForNumber) RaceEntry(raceNumber, memberName) else null
+    val asksForInitials = asGuest && !asksForNumber
+    var guestInitials by remember { mutableStateOf("") }
     val canJoin = state !is SessionUiState.Loading && (!needsCode || isValidEntryCode(trimmedCode)) &&
-        (!asksForNumber || isValidRaceNumber(raceNumber))
+        (!asksForNumber || isValidRaceNumber(raceNumber)) && (!asksForInitials || guestInitials.isNotEmpty())
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -134,7 +143,11 @@ fun NearbyJoinSheet(
                 "Not out yet? Join now and the group waits. Nobody sees you until you press Go.",
             )
             InfoRow(Icons.Default.Schedule, "Until the group ends. You can leave any time.")
-            InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
+            if (asGuest) {
+                InfoRow(Icons.Default.Visibility, guestDeletionLine(event.endsAt))
+            } else {
+                InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
+            }
 
             if (asksForNumber) {
                 RaceNumberFields(
@@ -143,6 +156,18 @@ fun NearbyJoinSheet(
                     name = memberName,
                     onNameChange = { memberName = it.take(RACE_NAME_MAX_LENGTH) },
                 )
+            }
+
+            if (asksForInitials) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your initials", style = MaterialTheme.typography.titleSmall)
+                    CodeBoxField(value = guestInitials, onValueChange = { guestInitials = it }, length = 2, lettersOnly = true)
+                    Text(
+                        "Everyone in the group sees you by them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             if (needsCode) {
@@ -163,13 +188,20 @@ fun NearbyJoinSheet(
             }
 
             Button(
-                onClick = { onJoin(if (needsCode) trimmedCode else null, entry) },
+                onClick = {
+                    val joinAsGuest = onJoinAsGuest
+                    if (joinAsGuest != null) {
+                        joinAsGuest(guestInitials.takeIf { asksForInitials }, entry)
+                    } else {
+                        onJoin(if (needsCode) trimmedCode else null, entry)
+                    }
+                },
                 enabled = canJoin,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (state is SessionUiState.Loading) "Joining…" else "Join group")
             }
-            onJoinAndGo?.let { joinAndGo ->
+            onJoinAndGo?.takeIf { !asGuest }?.let { joinAndGo ->
                 OutlinedButton(
                     onClick = { joinAndGo(if (needsCode) trimmedCode else null, entry) },
                     enabled = canJoin,
@@ -178,11 +210,26 @@ fun NearbyJoinSheet(
                     Text("Join and Go now")
                 }
             }
+            onHaveAccount?.takeIf { asGuest }?.let { haveAccount ->
+                TextButton(onClick = haveAccount, modifier = Modifier.fillMaxWidth()) {
+                    Text("I have an account")
+                }
+            }
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text("Not now")
             }
         }
     }
+}
+
+/** Guests: no account, and when their data is deleted, 30 days after the group ends (.ai/plans/scan-and-run.md,
+ *  step 6). Matches iOS's join sheet. */
+private fun guestDeletionLine(endsAt: String?): String {
+    val base = "No account needed. Your details and where you went are deleted 30 days after the group ends"
+    val ends = endsAt?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() } ?: return "$base."
+    val deleted = ends.plusDays(30).atZoneSameInstant(java.time.ZoneId.systemDefault())
+    val day = deleted.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM"))
+    return "$base, on $day."
 }
 
 /** "Your number" and an optional name, on the join sheet of a group that shows people by number. */

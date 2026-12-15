@@ -121,6 +121,11 @@ class CrewModel(
     }
 
     private suspend fun load() {
+        // Crew needs an account: the server refuses guests (.ai/plans/scan-and-run.md), so don't ask.
+        if (repository.isGuest) {
+            _state.update { it.copy(availability = CrewAvailability.Unavailable, members = emptyList()) }
+            return
+        }
         val crew = runCatching { repository.getCrew() }.getOrNull() ?: return
         when {
             crew.isSuccessful -> {

@@ -127,11 +127,11 @@ private fun Context.shareWatchLink(url: String) {
     startActivity(Intent.createChooser(send, "Share your run"))
 }
 
-private fun Context.openInBrowser(url: String) {
+internal fun Context.openInBrowser(url: String) {
     startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
 }
 
-private fun Context.copyToClipboard(url: String) {
+internal fun Context.copyToClipboard(url: String) {
     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("Dot Watcher link", url))
 }
