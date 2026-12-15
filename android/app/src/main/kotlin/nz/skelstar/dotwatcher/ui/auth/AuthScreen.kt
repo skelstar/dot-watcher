@@ -27,7 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboardManager
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,16 @@ import nz.skelstar.dotwatcher.ui.map.RunnerColorPalette
 private val EMAIL_PATTERN = Regex("""^[^@\s]+@[^@\s]+\.[^@\s]+$""")
 
 /**
+ * The invite code in pasted text (.ai/plans/scan-and-run.md): a `/join/{CODE}` link, as the race's web page copies it,
+ * or the six characters on their own. Null when it's neither. Matches iOS's `InviteLink.code(fromPasted:)`.
+ */
+internal fun inviteCodeFromPasted(text: String): String? {
+    val trimmed = text.trim()
+    val candidate = Regex("""/join/([A-Za-z0-9]{6})/?(?:[?#].*)?$""").find(trimmed)?.groupValues?.get(1) ?: trimmed
+    return candidate.uppercase().takeIf { it.length == 6 && it.all { c -> c in 'A'..'Z' || c in '0'..'9' } }
+}
+
+/**
  * Sign-in/sign-up screen: [POST /auth/register] and [POST /auth/login]
  * (repo root README.md, "Auth model"). A runner needs an account before they can create or
  * join a session — this is always the first screen for a signed-out user.
@@ -78,6 +91,12 @@ fun AuthScreen(
     var showRaceCode by remember { mutableStateOf(false) }
     var raceCandidate by remember { mutableStateOf<InviteLookup.Found?>(null) }
     var guestJoinAttempted by remember { mutableStateOf(false) }
+    // First launch (.ai/plans/scan-and-run.md): a code copied on the race's web page, pasted. The clipboard is read
+    // only when Paste is tapped.
+    var pasteError by remember { mutableStateOf<String?>(null) }
+    var pasteLooking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
@@ -94,19 +113,57 @@ fun AuthScreen(
 
         if (onLookUpRace != null) {
             Text(
-                text = "Joining a race?",
+                text = "Joining a group?",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
             )
             GroupedCard(modifier = Modifier.fillMaxWidth()) {
-                CardActionRow(text = "Join with a code", enabled = state !is AuthUiState.Loading, onClick = { showRaceCode = true })
+                CardActionRow(
+                    text = if (pasteLooking) "Looking…" else "Paste a group code",
+                    enabled = state !is AuthUiState.Loading && !pasteLooking,
+                    onClick = {
+                        pasteError = null
+                        val code = clipboard.getText()?.text?.let(::inviteCodeFromPasted)
+                        if (code == null) {
+                            pasteError = "There's no group code to paste. Copy it again on the race's web page, or enter it below."
+                        } else {
+                            pasteLooking = true
+                            scope.launch {
+                                when (val result = onLookUpRace(code)) {
+                                    is InviteLookup.Found -> {
+                                        guestJoinAttempted = false
+                                        raceCandidate = result
+                                    }
+                                    is InviteLookup.Failed -> pasteError = result.message
+                                }
+                                pasteLooking = false
+                            }
+                        }
+                    },
+                )
+                GroupDivider()
+                CardActionRow(text = "Enter a code", enabled = state !is AuthUiState.Loading, onClick = { showRaceCode = true })
+            }
+            pasteError?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+                )
             }
             Text(
-                text = "Use the code on the race poster. No account needed.",
+                text = "No account needed. Or scan the poster again with your Camera app.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 6.dp, bottom = 20.dp),
+            )
+            Text(
+                text = if (isRegisterMode) "Make an account" else "I already have an account",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
             )
         }
 

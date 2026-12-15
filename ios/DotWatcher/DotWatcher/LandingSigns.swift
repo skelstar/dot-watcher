@@ -762,11 +762,14 @@ struct JoinCodeSheet: View {
         VStack(spacing: 20) {
             Text("Enter your invite code")
                 .font(.title2.bold())
-            Button {
-                if let pasted = UIPasteboard.general.string { code = pasted }
-            } label: {
-                Label("Paste", systemImage: "doc.on.clipboard")
+            // iOS's own Paste button: it reads the clipboard only when tapped, without the paste warning
+            // (.ai/plans/scan-and-run.md). A link the race's web page copied gives its code.
+            PasteButton(payloadType: String.self) { strings in
+                let text = strings.first ?? ""
+                Task { @MainActor in code = InviteLink.code(fromPasted: text) ?? text }
             }
+            .labelStyle(.titleAndIcon)
+            .buttonBorderShape(.capsule)
             CodeBoxField(text: $code, length: 6, autoFocus: true)
             // Next shows the group, and who will see you, before you join (the join sheet).
             Text("Next you'll see the group and who will see you, before you join.")

@@ -116,6 +116,7 @@ import nz.skelstar.dotwatcher.ui.nearby.NearbyJoinSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSheet
 import nz.skelstar.dotwatcher.ui.groups.GroupSign
 import nz.skelstar.dotwatcher.ui.groups.GuestGroupEndedSheet
+import nz.skelstar.dotwatcher.ui.auth.inviteCodeFromPasted
 import nz.skelstar.dotwatcher.ui.groups.GroupTile
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import nz.skelstar.dotwatcher.groups.GroupsModel
@@ -788,7 +789,8 @@ internal fun JoinSessionDialog(
             )
             Spacer(modifier = Modifier.height(12.dp))
             TextButton(onClick = {
-                clipboard.getText()?.text?.let { pasted -> inviteCode = pasted }
+                // A link the race's web page copied gives its code (.ai/plans/scan-and-run.md).
+                clipboard.getText()?.text?.let { pasted -> inviteCode = inviteCodeFromPasted(pasted) ?: pasted }
             }) {
                 Icon(
                     imageVector = Icons.Default.ContentPaste,

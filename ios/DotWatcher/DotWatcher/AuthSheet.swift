@@ -63,8 +63,21 @@ struct AuthSheet: View {
                         .disabled(isBusy)
                     }
                 } else {
+                    // First launch (.ai/plans/scan-and-run.md): Paste first, for a code copied on the race's web page,
+                    // then typing it, then signing in. iOS's own Paste button reads the clipboard only when tapped, and
+                    // without the paste warning; the app never reads it otherwise.
                     Section {
-                        Button("Join with a code") { showRaceCode = true }
+                        HStack {
+                            Text("Copied a group code from the web page?")
+                            Spacer()
+                            PasteButton(payloadType: String.self) { strings in
+                                Task { @MainActor in pasted(strings.first ?? "") }
+                            }
+                            .labelStyle(.titleAndIcon)
+                            .buttonBorderShape(.capsule)
+                            .disabled(isLookingUp)
+                        }
+                        Button("Enter a code") { showRaceCode = true }
                             .disabled(isLookingUp)
                         if let raceCodeError {
                             Text(raceCodeError)
@@ -84,9 +97,9 @@ struct AuthSheet: View {
                             }
                         }
                     } header: {
-                        Text("Joining a race?")
+                        Text("Joining a group?")
                     } footer: {
-                        Text("Use the code on the race poster. No account needed.")
+                        Text("No account needed. Or scan the poster again with your Camera app.")
                     }
                     Section {
                         Picker("Mode", selection: $mode) {
@@ -122,6 +135,8 @@ struct AuthSheet: View {
                         }
                         SecureField("Password", text: $password)
                             .textContentType(.password)
+                    } header: {
+                        Text(mode == .signIn ? "I already have an account" : "Make an account")
                     }
 
                     Section {
@@ -261,6 +276,17 @@ struct AuthSheet: View {
             self.error = error.localizedDescription
         }
         isBusy = false
+    }
+
+    /// Something was pasted: a code (or the link the race's web page copied) looks the group up, as typing it would.
+    private func pasted(_ text: String) {
+        guard let code = InviteLink.code(fromPasted: text) else {
+            raceCodeError = "That isn't a group code. Copy it again on the race's web page, or enter it below."
+            raceCodeRetry = .anotherCode
+            return
+        }
+        raceCode = code
+        Task { await lookUpRace() }
     }
 
     /// The race code was entered: look the group up, and open the guest join sheet if it takes guests.

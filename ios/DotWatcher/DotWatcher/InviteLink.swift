@@ -15,6 +15,16 @@ enum InviteLink {
         return code
     }
 
+    /// The invite code in pasted text (.ai/plans/scan-and-run.md): a `/join/{CODE}` link, as the race's web page copies
+    /// it, or the six characters on their own. Nil when it's neither.
+    static func code(fromPasted text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: trimmed), let code = code(from: url) { return code }
+        let code = trimmed.uppercased()
+        guard code.count == codeLength, code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        return code
+    }
+
     /// The link that opens the app on a phone that has it, or the web fallback page otherwise.
     static func joinURL(base: URL, code: String) -> URL {
         base.appendingPathComponent("join/\(code)")
