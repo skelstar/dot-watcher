@@ -2,12 +2,31 @@
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
-Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, step 2 (server: race numbers) on
-`scan-and-run-numbers`, and step 3 (races and the watch code) on `scan-and-run-codes`, each stacked on the last,
-15 December. Step 4 started: joining by number on iPhone (`scan-and-run-iphone-join`) and Android (`scan-and-run-android-join`),
-iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan-and-run-guest-start`) the
-"Before you go" lines (`scan-and-run-before-go`) the guest's Go map (`scan-and-run-guest-map`) and Android guest join
-(`scan-and-run-android-guest`); the rest not started.*
+Status (15 December): steps 1 to 3 built, and most of step 4. Each step is a branch stacked on the one before, with
+its own PR; none merged yet. Steps 5 to 7 not started.*
+
+| Step | What | Branch | PR |
+|---|---|---|---|
+| 1 | Server: guest accounts | `scan-and-run-server` | #543 |
+| 2 | Server: race numbers | `scan-and-run-numbers` | #544 |
+| 3 | Server and web: races and the watch code | `scan-and-run-codes` | #545 |
+| 4a | iPhone: join by number | `scan-and-run-iphone-join` | #547 |
+| 4b | Android: join by number | `scan-and-run-android-join` | #548 |
+| 4c | iPhone: guest join | `scan-and-run-iphone-guest` | #549 |
+| 4d | iPhone: guest start screen | `scan-and-run-guest-start` | #550 |
+| 4e | iPhone: "Before you go" lines | `scan-and-run-before-go` | #552 |
+| 4f | iPhone: guest Go map | `scan-and-run-guest-map` | #553 |
+| 4g | Android: guest join | `scan-and-run-android-guest` | #554 |
+| 4h | Android: guest start screen | `scan-and-run-android-guest-start` | #555 |
+| 4i | Android: "Before you go" lines | `scan-and-run-android-before-go` | #556 |
+| 4j | Android: guest Go map | `scan-and-run-android-guest-map` | #557 |
+| 4k | Server and iPhone: race-number tags | `scan-and-run-map-tags` | #558 |
+| 4l | iPhone: grouping close tags | `scan-and-run-tag-groups` | #559 |
+| 4m | Android: race-number tags | `scan-and-run-android-tags` | #560 |
+| 4n | Web: race-number tags, and a group's watch feed from Go | `scan-and-run-web-tags` | #561 |
+| | Simulator: create and join races (on step 3) | `simulator-races` | #551 |
+
+None of the phone work has been tried on a phone yet; the tag spacing especially may need adjusting.
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -203,7 +222,8 @@ don't go inside the dot. Instead:
 - [x] Never send the join code to watchers. Guests may have the watch code, to share with family. (The details
       never carry a code; every member gets `watchCode`.)
 - [x] Use the watch code in a race's watch links, in both apps and on the web. (Share messages and Android's
-      "Open web map" use `watchCode` when there is one. Not compiled locally.)
+      "Open web map" use `watchCode` when there is one. The watch page showed nobody until 4n built a group's watch
+      feed from members' Go positions.)
 - [x] Remove the "watch live" link from a race's `/join` page, as it uses the join code. (Shown only when the
       details say `canWatch`.)
 - [x] Let an admin replace either code if it leaks. (`POST /admin/groups/{id}/codes/join` or `/codes/watch`, with
@@ -217,37 +237,40 @@ don't go inside the dot. Instead:
       *iPhone, first part: the sign-in screen has "Joining a race? Join with a code", which looks the group up and
       opens the guest join sheet if it takes guests. Android the same. The full first-launch screen (Paste first) is
       still to do.*
-- [ ] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
+- [x] New group sheet: "People are shown by: Initials or Number", each with a small picture. Nothing else to
       fill in for Number. *Done on both phones (`ShownByPicker`).*
-- [ ] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
+- [x] Join sheet: when the group shows people by number, ask for the number (and an optional name) in place of
       initials, labelled "Your number". Guests joining an initials group type initials. Keep the rule chip and lines,
       Join and Join and Go now. The same sheet for guests and signed-in runners. *iPhone, signed in: done. Joining by
       code now looks the group up (`GET /session-invites/{code}`, which gained `shownBy`, `visibility` and `endsAt`;
-      the nearby list gained `shownBy`) and opens the same join sheet as a nearby group. Android the same. Guests to do.*
-- [ ] Guests' join sheet also shows the deletion date and "I have an account". *iPhone done: guests type initials
+      the nearby list gained `shownBy`) and opens the same join sheet as a nearby group. Android the same, though it has
+      no rule chip (Android has no group rules yet). Guests: see the next item.*
+- [x] Guests' join sheet also shows the deletion date and "I have an account". *iPhone done: guests type initials
       in an initials group, the sheet joins through `POST /auth/guest` (one request id per sheet, so retries find the
       same account) and signs in with the guest account. The date is 30 days after the group ends; deletion itself is
       step 6 and must be live before guest join is switched on. Android the same (`AuthScreen`, `joinAsGuest`).*
 - [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
       it ends, above Go. *Both phones: the group sign's line now has "· Number 214"; the label and end time to do.*
-- [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden. *iPhone done:
+- [x] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden. *iPhone done:
       crew, New group and the nearby tile are hidden (the server refuses guests all three), and the crew store doesn't
       ask. The Account sheet has no username, crew or sign out (a guest can't sign back in); it says when their data
-      is deleted and offers "Delete my data now". Android to do.*
-- [ ] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
+      is deleted and offers "Delete my data now". Android the same (`isHere`, `AccountSheet`, `CrewModel`).*
+- [x] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
       sees you as" the number tag (or initials dot), and for guests "Nobody outside the group sees you". Signed in, also
       "Your crew sees you as" the initials dot and "People nearby see you as" the grey dot. *iPhone done
       (`WhoSeesYouSummary`): each group's line ends in the number tag or initials dot (a plain dot under No names,
       "Only Mia sees you, as" under Organiser only), with the group's own sentence under it. Guests get no crew line,
-      no switches and no "Change who can see me". Android to do.*
-- [ ] Guests' Go map: only their race's dots, when the last position was sent, a share button (the icon alone) and
+      no switches and no "Change who can see me". Android the same, without group rules, which Android doesn't have
+      yet: each group's line ends in the number tag or initials dot.*
+- [x] Guests' Go map: only their race's dots, when the last position was sent, a share button (the icon alone) and
       Stop. *iPhone done: the server already sends a guest only their race; the rail has just the share button (no
-      "Who can see me" or crew), and the bottom chip says "Sent 12 s ago". Android to do.*
+      "Who can see me" or crew), and the bottom chip says "Sent 12 s ago". Android the same (the tracking state now
+      keeps `lastSentAt`).*
 - [x] Stop is a tap, not a hold, with a "Stop tracking?" confirm (Sean, 15 December). Same for everyone.
       (Already so on both phones (`StopPill`); iPhone's "Before you go" said "Hold the red Stop", now "Tap".)
-- [ ] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
+- [x] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
       *iPhone: "Share the race" sends `/code/{watchCode}?follow=214` and says it shows the whole race, every runner.
-      The web page doesn't read `follow` yet (to do with the race-number tags on the web).*
+      Android the same. The web page follows that runner once they're on the map (`?follow=`).*
 - [ ] Before that runner starts, the link says "Not started yet".
 - [ ] Explain location before asking. If it's refused, show how to fix it.
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.
@@ -255,9 +278,22 @@ don't go inside the dot. Instead:
 - [ ] After the race, say it has ended and list what an account adds: crew who see you whenever you hold Go, an
       alert when someone in your crew starts tracking (while you're tracking too), your own groups, and other groups
       nearby or by code. Then Make an account and Delete my data now, and the deletion date.
-- [ ] Show each entrant as a small dot with a race-number tag, as in "Race numbers on the map". Do this on iPhone, Android and the
-      web watch page. Ordinary sessions keep today's initials dots.
-- [ ] Group the tags of runners who are close together, with a line from each tag to its dot.
+- [x] Show each entrant as a small dot with a race-number tag, as in "Race numbers on the map". Do this on iPhone, Android and the
+      web watch page. Ordinary sessions keep today's initials dots. *Server: Go-map positions shown because of a
+      number group carry `raceNumber` (crew, who see initials, don't). iPhone done on the Go map (`RaceNumberMapPin`):
+      a 14 pt dot on the position, the whole number on a 45° tag with a square point, the own dot too; faded when
+      stale. Android done the same (`RaceTags.kt`: one bitmap per tag on its own map layer, placed by its top-left
+      corner from the dot). Web done the same (`raceTags.ts`, `RaceTag.tsx`).*
+      *Found on the way: a group's watch page showed nobody, since members go out on Go and Go positions are stored for
+      Go only. `/session-invites/{code}/locations` now adds each current member's live Go position while the group is
+      active, as the group's rule lets an outsider see it (Sean, 15 December): Everyone by name or number; No names,
+      dots with no name (`noName`), the organiser by name; Organiser only, nobody. The trail (`/trail`) doesn't
+      include Go positions yet.*
+- [x] Group the tags of runners who are close together, with a line from each tag to its dot. *iPhone done
+      (`RaceTagLayout`): dots within 40 pt on screen share a group; their tags sit flush along their long edges in
+      the dots' left-to-right order, 34 pt up and to the right of the group's middle, each with a thin line to its
+      dot. Laid out from the map's scale each time it settles (`onScaleChanged`). Android the same, from the map's
+      projection each second. Web the same, on each map move and poll.*
 - [ ] Show the whole race number in the entrant list.
 
 ### 5. Links, scanning and poster
