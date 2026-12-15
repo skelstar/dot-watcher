@@ -183,8 +183,13 @@ fun SessionScreen(
     /** A tapped server notification's `tap` to open here ("group:{id}", "join:{id}"); null when none. */
     pendingAlertTap: String? = null,
     onAlertTapHandled: () -> Unit = {},
+    /** A group's join link (.ai/plans/scan-and-run.md, step 5): opens the code entry with it filled in, so the person
+     *  taps Next to see the group. Never joins on its own. [onLinkHandled] clears it. */
+    linkCode: String? = null,
+    onLinkHandled: () -> Unit = {},
 ) {
     var showJoinDialog by remember { mutableStateOf(false) }
+    var joinDialogCode by remember { mutableStateOf("") }
     // Pull-to-refresh: the spinner shows until the nearby list has loaded.
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -197,6 +202,16 @@ fun SessionScreen(
     val casualState by casual.state.collectAsState()
     val eventsState by events.state.collectAsState()
     val groupsState by groups.state.collectAsState()
+    LaunchedEffect(linkCode, groupsState.loaded) {
+        val code = linkCode ?: return@LaunchedEffect
+        if (!groupsState.loaded) return@LaunchedEffect
+        // Already in it: a guest who just joined from the sign-in screen, say.
+        if (groupsState.joined.none { it.inviteCode.equals(code, ignoreCase = true) }) {
+            joinDialogCode = code
+            showJoinDialog = true
+        }
+        onLinkHandled()
+    }
     // Out on a Go run, reached from the map's "‹ Home": tracking carries on, and Go becomes "Back to the map".
     val trackingState by LocationTrackingService.state.collectAsState()
     val outOnGo = (trackingState as? TrackingState.Tracking)?.sessionId == CASUAL_SESSION_ID
@@ -634,13 +649,18 @@ fun SessionScreen(
 
     if (showJoinDialog) {
         JoinSessionDialog(
+            initialCode = joinDialogCode,
             onLookUp = onLookUpInvite,
             onFound = { found ->
                 showJoinDialog = false
+                joinDialogCode = ""
                 joinAttempted = false
                 codeCandidate = found
             },
-            onCancel = { showJoinDialog = false },
+            onCancel = {
+                showJoinDialog = false
+                joinDialogCode = ""
+            },
         )
     }
 
@@ -765,8 +785,10 @@ internal fun JoinSessionDialog(
     onLookUp: suspend (code: String) -> InviteLookup,
     onFound: (InviteLookup.Found) -> Unit,
     onCancel: () -> Unit,
+    /** Filled in from a join link (.ai/plans/scan-and-run.md, step 5). */
+    initialCode: String = "",
 ) {
-    var inviteCode by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf(initialCode) }
     var looking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // The lookup didn't reach the server (no signal): the code stays, and Next reads "Try again".

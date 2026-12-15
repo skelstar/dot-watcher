@@ -66,6 +66,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
     val sessionState by viewModel.sessionState.collectAsState()
     val crewState by viewModel.crew.state.collectAsState()
     val pendingAlertTap by viewModel.pendingAlertTap.collectAsState()
+    val pendingJoinCode by viewModel.pendingJoinCode.collectAsState()
     // Holding Go needs "all the time" location, as sharing in a session does.
     var casualNeedsLocationPermission by remember { mutableStateOf(false) }
 
@@ -79,6 +80,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     joinState = sessionState,
                     onLookUpRace = viewModel::lookUpRaceAsGuest,
                     onJoinAsGuest = viewModel::joinAsGuest,
+                    linkCode = pendingJoinCode,
                 )
 
                 Destination.Restoring -> Box(
@@ -127,6 +129,8 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     isTileTester = viewModel.repository.hasFeature(TILE_EDIT_FEATURE),
                     pendingAlertTap = pendingAlertTap,
                     onAlertTapHandled = viewModel::onAlertTapHandled,
+                    linkCode = pendingJoinCode,
+                    onLinkHandled = viewModel::consumeJoinLink,
                     onStartCasual = { duration ->
                         if (hasBackgroundLocationPermission) {
                             casualNeedsLocationPermission = false

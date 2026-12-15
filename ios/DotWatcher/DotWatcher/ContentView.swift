@@ -174,7 +174,7 @@ struct ContentView: View {
                 .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .fullScreenCover(isPresented: $showAuth) {
-                AuthSheet(location: location, crew: crew)
+                AuthSheet(location: location, crew: crew, linkCode: pendingLinkCode)
                     .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .onChange(of: location.isAuthenticated) { _, isAuthenticated in

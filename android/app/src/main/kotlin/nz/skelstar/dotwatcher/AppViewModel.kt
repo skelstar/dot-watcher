@@ -425,6 +425,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      *  QR code. Never adds anyone by itself; it only leads to the "Add X to your crew?" confirmation. */
     fun onCrewLink(code: String) = crew.onLink(code, signedIn = tokenStore.isSignedIn)
 
+    /** A group's join link, waiting to open its join sheet (.ai/plans/scan-and-run.md, step 5): looked up on the sign-in
+     *  screen for a guest, or on the start screen once signed in. Kept until a screen has handled it. */
+    private val _pendingJoinCode = MutableStateFlow<String?>(null)
+    val pendingJoinCode: StateFlow<String?> = _pendingJoinCode
+
+    fun onJoinLink(code: String) {
+        _pendingJoinCode.value = code
+    }
+
+    fun consumeJoinLink() {
+        _pendingJoinCode.value = null
+    }
+
     /** Creates the group the New group sheet describes ([draft]). The sheet stays open and shows what came of it,
      *  as iOS's `noSessionCreateSession`. No displayName: the server defaults to the account's own. */
     suspend fun createGroup(draft: NewGroupDraft): CreateGroupOutcome {
