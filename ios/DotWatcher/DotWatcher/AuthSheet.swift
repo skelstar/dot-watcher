@@ -37,7 +37,9 @@ struct AuthSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if location.isAuthenticated {
+                if location.isAuthenticated && location.isGuest {
+                    guestSections
+                } else if location.isAuthenticated {
                     Section {
                         LabeledContent("User", value: location.currentUser?.username ?? "")
                         LabeledContent("Initials") {
@@ -151,14 +153,40 @@ struct AuthSheet: View {
                 )
                 .presentationDetents([.medium, .large])
             }
-            .alert("Delete account?", isPresented: $showDeleteConfirmation) {
+            .alert(location.isGuest ? "Delete your data now?" : "Delete account?", isPresented: $showDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     Task { await deleteAccount() }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes your account, memberships, owned sessions, and stored location rows linked to your account. This cannot be undone.")
+                Text(location.isGuest
+                    ? "This removes you from your race and deletes where you went. This can't be undone."
+                    : "This removes your account, memberships, owned sessions, and stored location rows linked to your account. This cannot be undone.")
             }
+        }
+    }
+
+    /// A guest's account sheet (.ai/plans/scan-and-run.md): no username, crew or sign out, since a guest account has
+    /// no password to sign back in with. They can delete their data now rather than wait.
+    @ViewBuilder
+    private var guestSections: some View {
+        Section {
+            LabeledContent("Shown as", value: location.runnerName)
+        } header: {
+            Text("No account")
+        } footer: {
+            Text("You joined without an account. Your details and where you went are deleted 30 days after your race ends.")
+        }
+        Section("Privacy") {
+            NavigationLink("Blocked Users") {
+                BlockedUsersView(location: location)
+            }
+        }
+        Section {
+            Button("Delete my data now", role: .destructive) {
+                showDeleteConfirmation = true
+            }
+            .disabled(isBusy)
         }
     }
 

@@ -110,6 +110,12 @@ final class CrewStore {
     /// active, on pull-to-refresh): a network failure keeps what is already shown.
     func refresh() async {
         guard let location, location.isAuthenticated else { return }
+        // Crew needs an account: the server refuses guests (.ai/plans/scan-and-run.md), so don't ask.
+        if location.isGuest {
+            availability = .unavailable
+            members = []
+            return
+        }
         do {
             let overview: CrewOverviewResponse = try await location.send(path: "/me/crew")
             availability = .available

@@ -5,7 +5,8 @@ initials or number, the mock-up review).
 Status: step 1 (server: guest accounts) built on branch `scan-and-run-server`, step 2 (server: race numbers) on
 `scan-and-run-numbers`, and step 3 (races and the watch code) on `scan-and-run-codes`, each stacked on the last,
 15 December. Step 4 started: joining by number on iPhone (`scan-and-run-iphone-join`) and Android (`scan-and-run-android-join`),
-and iPhone guest join (`scan-and-run-iphone-guest`); the rest not started.*
+iPhone guest join (`scan-and-run-iphone-guest`) and the guest's start screen (`scan-and-run-guest-start`); the rest
+not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -227,7 +228,10 @@ don't go inside the dot. Instead:
       step 6 and must be live before guest join is switched on. Android to do.*
 - [ ] After joining: the start screen gets the group's sign, labelled "group joined", with the race number and when
       it ends, above Go. *Both phones: the group sign's line now has "· Number 214"; the label and end time to do.*
-- [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden.
+- [ ] Guests' start screen: their race and Go. Tiles that need an account (crew, new group) are hidden. *iPhone done:
+      crew, New group and the nearby tile are hidden (the server refuses guests all three), and the crew store doesn't
+      ask. The Account sheet has no username, crew or sign out (a guest can't sign back in); it says when their data
+      is deleted and offers "Delete my data now". Android to do.*
 - [ ] Before you go: one line per audience, each ending in a drawing of how they see you. "Everyone in the group
       sees you as" the number tag (or initials dot), and for guests "Nobody outside the group sees you". Signed in, also
       "Your crew sees you as" the initials dot and "People nearby see you as" the grey dot.
