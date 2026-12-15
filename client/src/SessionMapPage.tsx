@@ -38,6 +38,8 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   // Anonymous viewing is unaffected; the panel just stores a session that apiHeaders() then sends.
   const authSession = useAuthSession()
   const [accountOpen, setAccountOpen] = useState(false)
+  // A race's shared link opens on the runner who shared it (`?follow=214`, .ai/plans/scan-and-run.md).
+  const followParam = useMemo(() => new URLSearchParams(window.location.search).get('follow'), [])
 
   // Who created the session, for the "hasn't started yet" toast, and whether it is over — from the
   // tokenless session-info endpoint, the same invite-code-only surface everything else here uses.
@@ -114,7 +116,7 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   const mapData = showEnded ? { ...timeline, positions: undefined } : timeline
 
   return (
-    <RunnerMap mapRef={mapRef} data={mapData} trails={isAdmin ? undefined : trails}>
+    <RunnerMap mapRef={mapRef} data={mapData} trails={isAdmin ? undefined : trails} follow={followParam}>
       <AccountButton displayName={authSession?.user.displayName ?? null} onClick={() => setAccountOpen(true)} />
       {isAdmin && inviteCode && !timeline.invalidInvite && (
         <TraceToggle on={showTrace} onToggle={() => setShowTrace(v => !v)} />

@@ -211,6 +211,32 @@ public class RaceNumberTests
         Assert.DoesNotContain("214", caraSees);
     }
 
+    [Fact]
+    public async Task ANumberGroupsDots_CarryTheRaceNumber_ForTheMapsTags_ButCrewDotsDont()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, organiser) = await NumberGroupAsync(client);
+        var bob = await AuthTestHelpers.RegisterAsync(client, "bob", "BO");
+        var cara = await AuthTestHelpers.RegisterAsync(client, "cara", "CA");
+        await JoinAsync(client, bob, race.InviteCode, raceNumber: "214");
+        await JoinAsync(client, cara, race.InviteCode, raceNumber: "87");
+        await MakeCrewAsync(client, bob, cara);
+
+        await GoAsync(client, bob, HereLatitude);
+        await GoAsync(client, cara, HereLatitude + 0.001);
+        await GoAsync(client, organiser, HereLatitude + 0.002);
+
+        var organiserSees = (await GetLiveAsync(client, organiser)).Positions.SelectMany(p => p).ToList();
+        Assert.Equal("214", Assert.Single(organiserSees, p => p.RunnerName == "214").RaceNumber);
+        Assert.Equal("87", Assert.Single(organiserSees, p => p.RunnerName == "87").RaceNumber);
+
+        // Crew see initials, so no tag; the organiser has no number, so they're an initials dot to everyone.
+        var caraSees = (await GetLiveAsync(client, cara)).Positions.SelectMany(p => p).ToList();
+        Assert.Null(Assert.Single(caraSees, p => p.RunnerName == "BO").RaceNumber);
+        Assert.Null(Assert.Single(caraSees, p => p.RunnerName == "OR").RaceNumber);
+    }
+
     // ---- guests ----------------------------------------------------------------------------------
 
     [Fact]
