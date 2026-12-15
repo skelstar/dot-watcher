@@ -9,8 +9,9 @@ iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan
 "Before you go" lines (`scan-and-run-before-go`) the guest's Go map (`scan-and-run-guest-map`) Android guest join
 (`scan-and-run-android-guest`) the Android guest start screen (`scan-and-run-android-guest-start`) the Android
 "Before you go" lines (`scan-and-run-android-before-go`) the Android guest Go map
-(`scan-and-run-android-guest-map`) iPhone race-number tags (`scan-and-run-map-tags`) and their grouping (`scan-and-run-tag-groups`), and Android's
-(`scan-and-run-android-tags`); the rest not started.*
+(`scan-and-run-android-guest-map`) iPhone race-number tags (`scan-and-run-map-tags`) and their grouping (`scan-and-run-tag-groups`), Android's
+(`scan-and-run-android-tags`) and the web's, with the group watch feed (`scan-and-run-web-tags`); the rest not
+started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -252,7 +253,7 @@ don't go inside the dot. Instead:
       (Already so on both phones (`StopPill`); iPhone's "Before you go" said "Hold the red Stop", now "Tap".)
 - [ ] The share button sends the watch link, opened on that entrant's race number. Say that it shows the whole race.
       *iPhone: "Share the race" sends `/code/{watchCode}?follow=214` and says it shows the whole race, every runner.
-      Android the same. The web page doesn't read `follow` yet (to do with the race-number tags on the web).*
+      Android the same. The web page follows that runner once they're on the map (`?follow=`).*
 - [ ] Before that runner starts, the link says "Not started yet".
 - [ ] Explain location before asking. If it's refused, show how to fix it.
 - [ ] If there is no signal, keep the code and what they typed, and offer Try again.
@@ -265,12 +266,17 @@ don't go inside the dot. Instead:
       number group carry `raceNumber` (crew, who see initials, don't). iPhone done on the Go map (`RaceNumberMapPin`):
       a 14 pt dot on the position, the whole number on a 45° tag with a square point, the own dot too; faded when
       stale. Android done the same (`RaceTags.kt`: one bitmap per tag on its own map layer, placed by its top-left
-      corner from the dot). The web to do.*
+      corner from the dot). Web done the same (`raceTags.ts`, `RaceTag.tsx`).*
+      *Found on the way: a group's watch page showed nobody, since members go out on Go and Go positions are stored for
+      Go only. `/session-invites/{code}/locations` now adds each current member's live Go position while the group is
+      active, as the group's rule lets an outsider see it (Sean, 15 December): Everyone by name or number; No names,
+      dots with no name (`noName`), the organiser by name; Organiser only, nobody. The trail (`/trail`) doesn't
+      include Go positions yet.*
 - [ ] Group the tags of runners who are close together, with a line from each tag to its dot. *iPhone done
       (`RaceTagLayout`): dots within 40 pt on screen share a group; their tags sit flush along their long edges in
       the dots' left-to-right order, 34 pt up and to the right of the group's middle, each with a thin line to its
       dot. Laid out from the map's scale each time it settles (`onScaleChanged`). Android the same, from the map's
-      projection each second. The web to do.*
+      projection each second. Web the same, on each map move and poll.*
 - [ ] Show the whole race number in the entrant list.
 
 ### 5. Links, scanning and poster
