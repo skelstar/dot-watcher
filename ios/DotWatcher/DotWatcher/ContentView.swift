@@ -49,6 +49,8 @@ struct ContentView: View {
     @State private var pendingLinkCode: String?
     @State private var isBusy = false
     @State private var formError: String?
+    /// What the button under `formError` offers, when the error came from joining by code (.ai/plans/scan-and-run.md).
+    @State private var formErrorAction: CodeLookupRetry?
     /// Counts consecutive taps on the build/SHA label (`headerSection`) toward the hidden
     /// gesture that unlocks the Developer section in Settings (`LocationManager.developerOptionsUnlocked`)
     /// — the only way to reach satellite-mode testing on a TestFlight/Release build.
@@ -274,13 +276,29 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let formError {
-                        Label(formError, systemImage: "exclamationmark.triangle.fill")
-                            .font(.app(.subheadline, weight: .semibold))
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Color.red.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(formError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.app(.subheadline, weight: .semibold))
+                                .foregroundStyle(.red)
+                            if let action = formErrorAction {
+                                Button(action.title) {
+                                    self.formError = nil
+                                    formErrorAction = nil
+                                    switch action {
+                                    case .anotherCode:
+                                        noSessionInviteCode = ""
+                                        showJoinSheet = true
+                                    case .tryAgain:
+                                        Task { await noSessionJoinSession() }
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color.red.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                 }
                 .padding()
@@ -350,7 +368,16 @@ struct ContentView: View {
                     ? {
                         pendingLinkCode = nil
                         goAfterJoin()
-                    } : nil
+                    } : nil,
+                onEnterAnotherCode: {
+                    pendingLinkCode = nil
+                    // After this sheet has gone: a sheet presented while another is leaving is dropped.
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.5))
+                        noSessionInviteCode = ""
+                        showJoinSheet = true
+                    }
+                }
             )
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
@@ -919,6 +946,7 @@ struct ContentView: View {
     private func noSessionJoinSession() async {
         isBusy = true
         formError = nil
+        formErrorAction = nil
         defer { isBusy = false }
         let code = noSessionInviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let started = Date()
@@ -929,16 +957,21 @@ struct ContentView: View {
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             if details.canJoin == false {
                 formError = "That code is for watching on the web. To join, use the code on the poster or from the organiser."
+                formErrorAction = .anotherCode
             } else if details.ended == true {
                 formError = "That group has ended."
+                formErrorAction = .anotherCode
             } else {
                 noSessionInviteCode = ""
                 codeCandidate = CodeJoinCandidate(code: code, event: details.asEvent(code: code))
             }
         } catch DotWatcherAPIError.badResponse(404, _) {
             formError = "There's no group with that code. Check it with the organiser."
+            formErrorAction = .anotherCode
         } catch {
-            formError = error.localizedDescription
+            // No signal, say: the code stays as typed, so Try again needs nothing more from them.
+            formError = location.isOffline ? "No signal. Your code is kept, so try again when you have one." : error.localizedDescription
+            formErrorAction = .tryAgain
         }
     }
 

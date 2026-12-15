@@ -16,14 +16,18 @@ import nz.skelstar.dotwatcher.network.SessionMembership
 // in it. You join, stay on the start screen, and press Go as usual; everyone
 // in the group then sees you by name on the Go map (the server does that, step 1). Until then nobody does.
 
-/** The small line at the top of the start screen's group sign: "GROUP", or how many. Matches iOS's
- *  `groupSignHeader`. */
-fun groupSignHeader(count: Int): String = if (count > 1) "$count GROUPS" else "GROUP"
+/** The small line at the top of the start screen's group sign: "GROUP JOINED" for one group someone else organised
+ *  (.ai/plans/scan-and-run.md), "GROUP" for your own, or how many. Matches iOS's `groupSignHeader`. */
+fun groupSignHeader(count: Int, joined: Boolean = false): String = when {
+    count > 1 -> "$count GROUPS"
+    joined -> "GROUP JOINED"
+    else -> "GROUP"
+}
 
 /** The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
  *  server doesn't name the organiser), the joiner's number in a group shown by number (.ai/plans/scan-and-run.md),
- *  and how long is left when the server says ([time] null shows no time). Matches iOS's `groupSignLine`. */
-fun groupSignLine(group: SessionMembership, time: GroupTime?): String {
+ *  and when it ends ([endsWords], from [groupEndWords]; null shows no time). Matches iOS's `groupSignLine`. */
+fun groupSignLine(group: SessionMembership, endsWords: String?): String {
     val organiser = group.ownerDisplayName?.trim().orEmpty()
     val whose = when {
         group.isOwner -> "Yours"
@@ -31,7 +35,7 @@ fun groupSignLine(group: SessionMembership, time: GroupTime?): String {
         else -> "$organiser's"
     }
     val number = group.raceNumber?.takeIf { it.isNotBlank() }?.let { " · Number $it" }.orEmpty()
-    return whose + number + (time?.let { " · ${it.left}" }.orEmpty())
+    return whose + number + (endsWords?.let { " · ends $it" }.orEmpty())
 }
 
 /** What the organiser can do from their own group's card on the start screen (the session map isn't used for a

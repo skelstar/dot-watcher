@@ -242,6 +242,10 @@ fun AuthScreen(
             state = if (guestJoinAttempted) joinState else SessionUiState.Idle,
             onJoin = { _, _ -> },
             onDismiss = { raceCandidate = null },
+            onEnterAnotherCode = {
+                raceCandidate = null
+                showRaceCode = true
+            },
             onJoinAsGuest = { initials, entry ->
                 guestJoinAttempted = true
                 onJoinAsGuest(found.code, requestId, initials, entry)

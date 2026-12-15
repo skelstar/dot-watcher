@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import nz.skelstar.dotwatcher.groups.groupEndWords
 import nz.skelstar.dotwatcher.groups.groupSignHeader
 import nz.skelstar.dotwatcher.groups.groupSignLine
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
@@ -125,7 +126,7 @@ fun GroupSign(
             .padding(bottom = 6.dp),
     ) {
         Text(
-            text = groupSignHeader(groups.size),
+            text = groupSignHeader(groups.size, joined = groups.singleOrNull()?.isOwner == false),
             style = text.copy(fontSize = 11.sp, letterSpacing = 1.sp),
             modifier = Modifier
                 .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 2.dp)
@@ -157,7 +158,7 @@ fun GroupSign(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = groupSignLine(group, null),
+                        text = groupSignLine(group, groupEndWords(group.endsAt, java.time.Instant.now())),
                         style = text.copy(fontSize = 12.sp),
                     )
                 }

@@ -588,6 +588,10 @@ fun SessionScreen(
                 onJoinSession(found.code, entry)
             },
             onDismiss = { codeCandidate = null },
+            onEnterAnotherCode = {
+                codeCandidate = null
+                showJoinDialog = true
+            },
             onJoinAndGo = if (!outOnGo && casualState.isAvailable) {
                 { _, entry ->
                     joinAttempted = true
@@ -747,6 +751,8 @@ internal fun JoinSessionDialog(
     var inviteCode by remember { mutableStateOf("") }
     var looking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The lookup didn't reach the server (no signal): the code stays, and Next reads "Try again".
+    var canRetry by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
 
@@ -798,10 +804,14 @@ internal fun JoinSessionDialog(
                 onClick = {
                     looking = true
                     error = null
+                    canRetry = false
                     scope.launch {
                         when (val result = onLookUp(inviteCode)) {
                             is InviteLookup.Found -> onFound(result)
-                            is InviteLookup.Failed -> error = result.message
+                            is InviteLookup.Failed -> {
+                                error = result.message
+                                canRetry = result.canRetry
+                            }
                         }
                         looking = false
                     }
@@ -810,7 +820,13 @@ internal fun JoinSessionDialog(
                 enabled = !looking && inviteCode.length == 6,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (looking) "Looking…" else "Next")
+                Text(
+                    when {
+                        looking -> "Looking…"
+                        canRetry -> "Try again"
+                        else -> "Next"
+                    },
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
             TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {

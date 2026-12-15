@@ -738,6 +738,20 @@ struct NearbyTile: View {
 
 /// The invite-code entry that used to be the inline "Have an invite code?" card: paste or type the six
 /// characters, then join. Opened from the Join sign.
+/// What to offer when looking up a join code went wrong (.ai/plans/scan-and-run.md): another code when that one can't
+/// be joined (ended, unknown, or a watch code), or the same one again when the lookup itself failed (no signal).
+enum CodeLookupRetry {
+    case anotherCode
+    case tryAgain
+
+    var title: String {
+        switch self {
+        case .anotherCode: "Enter another code"
+        case .tryAgain: "Try again"
+        }
+    }
+}
+
 struct JoinCodeSheet: View {
     @Binding var code: String
     let isBusy: Bool

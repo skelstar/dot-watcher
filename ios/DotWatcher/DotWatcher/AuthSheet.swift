@@ -21,6 +21,7 @@ struct AuthSheet: View {
     @State private var showRaceCode = false
     @State private var isLookingUp = false
     @State private var raceCodeError: String?
+    @State private var raceCodeRetry: CodeLookupRetry?
     @State private var guestCandidate: CodeJoinCandidate?
 
     private var isValidEmail: Bool {
@@ -68,6 +69,19 @@ struct AuthSheet: View {
                         if let raceCodeError {
                             Text(raceCodeError)
                                 .foregroundStyle(.red)
+                            if let retry = raceCodeRetry {
+                                Button(retry.title) {
+                                    self.raceCodeError = nil
+                                    raceCodeRetry = nil
+                                    switch retry {
+                                    case .anotherCode:
+                                        raceCode = ""
+                                        showRaceCode = true
+                                    case .tryAgain:
+                                        Task { await lookUpRace() }
+                                    }
+                                }
+                            }
                         }
                     } header: {
                         Text("Joining a race?")
@@ -149,7 +163,15 @@ struct AuthSheet: View {
                 NearbyJoinSheet(
                     event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
                     onHaveAccount: { mode = .signIn },
-                    onJoined: { dismiss() }
+                    onJoined: { dismiss() },
+                    onEnterAnotherCode: {
+                        // After the join sheet has gone: a sheet presented while another is leaving is dropped.
+                        Task {
+                            try? await Task.sleep(for: .seconds(0.5))
+                            raceCode = ""
+                            showRaceCode = true
+                        }
+                    }
                 )
                 .presentationDetents([.medium, .large])
             }
@@ -245,6 +267,7 @@ struct AuthSheet: View {
     private func lookUpRace() async {
         isLookingUp = true
         raceCodeError = nil
+        raceCodeRetry = nil
         defer { isLookingUp = false }
         let code = raceCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let started = Date()
@@ -255,8 +278,10 @@ struct AuthSheet: View {
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
             if details.canJoin == false {
                 raceCodeError = "That code is for watching on the web. To join, use the code on the poster."
+                raceCodeRetry = .anotherCode
             } else if details.ended == true {
                 raceCodeError = "That group has ended."
+                raceCodeRetry = .anotherCode
             } else if details.allowGuests != true {
                 raceCodeError = "This group needs an account. Sign in or create one below, then join with the code."
             } else {
@@ -265,8 +290,11 @@ struct AuthSheet: View {
             }
         } catch DotWatcherAPIError.badResponse(404, _) {
             raceCodeError = "There's no group with that code. Check it with the organiser."
+            raceCodeRetry = .anotherCode
         } catch {
-            raceCodeError = error.localizedDescription
+            // No signal, say: the code stays as typed, so Try again needs nothing more from them.
+            raceCodeError = location.isOffline ? "No signal. Your code is kept, so try again when you have one." : error.localizedDescription
+            raceCodeRetry = .tryAgain
         }
     }
 

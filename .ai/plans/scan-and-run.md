@@ -2,8 +2,8 @@
 
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
-Status (15 December): steps 1 to 3 built, and most of step 4. Each step is a branch stacked on the one before, with
-its own PR; none merged yet. Steps 5 to 7 not started.*
+Status (16 December): steps 1 to 3 and most of step 4 are merged into `staging` (the PRs below, merged as one stack).
+The rest of step 4 is on `scan-and-run-step4-rest`. Steps 5 to 7 not started.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|

@@ -5,19 +5,21 @@ import SwiftUI
 // start tracking in it: you join (before Go, or while out), and everyone in the group sees you by name on the
 // Go map while you're out (the server does that).
 
-/// The small line at the top of the start screen's group sign: "GROUP", or how many.
-func groupSignHeader(count: Int) -> String {
-    count > 1 ? "\(count) GROUPS" : "GROUP"
+/// The small line at the top of the start screen's group sign: "GROUP JOINED" for one group someone else organised
+/// (.ai/plans/scan-and-run.md), "GROUP" for your own, or how many.
+func groupSignHeader(count: Int, joined: Bool = false) -> String {
+    count > 1 ? "\(count) GROUPS" : joined ? "GROUP JOINED" : "GROUP"
 }
 
 /// The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
-/// server doesn't name the organiser), then the joiner's number in a group shown by number ("Kiri's · Number 214").
-/// How long is left is in the group's sheet.
-func groupSignLine(group: SessionMembership) -> String {
+/// server doesn't name the organiser), the joiner's number in a group shown by number, and when it ends
+/// ("Kiri's · Number 214 · ends 18:00"). No time when the server didn't say.
+func groupSignLine(group: SessionMembership, now: Date = Date()) -> String {
     let organiser = group.ownerDisplayName?.trimmingCharacters(in: .whitespaces) ?? ""
-    let whose = group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
-    guard let number = group.raceNumber, !number.isEmpty else { return whose }
-    return "\(whose) · Number \(number)"
+    var line = group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
+    if let number = group.raceNumber, !number.isEmpty { line += " · Number \(number)" }
+    if let ends = groupEndWords(endsAtISO: group.endsAt, now: now) { line += " · ends \(ends)" }
+    return line
 }
 
 /// When a group ends, for "until it ends, …": the clock time if that's today, else the day too ("Sun 18:00").
@@ -93,7 +95,7 @@ struct GroupSign: View {
     var body: some View {
         let colors = SignColors.current
         VStack(alignment: .leading, spacing: 0) {
-            Text(groupSignHeader(count: groups.count))
+            Text(groupSignHeader(count: groups.count, joined: groups.count == 1 && groups[0].isOwner != true))
                 .font(SignFont.font(size: 11))
                 .tracking(1)
                 .padding(.horizontal, 16)
