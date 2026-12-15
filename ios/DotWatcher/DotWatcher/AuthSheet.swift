@@ -11,6 +11,7 @@ struct AuthSheet: View {
     /// `ContentView` too, for after signing in when the group needs an account.
     var linkCode: String? = nil
     @State private var handledLinkCode: String?
+    @State private var showMakeAccount = false
 
     @State private var nicknameDraft = ""
     @State private var isSavingNickname = false
@@ -185,6 +186,9 @@ struct AuthSheet: View {
                 }
                 .presentationDetents([.height(380)])
             }
+            .sheet(isPresented: $showMakeAccount) {
+                MakeAccountSheet(location: location)
+            }
             .sheet(item: $guestCandidate) { candidate in
                 NearbyJoinSheet(
                     event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
@@ -220,10 +224,11 @@ struct AuthSheet: View {
     private var guestSections: some View {
         Section {
             LabeledContent("Shown as", value: location.runnerName)
+            Button("Make an account") { showMakeAccount = true }
         } header: {
             Text("No account")
         } footer: {
-            Text("You joined without an account. Your details and where you went are deleted 30 days after your race ends.")
+            Text("You joined without an account. Your details and where you went are deleted 30 days after your group ends, unless you make an account.")
         }
         Section("Privacy") {
             NavigationLink("Blocked Users") {
@@ -345,5 +350,83 @@ struct AuthSheet: View {
             self.error = error.localizedDescription
         }
         isBusy = false
+    }
+}
+
+/// A guest makes a full account (.ai/plans/scan-and-run.md, step 6): initials, an email and a password, as Create takes.
+/// It's the same account, so their group and what they sent stay theirs, and it's no longer deleted.
+struct MakeAccountSheet: View {
+    var location: LocationManager
+    /// After the account is made, with this sheet gone.
+    var onDone: () -> Void = {}
+    @Environment(\.dismiss) private var dismiss
+    @State private var initials = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var error: String?
+    @State private var isBusy = false
+
+    private var isValidEmail: Bool {
+        email.trimmingCharacters(in: .whitespaces)
+            .range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Your initials")
+                            .font(.app(.caption))
+                            .foregroundStyle(.secondary)
+                        CodeBoxField(text: $initials, length: 2, lettersOnly: true)
+                    }
+                    .padding(.vertical, 4)
+                    TextField("Email address", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.emailAddress)
+                        .textContentType(.emailAddress)
+                    if !email.isEmpty && !isValidEmail {
+                        Text("Enter a valid email address")
+                            .font(.app(.caption))
+                            .foregroundStyle(.orange)
+                    }
+                    SecureField("Password (8 or more characters)", text: $password)
+                        .textContentType(.newPassword)
+                } footer: {
+                    Text("You keep your group and where you went, and nothing is deleted after 30 days.")
+                }
+                if let error {
+                    Section { Text(error).foregroundStyle(.red) }
+                }
+                Section {
+                    Button(isBusy ? "Making your account…" : "Make account") {
+                        Task { await submit() }
+                    }
+                    .disabled(isBusy || initials.count != 2 || !isValidEmail || password.count < 8)
+                }
+            }
+            .navigationTitle("Make an account")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func submit() async {
+        isBusy = true
+        error = nil
+        defer { isBusy = false }
+        do {
+            try await location.makeAccount(
+                username: email.trimmingCharacters(in: .whitespaces), password: password, displayName: initials)
+            dismiss()
+            onDone()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }

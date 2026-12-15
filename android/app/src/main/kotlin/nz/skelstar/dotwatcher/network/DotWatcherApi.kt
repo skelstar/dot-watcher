@@ -555,6 +555,15 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<Unit>
 
+    /** A guest makes a full account (.ai/plans/scan-and-run.md, step 6): the same account, with an email, a password and
+     *  initials. */
+    @POST("me/account")
+    suspend fun makeAccount(
+        @Header("Authorization") bearerToken: String,
+        @Body request: RegisterRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AuthResponse>
+
     /** The caller's account, including the server's `config` (the palette). */
     @GET("me")
     suspend fun getMe(

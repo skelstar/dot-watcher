@@ -1090,6 +1090,7 @@ struct GuestGroupEnded: ViewModifier {
     @State private var dismissed = false
     @State private var confirmDelete = false
     @State private var deleteError: String?
+    @State private var showMakeAccount = false
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
@@ -1115,9 +1116,13 @@ struct GuestGroupEnded: ViewModifier {
                     row("plus.circle", "Your own groups, for a club outing or a race, and you pick who sees who.")
                     row("star", "Other groups nearby, or with a code.")
                 }
-                Text("Making an account from here is coming in an update.")
-                    .font(.app(.footnote))
-                    .foregroundStyle(.secondary)
+                Button {
+                    showMakeAccount = true
+                } label: {
+                    Text("Make an account")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
 
                 Button {
                     dismissed = true
@@ -1130,7 +1135,7 @@ struct GuestGroupEnded: ViewModifier {
                     Text("Join another group")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
 
                 Button("Delete my data now", role: .destructive) { confirmDelete = true }
                     .frame(maxWidth: .infinity)
@@ -1146,6 +1151,9 @@ struct GuestGroupEnded: ViewModifier {
             .padding(24)
         }
         .sheetCloseButton()
+        .sheet(isPresented: $showMakeAccount) {
+            MakeAccountSheet(location: location) { dismissed = true }
+        }
         .alert("Delete your data now?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
                 Task {

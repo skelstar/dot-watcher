@@ -187,7 +187,10 @@ fun SessionScreen(
      *  taps Next to see the group. Never joins on its own. [onLinkHandled] clears it. */
     linkCode: String? = null,
     onLinkHandled: () -> Unit = {},
+    /** A guest makes a full account (.ai/plans/scan-and-run.md, step 6); the callback gets null on success. */
+    onMakeAccount: (email: String, password: String, initials: String, onDone: (String?) -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
+    var showMakeAccount by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
     var joinDialogCode by remember { mutableStateOf("") }
     // Pull-to-refresh: the spinner shows until the nearby list has loaded.
@@ -478,8 +481,13 @@ fun SessionScreen(
                 showJoinDialog = true
             },
             onDeleteData = onDeleteAccount,
+            onMakeAccount = { showMakeAccount = true },
             onDismiss = { guestEndedDismissed = true },
         )
+    }
+
+    if (showMakeAccount) {
+        MakeAccountDialog(onSubmit = onMakeAccount, onDismiss = { showMakeAccount = false })
     }
 
     if (showGroupList) {
@@ -552,6 +560,10 @@ fun SessionScreen(
             nicknameError = crewState.nicknameError,
             onSaveNickname = { crew.setNickname(it) },
             onEditNickname = crew::clearNicknameError,
+            onMakeAccount = {
+                showAccount = false
+                showMakeAccount = true
+            },
         )
     }
 

@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -50,6 +51,8 @@ fun GuestGroupEndedSheet(
     /** When the group ended (the server's `endsAt`), for the deletion date. */
     endsAt: String?,
     onEnterCode: () -> Unit,
+    /** Opens "Make an account" (step 6). */
+    onMakeAccount: () -> Unit,
     /** Deletes the guest account; the callback gets words when it fails. */
     onDeleteData: (onError: (String) -> Unit) -> Unit,
     onDismiss: () -> Unit,
@@ -76,12 +79,10 @@ fun GuestGroupEndedSheet(
                 AddsRow(Icons.Default.AddCircle, "Your own groups, for a club outing or a race, and you pick who sees who.")
                 AddsRow(Icons.Default.Star, "Other groups nearby, or with a code.")
             }
-            Text(
-                "Making an account from here is coming in an update.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = onEnterCode, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onMakeAccount, modifier = Modifier.fillMaxWidth()) {
+                Text("Make an account")
+            }
+            OutlinedButton(onClick = onEnterCode, modifier = Modifier.fillMaxWidth()) {
                 Text("Join another group")
             }
             TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {

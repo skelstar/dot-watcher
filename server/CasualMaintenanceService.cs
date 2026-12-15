@@ -96,6 +96,19 @@ public sealed class CasualMaintenanceService(
             logger.LogWarning(ex, "Notification maintenance failed");
         }
 
+        // Guest accounts (see .ai/plans/scan-and-run.md, step 6) go, with all their data, 30 days after the last group
+        // they joined ends. One who made a full account is no longer a guest.
+        try
+        {
+            var deleted = store.PurgeExpiredGuests(timeProvider.GetUtcNow());
+            if (deleted > 0)
+                logger.LogInformation("Guest maintenance deleted {DeletedGuests} guest accounts", deleted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Guest maintenance failed");
+        }
+
         // Groups that are over (ended or past their end time) go after Groups:RetentionDays, as Go runs do.
         try
         {

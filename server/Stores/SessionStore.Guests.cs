@@ -18,6 +18,9 @@ public partial class SessionStore
             CREATE UNIQUE INDEX IF NOT EXISTS idx_users_guest_request ON users(guest_request_id)
                 WHERE guest_request_id IS NOT NULL;
             ALTER TABLE app_sessions ADD COLUMN IF NOT EXISTS allow_guests BOOLEAN NOT NULL DEFAULT FALSE;
+            -- Step 6: when a guest's account and data are deleted, 30 days after the last group they joined ends. Kept
+            -- on the account because finished groups (and their memberships) are deleted sooner.
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS guest_delete_after TEXT;
 
             -- Step 2, race numbers: how the group shows people (initials or number), and each member's number with an
             -- optional name for the organiser's list. A number is unique among the group's current members only, so
@@ -132,3 +135,111 @@ public partial class SessionStore
 
 /// <summary>A group as a guest would join it: see <see cref="SessionStore.GetGuestJoinTarget"/>.</summary>
 public record GuestJoinTarget(string SessionId, bool Open, bool AllowGuests);
+
+// Scan and Run, step 6 (see .ai/plans/scan-and-run.md): keep or delete the guest account.
+public partial class SessionStore
+{
+    /// <summary>How long a guest's account and data are kept after the last group they joined ends.</summary>
+    public static readonly TimeSpan GuestKeptAfterGroupEnds = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// A guest who joined before deletion dates were kept, or whose join went wrong, has none: they go this long after
+    /// the account was made (the longest a group lasts, ten days, plus the 30).
+    /// </summary>
+    public static readonly TimeSpan GuestKeptWithoutDate = TimeSpan.FromDays(40);
+
+    /// <summary>
+    /// Moves a guest's deletion date to 30 days after <paramref name="groupEndsAt"/>, unless it's already later (they
+    /// joined a longer group too). Nothing for a full account.
+    /// </summary>
+    public void KeepGuestUntilAfter(string userId, DateTimeOffset groupEndsAt)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE users
+            SET guest_delete_after = GREATEST(COALESCE(guest_delete_after, ''), @deleteAfter)
+            WHERE id = @userId AND is_guest
+            """;
+        cmd.Parameters.AddWithValue("@deleteAfter", ToIso(groupEndsAt + GuestKeptAfterGroupEnds));
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>When a guest's account and data are deleted; null for a full account or an unknown one.</summary>
+    public DateTimeOffset? GetGuestDeleteAfter(string userId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT guest_delete_after, created_at FROM users WHERE id = @userId AND is_guest";
+        cmd.Parameters.AddWithValue("@userId", userId);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            return null;
+        return reader.IsDBNull(0)
+            ? DateTimeOffset.Parse(reader.GetString(1)) + GuestKeptWithoutDate
+            : DateTimeOffset.Parse(reader.GetString(0));
+    }
+
+    /// <summary>
+    /// Deletes every guest account past its deletion date, with all its data (as DELETE /me does). A guest who made a
+    /// full account is no longer a guest, so is never deleted here. Returns how many went.
+    /// </summary>
+    public int PurgeExpiredGuests(DateTimeOffset now)
+    {
+        var expired = new List<string>();
+        using (var conn = Connect())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT id, guest_delete_after, created_at FROM users WHERE is_guest";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var deleteAfter = reader.IsDBNull(1)
+                    ? DateTimeOffset.Parse(reader.GetString(2)) + GuestKeptWithoutDate
+                    : DateTimeOffset.Parse(reader.GetString(1));
+                if (deleteAfter <= now)
+                    expired.Add(reader.GetString(0));
+            }
+        }
+
+        var deleted = 0;
+        foreach (var userId in expired)
+        {
+            if (DeleteUserAccount(userId))
+                deleted++;
+        }
+        return deleted;
+    }
+
+    /// <summary>
+    /// A guest makes a full account: an email (as the username), a password and initials. The account id stays the
+    /// same, so their group and what they sent stay theirs, and it's no longer deleted. Taken is a username someone
+    /// already has; NotGuest is an account that isn't a guest.
+    /// </summary>
+    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE users
+            SET username = @username, display_name = @displayName, password_hash = @passwordHash,
+                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL
+            WHERE id = @userId AND is_guest
+            """;
+        cmd.Parameters.AddWithValue("@username", username);
+        cmd.Parameters.AddWithValue("@displayName", displayName);
+        cmd.Parameters.AddWithValue("@passwordHash", passwordHash);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        try
+        {
+            return cmd.ExecuteNonQuery() == 1 ? GuestUpgradeOutcome.Ok : GuestUpgradeOutcome.NotGuest;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return GuestUpgradeOutcome.Taken;
+        }
+    }
+}
+
+public enum GuestUpgradeOutcome { Ok, NotGuest, Taken }

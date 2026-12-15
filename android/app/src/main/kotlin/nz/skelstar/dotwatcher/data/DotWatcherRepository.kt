@@ -83,6 +83,13 @@ class DotWatcherRepository(
         return stripBody(response)
     }
 
+    /** A guest makes a full account (.ai/plans/scan-and-run.md, step 6), and this signs in with its new token. */
+    suspend fun makeAccount(username: String, password: String, displayName: String): Response<Unit> {
+        val response = api.makeAccount(bearer(requireToken()), RegisterRequest(username, password, displayName))
+        response.body()?.let { auth -> saveSignIn(auth.accessToken, auth.user) }
+        return stripBody(response)
+    }
+
     /** Signed in with a guest account (joined a race without signing up). */
     val isGuest: Boolean get() = tokenStore.isGuest
 
