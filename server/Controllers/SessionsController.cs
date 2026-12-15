@@ -580,10 +580,17 @@ public class SessionsController(
             return refusal;
 
         // Watchers only see a session live, so one that is over has nothing to show.
-        if (store.IsSessionOver(sessionId, timeProvider.GetUtcNow()))
+        var now = timeProvider.GetUtcNow();
+        if (store.IsSessionOver(sessionId, now))
             return Ok(Array.Empty<RunnerPosition[]>());
 
-        return Ok(store.GetLatestPositions(sessionId));
+        // A group's members are out on Go, whose positions aren't the group's own: add each one's live Go position,
+        // as the group's rule lets a watcher see it (see SessionStore.GroupWatch.cs). Anyone who sent to the session
+        // itself (the session map) is shown from that, as before.
+        var own = store.GetLatestPositions(sessionId);
+        var named = own.Select(p => p[0].RunnerName).ToHashSet();
+        var fromGo = store.GetGroupWatchPositions(sessionId, now).Where(p => !named.Contains(p[0].RunnerName));
+        return Ok(own.Concat(fromGo).ToList());
     }
 
     /// <summary>

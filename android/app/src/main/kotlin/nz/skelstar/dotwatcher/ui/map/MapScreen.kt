@@ -46,7 +46,10 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.fillOpacity
+import com.google.gson.JsonArray
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
+import org.maplibre.android.style.layers.PropertyFactory.iconOffset
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconRotate
@@ -82,6 +85,10 @@ private const val RUNNER_NAME_PROPERTY = "runnerName"
 private const val RELEASE_THRESHOLD = 0.1
 private const val HEADING_PROPERTY = "heading"
 private const val ICON_PROPERTY = "icon"
+/** Race-number tags (RaceTags.kt): their own layer, each bitmap placed by its top-left corner from the dot. */
+private const val RACE_TAGS_SOURCE_ID = "race-tags-source"
+private const val RACE_TAGS_LAYER_ID = "race-tags-layer"
+private const val OFFSET_PROPERTY = "offset"
 
 private const val NEARBY_SOURCE_ID = "nearby-source"
 private const val NEARBY_LAYER_ID = "nearby-layer"
@@ -162,6 +169,10 @@ fun MapScreen(
     }
 
     var style: Style? by remember { mutableStateOf<Style?>(null) }
+    // The map, once ready: race-number tags are laid out by where runners are on screen.
+    val mapRef = remember { arrayOfNulls<MapLibreMap>(1) }
+    // Race-number tag bitmaps registered with the style, by key, so ones no longer drawn can be removed.
+    val raceTagImages = remember { mutableMapOf<String, RaceTagBitmap>() }
     val camera = remember { CameraAim() }
     val density = context.resources.displayMetrics.density
 
@@ -244,6 +255,7 @@ fun MapScreen(
             factory = {
                 mapView.apply {
                     getMapAsync { map ->
+                        mapRef[0] = map
                         // North stays up, as on iOS (LinzMap.swift): no two-finger rotation, so MapLibre's
                         // compass never appears. It sat top-right, under the button rail.
                         map.uiSettings.isRotateGesturesEnabled = false
@@ -274,7 +286,7 @@ fun MapScreen(
                             val slop = 28f // finger-sized hit area around the tap
                             val hit = map.queryRenderedFeatures(
                                 RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop),
-                                RUNNERS_LAYER_ID,
+                                RUNNERS_LAYER_ID, RACE_TAGS_LAYER_ID,
                             ).firstOrNull()?.getStringProperty(RUNNER_NAME_PROPERTY)
                             if (hit != null) currentOnRunnerTapped(hit)
                             hit != null
@@ -335,6 +347,16 @@ fun MapScreen(
                                     iconIgnorePlacement(true),
                                 )
                             )
+                            loadedStyle.addSource(GeoJsonSource(RACE_TAGS_SOURCE_ID))
+                            loadedStyle.addLayer(
+                                SymbolLayer(RACE_TAGS_LAYER_ID, RACE_TAGS_SOURCE_ID).withProperties(
+                                    iconImage(get(ICON_PROPERTY)),
+                                    iconAnchor(Property.ICON_ANCHOR_TOP_LEFT),
+                                    iconOffset(get(OFFSET_PROPERTY)),
+                                    iconAllowOverlap(true),
+                                    iconIgnorePlacement(true),
+                                )
+                            )
                             loadedStyle.addSource(GeoJsonSource(FOLLOW_SOURCE_ID))
                             loadedStyle.addLayerBelow(
                                 CircleLayer(FOLLOW_LAYER_ID, FOLLOW_SOURCE_ID).withProperties(
@@ -358,15 +380,19 @@ fun MapScreen(
                     val remainingMs = Duration.between(now, nextPostAt(now, interval)).toMillis()
                     ceil(RING_STEPS * remainingMs / (interval * 1000.0)).toInt().coerceIn(0, RING_STEPS)
                 }
-                val specs = positions.associate {
+                val allSpecs = positions.associate {
                     it.runnerName to pinSpecFor(it, currentUserName, now, ringStep, ownPaused, it.runnerName in lockedRunners, it.runnerName in faintRunners)
                 }
+                // Runners in a group shown by number are drawn as race-number tags on their own layer, not pins.
+                val (tagged, plain) = positions.partition { !it.raceNumber.isNullOrBlank() }
+                val specs = allSpecs.filterKeys { name -> plain.any { it.runnerName == name } }
+                updateRaceTags(currentStyle, mapRef[0], tagged, allSpecs, currentUserName, density, raceTagImages)
                 specs.values.distinctBy { it.key }.forEach { spec ->
                     if (currentStyle.getImage(spec.key) == null) {
                         currentStyle.addImage(spec.key, pinBitmap(spec, density))
                     }
                 }
-                source.setGeoJson(positions.toPinFeatures(specs))
+                source.setGeoJson(plain.toPinFeatures(specs))
                 currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures())
                 val drawable = routes.filter { it.isDrawable() }
                 if (shownRoutes.lines != drawable) {
@@ -379,7 +405,7 @@ fun MapScreen(
                 val spots = listOfNotNull(joinRange) + otherJoinRanges
                 joinRangeSource?.setGeoJson(FeatureCollection.fromFeatures(spots.map { Feature.fromGeometry(it.toPolygon()) }))
                 currentStyle.getSourceAs<GeoJsonSource>(CHEVRONS_SOURCE_ID)
-                    ?.setGeoJson(positions.toChevronFeatures(specs))
+                    ?.setGeoJson(plain.toChevronFeatures(specs))
 
                 val followedPosition = followedRunner?.let { name -> positions.firstOrNull { it.runnerName == name } }
                 val followSource = currentStyle.getSourceAs<GeoJsonSource>(FOLLOW_SOURCE_ID)
@@ -457,6 +483,60 @@ private fun List<RunnerPosition>.centre(): LatLng {
     val lat = (minOf { it.latitude } + maxOf { it.latitude }) / 2
     val lng = (minOf { it.longitude } + maxOf { it.longitude }) / 2
     return LatLng(lat, lng)
+}
+
+/**
+ * Draws [tagged] runners as race-number tags (RaceTags.kt): each tag's place comes from where the runners are on
+ * screen, so close ones group. Bitmaps are registered as needed and removed once no tag uses them. Before the map is
+ * ready every tag sits beside its dot.
+ */
+private fun updateRaceTags(
+    style: Style,
+    map: MapLibreMap?,
+    tagged: List<RunnerPosition>,
+    specs: Map<String, PinSpec>,
+    currentUserName: String,
+    density: Float,
+    images: MutableMap<String, RaceTagBitmap>,
+) {
+    val source = style.getSourceAs<GeoJsonSource>(RACE_TAGS_SOURCE_ID) ?: return
+    val offsets = map?.let { m ->
+        RaceTagLayout.offsets(
+            tagged.associate { position ->
+                val point = m.projection.toScreenLocation(LatLng(position.latitude, position.longitude))
+                position.runnerName to ScreenPoint(point.x / density, point.y / density)
+            }
+        )
+    }.orEmpty()
+    val used = mutableSetOf<String>()
+    val features = tagged.map { position ->
+        val offset = offsets[position.runnerName] ?: RaceTagLayout.ALONE
+        val isMe = position.runnerName == currentUserName
+        val spec = RaceTagSpec(
+            number = position.raceNumber.orEmpty(),
+            colorIndex = if (isMe) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(position.runnerName),
+            offsetX = wholeDp(offset.x),
+            offsetY = wholeDp(offset.y),
+            stale = specs[position.runnerName]?.state?.let { it != PinState.Live } ?: false,
+        )
+        val drawn = images.getOrPut(spec.key) {
+            raceTagBitmap(spec, density).also { style.addImage(spec.key, it.bitmap) }
+        }
+        used += spec.key
+        Feature.fromGeometry(Point.fromLngLat(position.longitude, position.latitude)).apply {
+            addStringProperty(RUNNER_NAME_PROPERTY, position.runnerName)
+            addStringProperty(ICON_PROPERTY, spec.key)
+            addProperty(OFFSET_PROPERTY, JsonArray().apply {
+                add(drawn.leftDp)
+                add(drawn.topDp)
+            })
+        }
+    }
+    source.setGeoJson(FeatureCollection.fromFeatures(features))
+    (images.keys - used).forEach { key ->
+        style.removeImage(key)
+        images.remove(key)
+    }
 }
 
 private fun List<RunnerPosition>.toPinFeatures(specs: Map<String, PinSpec>): FeatureCollection =

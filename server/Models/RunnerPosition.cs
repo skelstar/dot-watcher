@@ -34,5 +34,14 @@ public record RunnerPosition(
     // Casual only: the account behind a named dot that isn't the viewer's own (crew and group members), so
     // the Go map can offer to block or report them. Left out when null.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? UserId = null
+    string? UserId = null,
+    // Casual only: shown because of a group shown by number (.ai/plans/scan-and-run.md), so phones draw a small dot
+    // with this number on a tag instead of an initials dot. RunnerName is the same number. Left out otherwise
+    // (crew, who see initials, and initials groups).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? RaceNumber = null,
+    // A group's watch page only, under No names: a dot with no name. RunnerName is then a stand-in key. Left out when
+    // false.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool NoName = false
 );
