@@ -168,7 +168,7 @@ public class WatchCodeTests
         Assert.Equal(HttpStatusCode.OK, guest.StatusCode);
         Assert.Equal(race.WatchCode, (await ParseAsync(guest)).GetProperty("session").GetProperty("watchCode").GetString());
 
-        var sessions = await SendAsync(client, HttpMethod.Get, "/sessions", organiser);
+        var sessions = await SendAsync(client, HttpMethod.Get, "/me/sessions", organiser);
         var mine = (await sessions.Content.ReadFromJsonAsync<List<SessionMembership>>())!;
         Assert.Equal(race.WatchCode, Assert.Single(mine, m => m.SessionId == race.SessionId).WatchCode);
     }
