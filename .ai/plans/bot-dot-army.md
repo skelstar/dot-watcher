@@ -1,6 +1,6 @@
 # Bot-dot army — Plan
 
-*DotWatcher — plan, November 2026, revised 16 December 2026 ("no impact", then "server commands, dumb service"). Status: the old design was built on branch `bot-dots` (never merged); it is being replaced by the design in the next section. Nothing is merged.*
+*DotWatcher — plan, November 2026, revised 16 December 2026 ("no impact", "server commands, dumb service", then "a bot is a phone analog"). Status: the old design was built on branch `bot-dots` (never merged); it is being replaced by the design in the next section. Nothing is merged.*
 
 Goal: a separate service that runs "bot-dots" (robot runners). They send positions like real runners, so people see
 them as **grey dots** on the casual map, and a person can add one as **crew** to practise the crew flow. The service
@@ -116,6 +116,56 @@ admin  ──POST /admin/bots/demos──► server                             
 - Ultra demo: do names come from a list you supply, and should finish times and some drop-outs be in the command?
 - Staging and Production are separate processes: the service takes commands from **one** (Production). Is a second
   commander ever needed, e.g. to demo on Staging?
+
+---
+
+## Revision 5 (16 December 2026): a bot is a phone analog
+
+Sean's refinement: no special position endpoint and no `/fleet`. **Each bot sends the same request a phone sends,
+`POST /location`**, and the service's only endpoint is the one that receives "start this bot".
+
+**Supersedes Revision 4's wire** (`PUT /fleet`, `PUT /bots/positions`); the rest of Revision 4 stands (server is the
+brain, server allocates id and name, ambient wanders, demos follow a path, in-memory demo session).
+
+1. **The bot's request is a phone's request.** `POST /location`, bearer token, the normal `LocationUpdate` body,
+   every 15 s, `sessionId` = the casual session for ambient dots or the demo session for demo dots. The service's
+   bot class mimics a phone (cadence, jitter, backoff), so a bot is the same shape of client as the apps and the
+   simulator.
+2. **Auth is a signed bot token, not a user token.** The server issues it inside the start command:
+   `bot.<id>.<expiry>.<hmac>`, signed with a server secret, checked without a table. No account, no row.
+3. **One check at the top of `LocationsController.AddLocation`:** `if (botTokens.TryMatch(Request, out var bot))
+   return AddBotLocation(update, bot)`, before `userAuth`. With `Bots:Enabled` off `TryMatch` returns false at
+   once, so every request takes today's path unchanged, and a bot token then gets today's `401`.
+   `AddBotLocation` validates with the existing `LocationUpdateValidation`, writes to the in-memory `BotDotStore`
+   (latest position, 60 s expiry) or the in-memory demo session, and returns `200` with **empty**
+   `participants` and `positions`, so a bot learns nothing about anyone.
+4. **The server uses the id and name from the token and its registry**, not from the body, so a bot can't rename
+   itself or post as another bot.
+5. **Revoking a bot is a `401`**, exactly like a signed-out phone; the service stops that bot. Bots also stop on
+   their own at `until`.
+6. **The service's only endpoint: `POST /bots`** (bearer `BotService:Token`, in-cluster). Body: `{ id, name, token,
+   kind: "wander" | "follow", centre/minM/maxM or path/startAt/paceSecPerKm/spreadPct, persona, until }`.
+   **Idempotent by id**: a repeat for a running id does nothing. The server re-sends a start if a bot it expects
+   to be running has not posted for 45 s (service restarted, or the call failed). No desired-state diff, no
+   heartbeat, no `GET` for the service to read.
+7. **Display rules stay in the server** (Revision 4 point 5): the ambient append step reads `BotDotStore`; the demo
+   session reads its own store.
+
+**Wire summary**
+```
+server ──POST /bots (start this bot, with its token)──► bot-service       (server -> service)
+server ◄──POST /location (a phone's request, bot token)── each bot        (service -> server, every 15 s)
+admin  ──POST /admin/bots/demos──► server                                  (server then starts the demo bots)
+```
+
+**Build:** server gains `BotTokens` (issue + match), the `AddBotLocation` branch, `BotDotStore`, `BotDemoStore`, the
+planner, and a `POST /bots` client with the 45 s re-send. Service loses the batch poster and the `/fleet` idea; it
+gains the `POST /bots` endpoint and reuses the phone-style poster (`BotServerClient.PostLocationAsync`, minus the
+register/login/start/stop calls).
+
+**Tests that must exist:** with `Bots:Enabled` off a bot token returns `401` and `POST /location` is unchanged for
+users; with it on a bot post writes **no rows** in any table and returns empty arrays; a forged, expired or
+other-bot token is `401`; a bot can't change its own name or id; a revoked bot gets `401`.
 
 ---
 
