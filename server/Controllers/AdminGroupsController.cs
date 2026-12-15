@@ -154,6 +154,34 @@ public class AdminGroupsController(SessionStore store, BearerTokenAuth auth) : C
         };
     }
 
+    /// <summary>
+    /// A race poster's QR code (.ai/plans/scan-and-run.md, step 5): an SVG of the group's join link, for the admin page's
+    /// printable poster. Only the join link, never the watch code: anyone who scans the poster lands on the join page.
+    /// </summary>
+    [HttpGet("/admin/groups/{sessionId}/poster-qr")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetPosterQr(string sessionId, [FromQuery] string? webBaseUrl)
+    {
+        if (!auth.IsAuthorized(Request))
+            return Unauthorized();
+
+        if (store.GetAdminGroup(sessionId, DateTimeOffset.UtcNow) is not { } group)
+            return NotFound();
+
+        // The web host the link points at is the admin page's own (the server can't know which web host fronts it).
+        if (!Uri.TryCreate(webBaseUrl, UriKind.Absolute, out var web) || web.Scheme is not ("https" or "http"))
+            return BadRequest(new { error = "webBaseUrl must be the web page's address." });
+
+        var link = $"{web.GetLeftPart(UriPartial.Authority)}/join/{group.InviteCode}";
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var data = generator.CreateQrCode(link, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var svg = new QRCoder.SvgQRCode(data).GetGraphic(8);
+        return Content(svg, "image/svg+xml");
+    }
+
     /// <summary>Ends the group for everyone, as its organiser's End group does.</summary>
     [HttpPost("/admin/groups/{sessionId}/end")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

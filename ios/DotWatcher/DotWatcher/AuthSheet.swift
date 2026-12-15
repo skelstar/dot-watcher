@@ -6,6 +6,11 @@ import SwiftUI
 struct AuthSheet: View {
     @Bindable var location: LocationManager
     var crew: CrewStore
+    /// A `/join/` link (or the camera scanning a poster) that arrived while signed out (.ai/plans/scan-and-run.md,
+    /// step 5): looked up as if typed, so a group that takes guests opens its join sheet. It stays pending in
+    /// `ContentView` too, for after signing in when the group needs an account.
+    var linkCode: String? = nil
+    @State private var handledLinkCode: String?
 
     @State private var nicknameDraft = ""
     @State private var isSavingNickname = false
@@ -159,6 +164,12 @@ struct AuthSheet: View {
                             .foregroundStyle(.red)
                     }
                 }
+            }
+            .task(id: linkCode) {
+                guard let code = linkCode, code != handledLinkCode, !location.isAuthenticated else { return }
+                handledLinkCode = code
+                raceCode = code
+                await lookUpRace()
             }
             .navigationTitle("Account")
             .toolbar {

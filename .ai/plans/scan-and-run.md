@@ -3,7 +3,8 @@
 *DotWatcher plan, 3 December 2026, revised 14 and 15 December (one join for everyone, race numbers and their tags,
 initials or number, the mock-up review).
 Status (16 December): steps 1 to 3 and most of step 4 are merged into `staging` (the PRs below, merged as one stack).
-The rest of step 4 is on `scan-and-run-step4-rest` (step 4o). Steps 5 to 7 not started.*
+The rest of step 4 is on `scan-and-run-step4-rest` (step 4o), and step 5 on `scan-and-run-links`, stacked on it.
+Steps 6 and 7 not started.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
@@ -311,23 +312,33 @@ don't go inside the dot. Instead:
 
 ### 5. Links, scanning and poster
 
-- [ ] iPhone: open the join sheet from a link while signed out.
-- [ ] Android: claim `/join/` links.
-- [ ] Android: pass the code through the Play Store on a new install.
-- [ ] iPhone: the App Store can't pass the code to a new install, so (Sean, 15 December):
-  - [ ] Web page: tapping the App Store button also copies the group's link, and says "Group code copied".
-  - [ ] Web page: an "Installed? Open in the app" button, a universal link to `/join/CODE`. Safari keeps the page
-        open during the install, so this opens the join sheet with the code.
-  - [ ] First launch: iOS's own Paste button (`UIPasteControl`), which reads the copied link without the paste
-        warning. Never read the clipboard without that tap.
-  - [ ] Typing the code stays as a fallback, and scanning the poster again with the Camera app opens the join sheet
+- [x] iPhone: open the join sheet from a link while signed out. *(5) The sign-in screen looks the link's code up as if
+      typed, and a group that takes guests opens its join sheet; the code stays pending for after signing in otherwise.*
+- [x] Android: claim `/join/` links. *(5) Added to the App Link filter (`assetlinks.json` already lists the app);
+      signed out it's looked up as on iPhone, signed in it opens the code entry filled in.*
+- [x] Android: pass the code through the Play Store on a new install. *(5) The web page's Play Store link sets
+      `referrer=code=RIDGE7`; the app reads it once on first launch (Play Install Referrer). Android is still a closed
+      beta, so only testers can install from it.*
+- [x] iPhone: the App Store can't pass the code to a new install, so (Sean, 15 December):
+  - [x] Web page: tapping the App Store button also copies the group's link, and says "Group code copied".
+  - [x] Web page: an "Installed? Open in the app" button, a universal link to `/join/CODE`. Safari keeps the page
+        open during the install, so this opens the join sheet with the code. *(5) Changed: iOS won't open a universal
+        link from a page on the same site, so the button is `dotwatcher://join/CODE`, the app's own scheme (iPhone
+        `CFBundleURLTypes`, Android an intent filter). If the app isn't installed, Safari says it can't open it.*
+  - [x] First launch: iOS's own Paste button (`UIPasteControl`), which reads the copied link without the paste
+        warning. Never read the clipboard without that tap. *(4o) SwiftUI's `PasteButton`, which is the same control.*
+  - [x] Typing the code stays as a fallback, and scanning the poster again with the Camera app opens the join sheet
         once the app is installed. Later, an App Clip could join without installing; not for the trial.
-- [ ] Web `/join` page: show "Let your family follow you", the group's name, and the right store button for each
-      phone.
-- [ ] Admin page: printable poster with the join QR code, join code, race name and the same message. Leave the watch code off.
+- [x] Web `/join` page: show "Let your family follow you", the group's name, and the right store button for each
+      phone. *(5) In the sign look: the group's name and organiser on a navy sign, the App Store on iPhone, Google Play
+      on Android (both elsewhere), "Installed? Open in the app" on phones, the code to type, and "This group has
+      ended" when it has.*
+- [x] Admin page: printable poster with the join QR code, join code, race name and the same message. Leave the watch code off.
       A Print poster button on the group's row opens it with a print style, so the browser's Print (or Save as PDF for a
       print shop) gives one A4 page. Later, when organisers who aren't admins can make races, a Poster button in the app
-      could share the PDF (Print, AirDrop, email) from the phone's share sheet.
+      could share the PDF (Print, AirDrop, email) from the phone's share sheet. *(5) "Print poster" in the group's
+      editor. The QR code comes from the server (`GET /admin/groups/{id}/poster-qr`, QRCoder), since the web client
+      has no QR library; it holds the group's `/join/` link on the admin page's own web host.*
 
 ### 6. Keep or delete the account
 

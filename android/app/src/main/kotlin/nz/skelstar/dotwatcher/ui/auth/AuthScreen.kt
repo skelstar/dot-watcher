@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,11 +61,7 @@ private val EMAIL_PATTERN = Regex("""^[^@\s]+@[^@\s]+\.[^@\s]+$""")
  * The invite code in pasted text (.ai/plans/scan-and-run.md): a `/join/{CODE}` link, as the race's web page copies it,
  * or the six characters on their own. Null when it's neither. Matches iOS's `InviteLink.code(fromPasted:)`.
  */
-internal fun inviteCodeFromPasted(text: String): String? {
-    val trimmed = text.trim()
-    val candidate = Regex("""/join/([A-Za-z0-9]{6})/?(?:[?#].*)?$""").find(trimmed)?.groupValues?.get(1) ?: trimmed
-    return candidate.uppercase().takeIf { it.length == 6 && it.all { c -> c in 'A'..'Z' || c in '0'..'9' } }
-}
+internal fun inviteCodeFromPasted(text: String): String? = nz.skelstar.dotwatcher.groups.JoinLink.codeFromPasted(text)
 
 /**
  * Sign-in/sign-up screen: [POST /auth/register] and [POST /auth/login]
@@ -86,6 +83,9 @@ fun AuthScreen(
     joinState: SessionUiState = SessionUiState.Idle,
     onLookUpRace: (suspend (code: String) -> InviteLookup)? = null,
     onJoinAsGuest: (code: String, requestId: String, initials: String?, entry: RaceEntry?) -> Unit = { _, _, _, _ -> },
+    /** A `/join/` link that arrived while signed out (.ai/plans/scan-and-run.md, step 5): looked up as if typed. It
+     *  stays pending for the start screen, for after signing in when the group needs an account. */
+    linkCode: String? = null,
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
     var showRaceCode by remember { mutableStateOf(false) }
@@ -97,6 +97,18 @@ fun AuthScreen(
     var pasteLooking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    LaunchedEffect(linkCode) {
+        val code = linkCode ?: return@LaunchedEffect
+        val lookUp = onLookUpRace ?: return@LaunchedEffect
+        pasteError = null
+        when (val result = lookUp(code)) {
+            is InviteLookup.Found -> {
+                guestJoinAttempted = false
+                raceCandidate = result
+            }
+            is InviteLookup.Failed -> pasteError = result.message
+        }
+    }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }

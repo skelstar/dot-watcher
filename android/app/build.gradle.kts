@@ -170,4 +170,7 @@ dependencies {
 
     // Draws the crew-code QR code (generation only; people scan it with their camera app).
     implementation(libs.zxing.core)
+
+    // A race's group code, passed through the Play Store to a new install (.ai/plans/scan-and-run.md, step 5).
+    implementation(libs.installreferrer)
 }

@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { apiHeaders } from './apiHeaders'
 import JoinLocationPicker, { SIMULATOR_DEFAULT, type LatLon } from './JoinLocationPicker.tsx'
+import RacePoster from './RacePoster.tsx'
 
 // The admin Groups tab: every group (a named session, see .ai/plans/go-and-groups.md) with its organiser,
 // time left, nearby area and entry code. A row opens an editor for those, plus End / Reopen / Delete and the
@@ -170,6 +171,7 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
   const [longitude, setLongitude] = useState(group.joinLongitude?.toString() ?? '')
   const [entryCode, setEntryCode] = useState(group.entryCode ?? '')
   const [allowGuests, setAllowGuests] = useState(group.allowGuests ?? false)
+  const [showPoster, setShowPoster] = useState(false)
   const [members, setMembers] = useState<AdminGroupMember[] | null>(null)
   const [addUsername, setAddUsername] = useState('')
   const [addDisplayName, setAddDisplayName] = useState('')
@@ -397,9 +399,23 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
               onClick={() => { if (window.confirm(`End ${group.sessionName} for everyone?`)) void send('POST', `${base}/end`, undefined, 'Ended.') }}>
               End group
             </button>}
+        <button style={secondaryBtn} type="button" onClick={() => setShowPoster(true)}>Print poster</button>
         <button style={deleteBtn} type="button" disabled={busy} onClick={() => void remove()}>Delete</button>
       </div>
       </form>
+      {showPoster && (
+        <RacePoster
+          serverUrl={serverUrl}
+          token={token}
+          sessionId={group.sessionId}
+          sessionName={group.sessionName}
+          inviteCode={group.inviteCode}
+          ownerDisplayName={group.ownerDisplayName}
+          shownBy={group.shownBy}
+          allowGuests={group.allowGuests}
+          onClose={() => setShowPoster(false)}
+        />
+      )}
       {message && <p style={message.isError ? errorText : okText}>{message.text}</p>}
 
       <h3 style={membersHeading}>Members</h3>
