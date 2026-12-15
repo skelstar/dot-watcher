@@ -383,6 +383,9 @@ data class CasualPosition(
     /** The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
      *  from older servers. */
     val userId: String? = null,
+    /** Shown because of a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on
+     *  a tag. Absent for crew (who see initials), initials groups, and from older servers. */
+    val raceNumber: String? = null,
 )
 
 /** Someone who is not in your crew: a position and nothing else, so there is no name or id to show. */
@@ -461,6 +464,8 @@ data class RunnerPosition(
     val isSelf: Boolean = false,
     /** Only in a Go post's reply: shown because they share a group with you, not as crew. No crew alert. */
     val inGroup: Boolean = false,
+    /** In a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on a tag. */
+    val raceNumber: String? = null,
 )
 
 /** A crash saved by [nz.skelstar.dotwatcher.crash.CrashReporter] and uploaded on the next launch.

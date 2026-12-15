@@ -9,8 +9,8 @@ iPhone guest join (`scan-and-run-iphone-guest`), the guest's start screen (`scan
 "Before you go" lines (`scan-and-run-before-go`) the guest's Go map (`scan-and-run-guest-map`) Android guest join
 (`scan-and-run-android-guest`) the Android guest start screen (`scan-and-run-android-guest-start`) the Android
 "Before you go" lines (`scan-and-run-android-before-go`) the Android guest Go map
-(`scan-and-run-android-guest-map`) iPhone race-number tags (`scan-and-run-map-tags`) and their grouping (`scan-and-run-tag-groups`); the rest not
-started.*
+(`scan-and-run-android-guest-map`) iPhone race-number tags (`scan-and-run-map-tags`) and their grouping (`scan-and-run-tag-groups`), and Android's
+(`scan-and-run-android-tags`); the rest not started.*
 
 **Goal:** someone who has never seen the app scans a race's QR code, types their race number (a bib, say) and taps
 Join. There is no email or password, and the map shows only their race. Signed-in entrants join the same way.
@@ -264,11 +264,13 @@ don't go inside the dot. Instead:
       web watch page. Ordinary sessions keep today's initials dots. *Server: Go-map positions shown because of a
       number group carry `raceNumber` (crew, who see initials, don't). iPhone done on the Go map (`RaceNumberMapPin`):
       a 14 pt dot on the position, the whole number on a 45° tag with a square point, the own dot too; faded when
-      stale. Android and the web to do.*
+      stale. Android done the same (`RaceTags.kt`: one bitmap per tag on its own map layer, placed by its top-left
+      corner from the dot). The web to do.*
 - [ ] Group the tags of runners who are close together, with a line from each tag to its dot. *iPhone done
       (`RaceTagLayout`): dots within 40 pt on screen share a group; their tags sit flush along their long edges in
       the dots' left-to-right order, 34 pt up and to the right of the group's middle, each with a thin line to its
-      dot. Laid out from the map's scale each time it settles (`onScaleChanged`). Android and the web to do.*
+      dot. Laid out from the map's scale each time it settles (`onScaleChanged`). Android the same, from the map's
+      projection each second. The web to do.*
 - [ ] Show the whole race number in the entrant list.
 
 ### 5. Links, scanning and poster
