@@ -2,6 +2,8 @@ package nz.skelstar.dotwatcher.groups
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import nz.skelstar.dotwatcher.network.AuthenticatedUser
+import nz.skelstar.dotwatcher.network.GuestJoinRequest
 import nz.skelstar.dotwatcher.network.InviteDetails
 import nz.skelstar.dotwatcher.network.JoinSessionRequest
 import nz.skelstar.dotwatcher.network.NearbyEvent
@@ -63,6 +65,31 @@ class RaceNumbersTest {
         assertTrue(details.canJoin)
         assertFalse(details.ended)
         assertEquals(GroupShownBy.Initials, details.asEvent("KMRTWX").shownByChoice)
+    }
+
+    @Test fun `a guest join sends the initials or the number it has`() {
+        assertEquals(
+            """{"inviteCode":"KMRTWX","requestId":"tap-1234567890abcdef","initials":"JT"}""",
+            json.encodeToString(GuestJoinRequest("KMRTWX", "tap-1234567890abcdef", initials = "JT")),
+        )
+        assertEquals(
+            """{"inviteCode":"KMRTWX","requestId":"tap-1234567890abcdef","raceNumber":"214"}""",
+            json.encodeToString(GuestJoinRequest("KMRTWX", "tap-1234567890abcdef", raceNumber = "214")),
+        )
+    }
+
+    @Test fun `a guest account says so, and an ordinary one from an older server isn't one`() {
+        val guest = json.decodeFromString<AuthenticatedUser>("""{"userId":"u1","username":"g-x","displayName":"214","isGuest":true}""")
+        val ordinary = json.decodeFromString<AuthenticatedUser>("""{"userId":"u2","username":"sam","displayName":"SK"}""")
+
+        assertTrue(guest.isGuest)
+        assertFalse(ordinary.isGuest)
+    }
+
+    @Test fun `invite details say whether guests can join`() {
+        assertTrue(json.decodeFromString<InviteDetails>(
+            """{"sessionName":"Ridge Run","ownerDisplayName":"Mia","allowGuests":true}""").allowGuests)
+        assertFalse(json.decodeFromString<InviteDetails>("""{"sessionName":"Hill reps","ownerDisplayName":"Mia"}""").allowGuests)
     }
 
     @Test fun `a race's watch code can't join`() {

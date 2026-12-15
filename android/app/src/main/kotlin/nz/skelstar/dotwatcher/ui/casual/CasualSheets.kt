@@ -1,5 +1,11 @@
 package nz.skelstar.dotwatcher.ui.casual
 
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.VisibilityOff
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.shownByChoice
+import nz.skelstar.dotwatcher.ui.groups.RaceNumberTag
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.TextButton
@@ -101,6 +107,8 @@ fun BeforeYouGoSheet(
     onDismiss: () -> Unit,
     /** The groups the person is in (only with the "groups" feature): the yellow circle and a line each. */
     groups: List<SessionMembership> = emptyList(),
+    /** A guest (joined a race without an account): no crew or switches, only their race sees them. */
+    isGuest: Boolean = false,
 ) {
     var duration by remember { mutableStateOf(DEFAULT_CASUAL_DURATION) }
     // Short until the person asks to change something (mock-up "Before you go" in .ai/mockups/group-rules.html,
@@ -122,7 +130,7 @@ fun BeforeYouGoSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader("WHO CAN SEE ME")
-                if (expanded) {
+                if (expanded && !isGuest) {
                     WhoCanSeeMeControls(
                         me = me,
                         crew = crew,
@@ -137,10 +145,12 @@ fun BeforeYouGoSheet(
                     )
                 } else {
                     WhoSeesYouSummary(
+                        me = me,
                         crew = crew,
                         visibleToCrew = visibleToCrew,
                         visibleToNonCrew = visibleToNonCrew,
                         groups = groups,
+                        isGuest = isGuest,
                         onChange = { expanded = true },
                     )
                 }
@@ -158,7 +168,7 @@ fun BeforeYouGoSheet(
                     }
                 }
                 Text(
-                    text = "Sharing always stops on its own. This picks how soon. Hold the red Stop to end it sooner.",
+                    text = "Sharing always stops on its own. This picks how soon. Tap the red Stop to end it sooner.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -381,58 +391,117 @@ private fun WhoSeesYouKey(groupName: String, crewColor: Color) {
     }
 }
 
-/** "Before you go" before the person asks to change anything: who sees them, a line each for crew, each group and
- *  people nearby, and a way to the switches. Matches iOS's `WhoSeesYouSummary` (without group rules, which
- *  Android doesn't have yet). */
+/** "Before you go" before the person asks to change anything: who sees them, one line per audience, each ending in a
+ *  small drawing of how they see you (.ai/plans/scan-and-run.md, step 4), and a way to the switches. Matches iOS's
+ *  `WhoSeesYouSummary` (without group rules, which Android doesn't have yet).
+ *
+ *  In a group shown by number the group sees your number tag; in any other group, your initials dot. A guest (joined
+ *  a race without an account) has no crew or switches: nobody outside the group sees them. */
 @Composable
 private fun WhoSeesYouSummary(
+    me: String,
     crew: List<CrewMember>,
     visibleToCrew: Boolean,
     visibleToNonCrew: Boolean,
     groups: List<SessionMembership>,
+    isGuest: Boolean,
     onChange: () -> Unit,
 ) {
     val now = remember { Instant.now() }
+    val myColor = Color(RunnerColorPalette.colorAt(RunnerColorPalette.CURRENT_USER_INDEX))
+
     @Composable
-    fun line(fill: Color, stroke: Color?, text: String) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier
-                    .padding(top = 5.dp)
-                    .size(11.dp)
-                    .background(fill, CircleShape)
-                    .then(if (stroke != null) Modifier.border(1.5.dp, stroke, CircleShape) else Modifier),
-            )
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+    fun line(text: String, picture: @Composable () -> Unit) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            picture()
         }
     }
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
             .padding(14.dp),
     ) {
-        if (crew.isNotEmpty()) {
-            line(
-                CrewOrange, null,
-                if (visibleToCrew) "Your crew see you by name." else "Your crew don't see you, and you don't see them.",
-            )
-        }
         groups.forEach { group ->
-            line(GroupFill, GroupStroke, "${group.sessionName}: ${groupSeesYou(group, now)}")
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                line("Everyone in ${group.sessionName} sees you as") {
+                    val number = group.raceNumber
+                    if (group.shownByChoice == GroupShownBy.Number && !number.isNullOrBlank()) {
+                        Box(
+                            Modifier
+                                .size(width = 48.dp, height = 40.dp)
+                                .graphicsLayer {
+                                    scaleX = 0.8f
+                                    scaleY = 0.8f
+                                    transformOrigin = TransformOrigin(0f, 1f)
+                                },
+                        ) { RaceNumberTag(number, color = myColor) }
+                    } else {
+                        MiniInitialsDot(me, myColor)
+                    }
+                }
+                Text(
+                    groupSeesYou(group, now),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        line(
-            NEARBY_GREY, null,
-            if (visibleToNonCrew) "People nearby see a dot with no name." else "People nearby don't see you.",
-        )
-        TextButton(onClick = onChange, contentPadding = PaddingValues(0.dp)) {
-            Text("Change who can see me ›", fontWeight = FontWeight.SemiBold)
+        if (!isGuest && crew.isNotEmpty()) {
+            if (visibleToCrew) {
+                line("Your crew sees you as") { MiniInitialsDot(me, myColor) }
+            } else {
+                line("Your crew don't see you, and you don't see them.") {}
+            }
+        }
+        if (isGuest) {
+            line("Nobody outside the group sees you.") {
+                Icon(Icons.Outlined.VisibilityOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else if (visibleToNonCrew) {
+            line("People nearby see you as") { PlainDot(NEARBY_GREY) }
+        } else {
+            line("People nearby don't see you.") {}
+        }
+        if (!isGuest) {
+            TextButton(onClick = onChange, contentPadding = PaddingValues(0.dp)) {
+                Text("Change who can see me ›", fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
 
-private val CrewOrange = Color(0xFFFF9500)
+/** A small initials dot, as the map draws a runner by initials. */
+@Composable
+private fun MiniInitialsDot(initials: String, color: Color) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(26.dp)
+            .background(color, CircleShape)
+            .border(1.5.dp, Color.White, CircleShape),
+    ) {
+        Text(initials.take(2).uppercase(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** A small dot with no name: a stranger nearby. */
+@Composable
+private fun PlainDot(color: Color) {
+    Box(
+        Modifier
+            .size(16.dp)
+            .background(color, CircleShape)
+            .border(1.5.dp, Color.White, CircleShape),
+    )
+}
 
 /** Who in [group] sees this person, until it ends. Every group shows names on Android for now (no group rules). */
 private fun groupSeesYou(group: SessionMembership, now: Instant): String {

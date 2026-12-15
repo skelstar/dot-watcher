@@ -146,7 +146,7 @@ struct BeforeYouGoSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
-                    Text("Sharing always stops on its own. This picks how soon. Hold the red Stop to end it sooner.")
+                    Text("Sharing always stops on its own. This picks how soon. Tap the red Stop to end it sooner.")
                         .font(.app(.caption))
                         .foregroundStyle(.secondary)
                 }
@@ -752,7 +752,11 @@ struct CasualHost: ViewModifier {
 /// when both have chosen to be seen) anonymous dots within 5 km. There is no session behind it, so no
 /// invite; instead the rail has a watch link, an eye that opens "Who can see me" and the crew button. The
 /// bottom-left chip is the dots of this person and their crew who are out, as on the session map: tap one to
-/// follow them. Stopping is a hold.
+/// follow them. Stopping is a tap on Stop, then "Stop tracking?".
+///
+/// A guest (joined a race without an account, .ai/plans/scan-and-run.md) sees only their race's dots (the server
+/// sends no others), when their last position was sent, a share button for the race's watch link, and Stop: no
+/// "Who can see me" or crew.
 struct CasualMapScreen: View {
     var casual: CasualStore
     @Bindable var crew: CrewStore
@@ -762,6 +766,7 @@ struct CasualMapScreen: View {
     @State private var map = TrackingMapController()
     @State private var showWhoCanSeeMe = false
     @State private var showShare = false
+    @State private var showRaceShare = false
     @State private var showPeople = false
     /// Who a touch and hold on a dot picked, showing the block or report choice; nil when none is up.
     @State private var blockCandidate: BlockOrReportTarget?
@@ -782,7 +787,8 @@ struct CasualMapScreen: View {
                     heading: $0.heading,
                     isLocked: $0.inSession == true,
                     isFaint: $0.inGroup == true,
-                    timestamp: positionTimestampParser.date(from: $0.timestamp)
+                    timestamp: positionTimestampParser.date(from: $0.timestamp),
+                    raceNumber: $0.raceNumber
                 )
             }
         // This device's own position straight from CoreLocation, so the dot is current without waiting
@@ -790,9 +796,11 @@ struct CasualMapScreen: View {
         let me = casual.people.first { $0.isSelf == true }
         if let coordinate = location.currentCoordinate
             ?? me.map({ CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }) {
+            // In a group shown by number, the group sees this person's number tag, so their own dot is drawn the same way.
+            let myNumber = location.groupMemberships.first { $0.shownByChoice == .number }?.raceNumber
             result.append(MapPin(
                 id: location.runnerName, coordinate: coordinate,
-                heading: location.currentHeading ?? me?.heading, isSelf: true))
+                heading: location.currentHeading ?? me?.heading, isSelf: true, raceNumber: myNumber))
         }
         return result
     }
@@ -823,19 +831,34 @@ struct CasualMapScreen: View {
             crosshairActions: MapCrosshairAction.joinLocations(for: location),
             onStop: { casual.stop() },
             railTop: {
-                MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch me") {
-                    showShare = true
-                    Task { await casual.makeWatchLink() }
+                if location.isGuest {
+                    MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch the race") {
+                        showRaceShare = true
+                    }
+                } else {
+                    MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch me") {
+                        showShare = true
+                        Task { await casual.makeWatchLink() }
+                    }
                 }
             },
             railMiddle: {
-                MapRailButton(symbol: "eye", label: "Who can see me") { showWhoCanSeeMe = true }
-                // The crew sheet, where crew can be added mid-run (the chip used to open it).
-                if crew.isAvailable {
-                    MapRailButton(symbol: "person.2", label: "Crew") { crew.isFlowPresented = true }
+                // A guest has no crew or switches: only their race sees them.
+                if !location.isGuest {
+                    MapRailButton(symbol: "eye", label: "Who can see me") { showWhoCanSeeMe = true }
+                    // The crew sheet, where crew can be added mid-run (the chip used to open it).
+                    if crew.isAvailable {
+                        MapRailButton(symbol: "person.2", label: "Crew") { crew.isFlowPresented = true }
+                    }
                 }
             },
-            bottomLeading: { peopleChip }
+            bottomLeading: {
+                if location.isGuest {
+                    LastSentChip(lastSent: location.lastSent)
+                } else {
+                    peopleChip
+                }
+            }
         )
         .task {
             // Only while the app is visible: the tracking loop keeps sending this device's position
@@ -854,6 +877,10 @@ struct CasualMapScreen: View {
         .sheet(isPresented: $showShare) {
             ShareRunSheet(casual: casual)
                 .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showRaceShare) {
+            ShareRaceSheet(race: location.groupMemberships.first, webBaseURL: location.webBaseURL)
+                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showPeople) {
             MapPeopleSheet(
@@ -963,6 +990,102 @@ struct CasualMapScreen: View {
 }
 
 // MARK: - Map pieces
+
+/// A guest's share button (.ai/plans/scan-and-run.md): the race's watch link, for family. It shows the whole race,
+/// and opens on this entrant's number (`follow`, for the web page to pick up). A race's join code can't watch, so the
+/// link uses its watch code; any other group is watched by its invite code.
+struct ShareRaceSheet: View {
+    let race: SessionMembership?
+    let webBaseURL: URL
+    @Environment(\.openURL) private var openURL
+
+    /// The watch link, with `?follow=214` when the entrant has a number.
+    static func watchURL(race: SessionMembership, base: URL) -> URL {
+        let url = InviteLink.watchURL(base: base, code: race.watchCode ?? race.inviteCode)
+        guard let number = race.raceNumber, !number.isEmpty,
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.queryItems = [URLQueryItem(name: "follow", value: number)]
+        return parts.url ?? url
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Share the race")
+                    .font(.app(.largeTitle, weight: .bold))
+                if let race {
+                    let url = Self.watchURL(race: race, base: webBaseURL)
+                    Text(explanation(race))
+                        .font(.app(.subheadline))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ShareLink(item: url, message: Text(message(race))) {
+                        Text("Share link")
+                            .font(.app(.headline))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(goGreen)
+                    .controlSize(.large)
+                    Button { openURL(url) } label: {
+                        Text("Open in browser").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    Button { UIPasteboard.general.string = url.absoluteString } label: {
+                        Text("Copy link").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                } else {
+                    Text("You're not in a race right now.")
+                        .font(.app(.subheadline))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(24)
+        }
+        .sheetCloseButton()
+    }
+
+    private func explanation(_ race: SessionMembership) -> String {
+        let you = race.raceNumber.map { " You're number \($0)." } ?? ""
+        return "Send this to family and friends. It shows the whole of \(race.sessionName) live on a web map, every "
+            + "runner, not only you.\(you) No app and no account needed."
+    }
+
+    private func message(_ race: SessionMembership) -> String {
+        let number = race.raceNumber.map { " I'm number \($0)." } ?? ""
+        return "Follow \(race.sessionName) live.\(number) This link shows the whole race."
+    }
+}
+
+/// A guest's chip on the Go map: when their last position reached the server.
+struct LastSentChip: View {
+    let lastSent: Date?
+
+    var body: some View {
+        // A fixed start: `.periodic(from: .now, …)` would restart every time the map redraws (each second), and never
+        // tick (see TrackingMapScreen's timelineStart).
+        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 5)) { context in
+            Label(text(now: context.date), systemImage: "dot.radiowaves.up.forward")
+                .font(.app(size: 13.5, weight: .semibold))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Color.white.opacity(0.92), in: Capsule())
+                .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+        }
+    }
+
+    private func text(now: Date) -> String {
+        guard let lastSent else { return "Not sent yet" }
+        let seconds = max(0, Int(now.timeIntervalSince(lastSent)))
+        if seconds < 10 { return "Sent just now" }
+        if seconds < 60 { return "Sent \(seconds) s ago" }
+        return "Sent \(seconds / 60) min ago"
+    }
+}
 
 /// "Share your run": a secret link to a web map of just this person, for someone with no app or account.
 /// It can be sent through the share sheet, opened in the browser, or copied. The link stops working when
