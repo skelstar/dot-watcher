@@ -381,6 +381,11 @@ final class LocationManager {
         didSet { UserDefaults.standard.set(mapDotSize.rawValue, forKey: "mapDotSize") }
     }
 
+    /// How big message pins are drawn on the maps.
+    var messagePinSize: MessagePinSize = MessagePinSize(rawValue: UserDefaults.standard.string(forKey: "messagePinSize") ?? "") ?? .medium {
+        didSet { UserDefaults.standard.set(messagePinSize.rawValue, forKey: "messagePinSize") }
+    }
+
     /// Local notification when the phone switches to satellite (on by default). The sound is a
     /// separate toggle so the alert can stay as a silent banner.
     var satelliteAlertsEnabled: Bool = UserDefaults.standard.object(forKey: "satelliteAlertsEnabled") as? Bool ?? true {

@@ -1,11 +1,25 @@
 package nz.skelstar.dotwatcher.ui.map
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.text.format.DateUtils
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +83,35 @@ internal suspend fun <T> pinRequest(request: suspend () -> Response<T>, onSucces
     }
 }
 
+/** How big message pins are drawn on the maps. Medium is the size they were before this setting existed. */
+internal enum class MessagePinSize(val label: String, val scale: Float) {
+    Small("Small", 0.75f),
+    Medium("Medium", 1f),
+    Large("Large", 1.4f),
+}
+
+/** The chosen pin size: kept on this phone, never sent to the server. Compose state, so a map behind the Settings
+ *  sheet redraws as soon as it changes. */
+internal object MessagePinSizeSetting {
+    private const val PREFS_NAME = "dotwatcher_map"
+    private const val KEY = "message_pin_size"
+
+    private var chosen by mutableStateOf<MessagePinSize?>(null)
+
+    fun get(context: Context): MessagePinSize = chosen ?: run {
+        val saved = prefs(context).getString(KEY, null)
+        MessagePinSize.entries.firstOrNull { it.name == saved } ?: MessagePinSize.Medium
+    }
+
+    fun set(context: Context, size: MessagePinSize) {
+        chosen = size
+        prefs(context).edit().putString(KEY, size.name).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+}
+
 private const val PIN_WIDTH_DP = 26f
 private const val PIN_HEAD_DP = 18f
 private const val PIN_NEEDLE_DP = 12f
@@ -116,6 +159,38 @@ internal fun messagePinBitmap(density: Float): Bitmap {
         200f, 60f, false, paint,
     )
     return bitmap
+}
+
+/** The Pin size choice as three tiles, each showing a pin at that size; the chosen tile is outlined. */
+@Composable
+internal fun PinSizePicker() {
+    val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
+    val selected = MessagePinSizeSetting.get(context)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MessagePinSize.entries.forEach { size ->
+            val image = remember(size, density) { messagePinBitmap(density * size.scale).asImageBitmap() }
+            val shape = RoundedCornerShape(12.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(72.dp)
+                    .clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        2.5.dp,
+                        if (size == selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        shape,
+                    )
+                    .selectable(selected = size == selected, role = Role.RadioButton) {
+                        MessagePinSizeSetting.set(context, size)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(image, contentDescription = size.label)
+            }
+        }
+    }
 }
 
 /** Typing the message for a pin about to be dropped. [onDrop] returns null when the pin went on, else the error. */

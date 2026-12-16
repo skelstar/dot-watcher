@@ -104,7 +104,8 @@ private const val CHEVRONS_LAYER_ID = "chevrons-layer"
 
 private const val MESSAGE_PINS_SOURCE_ID = "message-pins-source"
 private const val MESSAGE_PINS_LAYER_ID = "message-pins-layer"
-private const val MESSAGE_PIN_IMAGE = "message-pin"
+/** One image per pin size, named for it, so a change of size in Settings picks up at once. */
+private const val MESSAGE_PIN_IMAGE_PREFIX = "message-pin-"
 private const val MESSAGE_PIN_ID_PROPERTY = "pinId"
 
 private const val ROUTE_SOURCE_ID = "route-source"
@@ -195,6 +196,8 @@ fun MapScreen(
     val currentOnCenterChanged by rememberUpdatedState(onCenterChanged)
     val currentOnMessagePinTapped by rememberUpdatedState(onMessagePinTapped)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val pinSize = MessagePinSizeSetting.get(context)
+    val currentPinSize by rememberUpdatedState(pinSize)
     // The route lines last sent to the map: `update` runs every second (the clock), and a long route
     // shouldn't be re-uploaded each time.
     val shownRoutes = remember { ShownRoutes() }
@@ -300,7 +303,7 @@ fun MapScreen(
                             val slop = 28f // finger-sized hit area around the tap
                             // A pin wins over a dot beside it. Its head sits above its tip, so look further down.
                             val pinId = map.queryRenderedFeatures(
-                                RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop + 16 * density),
+                                RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop + 16 * density * currentPinSize.scale),
                                 MESSAGE_PINS_LAYER_ID,
                             ).firstOrNull()?.getStringProperty(MESSAGE_PIN_ID_PROPERTY)
                             if (pinId != null) {
@@ -397,11 +400,10 @@ fun MapScreen(
                                 RUNNERS_LAYER_ID,
                             )
                             // Added last, so pins draw above the runners.
-                            loadedStyle.addImage(MESSAGE_PIN_IMAGE, messagePinBitmap(density))
                             loadedStyle.addSource(GeoJsonSource(MESSAGE_PINS_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(MESSAGE_PINS_LAYER_ID, MESSAGE_PINS_SOURCE_ID).withProperties(
-                                    iconImage(MESSAGE_PIN_IMAGE),
+                                    iconImage(get(ICON_PROPERTY)),
                                     iconAnchor(Property.ICON_ANCHOR_BOTTOM),
                                     iconAllowOverlap(true),
                                     iconIgnorePlacement(true),
@@ -434,7 +436,12 @@ fun MapScreen(
                 }
                 source.setGeoJson(plain.toPinFeatures(specs))
                 currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures())
-                currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)?.setGeoJson(messagePins.toMessagePinFeatures())
+                val pinImage = MESSAGE_PIN_IMAGE_PREFIX + pinSize.name
+                if (currentStyle.getImage(pinImage) == null) {
+                    currentStyle.addImage(pinImage, messagePinBitmap(density * pinSize.scale))
+                }
+                currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)
+                    ?.setGeoJson(messagePins.toMessagePinFeatures(pinImage))
                 val drawable = routes.filter { it.isDrawable() }
                 if (shownRoutes.lines != drawable) {
                     currentStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)?.let { routeSource ->
@@ -511,11 +518,12 @@ private class CameraAim(
     var zoomedInOn: String? = null,
 )
 
-private fun List<MapMessagePin>.toMessagePinFeatures(): FeatureCollection =
+private fun List<MapMessagePin>.toMessagePinFeatures(image: String): FeatureCollection =
     FeatureCollection.fromFeatures(
         map { pin ->
             Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
                 addStringProperty(MESSAGE_PIN_ID_PROPERTY, pin.id)
+                addStringProperty(ICON_PROPERTY, image)
             }
         }
     )

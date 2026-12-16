@@ -75,6 +75,11 @@ them.
 - [ ] Device check: drop, see on the other phone, delete, Go pins gone after stop.
 - [ ] Local notifications for new pins, posted from `LocationTrackingService`. Waits on the same work as iOS.
 
+## Pin size (branch `map-pin-size`)
+- [x] Small / Medium / Large in Settings, on iOS (under Dot size) and Android; kept on the phone. Medium is the
+  original size. Shown only with the "map-pins" feature.
+- [ ] CI green, and checked on both phones.
+
 ## 5. Later / out of scope
 - Snap to route: on create, snap to the nearest point on the loaded route if within ~30 m (Turf
   `nearestPointOnLine` or the Swift equivalent). Store the snapped coordinates; no server change.

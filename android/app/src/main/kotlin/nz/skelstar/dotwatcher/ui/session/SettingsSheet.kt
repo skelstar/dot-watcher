@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.location.CrewAlertSettings
 import nz.skelstar.dotwatcher.location.GroupsNearbySettings
+import nz.skelstar.dotwatcher.ui.map.PinSizePicker
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
 internal const val PRIVACY_URL = "https://dot-watcher.skelstar.io/privacy"
@@ -49,6 +50,8 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
     /** Puts the start screen into edit mode. Only from the start screen, for testers; null hides the row. */
     onEditTiles: (() -> Unit)? = null,
+    /** Whether this account sees message pins (the "map-pins" feature), and so gets their size. */
+    showPinSize: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -72,6 +75,15 @@ fun SettingsSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            if (showPinSize) {
+                Text(
+                    "Pin size",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                PinSizePicker()
             }
 
             Text(

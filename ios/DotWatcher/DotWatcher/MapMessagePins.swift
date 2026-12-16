@@ -48,14 +48,46 @@ struct PendingMessagePin: Identifiable {
     let coordinate: CLLocationCoordinate2D
 }
 
+/// How big message pins are drawn on the maps. A per-device preference; never sent to the server.
+enum MessagePinSize: String, CaseIterable, Identifiable {
+    case small
+    case medium
+    case large
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    /// Medium is the size pins were before this setting existed.
+    var scale: CGFloat {
+        switch self {
+        case .small: return 0.75
+        case .medium: return 1
+        case .large: return 1.4
+        }
+    }
+}
+
 /// A pin on the map: a drawing pin with a red head, its needle's tip on the spot. Drawn above the runners' dots.
 /// The marker frame is centred on the coordinate, so the pin sits in its top half.
 struct MessagePinMarker: View {
     static let headSize: CGFloat = 18
     static let needleLength: CGFloat = 12
     static let pinHeight: CGFloat = headSize + needleLength
+    var size: MessagePinSize = .medium
+    /// Off for the picture in Settings, which sits in the middle of its tile.
+    var isOnMap = true
+
     /// Tall enough that the needle's tip lands on the frame's centre.
-    static let markerSize = CGSize(width: 40, height: pinHeight * 2 + 4)
+    static func markerSize(for size: MessagePinSize) -> CGSize {
+        CGSize(width: 40 * size.scale, height: pinHeight * size.scale * 2 + 4)
+    }
 
     private static let red = Color(red: 0xE0 / 255, green: 0x2D / 255, blue: 0x2D / 255)
 
@@ -78,7 +110,9 @@ struct MessagePinMarker: View {
         }
         .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
         .frame(height: Self.pinHeight)
-        .offset(y: -Self.pinHeight / 2)
+        // Scaled from the needle's tip on the map, so the tip stays on the spot at every size.
+        .scaleEffect(size.scale, anchor: isOnMap ? .bottom : .center)
+        .offset(y: isOnMap ? -Self.pinHeight / 2 : 0)
         .accessibilityLabel("Message pin")
     }
 }
