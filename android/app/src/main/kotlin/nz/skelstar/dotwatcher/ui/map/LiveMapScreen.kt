@@ -218,7 +218,9 @@ fun LiveMapScreen(
     val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
     var messagePins by remember(membership.sessionId) { mutableStateOf<List<MapMessagePin>>(emptyList()) }
     var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
-    var selectedPin by remember { mutableStateOf<MapMessagePin?>(null) }
+    // The pin whose message card is open; it stays open until the pin or the card is tapped again.
+    var openPinId by remember { mutableStateOf<String?>(null) }
+    var pinToDelete by remember { mutableStateOf<MapMessagePin?>(null) }
     var mapCentre by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val canDropPin = hasMapPins && membership.role == "runner" && trackingState is TrackingState.Tracking
     LaunchedEffect(membership.sessionId, lifecycleOwner, hasMapPins) {
@@ -247,15 +249,15 @@ fun LiveMapScreen(
         )
     }
 
-    selectedPin?.let { pin ->
-        PinDetailSheet(
-            pin = pin,
+    pinToDelete?.let { pin ->
+        DeletePinDialog(
             onDelete = {
                 pinRequest({ repository.deleteSessionPin(membership.sessionId, pin.id) }) {
                     messagePins = messagePins.filterNot { it.id == pin.id }
+                    if (openPinId == pin.id) openPinId = null
                 }
             },
-            onDismiss = { selectedPin = null },
+            onDismiss = { pinToDelete = null },
         )
     }
 
@@ -395,7 +397,10 @@ fun LiveMapScreen(
                 ?.let { JoinRange(it.latitude, it.longitude, nearbyOrganiser.status.radiusMeters) },
             onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
             messagePins = messagePins,
-            onMessagePinTapped = { id -> selectedPin = messagePins.firstOrNull { it.id == id } },
+            onMessagePinTapped = { id -> openPinId = if (openPinId == id) null else id },
+            openPinId = openPinId,
+            onPinCardTapped = { openPinId = null },
+            onDeletePinTapped = { pinToDelete = it },
             onLongPress = if (canDropPin) {
                 { latitude, longitude -> pendingPin = PendingPin(latitude, longitude) }
             } else {

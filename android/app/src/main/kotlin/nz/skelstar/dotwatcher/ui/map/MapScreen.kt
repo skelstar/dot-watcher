@@ -13,11 +13,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -74,6 +76,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private const val RUNNERS_SOURCE_ID = "runners-source"
 private const val RUNNERS_LAYER_ID = "runners-layer"
@@ -178,6 +181,12 @@ fun MapScreen(
     /** Message pins (MessagePins.kt), drawn above the runners; tapping one calls [onMessagePinTapped]. */
     messagePins: List<MapMessagePin> = emptyList(),
     onMessagePinTapped: (String) -> Unit = {},
+    /** The pin whose message card is open (MessagePins.kt's [PinMessageCard]), drawn above it; null for none. */
+    openPinId: String? = null,
+    /** Tapping the open card: the caller closes it. */
+    onPinCardTapped: () -> Unit = {},
+    /** The open card's trash can, shown only on the person's own pins. */
+    onDeletePinTapped: (MapMessagePin) -> Unit = {},
     /** Called for a press and hold on the map, to drop a pin there; null when this map can't. */
     onLongPress: ((latitude: Double, longitude: Double) -> Unit)? = null,
 ) {
@@ -195,6 +204,8 @@ fun MapScreen(
     // Race-number tag bitmaps registered with the style, by key, so ones no longer drawn can be removed.
     val raceTagImages = remember { mutableMapOf<String, RaceTagBitmap>() }
     val camera = remember { CameraAim() }
+    // Counts camera moves, so an open pin card follows its pin while the map is dragged or zoomed.
+    var cameraTick by remember { mutableIntStateOf(0) }
     val density = context.resources.displayMetrics.density
 
     // 1 Hz clock: drives stale/disconnected transitions and the send-countdown ring.
@@ -291,7 +302,9 @@ fun MapScreen(
                                 camera.userGesture = true
                             }
                         }
+                        map.addOnCameraMoveListener { cameraTick++ }
                         map.addOnCameraIdleListener {
+                            cameraTick++
                             map.cameraPosition.target?.let { centre ->
                                 currentOnCenterChanged?.invoke(centre.latitude, centre.longitude)
                             }
@@ -483,6 +496,30 @@ fun MapScreen(
                 }
             },
         )
+
+        val openPin = openPinId?.let { id -> messagePins.firstOrNull { it.id == id } }
+        val map = mapRef[0]
+        if (openPin != null && map != null && style != null) {
+            val spot = remember(cameraTick, openPin.latitude, openPin.longitude) {
+                map.projection.toScreenLocation(LatLng(openPin.latitude, openPin.longitude))
+            }
+            val lift = pinCardLift(pinSize)
+            PinMessageCard(
+                pin = openPin,
+                onClose = onPinCardTapped,
+                onDelete = { onDeletePinTapped(openPin) },
+                // Centred over the pin, its bottom edge just above the pin's head.
+                modifier = Modifier.layout { measurable, constraints ->
+                    val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        card.place(
+                            (spot.x - card.width / 2f).roundToInt(),
+                            (spot.y - lift.toPx() - card.height).roundToInt(),
+                        )
+                    }
+                },
+            )
+        }
 
         if (positions.isEmpty()) {
             Text(

@@ -149,6 +149,9 @@ struct LinzMapMarker: Identifiable {
     let zIndex: CGFloat
     /// The marker's frame, centred on the coordinate. Most markers fit the default; a race-number tag needs more room.
     let size: CGSize
+    /// Where a tap counts as on this marker, in points from the coordinate's spot on screen. nil: within a finger's
+    /// reach of the coordinate. A marker drawn away from its coordinate (a pin's message card) says where it is.
+    let tapArea: CGRect?
     let content: AnyView
 
     /// Room for the largest ordinary marker (a 36 pt pin plus its badge).
@@ -156,12 +159,14 @@ struct LinzMapMarker: Identifiable {
 
     init<Content: View>(
         id: String, coordinate: CLLocationCoordinate2D, zIndex: CGFloat = 0, size: CGSize = LinzMapMarker.defaultSize,
+        tapArea: CGRect? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.id = id
         self.coordinate = coordinate
         self.zIndex = zIndex
         self.size = size
+        self.tapArea = tapArea
         self.content = AnyView(content())
     }
 }
@@ -264,6 +269,8 @@ struct LinzMapView: UIViewRepresentable {
         private static let releaseThreshold = 0.1
 
         private var entries: [String: MarkerEntry] = [:]
+        /// Markers' own tap areas (`LinzMapMarker.tapArea`), by id.
+        private var tapAreas: [String: CGRect] = [:]
 
         private var style: MLNStyle?
         private var routes: [[CLLocationCoordinate2D]] = []
@@ -321,8 +328,10 @@ struct LinzMapView: UIViewRepresentable {
             guard let mapView else { return }
             var seen = Set<String>()
             var added: [MLNPointAnnotation] = []
+            tapAreas = [:]
             for marker in markers {
                 guard seen.insert(marker.id).inserted else { continue }
+                if let area = marker.tapArea { tapAreas[marker.id] = area }
                 if let entry = entries[marker.id] {
                     let old = entry.annotation.coordinate
                     if old.latitude != marker.coordinate.latitude || old.longitude != marker.coordinate.longitude {
@@ -369,16 +378,23 @@ struct LinzMapView: UIViewRepresentable {
             if !added.isEmpty { mapView.addAnnotations(added) }
         }
 
-        /// The marker nearest the tap within `tapRadius`; a marker drawn on top (higher `zIndex`) wins over
-        /// one underneath, so a runner's pin beats a grey dot beside it.
+        /// The marker nearest the tap within `tapRadius`, or with the tap inside its `tapArea`; a marker drawn on
+        /// top (higher `zIndex`) wins over one underneath, so a runner's pin beats a grey dot beside it.
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended, let mapView, let onMarkerTap else { return }
             let tapPoint = recognizer.location(in: mapView)
             var best: (id: String, zIndex: CGFloat, distance: CGFloat)?
             for (id, entry) in entries {
                 let point = mapView.convert(entry.annotation.coordinate, toPointTo: mapView)
-                let distance = hypot(point.x - tapPoint.x, point.y - tapPoint.y)
-                guard distance <= Self.tapRadius else { continue }
+                let distance: CGFloat
+                if let area = tapAreas[id] {
+                    // Inside its own area, a marker is hit outright; outside it, not at all.
+                    guard area.contains(CGPoint(x: tapPoint.x - point.x, y: tapPoint.y - point.y)) else { continue }
+                    distance = 0
+                } else {
+                    distance = hypot(point.x - tapPoint.x, point.y - tapPoint.y)
+                    guard distance <= Self.tapRadius else { continue }
+                }
                 let zIndex = entry.view.layer.zPosition
                 if let current = best,
                    current.zIndex > zIndex || (current.zIndex == zIndex && current.distance <= distance) {

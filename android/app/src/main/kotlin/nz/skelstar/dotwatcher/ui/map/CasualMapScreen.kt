@@ -137,7 +137,9 @@ fun CasualMapScreen(
     val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
     var messagePins by remember { mutableStateOf<List<MapMessagePin>>(emptyList()) }
     var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
-    var selectedPin by remember { mutableStateOf<MapMessagePin?>(null) }
+    // The pin whose message card is open; it stays open until the pin or the card is tapped again.
+    var openPinId by remember { mutableStateOf<String?>(null) }
+    var pinToDelete by remember { mutableStateOf<MapMessagePin?>(null) }
     // Pins go on this person's own run, so only while out.
     val canDropPin = hasMapPins && tracking != null
     // An organiser can drag the map and set their group's join location at the crosshair (JoinLocationOnMap.kt).
@@ -412,15 +414,15 @@ fun CasualMapScreen(
         )
     }
 
-    selectedPin?.let { pin ->
-        PinDetailSheet(
-            pin = pin,
+    pinToDelete?.let { pin ->
+        DeletePinDialog(
             onDelete = {
                 pinRequest({ repository.deleteCasualPin(pin.id) }) {
                     messagePins = messagePins.filterNot { it.id == pin.id }
+                    if (openPinId == pin.id) openPinId = null
                 }
             },
-            onDismiss = { selectedPin = null },
+            onDismiss = { pinToDelete = null },
         )
     }
 
@@ -444,7 +446,10 @@ fun CasualMapScreen(
             routeFocusTick = routeFocusTick,
             onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
             messagePins = messagePins,
-            onMessagePinTapped = { id -> selectedPin = messagePins.firstOrNull { it.id == id } },
+            onMessagePinTapped = { id -> openPinId = if (openPinId == id) null else id },
+            openPinId = openPinId,
+            onPinCardTapped = { openPinId = null },
+            onDeletePinTapped = { pinToDelete = it },
             onLongPress = if (canDropPin) {
                 { latitude, longitude -> pendingPin = PendingPin(latitude, longitude) }
             } else {

@@ -82,6 +82,16 @@ them.
   section. Medium is the default, so Android dots shrink a little from 35 dp.
 - [ ] CI green, and checked on both phones.
 
+## Message card (branch `map-pin-card`, 17 December 2026)
+Replaces the detail sheet. Nothing about a pin shows until it is tapped (labels always on the map were mocked and
+dropped). A tap opens the message in a square, 80% white card just above the pin; it stays until the pin or the
+card is tapped again, and tapping another pin moves it there. The person who dropped the pin gets a trash can on
+the card, which asks "Delete this pin?" first. A session owner no longer gets Delete on other people's pins (the
+server still allows it). Author and time aren't shown.
+- [x] iOS: `MessagePinCard` (a map marker; `LinzMapMarker.tapArea` lets the map find taps on the card and trash can).
+- [x] Android: `PinMessageCard` over the map in `MapScreen`, kept on its pin as the camera moves; `DeletePinDialog`.
+- [ ] CI green, iOS preview, and checked on both phones.
+
 ## 5. Later / out of scope
 - Snap to route: on create, snap to the nearest point on the loaded route if within ~30 m (Turf
   `nearestPointOnLine` or the Swift equivalent). Store the snapped coordinates; no server change.

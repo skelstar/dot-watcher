@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
 /// A message pin dropped on the map: by someone in a named session (`GET /sessions/{id}/pins`), or on a
 /// Go run by this person or their crew (inside `GET /casual/live`). `isMine` and `canDelete` are
@@ -197,57 +198,90 @@ struct DropMessagePinSheet: View {
     }
 }
 
-/// A tapped pin: the message, who left it and when, and Delete when this person may.
-struct MessagePinDetailSheet: View {
-    let pin: MapMessagePin
-    let onDelete: () async throws -> Void
+/// A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
+/// tapped again. The person who dropped the pin also gets a trash can. Map markers take no touches, so the map
+/// finds taps on the card and the trash can from `tapArea(for:)` and `trashArea(for:)`.
+struct MessagePinCard: View {
+    let message: String
+    let canDelete: Bool
 
-    @Environment(\.dismiss) private var dismiss
-    @State private var isDeleting = false
-    @State private var error: String?
+    static let maxWidth: CGFloat = 240
+    static let fontSize: CGFloat = 15
+    static let horizontalPadding: CGFloat = 12
+    static let verticalPadding: CGFloat = 10
+    static let trashWidth: CGFloat = 40
+    /// Between the pin's head and the card's bottom edge.
+    static let gap: CGFloat = 6
+    private static let ink = Color(red: 0x14 / 255, green: 0x18 / 255, blue: 0x1F / 255)
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(pin.message)
-                .font(.title3.weight(.semibold))
-                .textSelection(.enabled)
-            Group {
-                if let date = pin.createdDate {
-                    Text("\(pin.isMine == true ? "You" : pin.author) · \(date, style: .relative) ago")
-                } else {
-                    Text(pin.isMine == true ? "You" : pin.author)
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            if let error {
-                Text(error).font(.subheadline).foregroundStyle(.red)
-            }
-            Spacer(minLength: 0)
-            if pin.canDelete == true {
-                Button(role: .destructive) {
-                    Task { await delete() }
-                } label: {
-                    Text("Delete pin").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(isDeleting)
-            }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    /// The card's size for a message, measured with UIKit in the same font, so the map knows where taps land.
+    static func size(message: String, canDelete: Bool) -> CGSize {
+        let font = UIFont(name: AppFont.postScriptName(.semibold), size: fontSize)
+            ?? .systemFont(ofSize: fontSize, weight: .semibold)
+        let trailing = canDelete ? trashWidth : horizontalPadding
+        let text = (message as NSString).boundingRect(
+            with: CGSize(width: maxWidth - horizontalPadding - trailing, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font],
+            context: nil)
+        // A little slack, so SwiftUI's own measuring never wraps a line UIKit didn't.
+        let width = min(maxWidth, horizontalPadding + ceil(text.width) + 2 + trailing)
+        return CGSize(width: width, height: max(ceil(text.height), 20) + 2 * verticalPadding)
     }
 
-    private func delete() async {
-        isDeleting = true
-        error = nil
-        defer { isDeleting = false }
-        do {
-            try await onDelete()
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
+    /// How far above the pin's spot (its needle's tip) the card's bottom edge sits.
+    static func lift(for size: MessagePinSize) -> CGFloat { MessagePinMarker.pinHeight * size.scale + gap }
+
+    /// The card's marker frame, centred on the pin's spot: the card fills the top of its upper half.
+    static func markerSize(card: CGSize, pinSize: MessagePinSize) -> CGSize {
+        CGSize(width: card.width, height: 2 * (lift(for: pinSize) + card.height))
+    }
+
+    /// The whole card, in points from the pin's spot on screen.
+    static func tapArea(card: CGSize, pinSize: MessagePinSize) -> CGRect {
+        CGRect(x: -card.width / 2, y: -(lift(for: pinSize) + card.height), width: card.width, height: card.height)
+    }
+
+    /// The trash can's end of the card.
+    static func trashArea(card: CGSize, pinSize: MessagePinSize) -> CGRect {
+        let whole = tapArea(card: card, pinSize: pinSize)
+        return CGRect(x: whole.maxX - trashWidth - 4, y: whole.minY, width: trashWidth + 4, height: whole.height)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text(message)
+                .font(.app(size: Self.fontSize, weight: .semibold))
+                .foregroundStyle(Self.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if canDelete {
+                Image(systemName: "trash")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.red)
+                    .frame(width: Self.trashWidth, height: 20)
+                    .accessibilityLabel("Delete pin")
+            }
+        }
+        .padding(.leading, Self.horizontalPadding)
+        .padding(.trailing, canDelete ? 0 : Self.horizontalPadding)
+        .padding(.vertical, Self.verticalPadding)
+        .background(Color.white.opacity(0.8))
+    }
+}
+
+/// A `MessagePinCard` placed in its marker frame (`MessagePinCard.markerSize`): its bottom edge just above the pin.
+struct MessagePinCardMarker: View {
+    let pin: MapMessagePin
+    let card: CGSize
+    let pinSize: MessagePinSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            MessagePinCard(message: pin.message, canDelete: pin.isMine == true)
+                .frame(width: card.width)
+                .frame(height: card.height + MessagePinCard.lift(for: pinSize), alignment: .top)
+            Spacer(minLength: 0)
         }
     }
 }

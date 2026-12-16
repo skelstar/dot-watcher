@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.text.format.DateUtils
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,12 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,12 +36,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
 import retrofit2.Response
-import java.time.OffsetDateTime
 
 // Message pins: press and hold on the map (or the rail's pin button), type a short message, and a pin goes there.
 // The Android twin of MapMessagePins.swift; see .ai/plans/session-map-pins.md.
@@ -213,50 +222,79 @@ internal fun DropPinSheet(audience: String, onDrop: suspend (String) -> String?,
     }
 }
 
-/** A tapped pin: the message, who left it and when, and Delete when this person may. [onDelete] returns null when
- *  the pin went, else the error. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** How far the card's bottom edge sits above the pin's head, and its widest. */
+private val PIN_CARD_GAP = 6.dp
+private val PIN_CARD_MAX_WIDTH = 240.dp
+
+/** How far above the pin's spot (its needle's tip) a tapped pin's card ends, at the chosen pin size. */
+internal fun pinCardLift(size: MessagePinSize): Dp = (PIN_HEAD_DP + PIN_NEEDLE_DP + 2f).dp * size.scale + PIN_CARD_GAP
+
+/**
+ * A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
+ * tapped again ([onClose]). The person who dropped the pin also gets a trash can ([onDelete]).
+ */
 @Composable
-internal fun PinDetailSheet(pin: MapMessagePin, onDelete: suspend () -> String?, onDismiss: () -> Unit) {
+internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .widthIn(max = PIN_CARD_MAX_WIDTH)
+            .background(Color.White.copy(alpha = 0.8f))
+            .clickable(onClickLabel = "Close", onClick = onClose),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = pin.message,
+            style = MaterialTheme.typography.bodyLarge,
+            fontSize = 15.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF14181F),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = if (pin.isMine) 0.dp else 12.dp),
+        )
+        if (pin.isMine) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = "Delete pin",
+                    tint = Color(0xFFD32F2F),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The trash can's question. [onDelete] returns null when the pin went, else the error, shown in place. */
+@Composable
+internal fun DeletePinDialog(onDelete: suspend () -> String?, onDismiss: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val author = if (pin.isMine) "You" else pin.author
-    val age = remember(pin.createdAt) {
-        runCatching { OffsetDateTime.parse(pin.createdAt).toInstant().toEpochMilli() }.getOrNull()?.let {
-            DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-        }
-    }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SelectionContainer {
-                Text(pin.message, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
+    AlertDialog(
+        onDismissRequest = { if (!deleting) onDismiss() },
+        title = { Text("Delete this pin?") },
+        text = {
             Text(
-                if (age == null) author else "$author · $age",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                error ?: "No one will see it any more.",
+                color = if (error != null) MaterialTheme.colorScheme.error else Color.Unspecified,
             )
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (pin.canDelete) {
-                OutlinedButton(
-                    enabled = !deleting,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        deleting = true
-                        error = null
-                        scope.launch {
-                            val failure = onDelete()
-                            deleting = false
-                            if (failure == null) onDismiss() else error = failure
-                        }
-                    },
-                ) { Text("Delete pin", color = MaterialTheme.colorScheme.error) }
-            }
-        }
-    }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !deleting,
+                onClick = {
+                    deleting = true
+                    error = null
+                    scope.launch {
+                        val failure = onDelete()
+                        deleting = false
+                        if (failure == null) onDismiss() else error = failure
+                    }
+                },
+            ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
