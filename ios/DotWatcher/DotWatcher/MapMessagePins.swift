@@ -48,19 +48,53 @@ struct PendingMessagePin: Identifiable {
     let coordinate: CLLocationCoordinate2D
 }
 
-/// A pin on the map: a speech bubble in a white circle, drawn above the runners' dots.
+/// A pin on the map: a drawing pin with a red head, its needle's tip on the spot. Drawn above the runners' dots.
+/// The marker frame is centred on the coordinate, so the pin sits in its top half.
 struct MessagePinMarker: View {
-    let isMine: Bool
+    static let headSize: CGFloat = 18
+    static let needleLength: CGFloat = 12
+    static let pinHeight: CGFloat = headSize + needleLength
+    /// Tall enough that the needle's tip lands on the frame's centre.
+    static let markerSize = CGSize(width: 40, height: pinHeight * 2 + 4)
+
+    private static let red = Color(red: 0xE0 / 255, green: 0x2D / 255, blue: 0x2D / 255)
 
     var body: some View {
-        Image(systemName: "text.bubble.fill")
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .background(Circle().fill(isMine ? Color.accentColor : Color(red: 0xE8 / 255, green: 0x8A / 255, blue: 0x0C / 255)))
-            .overlay(Circle().stroke(.white, lineWidth: 2))
-            .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-            .accessibilityLabel("Message pin")
+        VStack(spacing: -1) {
+            ZStack {
+                Circle().fill(Self.red)
+                Circle().stroke(.white.opacity(0.9), lineWidth: 1.5)
+                // The shine: a short white arc on the upper left of the head.
+                Circle()
+                    .trim(from: 0.56, to: 0.72)
+                    .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: Self.headSize * 0.6, height: Self.headSize * 0.6)
+            }
+            .frame(width: Self.headSize, height: Self.headSize)
+            .zIndex(1)
+            PinNeedle()
+                .fill(Color(white: 0.15))
+                .frame(width: 4, height: Self.needleLength)
+        }
+        .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+        .frame(height: Self.pinHeight)
+        .offset(y: -Self.pinHeight / 2)
+        .accessibilityLabel("Message pin")
+    }
+}
+
+/// The drawing pin's needle: a narrow bar ending in a point.
+private struct PinNeedle: Shape {
+    func path(in rect: CGRect) -> Path {
+        let point = min(rect.width, rect.height / 3)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - point))
+        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - point))
+        path.closeSubpath()
+        return path
     }
 }
 
