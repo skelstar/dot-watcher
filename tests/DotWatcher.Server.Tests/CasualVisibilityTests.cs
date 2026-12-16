@@ -171,8 +171,11 @@ public class CasualVisibilityTests
         Assert.True(dot.InSession);
         // InGroup only marks a "No names" group member (see .ai/plans/group-rules.md); a stranger's dot never has it.
         Assert.False(dot.InGroup);
+        // IsBot marks a bot-dot (see .ai/plans/bot-dot-army.md): it says nothing about a real person, and a stranger's
+        // dot never has it.
+        Assert.False(dot.IsBot);
         Assert.Equal(
-            new[] { "Heading", "InGroup", "InSession", "Latitude", "Longitude" },
+            new[] { "Heading", "InGroup", "InSession", "IsBot", "Latitude", "Longitude" },
             typeof(NearbyDot).GetProperties().Select(p => p.Name).Order().ToArray());
     }
 
