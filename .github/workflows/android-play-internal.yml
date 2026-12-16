@@ -11,9 +11,13 @@
 # commit android-v<version>. Tags pushed with GITHUB_TOKEN don't start workflows, so that tag doesn't
 # trigger a second upload. Kraken also passes request_id; it only appears in the run name.
 #
-# The version code is the commit count, hence the full-history checkout. Play refuses a version code
-# that isn't higher than every earlier upload on any track (and, unlike TestFlight, doesn't restart
-# per version), so a branch with fewer commits than the last upload fails at the upload step.
+# The version code is 10000 plus this workflow's run number. Play refuses a version code that isn't
+# higher than every earlier upload on any track (and, unlike TestFlight, doesn't restart per version).
+# It used to be the commit count, which clashed whenever two branches were the same number of commits
+# past staging (1.6.2 from android-map-pins and 1.6.3 from ios-version-1.6.3 were both 1529). The run
+# number goes up by one for every run of this workflow, on any branch or tag, so every run gets a new,
+# higher code. 10000 is well above the last commit-count code (about 1530). Re-running a run keeps its
+# number, so re-running one whose upload worked is refused; start a new run instead.
 #
 # Signing uses the upload key (Play App Signing re-signs with the app key). The keystore and
 # passwords are written into android/local.properties, the same file a local release build reads.
@@ -55,6 +59,8 @@ env:
   PACKAGE_NAME: nz.skelstar.dotwatcher
   GRADLE_FILE: android/app/build.gradle.kts
   AAB: android/app/build/outputs/bundle/release/app-release.aab
+  # Version codes are this plus the run number: above every commit-count code uploaded before.
+  VERSION_CODE_BASE: 10000
 
 jobs:
   upload:
@@ -64,7 +70,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # the version code is the commit count
+          fetch-depth: 0 # full history for the android-v* tag checks
           fetch-tags: true # for the android-v* tag checks
 
       # Works out the version name and code once; later steps read them from the step outputs.
@@ -98,7 +104,7 @@ jobs:
             fi
             version="$TYPED"
           fi
-          code=$(git rev-list --count HEAD)
+          code=$((VERSION_CODE_BASE + GITHUB_RUN_NUMBER))
           echo "Version $version, version code $code (project says $project_version)."
           {
             echo "name=$version"

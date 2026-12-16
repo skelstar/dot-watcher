@@ -34,14 +34,12 @@ val releaseStorePassword: String? = localProperties.getProperty("RELEASE_STORE_P
 val releaseKeyAlias: String? = localProperties.getProperty("RELEASE_KEY_ALIAS")?.ifBlank { null }
 val releaseKeyPassword: String? = localProperties.getProperty("RELEASE_KEY_PASSWORD")?.ifBlank { null }
 
-// Version code = the number of commits in the history being built (`git rev-list --count HEAD`),
-// the same scheme as the iOS build number, so it never needs bumping by hand. Play refuses any
-// upload whose version code isn't higher than every earlier one, on any track, so a branch with
-// more commits than staging can block staging's next upload until it's merged; see
-// docs/android-play-internal.html. `-PappVersionCode=N` overrides it (the Play upload workflow
-// passes the count it worked out itself). Without git, or in a shallow clone (CI's debug build),
-// the count is meaningless; that's fine for builds that are never uploaded, and Play would refuse
-// the low number anyway.
+// Version code for local builds = the number of commits in the history being built (`git rev-list
+// --count HEAD`). Uploads don't use it: the Play upload workflow passes `-PappVersionCode=N`, 10000 plus
+// its run number, because Play refuses any version code that isn't higher than every earlier one and
+// two branches can have the same commit count (docs/android-play-internal.html). So a bundle built here
+// can't be uploaded by hand without `-PappVersionCode` set above the last upload. Without git, or in a
+// shallow clone (CI's debug build), the count is meaningless; that's fine for builds never uploaded.
 val appVersionCode: Int = (findProperty("appVersionCode") as String?)?.trim()?.toIntOrNull()
     ?: runCatching {
         providers.exec {

@@ -38,7 +38,8 @@ avoid confusion with the `defaultConfig` fields), and the workflow passes both e
 - **Linux runner.** `ubuntu-latest`: no Mac needed, no capacity queue, free minutes.
 - **No app code changes for secrets.** The workflow writes `android/local.properties` from repository secrets,
   exactly as the iOS workflow writes `Secrets.xcconfig`. The keystore is decoded into the runner's temp folder.
-- **Version code = commit count**, like the iOS build number. Play needs every upload's `versionCode` to be higher
+- **Version code = commit count**, like the iOS build number. (Changed December 2026 to 10000 plus the workflow run
+  number, after two branches with the same commit count clashed; see docs/android-play-internal.html.) Play needs every upload's `versionCode` to be higher
   than any before it, across all tracks. The commit count is about 980 today, well above 29, so the switch is
   one-way and safe. Gradle works it out itself (`git rev-list --count HEAD`) so local builds and workflow builds
   number the same way, as iOS does. A Gradle property (`-PversionCode=`) overrides it for emergencies.
