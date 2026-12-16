@@ -44,7 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -231,14 +231,14 @@ internal fun pinCardLift(size: MessagePinSize): Dp = (PIN_HEAD_DP + PIN_NEEDLE_D
 
 /**
  * A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
- * tapped again ([onClose]). The person who dropped the pin also gets a trash can ([onDelete]).
+ * tapped again ([onClose]), and several can be open at once. The person who dropped the pin also gets a trash can ([onDelete]).
  */
 @Composable
 internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .widthIn(max = PIN_CARD_MAX_WIDTH)
-            .background(Color.White.copy(alpha = 0.8f))
+            .background(Color.White.copy(alpha = 0.7f))
             .clickable(onClickLabel = "Close", onClick = onClose),
         verticalAlignment = Alignment.Top,
     ) {
@@ -251,15 +251,21 @@ internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: (
             color = Color(0xFF14181F),
             modifier = Modifier
                 .weight(1f, fill = false)
-                .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = if (pin.isMine) 0.dp else 12.dp),
+                .padding(start = 6.dp, top = 5.dp, bottom = 5.dp, end = if (pin.isMine) 0.dp else 6.dp),
         )
         if (pin.isMine) {
-            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            // Slim, to match the card's padding; the card's own tap closes it, so the trash can takes its own taps.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(width = 32.dp, height = 29.dp)
+                    .clickable(onClickLabel = "Delete pin", onClick = onDelete),
+            ) {
                 Icon(
                     Icons.Outlined.Delete,
                     contentDescription = "Delete pin",
                     tint = Color(0xFFD32F2F),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

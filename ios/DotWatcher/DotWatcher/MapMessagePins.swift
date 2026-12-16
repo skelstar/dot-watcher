@@ -199,7 +199,7 @@ struct DropMessagePinSheet: View {
 }
 
 /// A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
-/// tapped again. The person who dropped the pin also gets a trash can. Map markers take no touches, so the map
+/// tapped again, and several can be open at once. The person who dropped the pin also gets a trash can. Map markers take no touches, so the map
 /// finds taps on the card and the trash can from `tapArea(for:)` and `trashArea(for:)`.
 struct MessagePinCard: View {
     let message: String
@@ -207,9 +207,9 @@ struct MessagePinCard: View {
 
     static let maxWidth: CGFloat = 240
     static let fontSize: CGFloat = 15
-    static let horizontalPadding: CGFloat = 12
-    static let verticalPadding: CGFloat = 10
-    static let trashWidth: CGFloat = 40
+    static let horizontalPadding: CGFloat = 6
+    static let verticalPadding: CGFloat = 5
+    static let trashWidth: CGFloat = 32
     /// Between the pin's head and the card's bottom edge.
     static let gap: CGFloat = 6
     private static let ink = Color(red: 0x14 / 255, green: 0x18 / 255, blue: 0x1F / 255)
@@ -242,10 +242,15 @@ struct MessagePinCard: View {
         CGRect(x: -card.width / 2, y: -(lift(for: pinSize) + card.height), width: card.width, height: card.height)
     }
 
-    /// The trash can's end of the card.
+    /// The trash can's end of the card, reaching a little past its top and right edges so a finger finds it on a
+    /// slim card. Not past its bottom: on a short message the trash can sits right above the pin, which must still
+    /// close the card.
     static func trashArea(card: CGSize, pinSize: MessagePinSize) -> CGRect {
         let whole = tapArea(card: card, pinSize: pinSize)
-        return CGRect(x: whole.maxX - trashWidth - 4, y: whole.minY, width: trashWidth + 4, height: whole.height)
+        let reach: CGFloat = 8
+        return CGRect(
+            x: whole.maxX - trashWidth - 4, y: whole.minY - reach,
+            width: trashWidth + 4 + reach, height: whole.height + reach)
     }
 
     var body: some View {
@@ -266,7 +271,7 @@ struct MessagePinCard: View {
         .padding(.leading, Self.horizontalPadding)
         .padding(.trailing, canDelete ? 0 : Self.horizontalPadding)
         .padding(.vertical, Self.verticalPadding)
-        .background(Color.white.opacity(0.8))
+        .background(Color.white.opacity(0.7))
     }
 }
 

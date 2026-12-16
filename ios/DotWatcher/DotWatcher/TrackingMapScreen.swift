@@ -131,8 +131,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showRemoveRoute = false
     @State private var routeError: String?
     @State private var pendingPin: PendingMessagePin?
-    /// The pin whose message card is open; it stays open until the pin or the card is tapped again.
-    @State private var openPinId: String?
+    /// Pins whose message cards are open; each stays open until its pin or its card is tapped again.
+    @State private var openPinIds: Set<String> = []
     @State private var pinToDelete: MapMessagePin?
     @State private var pinError: String?
     /// The map's centre after it last settled, for the crosshair's buttons.
@@ -170,7 +170,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             pinToDelete: $pinToDelete,
             pinError: $pinError,
             onDeleted: { pin in
-                if openPinId == pin.id { openPinId = nil }
+                openPinIds.remove(pin.id)
             }
         ))
     }
@@ -276,12 +276,15 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 MessagePinMarker(size: location.messagePinSize)
             }
         }
-        return greyDots + people + messages + openPinCard
+        return greyDots + people + messages + openPinCards
     }
 
-    /// The open pin's message card, above the pin, and its trash can's tap area when the pin is this person's.
-    private var openPinCard: [LinzMapMarker] {
-        guard let openPinId, let pin = messagePins?.pins.first(where: { $0.id == openPinId }) else { return [] }
+    /// Each open pin's message card, above the pin, and its trash can's tap area when the pin is this person's.
+    private var openPinCards: [LinzMapMarker] {
+        (messagePins?.pins ?? []).filter { openPinIds.contains($0.id) }.flatMap { cardMarkers(for: $0) }
+    }
+
+    private func cardMarkers(for pin: MapMessagePin) -> [LinzMapMarker] {
         let pinSize = location.messagePinSize
         let canDelete = pin.isMine == true
         let card = MessagePinCard.size(message: pin.message, canDelete: canDelete)
@@ -316,12 +319,12 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             return
         }
         if markerId.hasPrefix(Self.messageCardMarkerPrefix) {
-            openPinId = nil
+            openPinIds.remove(String(markerId.dropFirst(Self.messageCardMarkerPrefix.count)))
             return
         }
         if markerId.hasPrefix(Self.messagePinMarkerPrefix) {
             let id = String(markerId.dropFirst(Self.messagePinMarkerPrefix.count))
-            openPinId = openPinId == id ? nil : id
+            if openPinIds.remove(id) == nil { openPinIds.insert(id) }
             return
         }
         guard markerId.hasPrefix(Self.runnerMarkerPrefix) else { return }

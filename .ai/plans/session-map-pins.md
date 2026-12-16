@@ -84,8 +84,8 @@ them.
 
 ## Message card (branch `map-pin-card`, 17 December 2026)
 Replaces the detail sheet. Nothing about a pin shows until it is tapped (labels always on the map were mocked and
-dropped). A tap opens the message in a square, 80% white card just above the pin; it stays until the pin or the
-card is tapped again, and tapping another pin moves it there. The person who dropped the pin gets a trash can on
+dropped). A tap opens the message in a square, 70% white card just above the pin, with slim padding (6 pt sides,
+5 pt top and bottom); it stays until the pin or the card is tapped again, and any number can be open at once. The person who dropped the pin gets a trash can on
 the card, which asks "Delete this pin?" first. A session owner no longer gets Delete on other people's pins (the
 server still allows it). Author and time aren't shown.
 - [x] iOS: `MessagePinCard` (a map marker; `LinzMapMarker.tapArea` lets the map find taps on the card and trash can).

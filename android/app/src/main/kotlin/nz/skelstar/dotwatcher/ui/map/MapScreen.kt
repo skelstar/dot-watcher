@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -181,11 +182,11 @@ fun MapScreen(
     /** Message pins (MessagePins.kt), drawn above the runners; tapping one calls [onMessagePinTapped]. */
     messagePins: List<MapMessagePin> = emptyList(),
     onMessagePinTapped: (String) -> Unit = {},
-    /** The pin whose message card is open (MessagePins.kt's [PinMessageCard]), drawn above it; null for none. */
-    openPinId: String? = null,
-    /** Tapping the open card: the caller closes it. */
-    onPinCardTapped: () -> Unit = {},
-    /** The open card's trash can, shown only on the person's own pins. */
+    /** Pins whose message cards are open (MessagePins.kt's [PinMessageCard]), each drawn above its pin. */
+    openPinIds: Set<String> = emptySet(),
+    /** Tapping an open card, with its pin's id: the caller closes it. */
+    onPinCardTapped: (String) -> Unit = {},
+    /** An open card's trash can, shown only on the person's own pins. */
     onDeletePinTapped: (MapMessagePin) -> Unit = {},
     /** Called for a press and hold on the map, to drop a pin there; null when this map can't. */
     onLongPress: ((latitude: Double, longitude: Double) -> Unit)? = null,
@@ -497,28 +498,30 @@ fun MapScreen(
             },
         )
 
-        val openPin = openPinId?.let { id -> messagePins.firstOrNull { it.id == id } }
         val map = mapRef[0]
-        if (openPin != null && map != null && style != null) {
-            val spot = remember(cameraTick, openPin.latitude, openPin.longitude) {
-                map.projection.toScreenLocation(LatLng(openPin.latitude, openPin.longitude))
+        val openPins = if (map != null && style != null) messagePins.filter { it.id in openPinIds } else emptyList()
+        for (openPin in openPins) {
+            key(openPin.id) {
+                val spot = remember(cameraTick, openPin.latitude, openPin.longitude) {
+                    map!!.projection.toScreenLocation(LatLng(openPin.latitude, openPin.longitude))
+                }
+                val lift = pinCardLift(pinSize)
+                PinMessageCard(
+                    pin = openPin,
+                    onClose = { onPinCardTapped(openPin.id) },
+                    onDelete = { onDeletePinTapped(openPin) },
+                    // Centred over the pin, its bottom edge just above the pin's head.
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            card.place(
+                                (spot.x - card.width / 2f).roundToInt(),
+                                (spot.y - lift.toPx() - card.height).roundToInt(),
+                            )
+                        }
+                    },
+                )
             }
-            val lift = pinCardLift(pinSize)
-            PinMessageCard(
-                pin = openPin,
-                onClose = onPinCardTapped,
-                onDelete = { onDeletePinTapped(openPin) },
-                // Centred over the pin, its bottom edge just above the pin's head.
-                modifier = Modifier.layout { measurable, constraints ->
-                    val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        card.place(
-                            (spot.x - card.width / 2f).roundToInt(),
-                            (spot.y - lift.toPx() - card.height).roundToInt(),
-                        )
-                    }
-                },
-            )
         }
 
         if (positions.isEmpty()) {

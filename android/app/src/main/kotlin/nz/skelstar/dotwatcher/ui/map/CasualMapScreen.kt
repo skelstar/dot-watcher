@@ -137,8 +137,8 @@ fun CasualMapScreen(
     val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
     var messagePins by remember { mutableStateOf<List<MapMessagePin>>(emptyList()) }
     var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
-    // The pin whose message card is open; it stays open until the pin or the card is tapped again.
-    var openPinId by remember { mutableStateOf<String?>(null) }
+    // Pins whose message cards are open; each stays open until its pin or its card is tapped again.
+    var openPinIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pinToDelete by remember { mutableStateOf<MapMessagePin?>(null) }
     // Pins go on this person's own run, so only while out.
     val canDropPin = hasMapPins && tracking != null
@@ -419,7 +419,7 @@ fun CasualMapScreen(
             onDelete = {
                 pinRequest({ repository.deleteCasualPin(pin.id) }) {
                     messagePins = messagePins.filterNot { it.id == pin.id }
-                    if (openPinId == pin.id) openPinId = null
+                    openPinIds = openPinIds - pin.id
                 }
             },
             onDismiss = { pinToDelete = null },
@@ -446,9 +446,9 @@ fun CasualMapScreen(
             routeFocusTick = routeFocusTick,
             onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
             messagePins = messagePins,
-            onMessagePinTapped = { id -> openPinId = if (openPinId == id) null else id },
-            openPinId = openPinId,
-            onPinCardTapped = { openPinId = null },
+            onMessagePinTapped = { id -> openPinIds = if (id in openPinIds) openPinIds - id else openPinIds + id },
+            openPinIds = openPinIds,
+            onPinCardTapped = { id -> openPinIds = openPinIds - id },
             onDeletePinTapped = { pinToDelete = it },
             onLongPress = if (canDropPin) {
                 { latitude, longitude -> pendingPin = PendingPin(latitude, longitude) }
