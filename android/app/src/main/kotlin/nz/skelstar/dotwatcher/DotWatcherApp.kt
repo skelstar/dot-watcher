@@ -66,6 +66,10 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
     val sessionState by viewModel.sessionState.collectAsState()
     val crewState by viewModel.crew.state.collectAsState()
     val pendingAlertTap by viewModel.pendingAlertTap.collectAsState()
+    val pendingJoinCode by viewModel.pendingJoinCode.collectAsState()
+    // Read again when the screen changes (signing in or out) and when a guest makes a full account.
+    val accountVersion by viewModel.accountVersion.collectAsState()
+    val account = remember(accountVersion, destination) { viewModel.account }
     // Holding Go needs "all the time" location, as sharing in a session does.
     var casualNeedsLocationPermission by remember { mutableStateOf(false) }
 
@@ -76,6 +80,10 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     state = authState,
                     onRegister = viewModel::register,
                     onLogin = viewModel::login,
+                    joinState = sessionState,
+                    onLookUpRace = viewModel::lookUpRaceAsGuest,
+                    onJoinAsGuest = viewModel::joinAsGuest,
+                    linkCode = pendingJoinCode,
                 )
 
                 Destination.Restoring -> Box(
@@ -104,9 +112,11 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onCreateGroup = viewModel::createGroup,
                     onEndGroupThenCreate = viewModel::endGroupThenCreate,
                     onJoinSession = viewModel::joinSession,
+                    onLookUpInvite = viewModel::lookUpInvite,
                     onSignOut = viewModel::signOut,
-                    account = viewModel.account,
+                    account = account,
                     onDeleteAccount = viewModel::deleteAccount,
+                    onMakeAccount = viewModel::makeAccount,
                     onSaveInitials = viewModel::setInitials,
                     blocks = viewModel.blocks,
                     appearance = appearance,
@@ -123,6 +133,8 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     isTileTester = viewModel.repository.hasFeature(TILE_EDIT_FEATURE),
                     pendingAlertTap = pendingAlertTap,
                     onAlertTapHandled = viewModel::onAlertTapHandled,
+                    linkCode = pendingJoinCode,
+                    onLinkHandled = viewModel::consumeJoinLink,
                     onStartCasual = { duration ->
                         if (hasBackgroundLocationPermission) {
                             casualNeedsLocationPermission = false
@@ -143,6 +155,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     groups = viewModel.groups,
                     onHome = viewModel::showStartScreen,
                     organiserActions = viewModel::organiserActions,
+                    isGuest = account.isGuest,
                 )
 
                 // One branch for both, so the map is not rebuilt when the runner answers the share sheet.

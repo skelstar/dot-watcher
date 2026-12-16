@@ -5,16 +5,21 @@ import SwiftUI
 // start tracking in it: you join (before Go, or while out), and everyone in the group sees you by name on the
 // Go map while you're out (the server does that).
 
-/// The small line at the top of the start screen's group sign: "GROUP", or how many.
-func groupSignHeader(count: Int) -> String {
-    count > 1 ? "\(count) GROUPS" : "GROUP"
+/// The small line at the top of the start screen's group sign: "GROUP JOINED" for one group someone else organised
+/// (.ai/plans/scan-and-run.md), "GROUP" for your own, or how many.
+func groupSignHeader(count: Int, joined: Bool = false) -> String {
+    count > 1 ? "\(count) GROUPS" : joined ? "GROUP JOINED" : "GROUP"
 }
 
 /// The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
-/// server doesn't name the organiser). How long is left is in the group's sheet.
-func groupSignLine(group: SessionMembership) -> String {
+/// server doesn't name the organiser), the joiner's number in a group shown by number, and when it ends
+/// ("Kiri's · Number 214 · ends 18:00"). No time when the server didn't say.
+func groupSignLine(group: SessionMembership, now: Date = Date()) -> String {
     let organiser = group.ownerDisplayName?.trimmingCharacters(in: .whitespaces) ?? ""
-    return group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
+    var line = group.isOwner == true ? "Yours" : organiser.isEmpty ? "Joined" : "\(organiser)'s"
+    if let number = group.raceNumber, !number.isEmpty { line += " · Number \(number)" }
+    if let ends = groupEndWords(endsAtISO: group.endsAt, now: now) { line += " · ends \(ends)" }
+    return line
 }
 
 /// When a group ends, for "until it ends, …": the clock time if that's today, else the day too ("Sun 18:00").
@@ -90,7 +95,7 @@ struct GroupSign: View {
     var body: some View {
         let colors = SignColors.current
         VStack(alignment: .leading, spacing: 0) {
-            Text(groupSignHeader(count: groups.count))
+            Text(groupSignHeader(count: groups.count, joined: groups.count == 1 && groups[0].isOwner != true))
                 .font(SignFont.font(size: 11))
                 .tracking(1)
                 .padding(.horizontal, 16)
@@ -447,7 +452,8 @@ struct OrganiserGroupForm: View {
                         .kerning(2)
                         .foregroundStyle(.primary)
                         .textSelection(.enabled)
-                    ShareLink(item: InviteLink.shareMessage(base: location.webBaseURL, code: group.inviteCode)) {
+                    ShareLink(item: InviteLink.shareMessage(
+                        base: location.webBaseURL, code: group.inviteCode, watchCode: group.watchCode)) {
                         Text("Share")
                             .font(.app(.subheadline, weight: .semibold))
                     }
@@ -1069,5 +1075,113 @@ struct EntryCodeSection: View {
         } catch {
             message = error.localizedDescription
         }
+    }
+}
+
+// MARK: - A guest's group has ended
+
+/// A guest's start screen once their group has ended (.ai/plans/scan-and-run.md, "After the race"): it says so, what
+/// an account adds, and when their data goes, with Delete my data now and another code. Shown once per launch; the
+/// server stops listing an ended group, which is how the phone knows.
+struct GuestGroupEnded: ViewModifier {
+    var location: LocationManager
+    /// Opens the code sheet, after this one has gone.
+    let onEnterCode: () -> Void
+    @State private var dismissed = false
+    @State private var confirmDelete = false
+    @State private var deleteError: String?
+    @State private var showMakeAccount = false
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(
+            get: { location.isGuest && location.guestGroupHasEnded && !dismissed },
+            set: { if !$0 { dismissed = true } }
+        )) {
+            sheet
+                .presentationDetents([.large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
+    }
+
+    private var sheet: some View {
+        let group = location.guestLastGroup
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("\(group?.name ?? "Your group") has ended")
+                    .font(.app(.title2, weight: .bold))
+                Text("Thanks for joining. An account adds:")
+                VStack(alignment: .leading, spacing: 12) {
+                    row("person.2", "Your crew, who see you by name whenever you hold Go.")
+                    row("bell", "An alert when someone in your crew starts tracking, while you're tracking too.")
+                    row("plus.circle", "Your own groups, for a club outing or a race, and you pick who sees who.")
+                    row("star", "Other groups nearby, or with a code.")
+                }
+                Button {
+                    showMakeAccount = true
+                } label: {
+                    Text("Make an account")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button {
+                    dismissed = true
+                    // After this sheet has gone: a sheet presented while another is leaving is dropped.
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.5))
+                        onEnterCode()
+                    }
+                } label: {
+                    Text("Join another group")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Button("Delete my data now", role: .destructive) { confirmDelete = true }
+                    .frame(maxWidth: .infinity)
+                if let deleteError {
+                    Text(deleteError).foregroundStyle(.red)
+                }
+                Text(deletionLine(group?.deletedOn))
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(24)
+        }
+        .sheetCloseButton()
+        .sheet(isPresented: $showMakeAccount) {
+            MakeAccountSheet(location: location) { dismissed = true }
+        }
+        .alert("Delete your data now?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    do {
+                        try await location.deleteAccount()
+                    } catch {
+                        deleteError = error.localizedDescription
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes where you went and your place in the group. This can't be undone.")
+        }
+    }
+
+    private func row(_ symbol: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .frame(width: 24)
+                .foregroundStyle(Color.accentColor)
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func deletionLine(_ date: Date?) -> String {
+        guard let date else { return "Otherwise your data is deleted 30 days after the group ended." }
+        return "Otherwise your data is deleted on \(date.formatted(.dateTime.day().month(.wide)))."
     }
 }

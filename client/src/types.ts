@@ -18,4 +18,9 @@ export interface RunnerPosition {
   // before this field existed — never a stand-in for a dead battery. See
   // .ai/plans/battery-level-reporting.md.
   batteryLevel?: number | null
+  // A group's watch page (.ai/plans/scan-and-run.md): set when the group shows people by number, so the runner is
+  // drawn as a small dot with this number on a tag. Absent otherwise and from older servers.
+  raceNumber?: string | null
+  // A group's watch page under No names: a dot with no name. runnerName is then a stand-in key.
+  noName?: boolean
 }

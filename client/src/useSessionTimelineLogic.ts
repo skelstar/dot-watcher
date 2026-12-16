@@ -40,9 +40,10 @@ export function isRangeCovered(ranges: TimeRange[], since: number, until: number
 }
 
 export function livePollingError(status: number): string {
-  return status === 404
-    ? 'Invite not found.'
-    : `Live update failed: HTTP ${status}`
+  if (status === 404) return 'Invite not found.'
+  // A race's join code, which can't be used to watch (see .ai/plans/scan-and-run.md, step 3).
+  if (status === 403) return 'This code is for joining the race. To watch, ask a runner for the watch link.'
+  return `Live update failed: HTTP ${status}`
 }
 
 // Normalises both camelCase (future server output) and PascalCase (legacy NDJSON).

@@ -20,6 +20,7 @@ import JoinPage from './JoinPage.tsx'
 import CrewLinkPage from './CrewLinkPage.tsx'
 import WatchPage from './WatchPage.tsx'
 import SessionMapPage from './SessionMapPage.tsx'
+import OrganiserPage from './OrganiserPage.tsx'
 
 setWorkerUrl(maplibreWorkerUrl)
 
@@ -38,6 +39,8 @@ interface RouteState {
   isLanding: boolean
   isDeleteAccount: boolean
   routeUploadSessionId: string | null
+  // /organise/{sessionId}: a group's entrants, for its organiser or an admin (.ai/plans/scan-and-run.md, step 7).
+  organiseSessionId: string | null
 }
 
 // The only routes the app generates: '/' (landing), '/code/{code}', '/join/{code}' and '/crew/{code}' (shared
@@ -49,7 +52,7 @@ interface RouteState {
 function parseUrl(): RouteState {
   const parts = window.location.pathname.replace(/^\//, '').split('/')
   const norm = (s: string) => s.toUpperCase() || null
-  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null }
+  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null }
   if (parts[0] === 'admin' && parts[1] === 'go' && parts[2]) return { ...base, adminGoRunId: parts[2] }
   if (parts[0] === 'admin') return { ...base, isAdmin: true }
   if (parts[0] === 'privacy') return { ...base, legalPage: 'privacy' }
@@ -57,6 +60,7 @@ function parseUrl(): RouteState {
   if (parts[0] === 'support') return { ...base, legalPage: 'support' }
   if (parts[0] === 'delete-account') return { ...base, isDeleteAccount: true }
   if (parts[0] === 'route-upload' && parts[1]) return { ...base, routeUploadSessionId: parts[1] }
+  if (parts[0] === 'organise' && parts[1]) return { ...base, organiseSessionId: parts[1] }
   if (parts[0] === 'join' && parts[1]) return { ...base, joinCode: norm(parts[1]) }
   if (parts[0] === 'crew' && parts[1]) return { ...base, crewCode: norm(parts[1]) }
   if (parts[0] === 'watch' && parts[1]) return { ...base, watchToken: parts[1] }
@@ -65,7 +69,7 @@ function parseUrl(): RouteState {
 }
 
 export default function App() {
-  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId } = parseUrl()
+  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId } = parseUrl()
 
   // Unknown paths (e.g. /log) fall back to the landing page below; rewrite the address bar to '/' so
   // they don't sit on a URL that means nothing.
@@ -83,6 +87,10 @@ export default function App() {
     return <AdminPanel serverUrl={SERVER_URL} />
   }
 
+  if (organiseSessionId) {
+    return <OrganiserPage serverUrl={SERVER_URL} sessionId={organiseSessionId} />
+  }
+
   if (routeUploadSessionId) {
     return <RouteUploadPage serverUrl={SERVER_URL} sessionId={routeUploadSessionId} />
   }
@@ -96,7 +104,7 @@ export default function App() {
   }
 
   if (joinCode) {
-    return <JoinPage code={joinCode} />
+    return <JoinPage code={joinCode} serverUrl={SERVER_URL} />
   }
 
   if (legalPage) {

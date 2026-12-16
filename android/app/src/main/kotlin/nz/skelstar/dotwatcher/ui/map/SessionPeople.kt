@@ -76,6 +76,9 @@ internal fun PersonDot(
     label: String? = null,
     /** In a group with the viewer but not crew: a pale, solid fill with the letters in the full colour. */
     faint: Boolean = false,
+    /** [label] is a race number (.ai/plans/scan-and-run.md): the dot shows all of it, smaller, not two letters, since
+     *  1032 cut to "10" would be someone else. */
+    wholeLabel: Boolean = false,
 ) {
     val full = RunnerColorPalette.colorAt(
         if (name == me) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(name)
@@ -94,11 +97,14 @@ internal fun PersonDot(
     }
     if (followed) dot = dot.border(BorderStroke(2.5.dp, Color.Black), shape)
     Box(modifier = dot, contentAlignment = Alignment.Center) {
+        val text = if (wholeLabel) label ?: name else initialsFor(label ?: name)
         Text(
-            text = initialsFor(label ?: name),
+            text = text,
             color = if (noRecentPosition || isFaint) color else Color.White,
-            fontSize = (size.value * 0.32f).sp,
+            // A longer number gets smaller letters so it still fits the dot.
+            fontSize = (size.value * (if (text.length > 3) 0.22f else if (text.length > 2) 0.27f else 0.32f)).sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
         )
     }
 }
@@ -125,6 +131,8 @@ internal fun MapPeopleChip(
     onBlock: ((String) -> Unit)? = null,
     /** Names shown because they share a group with the viewer, not as crew: drawn faint. */
     faint: Set<String> = emptySet(),
+    /** Names whose label is a race number: their dots show the whole number. */
+    raceNumbered: Set<String> = emptySet(),
 ) {
     val now by rememberSecondClock()
     val overlapped = names.size > SEPARATE_DOT_LIMIT
@@ -158,6 +166,7 @@ internal fun MapPeopleChip(
                 edge = overlapped,
                 label = labels[name],
                 faint = name in faint,
+                wholeLabel = name in raceNumbered,
                 modifier = if (overlapped) {
                     Modifier
                 } else {
@@ -201,6 +210,8 @@ internal fun MapPeopleSheet(
     /** Asks to block or report someone; offered on everyone but you. */
     onBlock: ((String) -> Unit)? = null,
     faint: Set<String> = emptySet(),
+    /** Names whose label is a race number: their dots show the whole number. */
+    raceNumbered: Set<String> = emptySet(),
 ) {
     val now by rememberSecondClock()
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -220,7 +231,10 @@ internal fun MapPeopleSheet(
                         .padding(horizontal = 24.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PersonDot(name = name, me = me, size = 40.dp, noRecentPosition = noPosition, label = labels[name], faint = name in faint)
+                    PersonDot(
+                        name = name, me = me, size = 40.dp, noRecentPosition = noPosition, label = labels[name],
+                        faint = name in faint, wholeLabel = name in raceNumbered,
+                    )
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(if (name == me) "You" else name, style = MaterialTheme.typography.titleMedium)

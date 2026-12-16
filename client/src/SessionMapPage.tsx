@@ -17,6 +17,7 @@ import { useAdminReplayToken } from './useAdminReplayToken.ts'
 import { useTrails } from './useTrails.ts'
 import { runnerColour } from './useRunnerMarkers.ts'
 import { useAuthSession } from './useAuthSession.ts'
+import { followedRunnerIsOnMap } from './raceTags.ts'
 
 interface Props {
   serverUrl: string
@@ -38,6 +39,8 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   // Anonymous viewing is unaffected; the panel just stores a session that apiHeaders() then sends.
   const authSession = useAuthSession()
   const [accountOpen, setAccountOpen] = useState(false)
+  // A race's shared link opens on the runner who shared it (`?follow=214`, .ai/plans/scan-and-run.md).
+  const followParam = useMemo(() => new URLSearchParams(window.location.search).get('follow'), [])
 
   // Who created the session, for the "hasn't started yet" toast, and whether it is over — from the
   // tokenless session-info endpoint, the same invite-code-only surface everything else here uses.
@@ -112,9 +115,12 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   // Once it's over, a watcher's map empties: the dots already on it would otherwise stay.
   const showEnded = ended && !isAdmin
   const mapData = showEnded ? { ...timeline, positions: undefined } : timeline
+  // A shared race link follows one runner: until they press Go, say so rather than show an unexplained map.
+  const followedNotStarted = !!followParam?.trim() && !showEnded && !timeline.invalidInvite
+    && !followedRunnerIsOnMap(followParam, timeline.positions)
 
   return (
-    <RunnerMap mapRef={mapRef} data={mapData} trails={isAdmin ? undefined : trails}>
+    <RunnerMap mapRef={mapRef} data={mapData} trails={isAdmin ? undefined : trails} follow={followParam}>
       <AccountButton displayName={authSession?.user.displayName ?? null} onClick={() => setAccountOpen(true)} />
       {isAdmin && inviteCode && !timeline.invalidInvite && (
         <TraceToggle on={showTrace} onToggle={() => setShowTrace(v => !v)} />
@@ -133,7 +139,13 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
       {showEnded && !timeline.invalidInvite && (
         <div style={notStartedToast}>This session has ended.</div>
       )}
-      {!showEnded && !timeline.invalidInvite && !timeline.error && timeline.runStartMs === null && inviteCode && (
+      {followedNotStarted && !timeline.error && inviteCode && (
+        <div style={notStartedToast}>
+          <div style={notStartedToastLine}>{followParam?.trim().toUpperCase()} hasn&rsquo;t started yet.</div>
+          <div style={notStartedToastLine}>Their dot shows here once they press Go.</div>
+        </div>
+      )}
+      {!followedNotStarted && !showEnded && !timeline.invalidInvite && !timeline.error && timeline.runStartMs === null && inviteCode && (
         <div style={notStartedToast}>
           {ownerDisplayName && (
             <div style={notStartedToastLine}>

@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { apiHeaders } from './apiHeaders'
 import JoinLocationPicker, { SIMULATOR_DEFAULT, type LatLon } from './JoinLocationPicker.tsx'
+import RacePoster from './RacePoster.tsx'
 
 // The admin Groups tab: every group (a named session, see .ai/plans/go-and-groups.md) with its organiser,
 // time left, nearby area and entry code. A row opens an editor for those, plus End / Reopen / Delete and the
@@ -23,6 +24,13 @@ interface AdminGroup {
   joinLatitude: number | null
   joinLongitude: number | null
   entryCode: string | null
+  // Scan and Run (.ai/plans/scan-and-run.md): people can join without an account. Missing on an older server.
+  allowGuests?: boolean
+  // "initials" or "number", fixed when the group is made. Missing on an older server.
+  shownBy?: string
+  // A race's watch code, for family to watch and replay (its invite code then only joins). Null for a group
+  // watched by its invite code; missing on an older server.
+  watchCode?: string | null
 }
 
 interface AdminGroupMember {
@@ -75,6 +83,7 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
         Every named session counts as a group. Changes here skip the organiser checks, so use them on test groups.
         Phones pick changes up when they next load their groups (coming back to the app, or pulling down).
       </p>
+      {groups !== 'unsupported' && <NewRaceForm serverUrl={serverUrl} token={token} onCreated={id => { setOpenId(id); void load() }} />}
       {groups === 'loading' && <p style={muted}>Loading…</p>}
       {groups === 'unsupported' && <p style={errorText}>This server doesn't have the Groups admin endpoints yet.</p>}
       {typeof groups === 'object' && !Array.isArray(groups) && <p style={errorText}>Couldn't load groups: {groups.error}</p>}
@@ -109,7 +118,10 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
                     <td style={td} title={`Ends ${new Date(group.endsAt).toLocaleString()}`}>{statusText(group)}</td>
                     <td style={td}>{group.nearby ? `${group.nearbyRadiusMeters ?? 100} m` : 'Off'}</td>
                     <td style={{ ...td, fontFamily: 'ui-monospace, monospace' }}>{group.entryCode ?? '—'}</td>
-                    <td style={{ ...td, fontFamily: 'ui-monospace, monospace' }}>{group.inviteCode}</td>
+                    <td style={{ ...td, fontFamily: 'ui-monospace, monospace' }}>
+                      {group.inviteCode}
+                      {group.watchCode && <div style={hint} title="Watch code">watch {group.watchCode}</div>}
+                    </td>
                   </tr>
                   {isOpen && (
                     <tr>
@@ -158,6 +170,8 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
   const [latitude, setLatitude] = useState(group.joinLatitude?.toString() ?? '')
   const [longitude, setLongitude] = useState(group.joinLongitude?.toString() ?? '')
   const [entryCode, setEntryCode] = useState(group.entryCode ?? '')
+  const [allowGuests, setAllowGuests] = useState(group.allowGuests ?? false)
+  const [showPoster, setShowPoster] = useState(false)
   const [members, setMembers] = useState<AdminGroupMember[] | null>(null)
   const [addUsername, setAddUsername] = useState('')
   const [addDisplayName, setAddDisplayName] = useState('')
@@ -214,6 +228,7 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
       changes.joinLongitude = longitude === '' ? null : Number(longitude)
     }
     if (entryCode.trim().toUpperCase() !== (group.entryCode ?? '')) changes.entryCode = entryCode
+    if (allowGuests !== (group.allowGuests ?? false)) changes.allowGuests = allowGuests
     if (Object.keys(changes).length === 0) {
       setMessage({ text: 'Nothing changed.', isError: false })
       return
@@ -315,6 +330,46 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
             </select>
           </div>
         </div>
+        {group.allowGuests !== undefined && (
+          <div style={field}>
+            <span style={fieldLabel}>Guests</span>
+            <label style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', fontSize: '0.875rem' }}>
+              <input type="checkbox" checked={allowGuests} onChange={e => setAllowGuests(e.target.checked)} />
+              Let people join without an account
+            </label>
+            <span style={hint}>
+              Also needs "Join without an account" switched on, in the Users tab. Turning this on gives the group a
+              watch code, and from then on its invite code only joins: it no longer shows where anyone is.
+            </span>
+          </div>
+        )}
+      </div>
+      <div style={{ ...field, marginTop: '1rem' }}>
+        <span style={fieldLabel}>Codes</span>
+        <span style={hint}>
+          {group.watchCode
+            ? 'The join code goes on the poster: it joins but never shows where anyone is. The watch code is for family: it shows the race live and its replay, but can\'t join. Members get the watch code to share.'
+            : 'The invite code joins and watches. A group gets a separate watch code when guests are let in.'}
+        </span>
+        <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={codeRow}>
+            {group.watchCode ? 'Join' : 'Invite'} <code>{group.inviteCode}</code>
+            <button style={smallBtn} type="button" disabled={busy} onClick={() => {
+              if (window.confirm(`Replace ${group.inviteCode}? It stops working at once, so posters and links with it will too.`))
+                void send('POST', `${base}/codes/join`, undefined, 'New join code made.')
+            }}>Replace</button>
+          </span>
+          {group.watchCode && (
+            <span style={codeRow}>
+              Watch <code>{group.watchCode}</code>
+              <a href={`/code/${group.watchCode}`} target="_blank" rel="noopener" style={{ fontSize: '0.75rem' }}>Open</a>
+              <button style={smallBtn} type="button" disabled={busy} onClick={() => {
+                if (window.confirm(`Replace ${group.watchCode}? Everyone watching with it loses the race until they get the new one.`))
+                  void send('POST', `${base}/codes/watch`, undefined, 'New watch code made.')
+              }}>Replace</button>
+            </span>
+          )}
+        </div>
       </div>
       <div style={{ ...field, marginTop: '1rem' }}>
         <span style={fieldLabel}>Join location</span>
@@ -344,9 +399,26 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
               onClick={() => { if (window.confirm(`End ${group.sessionName} for everyone?`)) void send('POST', `${base}/end`, undefined, 'Ended.') }}>
               End group
             </button>}
+        <button style={secondaryBtn} type="button" onClick={() => setShowPoster(true)}>Print poster</button>
+        {/* Same tab: the admin token lives in this tab's sessionStorage, and the entrants list needs it. */}
+        <a style={{ ...secondaryBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+          href={`/organise/${group.sessionId}?name=${encodeURIComponent(group.sessionName)}`}>Entrants</a>
         <button style={deleteBtn} type="button" disabled={busy} onClick={() => void remove()}>Delete</button>
       </div>
       </form>
+      {showPoster && (
+        <RacePoster
+          serverUrl={serverUrl}
+          token={token}
+          sessionId={group.sessionId}
+          sessionName={group.sessionName}
+          inviteCode={group.inviteCode}
+          ownerDisplayName={group.ownerDisplayName}
+          shownBy={group.shownBy}
+          allowGuests={group.allowGuests}
+          onClose={() => setShowPoster(false)}
+        />
+      )}
       {message && <p style={message.isError ? errorText : okText}>{message.text}</p>}
 
       <h3 style={membersHeading}>Members</h3>
@@ -401,6 +473,90 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
   )
 }
 
+// Makes a race (.ai/plans/scan-and-run.md, step 3): a group shown by number that guests may join, with a join code
+// and a separate watch code. Only admins can make one during the first trial.
+function NewRaceForm({ serverUrl, token, onCreated }: {
+  serverUrl: string
+  token: string
+  onCreated: (sessionId: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [owner, setOwner] = useState('')
+  const [name, setName] = useState('')
+  const [lengthHours, setLengthHours] = useState('12')
+  const [visibility, setVisibility] = useState('everyone')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function create(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`${serverUrl}/admin/groups`, {
+        method: 'POST',
+        headers: { ...apiHeaders(token, 'web-admin'), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ownerUsername: owner, sessionName: name, lengthHours: Number(lengthHours), visibility }),
+      })
+      if (!res.ok) {
+        const message = await res.json().then(j => (j as { error?: string }).error).catch(() => undefined)
+        setError(message ?? (res.status === 405 ? "This server can't make races yet." : `HTTP ${res.status}`))
+        return
+      }
+      const race = await res.json() as AdminGroup
+      setOpen(false)
+      setName('')
+      onCreated(race.sessionId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open) {
+    return <button style={{ ...secondaryBtn, marginBottom: '0.75rem' }} onClick={() => setOpen(true)}>New race…</button>
+  }
+
+  return (
+    <form onSubmit={e => void create(e)} style={{ ...panel, marginBottom: '0.75rem', borderTop: '2px solid #e2e8f0' }}>
+      <p style={{ ...hint, margin: '0 0 0.75rem' }}>
+        A race shows people by number and lets them join without an account. It gets a join code for the poster and a
+        separate watch code for family.
+      </p>
+      <div style={formGrid}>
+        <label style={field}>
+          <span style={fieldLabel}>Organiser's username</span>
+          <input style={input} value={owner} onChange={e => setOwner(e.target.value)} />
+        </label>
+        <label style={field}>
+          <span style={fieldLabel}>Name</span>
+          <input style={input} value={name} maxLength={30} placeholder="Ridge Run 50k" onChange={e => setName(e.target.value)} />
+        </label>
+        <label style={field}>
+          <span style={fieldLabel}>Length (hours from now)</span>
+          <input style={input} type="number" min={1} max={MAX_LENGTH_HOURS} value={lengthHours}
+            onChange={e => setLengthHours(e.target.value)} />
+        </label>
+        <label style={field}>
+          <span style={fieldLabel}>Who sees whom</span>
+          <select style={input} value={visibility} onChange={e => setVisibility(e.target.value)}>
+            <option value="everyone">Everyone sees everyone</option>
+            <option value="anon">Everyone, without names</option>
+            <option value="organiser">Only the organiser</option>
+          </select>
+        </label>
+      </div>
+      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+        <button style={primaryBtn} type="submit" disabled={busy || owner.trim() === '' || name.trim() === ''}>Make race</button>
+        <button style={secondaryBtn} type="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+      {error && <p style={errorText}>{error}</p>}
+    </form>
+  )
+}
+
+const codeRow: React.CSSProperties = { display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.875rem' }
 const subheading: React.CSSProperties = { fontSize: '1.1rem', fontWeight: 700, margin: 0 }
 const headerRow: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', margin: '2rem 0 0.25rem',

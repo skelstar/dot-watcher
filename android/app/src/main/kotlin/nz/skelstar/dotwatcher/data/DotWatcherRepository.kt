@@ -1,6 +1,12 @@
 package nz.skelstar.dotwatcher.data
 
 import nz.skelstar.dotwatcher.groups.GroupRule
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.RaceEntry
+import nz.skelstar.dotwatcher.network.InviteDetails
+import nz.skelstar.dotwatcher.network.AuthenticatedUser
+import nz.skelstar.dotwatcher.network.GuestJoinRequest
+import nz.skelstar.dotwatcher.network.GuestJoinResponse
 import nz.skelstar.dotwatcher.network.AlertOnJoinBody
 import nz.skelstar.dotwatcher.network.AlertSeenRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
@@ -67,28 +73,47 @@ class DotWatcherRepository(
 
     suspend fun register(username: String, password: String, displayName: String): Response<Unit> {
         val response = api.register(RegisterRequest(username, password, displayName))
-        response.body()?.let { auth ->
-            tokenStore.accessToken = auth.accessToken
-            tokenStore.userId = auth.user.userId
-            tokenStore.displayName = auth.user.displayName
-            tokenStore.username = auth.user.username
-            auth.user.features?.let { tokenStore.features = it }
-            paletteStore?.save(auth.user.config)
-        }
+        response.body()?.let { auth -> saveSignIn(auth.accessToken, auth.user) }
         return stripBody(response)
     }
 
     suspend fun login(username: String, password: String): Response<Unit> {
         val response = api.login(LoginRequest(username, password))
-        response.body()?.let { auth ->
-            tokenStore.accessToken = auth.accessToken
-            tokenStore.userId = auth.user.userId
-            tokenStore.displayName = auth.user.displayName
-            tokenStore.username = auth.user.username
-            auth.user.features?.let { tokenStore.features = it }
-            paletteStore?.save(auth.user.config)
-        }
+        response.body()?.let { auth -> saveSignIn(auth.accessToken, auth.user) }
         return stripBody(response)
+    }
+
+    /** A guest makes a full account (.ai/plans/scan-and-run.md, step 6), and this signs in with its new token. */
+    suspend fun makeAccount(username: String, password: String, displayName: String): Response<Unit> {
+        val response = api.makeAccount(bearer(requireToken()), RegisterRequest(username, password, displayName))
+        response.body()?.let { auth -> saveSignIn(auth.accessToken, auth.user) }
+        return stripBody(response)
+    }
+
+    /** Signed in with a guest account (joined a race without signing up). */
+    val isGuest: Boolean get() = tokenStore.isGuest
+
+    /**
+     * Joins a race without an account (.ai/plans/scan-and-run.md): the server makes a guest account and joins in one
+     * step, and this signs in with it. [requestId] is the join sheet's, kept for its retries.
+     */
+    suspend fun joinAsGuest(
+        inviteCode: String, requestId: String, initials: String?, entry: RaceEntry?,
+    ): Response<GuestJoinResponse> {
+        val response = api.joinAsGuest(
+            GuestJoinRequest(inviteCode.trim().uppercase(), requestId, initials, entry?.number, entry?.nameToSend))
+        response.body()?.let { reply -> saveSignIn(reply.accessToken, reply.user) }
+        return response
+    }
+
+    private fun saveSignIn(accessToken: String, user: AuthenticatedUser) {
+        tokenStore.accessToken = accessToken
+        tokenStore.userId = user.userId
+        tokenStore.displayName = user.displayName
+        tokenStore.username = user.username
+        tokenStore.isGuest = user.isGuest
+        user.features?.let { tokenStore.features = it }
+        paletteStore?.save(user.config)
     }
 
     /** Fetches the account and saves its palette (for the next launch) and its features. A failed request
@@ -145,6 +170,7 @@ class DotWatcherRepository(
         alertOnJoin: Boolean = false,
         maxLengthHours: Int? = null,
         rule: GroupRule = GroupRule.Everyone,
+        shownBy: GroupShownBy = GroupShownBy.Initials,
     ): Response<SessionMembership> {
         val token = requireToken()
         val request = CreateSessionRequest(
@@ -152,6 +178,7 @@ class DotWatcherRepository(
             displayName = displayName,
             maxLengthHours = maxLengthHours,
             visibility = rule.serverValue.takeIf { rule != GroupRule.Everyone },
+            shownBy = shownBy.serverValue.takeIf { shownBy != GroupShownBy.Initials },
             nearby = nearby?.let { true },
             nearbyRadiusMeters = nearby?.radiusMeters,
             latitude = nearby?.fix?.latitude,
@@ -167,10 +194,16 @@ class DotWatcherRepository(
         inviteCode: String,
         displayName: String?,
         role: String = "runner",
+        entry: RaceEntry? = null,
     ): Response<SessionMembership> {
         val token = requireToken()
-        return api.joinSession(inviteCode, bearer(token), JoinSessionRequest(displayName, role))
+        return api.joinSession(
+            inviteCode, bearer(token), JoinSessionRequest(displayName, role, entry?.number, entry?.nameToSend))
     }
+
+    /** A group's public details by its code, for the join sheet. No sign-in needed. */
+    suspend fun getInviteDetails(inviteCode: String): Response<InviteDetails> =
+        api.getInviteDetails(inviteCode.trim().uppercase())
 
     suspend fun postLocation(
         sessionId: String,
@@ -295,11 +328,13 @@ class DotWatcherRepository(
         fix: Fix,
         displayName: String?,
         entryCode: String? = null,
+        entry: RaceEntry? = null,
     ): Response<SessionMembership> =
         api.joinNearbySession(
             sessionId,
             bearer(requireToken()),
-            JoinNearbyRequest(fix.latitude, fix.longitude, fix.accuracyMetres, displayName, entryCode),
+            JoinNearbyRequest(
+                fix.latitude, fix.longitude, fix.accuracyMetres, displayName, entryCode, entry?.number, entry?.nameToSend),
         )
 
     suspend fun updateNearby(

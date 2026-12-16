@@ -18,6 +18,9 @@ struct RunnerCircle: View {
     /// signals this runner hasn't sent a position in a while (see `MapPinAge.disconnectedAfter`).
     /// The initials stay visible, colored with `fillColor`, so who-is-who is still readable.
     var isDisconnected: Bool = false
+    /// Draws the whole label, shrunk to fit, rather than two letters: a race number (.ai/plans/scan-and-run.md), where
+    /// 1032 cut to "10" would be someone else.
+    var showsWholeLabel: Bool = false
 
     private static let highlightColor = Color.accentColor
 
@@ -45,8 +48,11 @@ struct RunnerCircle: View {
                     .fill(color)
                     .frame(width: size, height: size)
             }
-            Text(RunnerCircle.initials(for: label ?? name))
+            Text(showsWholeLabel ? (label ?? name) : RunnerCircle.initials(for: label ?? name))
                 .font(.app(size: fontSize ?? size * 0.3, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(showsWholeLabel ? 0.4 : 1)
+                .frame(maxWidth: showsWholeLabel ? size - 4 : nil)
                 .foregroundStyle(isDisconnected ? color : (labelColor ?? (fillColor != nil || isHighlighted ? .white : .primary)))
         }
     }

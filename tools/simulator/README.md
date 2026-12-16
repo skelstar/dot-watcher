@@ -44,6 +44,23 @@ the server isn't local. Prod is the only server, with one database, so:
 
 ---
 
+## Races
+
+Tick **Race** before **Create session** to make a race (`.ai/plans/scan-and-run.md`) instead of an ordinary group:
+it shows people by number, takes guests, and has a separate watch code. Only an admin can make one, so it needs
+`VITE_BEARER_TOKEN`, and a server with races (`POST /admin/groups`).
+
+- The panel shows the **join code** (for joining) and the **watch code** (for watching). The live view watches with
+  the watch code, since a race's join code doesn't show positions.
+- On a local server, making a race also switches **guest-join** on, so phones can join without an account. Against
+  prod it's left alone (switching it on there would open guest join to everyone), so turn it on in the admin page's
+  Users tab if you mean to.
+- Each phone gets a **Number** (101, 102, …) and **As guest** ticked. Untick As guest to join with a `sim-` account
+  instead; clear the number to see the server refuse a join without one. Both can be changed before joining.
+- Guest accounts don't have `sim-` usernames, so **Delete sim data** doesn't remove them.
+
+---
+
 ## Configuration
 
 Copy `.env.example` to `.env` and set:

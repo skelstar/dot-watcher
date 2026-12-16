@@ -63,6 +63,29 @@ data class AuthenticatedUser(
     val features: List<String>? = null,
     /** Server notifications waiting (GET /me only); null when none. See [nz.skelstar.dotwatcher.location.ServerAlerts]. */
     val alerts: Int? = null,
+    /** A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Absent for others. */
+    val isGuest: Boolean = false,
+)
+
+/** `POST /auth/guest`: join a race without an account. [requestId] stays the same for retries of one join, so a
+ *  second tap after a lost reply finds the same account. [initials] for a race shown by initials; [raceNumber] (and
+ *  an optional [name]) for one shown by number. */
+@Serializable
+data class GuestJoinRequest(
+    val inviteCode: String,
+    val requestId: String,
+    val initials: String? = null,
+    val raceNumber: String? = null,
+    val name: String? = null,
+)
+
+/** `POST /auth/guest`'s reply: the guest account's sign-in and the group it joined. */
+@Serializable
+data class GuestJoinResponse(
+    val accessToken: String,
+    val expiresAt: String,
+    val user: AuthenticatedUser,
+    val session: SessionMembership,
 )
 
 @Serializable
@@ -90,6 +113,8 @@ data class CreateSessionRequest(
     val alertOnJoin: Boolean? = null,
     /** Who sees who ("anon" or "organiser"; see GroupRule). Left out for Everyone, so an older server still accepts it. */
     val visibility: String? = null,
+    /** How the group shows people ("number"; see GroupShownBy). Left out for Initials, today's behaviour. */
+    val shownBy: String? = null,
 )
 
 /** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
@@ -122,7 +147,38 @@ data class EntryCodeBody(val entryCode: String? = null)
 data class JoinSessionRequest(
     val displayName: String? = null,
     val role: String? = null,
+    /** In a group shown by number (.ai/plans/scan-and-run.md): the joiner's number and an optional name. */
+    val raceNumber: String? = null,
+    val name: String? = null,
 )
+
+/** A group's public details from its code (`GET /session-invites/{code}`), for the join sheet. Everything after the
+ *  name and organiser is newer than some servers; each default matches what an older server meant. */
+@Serializable
+data class InviteDetails(
+    val sessionName: String,
+    val ownerDisplayName: String,
+    val ended: Boolean = false,
+    /** False for a race's watch code, which can only watch (.ai/plans/scan-and-run.md, step 3). */
+    val canJoin: Boolean = true,
+    /** Whether people can join without an account (a race). */
+    val allowGuests: Boolean = false,
+    val shownBy: String? = null,
+    val visibility: String? = null,
+    val endsAt: String? = null,
+) {
+    /** The details as the join sheet's group, so joining by code uses the same sheet as joining nearby. */
+    fun asEvent(code: String): NearbyEvent = NearbyEvent(
+        id = "code-$code",
+        eyebrow = "Group code $code",
+        title = sessionName,
+        subtitle = "Organised by $ownerDisplayName",
+        organiser = ownerDisplayName,
+        endsAt = endsAt,
+        visibility = visibility,
+        shownBy = shownBy,
+    )
+}
 
 @Serializable
 data class SessionMembership(
@@ -145,6 +201,13 @@ data class SessionMembership(
     /** The group's rule for who sees whom ("everyone", "anon", "organiser"); null from older servers. Read it as
      *  `rule` (see GroupRule). */
     val visibility: String? = null,
+    /** A race's watch code, for family to watch on the web (its invite code then only joins); null for a group
+     *  watched by its invite code, and from older servers. See .ai/plans/scan-and-run.md, step 3. */
+    val watchCode: String? = null,
+    /** How the group shows people ("initials" or "number"); null from older servers. See GroupShownBy. */
+    val shownBy: String? = null,
+    /** The caller's number in a group shown by number; null otherwise and from older servers. */
+    val raceNumber: String? = null,
 )
 
 /** Someone who has joined a session, whether or not they are sending positions. Blocking needs the id. */
@@ -264,6 +327,8 @@ data class NearbyEvent(
     val endsAt: String? = null,
     /** The group's rule for who sees whom; null from older servers. Read it as `rule` (see GroupRule). */
     val visibility: String? = null,
+    /** How the group shows people ("initials" or "number"); null from older servers. See GroupShownBy. */
+    val shownBy: String? = null,
 )
 
 // --- Nearby join (server: Controllers/SessionsController.cs) ---------------------------
@@ -277,6 +342,9 @@ data class JoinNearbyRequest(
     val displayName: String? = null,
     /** The organiser's entry code, when the tile said one is needed. Case and spaces don't matter. */
     val entryCode: String? = null,
+    /** In a group shown by number: the joiner's number and an optional name. */
+    val raceNumber: String? = null,
+    val name: String? = null,
 )
 
 /** The organiser's Ping: a fresh fix sets the join location; [enabled] and [radiusMeters] change the setting.
@@ -315,6 +383,9 @@ data class CasualPosition(
     /** The account behind a crew or group dot, so it can be blocked or reported. Absent for your own dot and
      *  from older servers. */
     val userId: String? = null,
+    /** Shown because of a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on
+     *  a tag. Absent for crew (who see initials), initials groups, and from older servers. */
+    val raceNumber: String? = null,
 )
 
 /** Someone who is not in your crew: a position and nothing else, so there is no name or id to show. */
@@ -393,6 +464,8 @@ data class RunnerPosition(
     val isSelf: Boolean = false,
     /** Only in a Go post's reply: shown because they share a group with you, not as crew. No crew alert. */
     val inGroup: Boolean = false,
+    /** In a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on a tag. */
+    val raceNumber: String? = null,
 )
 
 /** A crash saved by [nz.skelstar.dotwatcher.crash.CrashReporter] and uploaded on the next launch.
@@ -468,12 +541,28 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthResponse>
 
+    /** Joins a race without an account: the server makes a guest account and joins in one step. */
+    @POST("auth/guest")
+    suspend fun joinAsGuest(
+        @Body request: GuestJoinRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<GuestJoinResponse>
+
     /** Unauthenticated: a crash can happen before anyone has signed in. */
     @POST("client-errors")
     suspend fun postClientError(
         @Body report: ClientErrorReport,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<Unit>
+
+    /** A guest makes a full account (.ai/plans/scan-and-run.md, step 6): the same account, with an email, a password and
+     *  initials. */
+    @POST("me/account")
+    suspend fun makeAccount(
+        @Header("Authorization") bearerToken: String,
+        @Body request: RegisterRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AuthResponse>
 
     /** The caller's account, including the server's `config` (the palette). */
     @GET("me")
@@ -714,6 +803,13 @@ interface DotWatcherApi {
         @Header("Authorization") bearerToken: String,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<Unit>
+
+    /** A group's public details by its code; no auth. 404 when no group has that code. */
+    @GET("session-invites/{inviteCode}")
+    suspend fun getInviteDetails(
+        @Path("inviteCode") inviteCode: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<InviteDetails>
 
     /** The session's GPX route by invite code; no auth. 404 when the session has none. */
     @GET("session-invites/{inviteCode}/route")

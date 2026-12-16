@@ -32,8 +32,11 @@ struct ContentView: View {
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
     @State private var noSessionAlertOnJoin = false
     @State private var noSessionRule = GroupRule.everyone
+    @State private var noSessionShownBy = GroupShownBy.initials
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
     @State private var nearbyCandidate: NearbyEvent?
+    /// A group found by its invite code, waiting on the join sheet (the same sheet as a nearby group).
+    @State private var codeCandidate: CodeJoinCandidate?
     /// The group whose row on the group sign was tapped, showing its sheet; nil when none is up.
     @State private var openGroup: SessionMembership?
     @State private var showGroupList = false
@@ -46,6 +49,8 @@ struct ContentView: View {
     @State private var pendingLinkCode: String?
     @State private var isBusy = false
     @State private var formError: String?
+    /// What the button under `formError` offers, when the error came from joining by code (.ai/plans/scan-and-run.md).
+    @State private var formErrorAction: CodeLookupRetry?
     /// Counts consecutive taps on the build/SHA label (`headerSection`) toward the hidden
     /// gesture that unlocks the Developer section in Settings (`LocationManager.developerOptionsUnlocked`)
     /// — the only way to reach satellite-mode testing on a TestFlight/Release build.
@@ -147,6 +152,7 @@ struct ContentView: View {
                     nearby: $noSessionNearbyDraft,
                     alertOnJoin: $noSessionAlertOnJoin,
                     rule: $noSessionRule,
+                    shownBy: $noSessionShownBy,
                     nearbyAvailable: events.isAvailable,
                     locationState: location.nearbyLocationState,
                     onAllowLocation: { location.requestWhenInUseAuthorizationIfNeeded() },
@@ -168,7 +174,7 @@ struct ContentView: View {
                 .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .fullScreenCover(isPresented: $showAuth) {
-                AuthSheet(location: location, crew: crew)
+                AuthSheet(location: location, crew: crew, linkCode: pendingLinkCode)
                     .preferredColorScheme(location.appearanceMode.colorScheme)
             }
             .onChange(of: location.isAuthenticated) { _, isAuthenticated in
@@ -188,6 +194,11 @@ struct ContentView: View {
 
     var body: some View {
         bodyWithSheets
+            // A guest's group has ended (.ai/plans/scan-and-run.md): say so, and offer another code or deleting now.
+            .modifier(GuestGroupEnded(location: location, onEnterCode: {
+                noSessionInviteCode = ""
+                showJoinSheet = true
+            }))
             .onOpenURL { url in
                 // A crew link (https://…/crew/{CODE}): from a tap, or the camera app scanning a crew QR
                 // code. Only leads to the "Add X to your crew?" confirmation; never adds anyone itself.
@@ -270,13 +281,29 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let formError {
-                        Label(formError, systemImage: "exclamationmark.triangle.fill")
-                            .font(.app(.subheadline, weight: .semibold))
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Color.red.opacity(0.12))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label(formError, systemImage: "exclamationmark.triangle.fill")
+                                .font(.app(.subheadline, weight: .semibold))
+                                .foregroundStyle(.red)
+                            if let action = formErrorAction {
+                                Button(action.title) {
+                                    self.formError = nil
+                                    formErrorAction = nil
+                                    switch action {
+                                    case .anotherCode:
+                                        noSessionInviteCode = ""
+                                        showJoinSheet = true
+                                    case .tryAgain:
+                                        Task { await noSessionJoinSession() }
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color.red.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
                     }
                 }
                 .padding()
@@ -331,6 +358,31 @@ struct ContentView: View {
                 onJoined: { afterNearbyJoin() },
                 onJoinAndGo: !location.isCasualTracking && casual.isAvailable
                     ? { goAfterJoin() } : nil
+            )
+                .presentationDetents([.medium, .large])
+                .preferredColorScheme(location.appearanceMode.colorScheme)
+        }
+        .sheet(item: $codeCandidate) { candidate in
+            NearbyJoinSheet(
+                event: candidate.event, location: location, inviteCode: candidate.code, asGuest: candidate.asGuest,
+                onJoined: {
+                    pendingLinkCode = nil
+                    afterNearbyJoin()
+                },
+                onJoinAndGo: !location.isCasualTracking && casual.isAvailable
+                    ? {
+                        pendingLinkCode = nil
+                        goAfterJoin()
+                    } : nil,
+                onEnterAnotherCode: {
+                    pendingLinkCode = nil
+                    // After this sheet has gone: a sheet presented while another is leaving is dropped.
+                    Task {
+                        try? await Task.sleep(for: .seconds(0.5))
+                        noSessionInviteCode = ""
+                        showJoinSheet = true
+                    }
+                }
             )
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
@@ -415,11 +467,12 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         location.applyDemo(
-            initials: "SK",
+            initials: scene.isGuest ? "214" : "SK",
             features: [tileEditFeature],
             memberships: DemoMode.groups(scene),
             meetingPoints: scene == .organiserGroup
-                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:]
+                ? [DemoMode.organiserGroup.sessionId: DemoMode.organiserGroupPoint] : [:],
+            guest: scene.isGuest
         )
         let crewNews = DemoMode.hasCrewNews(scene)
         crew.applyDemo(
@@ -460,6 +513,10 @@ struct ContentView: View {
                 noSessionCreateName = "Rogaine, Sunday"
                 noSessionRule = .organiser
             }
+            if scene == .newGroupNumber {
+                noSessionCreateName = "Ridge Run 50k"
+                noSessionShownBy = .number
+            }
             demoCreatedGroup = scene == .newGroupCreated ? DemoMode.createdGroup : nil
             // After the start screen is up, or the sheet doesn't present.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showCreateSession = true }
@@ -467,8 +524,18 @@ struct ContentView: View {
         if let event = DemoMode.joinEvent(scene) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { nearbyCandidate = event }
         }
+        if scene == .joinNumber || scene == .joinGuest {
+            let code = DemoMode.numberJoinCode
+            let event = DemoMode.numberJoinEvent(shownBy: scene == .joinGuest ? .initials : .number).asEvent(code: code)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                codeCandidate = CodeJoinCandidate(code: code, event: event, asGuest: scene == .joinGuest)
+            }
+        }
         if scene == .organiserGroup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
+        }
+        if scene == .beforeGoRace || scene == .beforeGoGuest {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { casual.isBeforeYouGoPresented = true }
         }
     }
     #endif
@@ -552,6 +619,9 @@ struct ContentView: View {
     }
 
     private func isTilePresentOutsideEditing(_ kind: TileKind) -> Bool {
+        // A guest (joined a race without an account, .ai/plans/scan-and-run.md) gets their race and Go. Crew, a new
+        // group and the groups nearby need an account; the server refuses guests all three.
+        if location.isGuest, [.crew, .create, .event].contains(kind) { return false }
         switch kind {
         case .crew: return crew.isAvailable
         case .go: return casual.isAvailable || location.isCasualTracking
@@ -849,10 +919,12 @@ struct ContentView: View {
                 nearby: nearbySettings,
                 entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
                 alertOnJoin: noSessionAlertOnJoin,
-                rule: noSessionRule)
+                rule: noSessionRule,
+                shownBy: noSessionShownBy)
             noSessionCreateName = ""
             noSessionAlertOnJoin = false
             noSessionRule = .everyone
+            noSessionShownBy = .initials
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
             noSessionNearbyDraft = NearbyCreateDraft()
             createdGroupFromSheet = true
@@ -874,18 +946,38 @@ struct ContentView: View {
         return await noSessionCreateSession()
     }
 
+    /// The code was entered: look the group up, then open the join sheet for it, so joining by code says who will see
+    /// you and asks for a number just as joining nearby does (.ai/plans/scan-and-run.md, "One join for everyone").
     private func noSessionJoinSession() async {
         isBusy = true
         formError = nil
+        formErrorAction = nil
+        defer { isBusy = false }
+        let code = noSessionInviteCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let started = Date()
         do {
-            try await location.joinInvite(code: noSessionInviteCode, displayName: location.runnerName)
-            noSessionInviteCode = ""
-            pendingLinkCode = nil
-            afterNearbyJoin()
+            let details = try await location.inviteDetails(code: code)
+            // The code sheet is still going away: a sheet presented before it has gone is dropped.
+            let wait = 0.45 - Date().timeIntervalSince(started)
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            if details.canJoin == false {
+                formError = "That code is for watching on the web. To join, use the code on the poster or from the organiser."
+                formErrorAction = .anotherCode
+            } else if details.ended == true {
+                formError = "That group has ended."
+                formErrorAction = .anotherCode
+            } else {
+                noSessionInviteCode = ""
+                codeCandidate = CodeJoinCandidate(code: code, event: details.asEvent(code: code))
+            }
+        } catch DotWatcherAPIError.badResponse(404, _) {
+            formError = "There's no group with that code. Check it with the organiser."
+            formErrorAction = .anotherCode
         } catch {
-            formError = error.localizedDescription
+            // No signal, say: the code stays as typed, so Try again needs nothing more from them.
+            formError = location.isOffline ? "No signal. Your code is kept, so try again when you have one." : error.localizedDescription
+            formErrorAction = .tryAgain
         }
-        isBusy = false
     }
 
     /// Acts on a tapped invite link: opens the join sheet with the code filled in, and the person taps Join.
@@ -893,6 +985,11 @@ struct ContentView: View {
     /// link arrives before sign-in or while the app is still starting.
     private func resolvePendingLink() {
         guard let code = pendingLinkCode, location.isAuthenticated else { return }
+        // Already in it: a guest who joined the race from the sign-in screen, say.
+        if location.memberships.contains(where: { $0.inviteCode.caseInsensitiveCompare(code) == .orderedSame }) {
+            pendingLinkCode = nil
+            return
+        }
         noSessionInviteCode = code
         showJoinSheet = true
     }
@@ -922,4 +1019,13 @@ struct ContentView: View {
 #Preview("First Launch") {
     let _ = UserDefaults.standard.removeObject(forKey: "runnerName")
     ContentView()
+}
+
+/// A group found by its invite code, for the join sheet.
+struct CodeJoinCandidate: Identifiable {
+    let code: String
+    let event: NearbyEvent
+    /// Joining without an account (the sign-in screen's "Join with a code", and the `joinGuest` demo scene).
+    var asGuest = false
+    var id: String { code }
 }

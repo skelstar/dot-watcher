@@ -17,6 +17,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import nz.skelstar.dotwatcher.crew.CrewLink
+import nz.skelstar.dotwatcher.groups.InstallReferrer
+import nz.skelstar.dotwatcher.groups.JoinLink
 import nz.skelstar.dotwatcher.location.CrewOutAlerts
 import nz.skelstar.dotwatcher.location.ServerAlerts
 
@@ -78,6 +80,8 @@ class MainActivity : ComponentActivity() {
         // On a rotation or other recreation the original intent is still attached, and replaying
         // it would pop the same "Add X to your crew?" confirmation again.
         if (savedInstanceState == null) {
+            // A new install from a race's web page: the Play Store passes the group's code on, once.
+            InstallReferrer.checkOnce(this) { code -> appViewModel.onJoinLink(code) }
             handleCrewLink(intent)
             handleCrewOutAlertTap(intent)
             handleServerAlertTap(intent)
@@ -119,6 +123,8 @@ class MainActivity : ComponentActivity() {
     private fun handleCrewLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         CrewLink.codeFromUrl(intent.dataString)?.let { appViewModel.onCrewLink(it) }
+        // A group's join link (.ai/plans/scan-and-run.md, step 5): opens its join sheet, never joins on its own.
+        JoinLink.codeFromUrl(intent.dataString)?.let { appViewModel.onJoinLink(it) }
     }
 
     override fun onResume() {

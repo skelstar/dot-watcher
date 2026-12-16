@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import nz.skelstar.dotwatcher.groups.groupEndWords
 import nz.skelstar.dotwatcher.groups.groupSignHeader
 import nz.skelstar.dotwatcher.groups.groupSignLine
 import nz.skelstar.dotwatcher.ui.theme.SignFontFamily
@@ -125,7 +126,7 @@ fun GroupSign(
             .padding(bottom = 6.dp),
     ) {
         Text(
-            text = groupSignHeader(groups.size),
+            text = groupSignHeader(groups.size, joined = groups.singleOrNull()?.isOwner == false),
             style = text.copy(fontSize = 11.sp, letterSpacing = 1.sp),
             modifier = Modifier
                 .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 2.dp)
@@ -157,7 +158,7 @@ fun GroupSign(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = groupSignLine(group, null),
+                        text = groupSignLine(group, groupEndWords(group.endsAt, java.time.Instant.now())),
                         style = text.copy(fontSize = 12.sp),
                     )
                 }
@@ -410,7 +411,7 @@ private fun OrganiserGroupSheet(
                     SheetRow(label = "Invite code") {
                         SelectionContainer { CodeText(group.inviteCode) }
                         Button(
-                            onClick = { context.shareGroupInvite(group.inviteCode) },
+                            onClick = { context.shareGroupInvite(group.inviteCode, group.watchCode) },
                             contentPadding = ButtonDefaults.TextButtonContentPadding,
                         ) { Text("Share") }
                     }
@@ -536,13 +537,14 @@ private fun CodeText(code: String) {
     Text(text = code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = 2.sp)
 }
 
-/** Shares a group's invite: the same message as iOS's `InviteLink.shareMessage` and the session map's Share. */
-internal fun Context.shareGroupInvite(code: String) {
+/** Shares a group's invite: the same message as iOS's `InviteLink.shareMessage` and the session map's Share.
+ *  [watchCode] is a race's separate watch code, which the watch link uses as its invite code can't watch. */
+internal fun Context.shareGroupInvite(code: String, watchCode: String? = null) {
     val base = BuildConfig.WEB_BASE_URL.trimEnd('/')
     val message = "Join my DotWatcher session!\n\n" +
         "Tap to join in the app:\n$base/join/$code\n\n" +
         "Invite code: $code\n\n" +
-        "Just want to watch?\n$base/code/$code"
+        "Just want to watch?\n$base/code/${watchCode ?: code}"
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, message)

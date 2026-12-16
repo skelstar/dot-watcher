@@ -12,7 +12,11 @@ public record AuthenticatedUser(
     UserConfig? Config = null,
     // How many server notifications are waiting; GET /me only. Absent when none.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? Alerts = null
+    int? Alerts = null,
+    // A guest account (see .ai/plans/scan-and-run.md): made by joining a group without signing up. Sent only when
+    // true; older clients never see it, and never get a guest.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool IsGuest = false
 );
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
@@ -26,7 +30,22 @@ public record UserAccount(
     string Id,
     string Username,
     string DisplayName,
-    string PasswordHash
+    string PasswordHash,
+    // A guest has no password and can't sign in with /auth/login (see .ai/plans/scan-and-run.md).
+    bool IsGuest = false
+);
+
+/// <summary>
+/// POST /auth/guest: join a group that takes guests, without an account. <c>RequestId</c> is the phone's random id
+/// for this Join tap (16-64 letters, digits or dashes), so a retry gets the same account.
+/// </summary>
+public record GuestJoinRequest(
+    string? InviteCode = null,
+    string? Initials = null,
+    string? RequestId = null,
+    // In a group shown by number: the number they were given (then initials aren't needed), and an optional name.
+    string? RaceNumber = null,
+    string? Name = null
 );
 
 public record RegisterRequest(
@@ -73,7 +92,9 @@ public record CreateSessionRequest(
     // "Get a notification when someone joins (in app)": the organiser hears each time someone joins. Off when left out.
     bool? AlertOnJoin = null,
     // Who sees whom in the group (see .ai/plans/group-rules.md): "everyone" (when left out), "anon" or "organiser".
-    string? Visibility = null
+    string? Visibility = null,
+    // How the group shows people (see .ai/plans/scan-and-run.md): "initials" (when left out) or "number". Fixed once made.
+    string? ShownBy = null
 );
 
 /// <summary>The organiser changes the group's rule. It can only get stricter (see <see cref="GroupVisibility.Strictness"/>).</summary>
@@ -97,7 +118,10 @@ public record JoinNearbyRequest(
     double? Accuracy = null,
     string? DisplayName = null,
     // The organiser's entry code, when the tile said one is needed. Case and spaces don't matter.
-    string? EntryCode = null
+    string? EntryCode = null,
+    // In a group shown by number (see .ai/plans/scan-and-run.md): the number they were given, and an optional name.
+    string? RaceNumber = null,
+    string? Name = null
 );
 
 /// <summary>Admin/ops: creates a session owned by an existing account, for callers (e.g. the admin
@@ -110,7 +134,10 @@ public record AdminCreateSessionRequest(
 
 public record JoinSessionRequest(
     string? DisplayName = null,
-    string? Role = null
+    string? Role = null,
+    // In a group shown by number (see .ai/plans/scan-and-run.md): the number they were given, and an optional name.
+    string? RaceNumber = null,
+    string? Name = null
 );
 
 public record SessionMembership(
@@ -139,8 +166,20 @@ public record SessionMembership(
     int? NearbyRadiusMeters = null,
     // The group's rule for who sees whom (see .ai/plans/group-rules.md): "everyone", "anon" or "organiser".
     // Sent to every member, so their phone can say who sees them. Additive; older clients ignore it.
-    string Visibility = GroupVisibility.Everyone
+    string Visibility = GroupVisibility.Everyone,
+    // How the group shows people (see .ai/plans/scan-and-run.md): "initials" or "number". Additive.
+    string ShownBy = GroupShownBy.Initials,
+    // The caller's race number in a number group; null (and left out) otherwise. Additive.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? RaceNumber = null,
+    // A race's watch code (see .ai/plans/scan-and-run.md), for members to share with family: it shows the race live
+    // and its replay, but can't join. Null (and left out) for a group watched by its invite code. Additive.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? WatchCode = null
 );
+
+/// <summary>A member's race number with the optional name that goes with it (see .ai/plans/scan-and-run.md).</summary>
+public record RaceEntry(string Number, string? Name);
 
 public record BlockedUser(
     string UserId,
@@ -284,7 +323,13 @@ public record AdminGroupSummary(
     int? NearbyRadiusMeters,
     double? JoinLatitude,
     double? JoinLongitude,
-    string? EntryCode
+    string? EntryCode,
+    // Whether people can join it without an account (see .ai/plans/scan-and-run.md). Admin-set, for the trial.
+    bool AllowGuests = false,
+    // How it shows people: "initials" or "number". Fixed when the group is made.
+    string ShownBy = GroupShownBy.Initials,
+    // A race's watch code, for watching and replay only; null for a group watched by its invite code.
+    string? WatchCode = null
 );
 
 /// <summary>Someone who is or was in a group; <c>LeftAt</c> null means they're still in.</summary>
@@ -294,7 +339,10 @@ public record AdminGroupMember(
     string DisplayName,
     string Role,
     string JoinedAt,
-    string? LeftAt
+    string? LeftAt,
+    // In a group shown by number (see .ai/plans/scan-and-run.md): their number and the optional name that goes with it.
+    string? RaceNumber = null,
+    string? Name = null
 );
 
 /// <summary>PATCH /admin/groups/{id}: only the fields given change. <c>EntryCode</c> "" removes the code.
@@ -306,7 +354,21 @@ public record AdminUpdateGroupRequest(
     int? NearbyRadiusMeters = null,
     double? JoinLatitude = null,
     double? JoinLongitude = null,
-    string? EntryCode = null
+    string? EntryCode = null,
+    bool? AllowGuests = null
+);
+
+/// <summary>
+/// POST /admin/groups: makes a race (see .ai/plans/scan-and-run.md, step 3), a group shown by number that guests may
+/// join, with a join code and a watch code. Owned by an existing account; <c>DisplayName</c> null uses theirs.
+/// <c>Visibility</c> is the group's rule (everyone, anon or organiser), everyone when left out.
+/// </summary>
+public record AdminCreateRaceRequest(
+    string? OwnerUsername = null,
+    string? SessionName = null,
+    int? LengthHours = null,
+    string? Visibility = null,
+    string? DisplayName = null
 );
 
 /// <summary>POST /admin/groups/{id}/members: an existing account by username; <c>DisplayName</c> null uses theirs.</summary>

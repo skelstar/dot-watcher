@@ -185,7 +185,9 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
             return Unauthorized();
 
         var off = features.SwitchedOff();
-        return Ok(Features.All.Select(f => new FeatureSwitch(f, !off.Contains(f))).ToList());
+        return Ok(Features.All.Select(f => new FeatureSwitch(f, !off.Contains(f)))
+            .Concat(Features.OffUntilSwitchedOn.Select(f => new FeatureSwitch(f, features.IsOn(f))))
+            .ToList());
     }
 
     /// <summary>Admin/ops: switches a feature on or off for every account.</summary>
@@ -202,7 +204,7 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
         if (request?.Enabled is not bool enabled)
             return BadRequest(new { error = "enabled is required." });
 
-        if (!Features.All.Contains(feature))
+        if (!Features.All.Contains(feature) && !Features.OffUntilSwitchedOn.Contains(feature))
             return NotFound();
 
         features.SetSwitch(feature, enabled);

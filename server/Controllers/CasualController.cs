@@ -75,7 +75,8 @@ public class CasualController(
             account.VisibleToNonCrew,
             account.VisibleToCrew,
             self: null,
-            now);
+            now,
+            viewerIsGuest: user.IsGuest);
         return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 
@@ -256,6 +257,10 @@ public class CasualController(
     {
         if (Gate(out var user) is { } denied)
             return denied;
+
+        // A guest is never shown to anyone outside their group (see .ai/plans/scan-and-run.md).
+        if (user.IsGuest && request?.VisibleToNonCrew == true)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "This needs an account.", reason = "guest" });
 
         if (request?.VisibleToNonCrew is { } visible)
             store.SetCasualVisibleToNonCrew(user.UserId, visible);

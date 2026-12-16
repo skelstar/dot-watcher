@@ -19,6 +19,8 @@ struct MapPin: Identifiable {
     var isInGroup = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
+    /// In a group shown by number: drawn as a small dot with this number on a tag, not an initials dot.
+    var raceNumber: String? = nil
 }
 
 /// Adding, replacing and removing a route from the map's Route button. Each action throws to show
@@ -132,6 +134,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var selectedPin: MapMessagePin?
     /// The map's centre after it last settled, for the crosshair's buttons.
     @State private var mapCentre: CLLocationCoordinate2D?
+    /// The map's scale (metres per point) when it last settled, for grouping close race-number tags.
+    @State private var metersPerPoint: Double?
 
     private static var runnerMarkerPrefix: String { "runner-" }
     private static var messagePinMarkerPrefix: String { "msgpin-" }
@@ -171,7 +175,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 onUserMovedCamera: { controller.userMovedCamera() },
                 onMarkerTap: handleMarkerTap,
                 onLongPress: longPressHandler,
-                onCenterChanged: { mapCentre = $0 }
+                onCenterChanged: { mapCentre = $0 },
+                onScaleChanged: { metersPerPoint = $0 }
             )
             .onChange(of: context.date) { _, _ in reframe() }
             .overlay {
@@ -212,28 +217,50 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let sendCountdown: Double? = location.isTracking && !location.pausedForBattery
             ? ceil(location.nextPostAt(from: date).timeIntervalSince(date)) / location.interval
             : nil
+        // Race-number tags of runners close together on screen are grouped (`RaceTagLayout`).
+        let tagOffsets: [String: CGVector] = metersPerPoint.map { scale in
+            let numbered = Dictionary(
+                pins.filter { !($0.raceNumber ?? "").isEmpty }.map { ($0.id, $0.coordinate) },
+                uniquingKeysWith: { first, _ in first })
+            return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale))
+        } ?? [:]
         let people = pins.map { pin in
             let age = pin.timestamp.map { date.timeIntervalSince($0) }
-            return LinzMapMarker(id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1) {
-                RunnerMapPin(
-                    name: pin.id,
-                    label: pin.displayName,
-                    size: pinSize,
-                    isHighlighted: pin.isSelf,
-                    isFaint: pin.isFaint,
-                    heading: pin.heading,
-                    isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
-                    isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,
-                    sendCountdown: pin.isSelf ? sendCountdown : nil
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    if pin.isLocked { LockBadge().offset(x: 4, y: 4) }
+            let isTagged = !(pin.raceNumber ?? "").isEmpty
+            return LinzMapMarker(
+                id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1,
+                size: isTagged ? RaceNumberMapPin.markerSize : LinzMapMarker.defaultSize
+            ) {
+                if let number = pin.raceNumber, !number.isEmpty {
+                    RaceNumberMapPin(
+                        number: number,
+                        color: pin.isSelf ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.id),
+                        tagOffset: tagOffsets[pin.id] ?? RaceTagLayout.alone,
+                        isStale: age.map { $0 > MapPinAge.staleAfter } ?? false)
+                } else {
+                    RunnerMapPin(
+                        name: pin.id,
+                        label: pin.displayName,
+                        size: pinSize,
+                        isHighlighted: pin.isSelf,
+                        isFaint: pin.isFaint,
+                        heading: pin.heading,
+                        isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
+                        isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,
+                        sendCountdown: pin.isSelf ? sendCountdown : nil
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        if pin.isLocked { LockBadge().offset(x: 4, y: 4) }
+                    }
                 }
             }
         }
         let messages = (messagePins?.pins ?? []).map { pin in
-            LinzMapMarker(id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2) {
-                MessagePinMarker(isMine: pin.isMine == true)
+            LinzMapMarker(
+                id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2,
+                size: MessagePinMarker.markerSize
+            ) {
+                MessagePinMarker()
             }
         }
         return greyDots + people + messages
@@ -277,10 +304,27 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         }
     }
 
-    /// Dragged off everyone, with something to do there: neither fitting nor following.
+    /// With something to do at the map's centre (a crosshair action, or dropping a pin), the crosshair shows
+    /// whenever the centre isn't on the person's own dot: hidden while following someone (the map is centred
+    /// on their dot) and when the centre sits within a dot's width of this device's dot.
     private var showsCrosshair: Bool {
-        !crosshairActions.isEmpty && !controller.fitLocked && controller.followedId == nil
+        guard !crosshairActions.isEmpty || canDropPin, controller.followedId == nil else { return false }
+        return !centreIsOnOwnDot
     }
+
+    /// How close, in screen points, the centre may be to the own dot and still count as on it.
+    private static var onOwnDotPoints: Double { 24 }
+
+    private var centreIsOnOwnDot: Bool {
+        guard let mapCentre, let metersPerPoint, metersPerPoint > 0,
+              let me = pins.first(where: \.isSelf)
+        else { return false }
+        let metres = CLLocation(latitude: mapCentre.latitude, longitude: mapCentre.longitude)
+            .distance(from: CLLocation(latitude: me.coordinate.latitude, longitude: me.coordinate.longitude))
+        return metres / metersPerPoint < Self.onOwnDotPoints
+    }
+
+    private var canDropPin: Bool { messagePins?.canDrop == true }
 
     // MARK: Chrome
 
@@ -305,7 +349,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                     .padding(.top, 10)
             }
             Spacer()
-            if showsCrosshair {
+            if showsCrosshair && !crosshairActions.isEmpty {
                 MapCrosshairActionBar(actions: crosshairActions, centre: mapCentre)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 10)
@@ -335,6 +379,13 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 controller.fitAll()
             }
             railMiddle()
+            if canDropPin {
+                // Drops a pin at the crosshair (the map's centre); press and hold on the map drops one there.
+                MapRailButton(symbol: "pin", label: "Drop a pin here") {
+                    if let mapCentre { pendingPin = PendingMessagePin(coordinate: mapCentre) }
+                }
+                .disabled(mapCentre == nil)
+            }
             if let route {
                 routeMenu(route)
             }

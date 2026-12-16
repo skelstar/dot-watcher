@@ -446,7 +446,8 @@ public partial class SessionStore
         bool viewerVisibleToNonCrew,
         bool viewerVisibleToCrew,
         CasualLiveEntry? self,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool viewerIsGuest = false)
     {
         var entries = GetCasualSnapshot(now).ToList();
         if (self is not null)
@@ -482,7 +483,8 @@ public partial class SessionStore
             organiserOnly,
             GetCasualRunPins(conn, runIds));
 
-        if (viewerPosition is { } here)
+        // A guest only sees their own group (see .ai/plans/scan-and-run.md), so no other groups' join areas.
+        if (viewerPosition is { } here && !viewerIsGuest)
             live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };
         return live;
     }
@@ -519,7 +521,7 @@ public partial class SessionStore
             SELECT DISTINCT ON (l.runner_user_id)
                    l.runner_user_id, l.runner_name, l.latitude, l.longitude, l.heading, l.timestamp,
                    l.next_expected_at, l.is_ultra_constrained, l.battery_level, l.in_session, l.received_at,
-                   u.casual_visible_to_non_crew, r.start_lat, r.start_lon, u.casual_hide_start_area,
+                   (u.casual_visible_to_non_crew AND NOT u.is_guest), r.start_lat, r.start_lon, u.casual_hide_start_area,
                    u.casual_visible_to_crew, l.casual_run_id
             FROM location_updates l
             JOIN casual_runs r ON r.id = l.casual_run_id AND r.ended_at IS NULL

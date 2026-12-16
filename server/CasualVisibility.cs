@@ -137,7 +137,13 @@ public static class CasualVisibility
             if (tie?.Look == GroupLook.Named)
             {
                 participants.Add(tie.Label);
-                positions.Add([ToCasualPosition(entry, tie.Label, isSelf: false, inGroup: true)]);
+                // In a group shown by number the number is the whole name: the account's initials, which DisplayName
+                // otherwise carries for the dot's letters, aren't shown to the group (.ai/plans/scan-and-run.md).
+                positions.Add([ToCasualPosition(entry, tie.Label, isSelf: false, inGroup: true) with
+                {
+                    RaceNumber = tie.RaceNumber,
+                    DisplayName = tie.RaceNumber ?? entry.Position.RunnerName,
+                }]);
                 AddRoute(entry, tie.Label);
                 continue;
             }
@@ -230,8 +236,11 @@ public enum GroupLook
     Hidden,
 }
 
-/// <summary>A shared group's effect on one person, for one viewer: the name they use in that group, and how they look.</summary>
-public record GroupTie(string Label, GroupLook Look);
+/// <summary>
+/// A shared group's effect on one person, for one viewer: the name they use in that group, and how they look.
+/// <paramref name="RaceNumber"/> is set when the group shows people by number (the label is then that number).
+/// </summary>
+public record GroupTie(string Label, GroupLook Look, string? RaceNumber = null);
 
 public static class GeoMath
 {

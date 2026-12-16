@@ -44,7 +44,15 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.ui.text.font.FontFamily
 import nz.skelstar.dotwatcher.SessionUiState
+import nz.skelstar.dotwatcher.ui.CodeBoxField
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.RACE_NAME_MAX_LENGTH
+import nz.skelstar.dotwatcher.groups.RaceEntry
+import nz.skelstar.dotwatcher.groups.cleanRaceNumber
+import nz.skelstar.dotwatcher.groups.isValidRaceNumber
+import nz.skelstar.dotwatcher.groups.shownByChoice
 import nz.skelstar.dotwatcher.nearby.NEARBY_RADIUS_OPTIONS
 import nz.skelstar.dotwatcher.nearby.cleanEntryCode
 import nz.skelstar.dotwatcher.nearby.isValidEntryCode
@@ -68,20 +76,43 @@ import nz.skelstar.dotwatcher.ui.map.JoinRangePreview
  * Joining a group (see .ai/plans/go-and-groups.md) only changes who sees you, and
  * nothing happens until you press Go. When the run asks for an entry code ([NearbyEvent.needsCode]) the sheet
  * has a field for it and [onJoin] gets what was typed.
+ *
+ * The same sheet joins by invite code, with the group from `InviteDetails.asEvent` (.ai/plans/scan-and-run.md, "One
+ * join for everyone"). A group shown by number asks for the joiner's number and an optional name, which [onJoin]
+ * gets as a [RaceEntry].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NearbyJoinSheet(
     event: NearbyEvent,
     state: SessionUiState,
-    onJoin: (entryCode: String?) -> Unit,
+    onJoin: (entryCode: String?, entry: RaceEntry?) -> Unit,
     onDismiss: () -> Unit,
     /** "Join and Go now": joins, then starts Go. Null hides it (already out). */
-    onJoinAndGo: ((entryCode: String?) -> Unit)? = null,
+    onJoinAndGo: ((entryCode: String?, entry: RaceEntry?) -> Unit)? = null,
+    /** Joining without an account (.ai/plans/scan-and-run.md): Join calls [onJoinAsGuest] in place of [onJoin], with
+     *  the initials typed in a group shown by initials. The sheet also says when the guest's data is deleted. */
+    onJoinAsGuest: ((initials: String?, entry: RaceEntry?) -> Unit)? = null,
+    /** Guests: "I have an account", back to signing in. */
+    onHaveAccount: (() -> Unit)? = null,
+    /** Joining by code: the group turned out to have ended, so offer another code (.ai/plans/scan-and-run.md). Null
+     *  hides it. */
+    onEnterAnotherCode: (() -> Unit)? = null,
 ) {
+    val asGuest = onJoinAsGuest != null
+    val error = state as? SessionUiState.Error
+    val hasEnded = error?.ended == true
     val needsCode = event.needsCode == true
     var code by remember { mutableStateOf("") }
     val trimmedCode = code.trim()
+    val asksForNumber = event.shownByChoice == GroupShownBy.Number
+    var raceNumber by remember { mutableStateOf("") }
+    var memberName by remember { mutableStateOf("") }
+    val entry = if (asksForNumber) RaceEntry(raceNumber, memberName) else null
+    val asksForInitials = asGuest && !asksForNumber
+    var guestInitials by remember { mutableStateOf("") }
+    val canJoin = state !is SessionUiState.Loading && (!needsCode || isValidEntryCode(trimmedCode)) &&
+        (!asksForNumber || isValidRaceNumber(raceNumber)) && (!asksForInitials || guestInitials.isNotEmpty())
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -105,14 +136,44 @@ fun NearbyJoinSheet(
 
             InfoRow(
                 Icons.Default.Group,
-                "Everyone in this group sees you by name on their map, wherever they are, while you're out.",
+                if (asksForNumber) {
+                    "Everyone in this group sees you by your number on their map, wherever they are, while you're " +
+                        "out. Your crew still see your initials."
+                } else {
+                    "Everyone in this group sees you by name on their map, wherever they are, while you're out."
+                },
             )
             InfoRow(
                 Icons.Default.Flag,
                 "Not out yet? Join now and the group waits. Nobody sees you until you press Go.",
             )
             InfoRow(Icons.Default.Schedule, "Until the group ends. You can leave any time.")
-            InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
+            if (asGuest) {
+                InfoRow(Icons.Default.Visibility, guestDeletionLine(event.endsAt))
+            } else {
+                InfoRow(Icons.Default.Visibility, "Your run stays yours: joining doesn't change how you track.")
+            }
+
+            if (asksForNumber) {
+                RaceNumberFields(
+                    number = raceNumber,
+                    onNumberChange = { raceNumber = cleanRaceNumber(it) },
+                    name = memberName,
+                    onNameChange = { memberName = it.take(RACE_NAME_MAX_LENGTH) },
+                )
+            }
+
+            if (asksForInitials) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your initials", style = MaterialTheme.typography.titleSmall)
+                    CodeBoxField(value = guestInitials, onValueChange = { guestInitials = it }, length = 2, lettersOnly = true)
+                    Text(
+                        "Everyone in the group sees you by them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
             if (needsCode) {
                 OutlinedTextField(
@@ -127,30 +188,101 @@ fun NearbyJoinSheet(
                 )
             }
 
-            (state as? SessionUiState.Error)?.let {
-                Text(text = it.message, color = MaterialTheme.colorScheme.error)
+            error?.let {
+                // No signal: everything typed above stays, and the same button tries again. A guest's request id stays
+                // the same, so a join that did land isn't made twice.
+                val text = if (it.canRetry) "${it.message} What you've typed is kept: tap Try again." else it.message
+                Text(text = text, color = MaterialTheme.colorScheme.error)
             }
 
-            Button(
-                onClick = { onJoin(if (needsCode) trimmedCode else null) },
-                enabled = state !is SessionUiState.Loading && (!needsCode || isValidEntryCode(trimmedCode)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (state is SessionUiState.Loading) "Joining…" else "Join group")
+            if (hasEnded) {
+                onEnterAnotherCode?.let { anotherCode ->
+                    Button(onClick = anotherCode, modifier = Modifier.fillMaxWidth()) {
+                        Text("Enter another code")
+                    }
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val joinAsGuest = onJoinAsGuest
+                        if (joinAsGuest != null) {
+                            joinAsGuest(guestInitials.takeIf { asksForInitials }, entry)
+                        } else {
+                            onJoin(if (needsCode) trimmedCode else null, entry)
+                        }
+                    },
+                    enabled = canJoin,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            state is SessionUiState.Loading -> "Joining…"
+                            error?.canRetry == true -> "Try again"
+                            else -> "Join group"
+                        },
+                    )
+                }
             }
-            onJoinAndGo?.let { joinAndGo ->
+            onJoinAndGo?.takeIf { !asGuest && !hasEnded }?.let { joinAndGo ->
                 OutlinedButton(
-                    onClick = { joinAndGo(if (needsCode) trimmedCode else null) },
-                    enabled = state !is SessionUiState.Loading && (!needsCode || isValidEntryCode(trimmedCode)),
+                    onClick = { joinAndGo(if (needsCode) trimmedCode else null, entry) },
+                    enabled = canJoin,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Join and Go now")
+                }
+            }
+            onHaveAccount?.takeIf { asGuest }?.let { haveAccount ->
+                TextButton(onClick = haveAccount, modifier = Modifier.fillMaxWidth()) {
+                    Text("I have an account")
                 }
             }
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text("Not now")
             }
         }
+    }
+}
+
+/** Guests: no account, and when their data is deleted, 30 days after the group ends (.ai/plans/scan-and-run.md,
+ *  step 6). Matches iOS's join sheet. */
+private fun guestDeletionLine(endsAt: String?): String {
+    val base = "No account needed. Your details and where you went are deleted 30 days after the group ends"
+    val ends = endsAt?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() } ?: return "$base."
+    val deleted = ends.plusDays(30).atZoneSameInstant(java.time.ZoneId.systemDefault())
+    val day = deleted.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM"))
+    return "$base, on $day."
+}
+
+/** "Your number" and an optional name, on the join sheet of a group that shows people by number. */
+@Composable
+private fun RaceNumberFields(
+    number: String,
+    onNumberChange: (String) -> Unit,
+    name: String,
+    onNameChange: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = number,
+            onValueChange = onNumberChange,
+            label = { Text("Your number") },
+            placeholder = { Text("214") },
+            supportingText = { Text("The number you were given, like your bib. Everyone in the group sees you by it.") },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            label = { Text("Name (optional)") },
+            supportingText = { Text("Only the organiser sees your name.") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

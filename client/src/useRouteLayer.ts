@@ -190,9 +190,23 @@ export function useRouteLayer(
     // A style swap wipes and reloads even a style that's already loaded, so isStyleLoaded() alone
     // can't tell us whether applyRoute() has already run for the *current* style — call it once
     // up front if ready, then let the listener re-run it after every future style load.
-    if (map.isStyleLoaded()) applyRoute()
-    map.on('style.load', applyRoute)
-    return () => { map.off('style.load', applyRoute) }
+    // isStyleLoaded() is also false while any tile or terrain source is still loading, which on a map that
+    // follows a moving dot is most of the time: gating on it skipped the route whenever it arrived mid-load,
+    // and nothing fired later to draw it. So try regardless (adding a source only throws while the style
+    // itself is still loading) and, if that happens, try again when the map is next idle.
+    function tryApply() {
+      try {
+        applyRoute()
+      } catch {
+        map!.once('idle', tryApply)
+      }
+    }
+    tryApply()
+    map.on('style.load', tryApply)
+    return () => {
+      map.off('style.load', tryApply)
+      map.off('idle', tryApply)
+    }
   }, [mapRef, coordinates, fitToRoute])
 
   useEffect(() => {

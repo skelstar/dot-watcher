@@ -16,21 +16,26 @@ import nz.skelstar.dotwatcher.network.SessionMembership
 // in it. You join, stay on the start screen, and press Go as usual; everyone
 // in the group then sees you by name on the Go map (the server does that, step 1). Until then nobody does.
 
-/** The small line at the top of the start screen's group sign: "GROUP", or how many. Matches iOS's
- *  `groupSignHeader`. */
-fun groupSignHeader(count: Int): String = if (count > 1) "$count GROUPS" else "GROUP"
+/** The small line at the top of the start screen's group sign: "GROUP JOINED" for one group someone else organised
+ *  (.ai/plans/scan-and-run.md), "GROUP" for your own, or how many. Matches iOS's `groupSignHeader`. */
+fun groupSignHeader(count: Int, joined: Boolean = false): String = when {
+    count > 1 -> "$count GROUPS"
+    joined -> "GROUP JOINED"
+    else -> "GROUP"
+}
 
 /** The line under a group's name on the group sign: whose it is ("Yours", "Kiri's", or "Joined" when an older
- *  server doesn't name the organiser), and how long is left when the server says ([time] null shows no time).
- *  Matches iOS's `groupSignLine`. */
-fun groupSignLine(group: SessionMembership, time: GroupTime?): String {
+ *  server doesn't name the organiser), the joiner's number in a group shown by number (.ai/plans/scan-and-run.md),
+ *  and when it ends ([endsWords], from [groupEndWords]; null shows no time). Matches iOS's `groupSignLine`. */
+fun groupSignLine(group: SessionMembership, endsWords: String?): String {
     val organiser = group.ownerDisplayName?.trim().orEmpty()
     val whose = when {
         group.isOwner -> "Yours"
         organiser.isEmpty() -> "Joined"
         else -> "$organiser's"
     }
-    return time?.let { "$whose · ${it.left}" } ?: whose
+    val number = group.raceNumber?.takeIf { it.isNotBlank() }?.let { " · Number $it" }.orEmpty()
+    return whose + number + (endsWords?.let { " · ends $it" }.orEmpty())
 }
 
 /** What the organiser can do from their own group's card on the start screen (the session map isn't used for a
@@ -81,6 +86,11 @@ data class GroupsUiState(
     val joined: List<SessionMembership> = emptyList(),
     /** Words for the person when leaving went wrong; null otherwise. */
     val error: String? = null,
+    /** The list has come from the server at least once, so an empty [joined] really means no groups. */
+    val loaded: Boolean = false,
+    /** The newest group seen this run of the app, kept after it ends, so a guest can be told it has ended
+     *  (.ai/plans/scan-and-run.md). */
+    val lastGroup: SessionMembership? = null,
 )
 
 /** Groups for the signed-in account, owned by [nz.skelstar.dotwatcher.AppViewModel], like crew and events. */
@@ -99,7 +109,8 @@ class GroupsModel(
     suspend fun refreshNow() {
         val response = runCatching { repository.getMySessions() }.getOrNull()
         if (response?.isSuccessful == true) {
-            _state.update { it.copy(joined = response.body().orEmpty()) }
+            val joined = response.body().orEmpty()
+            _state.update { it.copy(joined = joined, loaded = true, lastGroup = joined.firstOrNull() ?: it.lastGroup) }
         }
     }
 
