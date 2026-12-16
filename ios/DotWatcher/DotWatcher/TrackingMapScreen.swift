@@ -256,8 +256,11 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             }
         }
         let messages = (messagePins?.pins ?? []).map { pin in
-            LinzMapMarker(id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2) {
-                MessagePinMarker(isMine: pin.isMine == true)
+            LinzMapMarker(
+                id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2,
+                size: MessagePinMarker.markerSize
+            ) {
+                MessagePinMarker()
             }
         }
         return greyDots + people + messages
@@ -301,10 +304,27 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         }
     }
 
-    /// Dragged off everyone, with something to do there: neither fitting nor following.
+    /// With something to do at the map's centre (a crosshair action, or dropping a pin), the crosshair shows
+    /// whenever the centre isn't on the person's own dot: hidden while following someone (the map is centred
+    /// on their dot) and when the centre sits within a dot's width of this device's dot.
     private var showsCrosshair: Bool {
-        !crosshairActions.isEmpty && !controller.fitLocked && controller.followedId == nil
+        guard !crosshairActions.isEmpty || canDropPin, controller.followedId == nil else { return false }
+        return !centreIsOnOwnDot
     }
+
+    /// How close, in screen points, the centre may be to the own dot and still count as on it.
+    private static var onOwnDotPoints: Double { 24 }
+
+    private var centreIsOnOwnDot: Bool {
+        guard let mapCentre, let metersPerPoint, metersPerPoint > 0,
+              let me = pins.first(where: \.isSelf)
+        else { return false }
+        let metres = CLLocation(latitude: mapCentre.latitude, longitude: mapCentre.longitude)
+            .distance(from: CLLocation(latitude: me.coordinate.latitude, longitude: me.coordinate.longitude))
+        return metres / metersPerPoint < Self.onOwnDotPoints
+    }
+
+    private var canDropPin: Bool { messagePins?.canDrop == true }
 
     // MARK: Chrome
 
@@ -329,7 +349,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                     .padding(.top, 10)
             }
             Spacer()
-            if showsCrosshair {
+            if showsCrosshair && !crosshairActions.isEmpty {
                 MapCrosshairActionBar(actions: crosshairActions, centre: mapCentre)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 10)
@@ -359,6 +379,13 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 controller.fitAll()
             }
             railMiddle()
+            if canDropPin {
+                // Drops a pin at the crosshair (the map's centre); press and hold on the map drops one there.
+                MapRailButton(symbol: "pin", label: "Drop a pin here") {
+                    if let mapCentre { pendingPin = PendingMessagePin(coordinate: mapCentre) }
+                }
+                .disabled(mapCentre == nil)
+            }
             if let route {
                 routeMenu(route)
             }
