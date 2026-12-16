@@ -299,6 +299,7 @@ fun CasualMapScreen(
             onAppearanceChange = onAppearanceChange,
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
+            initials = displayName.initials(),
         )
     }
 

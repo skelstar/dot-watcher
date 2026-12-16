@@ -58,6 +58,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.ui.map.initialsFor
 import nz.skelstar.dotwatcher.ui.start.TileSpan
 import nz.skelstar.dotwatcher.ui.landing.openState
 import nz.skelstar.dotwatcher.ui.landing.NearbyTile
@@ -575,6 +576,7 @@ fun SessionScreen(
             onAppearanceChange = onAppearanceChange,
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
+            initials = initialsFor(account.displayName),
             onEditTiles = if (isTileTester) {
                 {
                     showSettings = false

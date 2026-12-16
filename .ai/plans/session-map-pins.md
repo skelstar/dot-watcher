@@ -78,6 +78,8 @@ them.
 ## Pin size (branch `map-pin-size`)
 - [x] Small / Medium / Large in Settings, on iOS (under Dot size) and Android; kept on the phone. Medium is the
   original size. Shown only with the "map-pins" feature.
+- [x] Android also gets Dot size, as on iOS (27 / 33 / 40.5 dp circle, grey dots at 90%), in an Appearance
+  section. Medium is the default, so Android dots shrink a little from 35 dp.
 - [ ] CI green, and checked on both phones.
 
 ## 5. Later / out of scope
