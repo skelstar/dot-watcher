@@ -1,0 +1,4 @@
+# Keep a local install or build out of the image, so it can't overwrite what the Dockerfile installs.
+# Not .env: a local deploy takes the LINZ key from it.
+node_modules
+dist

@@ -1,7 +1,9 @@
 FROM node:22-alpine AS build
 WORKDIR /app
-COPY package.json ./
-RUN yarn install
+# Install exactly what package-lock.json pins, as CI does. Without the lockfile the image picks up newer releases
+# nobody has tried: a later maplibre-gl once shipped this way and the topo map stopped drawing.
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY . .
 ARG VITE_APP_VERSION
 ENV VITE_APP_VERSION=$VITE_APP_VERSION
@@ -11,7 +13,7 @@ ENV VITE_APP_VERSION=$VITE_APP_VERSION
 # .env whenever no argument is passed. vite.config.ts fails the build if neither supplies one.
 ARG VITE_LINZ_API_KEY
 RUN if [ -n "$VITE_LINZ_API_KEY" ]; then echo "VITE_LINZ_API_KEY=$VITE_LINZ_API_KEY" > .env.production.local; fi \
-    && yarn build
+    && npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
