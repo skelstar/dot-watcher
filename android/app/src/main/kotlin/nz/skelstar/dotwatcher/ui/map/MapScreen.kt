@@ -2,6 +2,7 @@ package nz.skelstar.dotwatcher.ui.map
 
 import android.graphics.PointF
 import android.graphics.RectF
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import nz.skelstar.dotwatcher.location.nextPostAt
+import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.NearbyDot
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.route.RoutePoint
@@ -100,6 +102,11 @@ private const val NEARBY_LOCKED_IMAGE = "nearby-dot-locked"
 private const val CHEVRONS_SOURCE_ID = "chevrons-source"
 private const val CHEVRONS_LAYER_ID = "chevrons-layer"
 
+private const val MESSAGE_PINS_SOURCE_ID = "message-pins-source"
+private const val MESSAGE_PINS_LAYER_ID = "message-pins-layer"
+private const val MESSAGE_PIN_IMAGE = "message-pin"
+private const val MESSAGE_PIN_ID_PROPERTY = "pinId"
+
 private const val ROUTE_SOURCE_ID = "route-source"
 private const val ROUTE_LAYER_ID = "route-line"
 /** Strava orange, as on iOS (LinzMap.swift). */
@@ -159,6 +166,11 @@ fun MapScreen(
     /** Called with the map's centre each time the camera settles, whatever moved it: the crosshair's point
      *  when choosing a group's join location (see JoinLocationOnMap.kt). */
     onCenterChanged: ((latitude: Double, longitude: Double) -> Unit)? = null,
+    /** Message pins (MessagePins.kt), drawn above the runners; tapping one calls [onMessagePinTapped]. */
+    messagePins: List<MapMessagePin> = emptyList(),
+    onMessagePinTapped: (String) -> Unit = {},
+    /** Called for a press and hold on the map, to drop a pin there; null when this map can't. */
+    onLongPress: ((latitude: Double, longitude: Double) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -181,6 +193,8 @@ fun MapScreen(
     val currentOnRunnerTapped by rememberUpdatedState(onRunnerTapped)
     val currentOnUserMoved by rememberUpdatedState(onUserMovedCamera)
     val currentOnCenterChanged by rememberUpdatedState(onCenterChanged)
+    val currentOnMessagePinTapped by rememberUpdatedState(onMessagePinTapped)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
     // The route lines last sent to the map: `update` runs every second (the clock), and a long route
     // shouldn't be re-uploaded each time.
     val shownRoutes = remember { ShownRoutes() }
@@ -284,12 +298,27 @@ fun MapScreen(
                         map.addOnMapClickListener { latLng ->
                             val point: PointF = map.projection.toScreenLocation(latLng)
                             val slop = 28f // finger-sized hit area around the tap
+                            // A pin wins over a dot beside it. Its head sits above its tip, so look further down.
+                            val pinId = map.queryRenderedFeatures(
+                                RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop + 16 * density),
+                                MESSAGE_PINS_LAYER_ID,
+                            ).firstOrNull()?.getStringProperty(MESSAGE_PIN_ID_PROPERTY)
+                            if (pinId != null) {
+                                currentOnMessagePinTapped(pinId)
+                                return@addOnMapClickListener true
+                            }
                             val hit = map.queryRenderedFeatures(
                                 RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop),
                                 RUNNERS_LAYER_ID, RACE_TAGS_LAYER_ID,
                             ).firstOrNull()?.getStringProperty(RUNNER_NAME_PROPERTY)
                             if (hit != null) currentOnRunnerTapped(hit)
                             hit != null
+                        }
+                        map.addOnMapLongClickListener { latLng ->
+                            val drop = currentOnLongPress ?: return@addOnMapLongClickListener false
+                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            drop(latLng.latitude, latLng.longitude)
+                            true
                         }
                         val styleUrl = "https://basemaps.linz.govt.nz/v1/styles/topographic-v2.json?api=$linzApiKey"
                         map.setStyle(styleUrl) { loadedStyle ->
@@ -367,6 +396,17 @@ fun MapScreen(
                                 ),
                                 RUNNERS_LAYER_ID,
                             )
+                            // Added last, so pins draw above the runners.
+                            loadedStyle.addImage(MESSAGE_PIN_IMAGE, messagePinBitmap(density))
+                            loadedStyle.addSource(GeoJsonSource(MESSAGE_PINS_SOURCE_ID))
+                            loadedStyle.addLayer(
+                                SymbolLayer(MESSAGE_PINS_LAYER_ID, MESSAGE_PINS_SOURCE_ID).withProperties(
+                                    iconImage(MESSAGE_PIN_IMAGE),
+                                    iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                                    iconAllowOverlap(true),
+                                    iconIgnorePlacement(true),
+                                )
+                            )
                             style = loadedStyle
                         }
                     }
@@ -394,6 +434,7 @@ fun MapScreen(
                 }
                 source.setGeoJson(plain.toPinFeatures(specs))
                 currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures())
+                currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)?.setGeoJson(messagePins.toMessagePinFeatures())
                 val drawable = routes.filter { it.isDrawable() }
                 if (shownRoutes.lines != drawable) {
                     currentStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)?.let { routeSource ->
@@ -469,6 +510,15 @@ private class CameraAim(
     var userGesture: Boolean = false,
     var zoomedInOn: String? = null,
 )
+
+private fun List<MapMessagePin>.toMessagePinFeatures(): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        map { pin ->
+            Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
+                addStringProperty(MESSAGE_PIN_ID_PROPERTY, pin.id)
+            }
+        }
+    )
 
 private fun List<NearbyDot>.toNearbyFeatures(): FeatureCollection =
     FeatureCollection.fromFeatures(
