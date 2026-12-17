@@ -379,3 +379,9 @@ public record AdminAddGroupMemberRequest(
     string? Username = null,
     string? DisplayName = null
 );
+
+/// <summary>POST /admin/crew: two existing accounts, by username, to make crew.</summary>
+public record AdminCrewLinkRequest(
+    string? UsernameA = null,
+    string? UsernameB = null
+);
