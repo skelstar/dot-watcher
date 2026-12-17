@@ -62,7 +62,16 @@ Start the server (`start-local.ps1`; `appsettings.Development.json` sets `Bots:S
 
 It switches on `guest-join`, makes a test group that allows guests, starts the service in its own window and sends one
 bot on a 1.5 km route. It prints the group's code: join it in the app, the simulator or the web client to see the
-bot. `-Meters`, `-Pace`, `-Lat` and `-Lon` change the route. It only touches your local server and database.
+bot. `-Meters`, `-Pace`, `-Lat` and `-Lon` change the route.
+
+The service doesn't have to run next to the server. To post to another server (production, say) from your machine:
+
+```
+./bot-dots/try-local.ps1 -ServerUrl https://dot-watcher-server.skelstar.io -Secret <its Bots:ServiceSecret> -JoinCode <a test group's code>
+```
+
+That server needs the bot-dots server change, its `Bots__ServiceSecret` set, `guest-join` on, and the group set to allow
+guests. The bot lasts only while your service window is open. It is a real group: use a test one.
 
 ## Deploying (Kraken)
 

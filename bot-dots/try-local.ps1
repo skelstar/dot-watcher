@@ -1,12 +1,24 @@
-# Tries a bot on your own machine, end to end: makes a test group that allows guests, starts the bot service, and sends it
-# one bot that walks a short route into that group. Start the server first (start-local.ps1 in the repo root).
+# Tries a bot from your own machine. Two ways:
 #
-#   ./bot-dots/try-local.ps1                 # a 1.5 km route, 4 min/km, about 6 minutes in all
-#   ./bot-dots/try-local.ps1 -Pace 200 -Meters 800
+# 1. Against your local server (start-local.ps1 first). It makes a test group that allows guests, starts the bot
+#    service, and sends it one bot:
 #
-# Then join the printed code in the app, the simulator or the web client to see the bot on the map. Stop the service
-# window to end it. Nothing here touches anything but your local server and database.
+#      ./bot-dots/try-local.ps1                      # a 1.5 km route, 4 min/km, about 6 minutes in all
+#      ./bot-dots/try-local.ps1 -Pace 200 -Meters 800
+#
+# 2. Against another server, such as production. The bot service still runs here; it just posts there. You give it the
+#    server's address, its Bots:ServiceSecret, and the invite code of an existing test group that allows guests (and
+#    the server needs the guest-join switch on):
+#
+#      ./bot-dots/try-local.ps1 -ServerUrl https://dot-watcher-server.skelstar.io -Secret <secret> -JoinCode ABC123
+#
+# Then join the printed code in the app, the simulator or the web client to see the bot on the map. Close the service
+# window to stop it; the server then deletes the bot about 15 minutes later. Against a real server this is a real group:
+# use a test one.
 param(
+    [string]$ServerUrl = '',
+    [string]$Secret = 'dev-bot-secret',
+    [string]$JoinCode = '',
     [int]$Port = 8080,
     [int]$Meters = 1500,
     [int]$Pace = 240,
@@ -16,29 +28,38 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$server = "http://localhost:$Port"
+$remote = $ServerUrl -ne ''
+$server = if ($remote) { $ServerUrl.TrimEnd('/') } else { "http://localhost:$Port" }
 $service = 'http://localhost:5099'
-$admin = @{ Authorization = 'Bearer dev-token' }
+$serviceToken = 'dev-service-token'
 
-# Needs "Bots:ServiceSecret" on the server: appsettings.Development.json sets it to dev-bot-secret.
-Invoke-RestMethod "$server/health" -ErrorAction SilentlyContinue | Out-Null
+if ($remote) {
+    if ($JoinCode -eq '') { throw 'With -ServerUrl, give -JoinCode: the invite code of a test group that allows guests.' }
+    if ($Secret -eq 'dev-bot-secret') { throw 'With -ServerUrl, give -Secret: that server''s Bots:ServiceSecret.' }
+    $code = $JoinCode
+    $label = $JoinCode
+    Write-Host "Using $server and the existing group $JoinCode."
+} else {
+    # Needs "Bots:ServiceSecret" on the local server: appsettings.Development.json sets it to dev-bot-secret.
+    $admin = @{ Authorization = 'Bearer dev-token' }
+    Write-Host 'Switching on guest join...'
+    Invoke-RestMethod -Method Put "$server/admin/features/guest-join" -Headers $admin -ContentType 'application/json' -Body '{"enabled":true}' | Out-Null
 
-Write-Host 'Switching on guest join...'
-Invoke-RestMethod -Method Put "$server/admin/features/guest-join" -Headers $admin -ContentType 'application/json' -Body '{"enabled":true}' | Out-Null
-
-Write-Host 'Making a test group that allows guests...'
-$name = "BOT$(Get-Random -Minimum 1000 -Maximum 9999)"
-$organiser = Invoke-RestMethod -Method Post "$server/auth/register" -ContentType 'application/json' `
-    -Body (@{ username = "bot-try-$name".ToLower(); password = 'correct-horse-password'; displayName = 'OR' } | ConvertTo-Json)
-$group = Invoke-RestMethod -Method Post "$server/sessions" -ContentType 'application/json' `
-    -Headers @{ Authorization = "Bearer $($organiser.accessToken)" } `
-    -Body (@{ sessionName = $name; maxLengthHours = 12 } | ConvertTo-Json)
-Invoke-RestMethod -Method Patch "$server/admin/groups/$($group.sessionId)" -Headers $admin -ContentType 'application/json' -Body '{"allowGuests":true}' | Out-Null
+    Write-Host 'Making a test group that allows guests...'
+    $label = "BOT$(Get-Random -Minimum 1000 -Maximum 9999)"
+    $organiser = Invoke-RestMethod -Method Post "$server/auth/register" -ContentType 'application/json' `
+        -Body (@{ username = "bot-try-$label".ToLower(); password = 'correct-horse-password'; displayName = 'OR' } | ConvertTo-Json)
+    $group = Invoke-RestMethod -Method Post "$server/sessions" -ContentType 'application/json' `
+        -Headers @{ Authorization = "Bearer $($organiser.accessToken)" } `
+        -Body (@{ sessionName = $label; maxLengthHours = 12 } | ConvertTo-Json)
+    Invoke-RestMethod -Method Patch "$server/admin/groups/$($group.sessionId)" -Headers $admin -ContentType 'application/json' -Body '{"allowGuests":true}' | Out-Null
+    $code = $group.inviteCode
+}
 
 Write-Host 'Starting the bot service...'
 $env:BotDots__ServerUrl = $server
-$env:BotDots__ServiceSecret = 'dev-bot-secret'
-$env:BotDots__ServiceToken = 'dev-service-token'
+$env:BotDots__ServiceSecret = $Secret
+$env:BotDots__ServiceToken = $serviceToken
 $env:ASPNETCORE_URLS = $service
 Start-Process pwsh -ArgumentList '-NoExit', '-Command', "Set-Location '$root/bot-dots/BotDots.Service'; dotnet run" | Out-Null
 for ($i = 0; $i -lt 60; $i++) {
@@ -54,12 +75,12 @@ $gpx = "<gpx><trk><trkseg>$($points -join '')</trkseg></trk></gpx>"
 
 Write-Host 'Sending the bot...'
 $instruction = @{
-    botId = "try-$name".ToLower(); type = 'route'; initials = 'BT'; joinCode = $group.inviteCode
+    botId = "try-$label-$(Get-Random -Minimum 100 -Maximum 999)".ToLower(); type = 'route'; initials = 'BT'; joinCode = $code
     gpx = $gpx; paceSecPerKm = $Pace; endStillSeconds = 30
 } | ConvertTo-Json
-Invoke-RestMethod -Method Post "$service/bots" -Headers @{ Authorization = 'Bearer dev-service-token' } -ContentType 'application/json' -Body $instruction | Out-Null
+Invoke-RestMethod -Method Post "$service/bots" -Headers @{ Authorization = "Bearer $serviceToken" } -ContentType 'application/json' -Body $instruction | Out-Null
 
 Write-Host ''
-Write-Host "Group code: $($group.inviteCode)  (group '$name')" -ForegroundColor Green
+Write-Host "Group code: $code" -ForegroundColor Green
 Write-Host "The bot starts at $Lat, $Lon and walks $Meters m north at $Pace s/km, then stands still for 30 s and stops."
-Write-Host "Status: Invoke-RestMethod $service/bots -Headers @{ Authorization = 'Bearer dev-service-token' }"
+Write-Host "Status (a refused join shows as Failed, with the reason): Invoke-RestMethod $service/bots -Headers @{ Authorization = 'Bearer $serviceToken' }"
