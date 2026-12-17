@@ -94,7 +94,7 @@ public class BotGuestTests
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Get, "/me", botToken)).StatusCode);
 
         // Stopped: kept for a few minutes, then gone with its data.
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, "/casual/stop", botToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, "/casual/stop", botToken)).StatusCode);
         Assert.Equal(0, store.PurgeFinishedBots(now));
         Assert.Equal(1, store.PurgeFinishedBots(now.AddMinutes(30)));
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(client, HttpMethod.Get, "/me", botToken)).StatusCode);
