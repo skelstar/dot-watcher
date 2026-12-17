@@ -148,12 +148,13 @@ public sealed class UserTokenAuth
 
         // Read from the account, not the token, so it can't be dropped from a token, and so it's right if a guest
         // later becomes a full account.
-        if (_store.IsGuest(payload.Sub) is not bool isGuest)
+        if (_store.GetGuestAndBot(payload.Sub) is not { } kind)
             return false;
+        var (isGuest, isBot) = kind;
 
         _store.TouchUserLastSeen(payload.Sub, now);
 
-        user = new AuthenticatedUser(payload.Sub, payload.Username, payload.Name, IsGuest: isGuest);
+        user = new AuthenticatedUser(payload.Sub, payload.Username, payload.Name, IsGuest: isGuest, IsBot: isBot);
         var expiresAt = DateTimeOffset.FromUnixTimeSeconds(payload.Exp);
         validatedToken = new ValidatedUserToken(
             payload.Jti,

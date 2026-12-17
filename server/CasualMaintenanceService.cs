@@ -109,6 +109,18 @@ public sealed class CasualMaintenanceService(
             logger.LogWarning(ex, "Guest maintenance failed");
         }
 
+        // Bot-dots (see .ai/plans/bot-dot-army.md) go, with all their data, soon after they stop.
+        try
+        {
+            var deleted = store.PurgeFinishedBots(timeProvider.GetUtcNow());
+            if (deleted > 0)
+                logger.LogInformation("Bot maintenance deleted {DeletedBots} bot-dot accounts", deleted);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Bot maintenance failed");
+        }
+
         // Groups that are over (ended or past their end time) go after Groups:RetentionDays, as Go runs do.
         try
         {

@@ -10,6 +10,7 @@ public class AuthController(
     PaletteProvider palette,
     AuthAttemptLimiter attemptLimiter,
     GuestJoinLimiter guestLimiter,
+    BotServiceAuth botAuth,
     TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Gets the caller's account, including the features it can use. Clients call this to pick up a newly granted feature without signing in again.</summary>
@@ -142,6 +143,13 @@ public class AuthController(
         if (!features.IsOn(Features.GuestJoin))
             return StatusCode(StatusCodes.Status403Forbidden, new { error = "Joining without an account isn't open yet.", reason = "guest_join_off" });
 
+        // The bot service (see .ai/plans/bot-dot-army.md) joins as a guest too, and says so with its secret. A wrong
+        // or unconfigured secret is refused, never quietly treated as an ordinary guest.
+        var bot = botAuth.Check(Request);
+        if (bot == BotServiceCheck.Refused)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Not allowed." });
+        var isBot = bot == BotServiceCheck.Accepted;
+
         if (request is null)
             return BadRequest(new { error = "Request body is required." });
 
@@ -186,10 +194,10 @@ public class AuthController(
         if (account is null)
         {
             var address = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-            if (!guestLimiter.TryAccept(address, target.SessionId))
+            if (!isBot && !guestLimiter.TryAccept(address, target.SessionId))
                 return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many people are joining right now. Try again in a minute." });
 
-            account = store.CreateGuest(request.RequestId!, label).Account;
+            account = store.CreateGuest(request.RequestId!, label, isBot).Account;
         }
 
         (SessionMembership? membership, bool archived, bool blocked) joined;
@@ -211,7 +219,8 @@ public class AuthController(
         HttpContext.Items["Log:Username"] = account.Username;
         HttpContext.Items["Log:Session"] = membership.SessionId;
         // Step 6: their account and data go 30 days after this group ends (or a later one they joined).
-        if (membership.EndsAt is { } endsAt)
+        // A bot is deleted soon after it stops instead (see SessionStore.PurgeFinishedBots).
+        if (!isBot && membership.EndsAt is { } endsAt)
             store.KeepGuestUntilAfter(account.Id, DateTimeOffset.Parse(endsAt));
 
         var auth = ToResponse(account);

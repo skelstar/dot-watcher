@@ -16,7 +16,10 @@ public record AuthenticatedUser(
     // A guest account (see .ai/plans/scan-and-run.md): made by joining a group without signing up. Sent only when
     // true; older clients never see it, and never get a guest.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool IsGuest = false
+    bool IsGuest = false,
+    // A bot-dot (see .ai/plans/bot-dot-army.md): a guest made by the bot service. Never sent to a client.
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    bool IsBot = false
 );
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>

@@ -39,6 +39,7 @@ builder.Services.AddSingleton<CrewCodeLimiter>();
 builder.Services.AddSingleton<WatchLinkLimiter>();
 builder.Services.AddSingleton<NearbyLimiter>();
 builder.Services.AddSingleton<GuestJoinLimiter>();
+builder.Services.AddSingleton<BotServiceAuth>();
 builder.Services.AddSingleton<CrewFinder>();
 builder.Services.AddSingleton<FeatureFlags>();
 builder.Services.AddSingleton<PaletteProvider>();

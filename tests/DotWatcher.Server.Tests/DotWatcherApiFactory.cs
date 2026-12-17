@@ -57,6 +57,9 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
     /// </summary>
     public string[] EnabledForAll { get; init; } = [Features.Crew];
 
+    /// <summary>The <c>Bots:ServiceSecret</c> config. Empty by default: no bot is accepted.</summary>
+    public string BotServiceSecret { get; init; } = "";
+
     /// <summary>The <c>Palette:*</c> config entries (e.g. <c>GoBg</c>). Empty by default: no palette is served.</summary>
     public Dictionary<string, string> Palette { get; init; } = [];
 
@@ -76,6 +79,8 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
                 // Activity events are normally queued and written in the background; tests read them back.
                 ["Activity:WriteImmediately"] = "true",
             };
+            if (BotServiceSecret.Length > 0)
+                settings["Bots:ServiceSecret"] = BotServiceSecret;
             for (var i = 0; i < EnabledForAll.Length; i++)
                 settings[$"Features:EnabledForAll:{i}"] = EnabledForAll[i];
             foreach (var (key, value) in Palette)
