@@ -1,0 +1,8 @@
+name: dot-watcher-bot-dots
+# In-cluster only: no hostname, so nothing outside can reach POST /bots.
+# One replica only, redeployed with the Recreate strategy. A restart forgets its bots (send the instruction again).
+# BotDots__ServiceSecret (the server's Bots:ServiceSecret) and BotDots__ServiceToken must come from secrets, never from this file.
+port: 8080
+env:
+  - name: BotDots__ServerUrl
+    value: http://dot-watcher-server.dot-watcher-server.svc.cluster.local:8080

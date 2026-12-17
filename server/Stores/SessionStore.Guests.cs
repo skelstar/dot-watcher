@@ -21,6 +21,9 @@ public partial class SessionStore
             -- Step 6: when a guest's account and data are deleted, 30 days after the last group they joined ends. Kept
             -- on the account because finished groups (and their memberships) are deleted sooner.
             ALTER TABLE users ADD COLUMN IF NOT EXISTS guest_delete_after TEXT;
+            -- Bot-dots (see .ai/plans/bot-dot-army.md, revision 6): a guest made by the bot service. An ordinary guest in
+            -- every way, except that it's left out of admin counts and is deleted soon after it stops.
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS is_bot BOOLEAN NOT NULL DEFAULT FALSE;
 
             -- Step 2, race numbers: how the group shows people (initials or number), and each member's number with an
             -- optional name for the organiser's list. A number is unique among the group's current members only, so
@@ -42,6 +45,17 @@ public partial class SessionStore
         cmd.CommandText = "SELECT is_guest FROM users WHERE id = @userId";
         cmd.Parameters.AddWithValue("@userId", userId);
         return cmd.ExecuteScalar() is bool isGuest ? isGuest : null;
+    }
+
+    /// <summary>Whether the account is a guest, and whether it is a bot-dot; null when there's no such account.</summary>
+    public (bool IsGuest, bool IsBot)? GetGuestAndBot(string userId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT is_guest, is_bot FROM users WHERE id = @userId";
+        cmd.Parameters.AddWithValue("@userId", userId);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1)) : null;
     }
 
     /// <summary>
@@ -101,7 +115,7 @@ public partial class SessionStore
     /// Makes a guest account: a random id and username (never the initials or number they typed), no password.
     /// If two taps with the same request id race, both get the one account. Created is false when it already existed.
     /// </summary>
-    public (UserAccount Account, bool Created) CreateGuest(string requestId, string displayName)
+    public (UserAccount Account, bool Created) CreateGuest(string requestId, string displayName, bool isBot = false)
     {
         var account = new UserAccount(
             Id: Guid.NewGuid().ToString("N"),
@@ -114,8 +128,8 @@ public partial class SessionStore
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = """
-                INSERT INTO users (id, username, display_name, password_hash, created_at, is_guest, guest_request_id)
-                VALUES (@id, @username, @displayName, '', @createdAt, TRUE, @requestId)
+                INSERT INTO users (id, username, display_name, password_hash, created_at, is_guest, guest_request_id, is_bot)
+                VALUES (@id, @username, @displayName, '', @createdAt, TRUE, @requestId, @isBot)
                 ON CONFLICT DO NOTHING
                 """;
             cmd.Parameters.AddWithValue("@id", account.Id);
@@ -123,6 +137,7 @@ public partial class SessionStore
             cmd.Parameters.AddWithValue("@displayName", account.DisplayName);
             cmd.Parameters.AddWithValue("@createdAt", DateTimeOffset.UtcNow.ToString("O"));
             cmd.Parameters.AddWithValue("@requestId", requestId);
+            cmd.Parameters.AddWithValue("@isBot", isBot);
             if (cmd.ExecuteNonQuery() == 1)
                 return (account, true);
         }
@@ -205,6 +220,49 @@ public partial class SessionStore
 
         var deleted = 0;
         foreach (var userId in expired)
+        {
+            if (DeleteUserAccount(userId))
+                deleted++;
+        }
+        return deleted;
+    }
+
+    /// <summary>How long a bot-dot can be quiet, with no run open, before it is deleted.</summary>
+    public static readonly TimeSpan BotKeptAfterQuiet = TimeSpan.FromMinutes(15);
+
+    /// <summary>The longest a bot-dot's account is kept, whatever it is doing (the longest route plus a margin).</summary>
+    public static readonly TimeSpan BotKeptAtMost = TimeSpan.FromHours(48);
+
+    /// <summary>
+    /// Deletes bot-dot accounts, with all their data (as DELETE /me does), once they have no open run and have been
+    /// quiet for <see cref="BotKeptAfterQuiet"/>, or are older than <see cref="BotKeptAtMost"/>. A bot that has only
+    /// just joined is not quiet yet, because joining counts as activity. Returns how many went.
+    /// </summary>
+    public int PurgeFinishedBots(DateTimeOffset now)
+    {
+        var finished = new List<string>();
+        using (var conn = Connect())
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT u.id, u.created_at, u.last_seen_at,
+                       EXISTS (SELECT 1 FROM casual_runs r WHERE r.user_id = u.id AND r.ended_at IS NULL)
+                FROM users u
+                WHERE u.is_bot
+                """;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var created = DateTimeOffset.Parse(reader.GetString(1));
+                var lastActive = reader.IsDBNull(2) ? created : DateTimeOffset.Parse(reader.GetString(2));
+                var runOpen = reader.GetBoolean(3);
+                if (created + BotKeptAtMost <= now || (!runOpen && lastActive + BotKeptAfterQuiet <= now))
+                    finished.Add(reader.GetString(0));
+            }
+        }
+
+        var deleted = 0;
+        foreach (var userId in finished)
         {
             if (DeleteUserAccount(userId))
                 deleted++;

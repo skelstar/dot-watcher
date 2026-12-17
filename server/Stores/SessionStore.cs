@@ -460,6 +460,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.CommandText = """
             SELECT id, username, display_name, created_at, features, last_seen_at
             FROM users
+            WHERE NOT is_bot
             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC
             """;
         using var reader = cmd.ExecuteReader();
