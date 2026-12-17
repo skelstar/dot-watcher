@@ -1,5 +1,6 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
 /// A message pin dropped on the map: by someone in a named session (`GET /sessions/{id}/pins`), or on a
 /// Go run by this person or their crew (inside `GET /casual/live`). `isMine` and `canDelete` are
@@ -197,57 +198,189 @@ struct DropMessagePinSheet: View {
     }
 }
 
-/// A tapped pin: the message, who left it and when, and Delete when this person may.
-struct MessagePinDetailSheet: View {
-    let pin: MapMessagePin
-    let onDelete: () async throws -> Void
+/// A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
+/// tapped again, and several can be open at once. The person who dropped the pin also gets a trash can. Pressing
+/// and holding a card drags it away from its pin; a thin line then joins them. Map markers take no touches, so the
+/// map finds taps on the card and the trash can from `tapArea` and `trashArea`.
+struct MessagePinCard: View {
+    let message: String
+    let canDelete: Bool
 
-    @Environment(\.dismiss) private var dismiss
-    @State private var isDeleting = false
-    @State private var error: String?
+    static let maxWidth: CGFloat = 240
+    static let fontSize: CGFloat = 15
+    static let horizontalPadding: CGFloat = 6
+    static let verticalPadding: CGFloat = 5
+    static let trashWidth: CGFloat = 32
+    /// Between the pin's head and the card's bottom edge.
+    static let gap: CGFloat = 6
+    /// A card let go closer than this to its usual place goes back there.
+    static let snapDistance: CGFloat = 16
+    static let ink = Color(red: 0x14 / 255, green: 0x18 / 255, blue: 0x1F / 255)
+    static let lineColor = Color(red: 0x3C / 255, green: 0x41 / 255, blue: 0x49 / 255)
+
+    /// The card's size for a message, measured with UIKit in the same font, so the map knows where taps land.
+    static func size(message: String, canDelete: Bool) -> CGSize {
+        let font = UIFont(name: AppFont.postScriptName(.semibold), size: fontSize)
+            ?? .systemFont(ofSize: fontSize, weight: .semibold)
+        let trailing = canDelete ? trashWidth : horizontalPadding
+        let text = (message as NSString).boundingRect(
+            with: CGSize(width: maxWidth - horizontalPadding - trailing, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font],
+            context: nil)
+        // A little slack, so SwiftUI's own measuring never wraps a line UIKit didn't.
+        let width = min(maxWidth, horizontalPadding + ceil(text.width) + 2 + trailing)
+        return CGSize(width: width, height: max(ceil(text.height), 20) + 2 * verticalPadding)
+    }
+
+    /// How far above the pin's spot (its needle's tip) the card's bottom edge sits when it hasn't been moved.
+    static func lift(for size: MessagePinSize) -> CGFloat { MessagePinMarker.pinHeight * size.scale + gap }
+
+    /// The middle of the pin's head, in points from its spot: where a moved card's line starts.
+    static func headCentre(for size: MessagePinSize) -> CGPoint {
+        CGPoint(x: 0, y: -(MessagePinMarker.pinHeight - MessagePinMarker.headSize / 2) * size.scale)
+    }
+
+    /// The whole card, in points from the pin's spot on screen, moved by `offset` from just above the pin.
+    static func tapArea(card: CGSize, pinSize: MessagePinSize, offset: CGSize = .zero) -> CGRect {
+        CGRect(x: -card.width / 2, y: -(lift(for: pinSize) + card.height), width: card.width, height: card.height)
+            .offsetBy(dx: offset.width, dy: offset.height)
+    }
+
+    /// The card's marker frame, centred on the pin's spot, big enough for the card wherever it has been moved.
+    static func markerSize(card: CGSize, pinSize: MessagePinSize, offset: CGSize = .zero) -> CGSize {
+        let area = tapArea(card: card, pinSize: pinSize, offset: offset)
+        let head = headCentre(for: pinSize)
+        return CGSize(
+            width: 2 * max(abs(area.minX), abs(area.maxX)),
+            height: 2 * max(abs(area.minY), abs(area.maxY), abs(head.y)))
+    }
+
+    /// The trash can's end of the card, reaching a little past its top and right edges so a finger finds it on a
+    /// slim card. Not past its bottom: on a short message the trash can sits right above the pin, which must still
+    /// close the card.
+    static func trashArea(card: CGSize, pinSize: MessagePinSize, offset: CGSize = .zero) -> CGRect {
+        let whole = tapArea(card: card, pinSize: pinSize, offset: offset)
+        let reach: CGFloat = 8
+        return CGRect(
+            x: whole.maxX - trashWidth - 4, y: whole.minY - reach,
+            width: trashWidth + 4 + reach, height: whole.height + reach)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(pin.message)
-                .font(.title3.weight(.semibold))
-                .textSelection(.enabled)
-            Group {
-                if let date = pin.createdDate {
-                    Text("\(pin.isMine == true ? "You" : pin.author) · \(date, style: .relative) ago")
-                } else {
-                    Text(pin.isMine == true ? "You" : pin.author)
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            if let error {
-                Text(error).font(.subheadline).foregroundStyle(.red)
-            }
-            Spacer(minLength: 0)
-            if pin.canDelete == true {
-                Button(role: .destructive) {
-                    Task { await delete() }
-                } label: {
-                    Text("Delete pin").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(isDeleting)
+        HStack(alignment: .top, spacing: 0) {
+            Text(message)
+                .font(.app(size: Self.fontSize, weight: .semibold))
+                .foregroundStyle(Self.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if canDelete {
+                Image(systemName: "trash")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.red)
+                    .frame(width: Self.trashWidth, height: 20)
+                    .accessibilityLabel("Delete pin")
             }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Self.horizontalPadding)
+        .padding(.trailing, canDelete ? 0 : Self.horizontalPadding)
+        .padding(.vertical, Self.verticalPadding)
+        .background(Color.white.opacity(0.7))
+    }
+}
+
+/// A `MessagePinCard` placed in its marker frame (`MessagePinCard.markerSize`): just above the pin, or moved by
+/// `offset` with a thin line from the pin's head to the card's nearest edge.
+struct MessagePinCardMarker: View {
+    let pin: MapMessagePin
+    let card: CGSize
+    let pinSize: MessagePinSize
+    var offset: CGSize = .zero
+
+    var body: some View {
+        let frame = MessagePinCard.markerSize(card: card, pinSize: pinSize, offset: offset)
+        let centre = CGPoint(x: frame.width / 2, y: frame.height / 2)
+        let area = MessagePinCard.tapArea(card: card, pinSize: pinSize, offset: offset)
+            .offsetBy(dx: centre.x, dy: centre.y)
+        let head = MessagePinCard.headCentre(for: pinSize)
+        let start = CGPoint(x: centre.x + head.x, y: centre.y + head.y)
+        ZStack(alignment: .topLeading) {
+            if offset != .zero {
+                Path { path in
+                    path.move(to: start)
+                    path.addLine(to: CGPoint(
+                        x: min(max(start.x, area.minX), area.maxX),
+                        y: min(max(start.y, area.minY), area.maxY)))
+                }
+                .stroke(MessagePinCard.lineColor, lineWidth: 1)
+            }
+            MessagePinCard(message: pin.message, canDelete: pin.isMine == true)
+                .frame(width: card.width)
+                .position(x: area.midX, y: area.midY)
+        }
+        .frame(width: frame.width, height: frame.height)
+    }
+}
+
+/// Which pins' cards are open and where each was moved to, kept on this phone (UserDefaults) so they come back
+/// after leaving the map or restarting the app. Entries untouched for two weeks are dropped; Go pins go when the
+/// run ends and session pins with the session, so nothing needs them longer.
+struct MessagePinCards: Codable, Equatable {
+    struct Entry: Codable, Equatable {
+        var isOpen: Bool
+        var dx: Double
+        var dy: Double
+        var touched: Date
     }
 
-    private func delete() async {
-        isDeleting = true
-        error = nil
-        defer { isDeleting = false }
-        do {
-            try await onDelete()
-            dismiss()
-        } catch {
-            self.error = error.localizedDescription
-        }
+    private(set) var entries: [String: Entry] = [:]
+
+    private static let key = "messagePinCards"
+    private static let keepFor: TimeInterval = 14 * 24 * 60 * 60
+
+    static func load() -> MessagePinCards {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              var cards = try? JSONDecoder().decode(MessagePinCards.self, from: data)
+        else { return MessagePinCards() }
+        let cutoff = Date().addingTimeInterval(-keepFor)
+        cards.entries = cards.entries.filter { $0.value.touched > cutoff }
+        return cards
     }
+
+    func save() {
+        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+
+    var openIds: Set<String> { Set(entries.filter { $0.value.isOpen }.keys) }
+
+    func offset(for id: String) -> CGSize {
+        entries[id].map { CGSize(width: $0.dx, height: $0.dy) } ?? .zero
+    }
+
+    /// Opens a closed card, closes an open one. A card closed and opened again comes back where it was moved to.
+    mutating func toggle(_ id: String) {
+        var entry = entries[id] ?? Entry(isOpen: false, dx: 0, dy: 0, touched: Date())
+        entry.isOpen.toggle()
+        entry.touched = Date()
+        entries[id] = entry
+    }
+
+    mutating func close(_ id: String) {
+        guard var entry = entries[id] else { return }
+        entry.isOpen = false
+        entry.touched = Date()
+        entries[id] = entry
+    }
+
+    /// Where the card was let go, from just above its pin; close enough to there, it goes back.
+    mutating func move(_ id: String, to offset: CGSize) {
+        var entry = entries[id] ?? Entry(isOpen: true, dx: 0, dy: 0, touched: Date())
+        let snaps = hypot(offset.width, offset.height) < MessagePinCard.snapDistance
+        entry.dx = snaps ? 0 : offset.width
+        entry.dy = snaps ? 0 : offset.height
+        entry.touched = Date()
+        entries[id] = entry
+    }
+
+    mutating func forget(_ id: String) { entries[id] = nil }
 }
