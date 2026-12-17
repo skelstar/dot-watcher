@@ -420,7 +420,26 @@ data class CasualLiveResponse(
     val groupAreas: List<GroupArea>? = null,
     /** Server notifications waiting; null when none. */
     val alerts: Int? = null,
+    /** Message pins on this person's run and their crew's; null or missing on a server from before pins. */
+    val pins: List<MapMessagePin>? = null,
 )
+
+/** A message pin as this viewer sees it: [isMine] and [canDelete] are worked out by the server. */
+@Serializable
+data class MapMessagePin(
+    val id: String,
+    /** The name this viewer knows the author by. */
+    val author: String,
+    val latitude: Double,
+    val longitude: Double,
+    val message: String,
+    val createdAt: String,
+    val isMine: Boolean = false,
+    val canDelete: Boolean = false,
+)
+
+@Serializable
+data class CreateMapPinRequest(val latitude: Double, val longitude: Double, val message: String)
 
 /** A group near the caller that asks for an entry code: its join area, drawn as a yellow spot on the
  *  Go map. Groups without a code keep their meeting point secret, so the server never sends those. */
@@ -761,6 +780,46 @@ interface DotWatcherApi {
         @Header("Authorization") bearerToken: String,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<CasualLiveResponse>
+
+    /** Drops a pin on the caller's current run. 409 when they aren't out or the run has the most pins allowed;
+     *  403 without the "map-pins" feature. */
+    @POST("casual/pins")
+    suspend fun createCasualPin(
+        @Header("Authorization") bearerToken: String,
+        @Body request: CreateMapPinRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<MapMessagePin>
+
+    @DELETE("casual/pins/{pinId}")
+    suspend fun deleteCasualPin(
+        @Path("pinId") pinId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** The session's message pins. They don't come with position reads, so the map polls this. */
+    @GET("sessions/{sessionId}/pins")
+    suspend fun getSessionPins(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<List<MapMessagePin>>
+
+    @POST("sessions/{sessionId}/pins")
+    suspend fun createSessionPin(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: CreateMapPinRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<MapMessagePin>
+
+    @DELETE("sessions/{sessionId}/pins/{pinId}")
+    suspend fun deleteSessionPin(
+        @Path("sessionId") sessionId: String,
+        @Path("pinId") pinId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
 
     /** Sets the GPX route (raw XML) on the caller's current run, replacing any. 409 when they aren't
      *  out; 400 for a file the server can't read as a route. */

@@ -34,6 +34,7 @@ import nz.skelstar.dotwatcher.data.DotWatcherRepository
 import nz.skelstar.dotwatcher.location.LocationTrackingService
 import nz.skelstar.dotwatcher.location.POST_INTERVAL_SECONDS
 import nz.skelstar.dotwatcher.location.TrackingState
+import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.NearbyDot
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
@@ -132,10 +133,21 @@ fun CasualMapScreen(
     var hasOwnRoute by remember { mutableStateOf(false) }
     var routeFocus by remember { mutableStateOf<List<RoutePoint>?>(null) }
     var routeFocusTick by remember { mutableStateOf(0) }
+    // Message pins on this person's run and their crew's, from the same poll; none without the feature.
+    val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
+    var messagePins by remember { mutableStateOf<List<MapMessagePin>>(emptyList()) }
+    var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
+    var selectedPin by remember { mutableStateOf<MapMessagePin?>(null) }
+    // Pins go on this person's own run, so only while out.
+    val canDropPin = hasMapPins && tracking != null
     // An organiser can drag the map and set their group's join location at the crosshair (JoinLocationOnMap.kt).
     var mapCentre by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val crosshairActions = joinLocationActions(groupsState?.joined.orEmpty(), organiserActions)
-    val showsCrosshair = crosshairActions.isNotEmpty() && !fitAll && followedRunner == null
+    val showsGroupActions = crosshairActions.isNotEmpty() && !fitAll && followedRunner == null
+    // The crosshair marks where the pin button drops. Not needed while the centre is on your own dot: following
+    // someone, or fitting a map with only you on it.
+    val showsCrosshair = showsGroupActions ||
+        (canDropPin && followedRunner == null && !(fitAll && positions.size <= 1))
 
     /** This person's number in a group shown by number they're in, for their own dot's tag; null otherwise. */
     fun ownRaceNumber(): String? =
@@ -162,6 +174,7 @@ fun CasualMapScreen(
         userIds = everyone.filter { !it.isSelf }.mapNotNull { p -> p.userId?.let { p.runnerName to it } }.toMap()
         nearby = live.nearby
         groupAreas = live.groupAreas.orEmpty().map { JoinRange(it.latitude, it.longitude, it.radiusMeters) }
+        messagePins = if (hasMapPins) live.pins.orEmpty() else emptyList()
 
         val refs = live.routes.orEmpty()
         val selfName = everyone.firstOrNull { it.isSelf }?.runnerName
@@ -385,6 +398,30 @@ fun CasualMapScreen(
         )
     }
 
+    pendingPin?.let { spot ->
+        DropPinSheet(
+            audience = "Your crew and anyone with your watch link will see it until you stop.",
+            onDrop = { message ->
+                pinRequest({ repository.createCasualPin(spot.latitude, spot.longitude, message) }) { pin ->
+                    if (pin != null) messagePins = messagePins.filterNot { it.id == pin.id } + pin
+                }
+            },
+            onDismiss = { pendingPin = null },
+        )
+    }
+
+    selectedPin?.let { pin ->
+        PinDetailSheet(
+            pin = pin,
+            onDelete = {
+                pinRequest({ repository.deleteCasualPin(pin.id) }) {
+                    messagePins = messagePins.filterNot { it.id == pin.id }
+                }
+            },
+            onDismiss = { selectedPin = null },
+        )
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         MapScreen(
             positions = positions,
@@ -404,6 +441,13 @@ fun CasualMapScreen(
             routeFocus = routeFocus,
             routeFocusTick = routeFocusTick,
             onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
+            messagePins = messagePins,
+            onMessagePinTapped = { id -> selectedPin = messagePins.firstOrNull { it.id == id } },
+            onLongPress = if (canDropPin) {
+                { latitude, longitude -> pendingPin = PendingPin(latitude, longitude) }
+            } else {
+                null
+            },
             onRunnerTapped = { name ->
                 followedRunner = if (name == followedRunner) null else name
                 fitAll = false
@@ -415,6 +459,8 @@ fun CasualMapScreen(
         )
         if (showsCrosshair) {
             MapCrosshair(modifier = Modifier.align(Alignment.Center))
+        }
+        if (showsGroupActions) {
             MapCrosshairActionBar(
                 actions = crosshairActions,
                 centre = mapCentre,
@@ -475,6 +521,12 @@ fun CasualMapScreen(
             // The crew sheet, where crew can be added mid-run (the bottom-left chip used to open it).
             if (crewState.isAvailable && !isGuest) {
                 RailButton(RailIcon.Crew, "Crew") { crewStage = CrewStage.List }
+            }
+            // Drops a pin at the map's centre; press and hold on the map drops one there.
+            if (canDropPin) {
+                RailButton(RailIcon.MessagePin, "Drop a pin here") {
+                    mapCentre?.let { (latitude, longitude) -> pendingPin = PendingPin(latitude, longitude) }
+                }
             }
             RouteRailButton(routeActions) { points ->
                 // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.

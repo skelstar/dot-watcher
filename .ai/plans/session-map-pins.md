@@ -68,8 +68,12 @@ them.
   there; session: add pins to the session reply), then diff ids against a persisted seen set and
   notify for a new pin within ~1 km that isn't mine.
 
-## 4. Android (follow-up)
-Same as iOS; notification posted from `LocationTrackingService`.
+## 4. Android (branch `android-map-pins`)
+- [x] `ui/map/MessagePins.kt` (marker, drop and detail sheets), a pin layer and press-and-hold in `MapScreen`,
+  a rail button, on both the Go and session maps, behind the "map-pins" feature.
+- [ ] CI green.
+- [ ] Device check: drop, see on the other phone, delete, Go pins gone after stop.
+- [ ] Local notifications for new pins, posted from `LocationTrackingService`. Waits on the same work as iOS.
 
 ## 5. Later / out of scope
 - Snap to route: on create, snap to the nearest point on the loaded route if within ~30 m (Turf
