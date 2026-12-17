@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiHeaders } from './apiHeaders'
 import { parseGpxCoordinates } from './gpx.ts'
-import { buildInstruction, formatPace, parsePace, routeLengthMeters, type BotFormValues } from './botForm.ts'
+import { buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
+import './BotsTab.css'
 
 // The admin Bots tab (see .ai/plans/bot-dot-army.md): send a robot runner into a group. The server only relays to the
 // bot service (Controllers/AdminBotsController.cs), which joins the group as a guest and walks the GPX route. A group
@@ -32,14 +33,25 @@ const EMPTY: BotFormValues = {
 }
 
 const OVER = new Set(['Finished', 'Stopped', 'Failed'])
+const TONE: Record<string, string> = { Running: 'is-live', Standing: 'is-live', Waiting: 'is-pending', Joining: 'is-pending', Failed: 'is-failed' }
+
+// The service lists a bot by its ID only, so what was sent is remembered in this browser tab to label its row.
+type BotLabel = { mark: string; name: string; group: string }
+const LABELS_KEY = 'dw-bot-labels'
+function readLabels(): Record<string, BotLabel> {
+  try { return JSON.parse(sessionStorage.getItem(LABELS_KEY) ?? '{}') as Record<string, BotLabel> } catch { return {} }
+}
+
+const clock = (at: number | string) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
 export default function BotsTab({ serverUrl, token }: { serverUrl: string; token: string }) {
   const headers = useCallback(() => apiHeaders(token, 'web-admin'), [token])
   const [groups, setGroups] = useState<AdminGroup[]>([])
   const [bots, setBots] = useState<BotList>('loading')
   const [form, setForm] = useState<BotFormValues>(EMPTY)
-  const [fileName, setFileName] = useState('')
-  const [routeKm, setRouteKm] = useState<number | null>(null)
+  const [route, setRoute] = useState<{ file: string; km: number; shape: ReturnType<typeof routeShape> } | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [labels, setLabels] = useState(readLabels)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [sending, setSending] = useState(false)
 
@@ -70,7 +82,10 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
 
   const group = groups.find(g => g.inviteCode === form.inviteCode)
   const byNumber = group?.shownBy === 'number'
-  const set = (patch: Partial<BotFormValues>) => setForm(f => ({ ...f, ...patch }))
+  const set = (patch: Partial<BotFormValues>) => {
+    setMessage(null)
+    setForm(f => ({ ...f, ...patch }))
+  }
 
   async function chooseFile(file: File | undefined) {
     setMessage(null)
@@ -80,12 +95,10 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
       const points = parseGpxCoordinates(text)
       if (points.length < 2) throw new Error('That GPX has no track points.')
       set({ gpx: text })
-      setFileName(file.name)
-      setRouteKm(routeLengthMeters(points) / 1000)
+      setRoute({ file: file.name, km: routeLengthMeters(points) / 1000, shape: routeShape(points) })
     } catch (e) {
       set({ gpx: '' })
-      setFileName('')
-      setRouteKm(null)
+      setRoute(null)
       setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) })
     }
   }
@@ -102,6 +115,16 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
         body: JSON.stringify(built.body),
       })
       if (res.ok) {
+        const next = {
+          ...labels,
+          [built.body.botId as string]: {
+            mark: String(built.body.initials ?? built.body.raceNumber ?? ''),
+            name: form.name.trim(),
+            group: group?.sessionName ?? '',
+          },
+        }
+        setLabels(next)
+        sessionStorage.setItem(LABELS_KEY, JSON.stringify(next))
         setMessage({ ok: true, text: 'Sent. The bot joins a minute before its start time.' })
         void loadBots()
       } else {
@@ -121,132 +144,182 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
   }
 
   const pace = parsePace(form.pace)
-  const estimate = routeKm !== null && pace !== null ? Math.round((routeKm * pace) / 60) : null
+  const minutes = route && pace !== null ? Math.round((route.km * pace) / 60) : null
   const configured = typeof bots === 'object' && 'configured' in bots ? bots.configured : true
+  const mark = (byNumber ? form.raceNumber : form.initials.toUpperCase()).trim()
+
+  // What pressing Send will do, said once the form has enough to say it.
+  const startIn = Number(form.startInMinutes || 0)
+  const summary = group && mark && minutes !== null && Number.isFinite(startIn)
+    ? `${mark} joins ${group.sessionName}, ${startIn > 0 ? `starts at ${clock(Date.now() + startIn * 60_000)}` : 'starts now'}`
+      + ` and reaches the end at about ${clock(Date.now() + (startIn + minutes) * 60_000)}.`
+    : 'Pick a group, give the bot a mark and choose a route.'
 
   return (
-    <>
-      <h2 style={subheading}>Bots</h2>
-      <p style={note}>
+    <div className="bots">
+      <h2>Bots</h2>
+      <p className="bots-intro">
         Send a robot runner into a group. It joins as a guest, walks the route at its pace, stands still at the end,
         then goes. The group needs “Allow guests” (Groups tab) and the “Join without an account” switch must be on.
         The server deletes a bot soon after it stops.
       </p>
 
       {!configured && (
-        <p style={errorText}>The bot service isn't set up on this server (Bots:ServiceUrl and Bots:ServiceToken), so nothing can be sent.</p>
+        <p className="bots-alert">The bot service isn't set up on this server (Bots:ServiceUrl and Bots:ServiceToken), so nothing can be sent.</p>
       )}
 
-      <div style={panel}>
-        <div style={formGrid}>
-          <label style={field}>
-            <span style={fieldLabel}>Group (allows guests)</span>
-            <select style={inputStyle} value={form.inviteCode} onChange={e => set({ inviteCode: e.target.value })}>
-              <option value="">{groups.length ? 'Choose a group…' : 'No active group allows guests'}</option>
-              {groups.map(g => (
-                <option key={g.sessionId} value={g.inviteCode}>{g.sessionName} ({g.inviteCode})</option>
-              ))}
-            </select>
-          </label>
-          {byNumber ? (
-            <label style={field}>
-              <span style={fieldLabel}>Race number</span>
-              <input style={inputStyle} value={form.raceNumber} onChange={e => set({ raceNumber: e.target.value })} placeholder="142" />
-            </label>
-          ) : (
-            <label style={field}>
-              <span style={fieldLabel}>Initials (1 or 2 letters)</span>
-              <input style={inputStyle} value={form.initials} maxLength={2} onChange={e => set({ initials: e.target.value })} placeholder="RJ" />
-            </label>
-          )}
-          <label style={field}>
-            <span style={fieldLabel}>Name (optional, for the organiser's list)</span>
-            <input style={inputStyle} value={form.name} maxLength={40} onChange={e => set({ name: e.target.value })} />
-          </label>
-          <label style={field}>
-            <span style={fieldLabel}>Pace per km (6:00 is 6 minutes)</span>
-            <input style={inputStyle} value={form.pace} onChange={e => set({ pace: e.target.value })} />
-          </label>
-          <label style={field}>
-            <span style={fieldLabel}>Pace spread % (so a crowd isn't in step)</span>
-            <input style={inputStyle} value={form.spreadPct} onChange={e => set({ spreadPct: e.target.value })} />
-          </label>
-          <label style={field}>
-            <span style={fieldLabel}>Starts in (minutes; empty is now)</span>
-            <input style={inputStyle} value={form.startInMinutes} onChange={e => set({ startInMinutes: e.target.value })} />
-          </label>
-          <label style={field}>
-            <span style={fieldLabel}>Stands still at the end (seconds)</span>
-            <input style={inputStyle} value={form.endStillSeconds} onChange={e => set({ endStillSeconds: e.target.value })} />
-          </label>
-          <label style={field}>
-            <span style={fieldLabel}>Route (GPX file)</span>
-            <input type="file" accept=".gpx,application/gpx+xml,text/xml" onChange={e => void chooseFile(e.target.files?.[0])} />
-            {routeKm !== null && (
-              <span style={muted}>
-                {fileName}: {routeKm.toFixed(1)} km{estimate !== null ? `, about ${estimate} min at ${formatPace(pace!)}` : ''}
-              </span>
+      <div className="bots-composer">
+        <div className="bots-body">
+          <div className="bots-fields">
+            <fieldset>
+              <legend>Who joins</legend>
+              <div className="bots-row">
+                <label className="bots-field bots-wide">
+                  <span>Group (allows guests)</span>
+                  <span className="bots-control">
+                    <select value={form.inviteCode} onChange={e => set({ inviteCode: e.target.value })}>
+                      <option value="">{groups.length ? 'Choose a group…' : 'No active group allows guests'}</option>
+                      {groups.map(g => (
+                        <option key={g.sessionId} value={g.inviteCode}>{g.sessionName} ({g.inviteCode})</option>
+                      ))}
+                    </select>
+                  </span>
+                </label>
+                {byNumber ? (
+                  <label className="bots-field bots-wide">
+                    <span>Race number</span>
+                    <span className="bots-control">
+                      <input value={form.raceNumber} onChange={e => set({ raceNumber: e.target.value })} placeholder="142" />
+                    </span>
+                  </label>
+                ) : (
+                  <label className="bots-field bots-wide">
+                    <span>Initials (1 or 2 letters)</span>
+                    <span className="bots-control">
+                      <input value={form.initials} maxLength={2} onChange={e => set({ initials: e.target.value })} placeholder="RJ" />
+                    </span>
+                  </label>
+                )}
+                <label className="bots-field bots-full">
+                  <span>Name (optional, for the organiser's list)</span>
+                  <span className="bots-control">
+                    <input value={form.name} maxLength={40} onChange={e => set({ name: e.target.value })} />
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>How it moves</legend>
+              <div className="bots-row">
+                <NumberField label="Pace" unit="/km" value={form.pace} onChange={pace => set({ pace })} />
+                <NumberField label="Pace spread" unit="%" value={form.spreadPct} onChange={spreadPct => set({ spreadPct })} />
+                <NumberField label="Starts in" unit="min" placeholder="now" value={form.startInMinutes} onChange={startInMinutes => set({ startInMinutes })} />
+                <NumberField label="Still at end" unit="sec" value={form.endStillSeconds} onChange={endStillSeconds => set({ endStillSeconds })} />
+              </div>
+            </fieldset>
+          </div>
+
+          <label
+            className={dragging ? 'bots-route is-over' : 'bots-route'}
+            onDragOver={e => { e.preventDefault(); setDragging(true) }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
+            onDrop={e => { e.preventDefault(); setDragging(false); void chooseFile(e.dataTransfer.files[0]) }}
+          >
+            <input
+              type="file"
+              accept=".gpx,application/gpx+xml,text/xml"
+              aria-label="Route (GPX file)"
+              onChange={e => { void chooseFile(e.target.files?.[0]); e.target.value = '' }}
+            />
+            {route ? (
+              <>
+                <div className="bots-route-map">
+                  <svg viewBox={`0 0 ${route.shape.width} ${route.shape.height}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                    <path d={route.shape.d} fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                    {/* A zero-length line with a round cap stays a round dot at any scale. */}
+                    <path d={`M${route.shape.start.join(' ')}h0`} stroke="#fff" strokeWidth="18" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                    <path d={`M${route.shape.start.join(' ')}h0`} stroke="#1e293b" strokeWidth="13" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                </div>
+                <div className="bots-route-foot">
+                  <b>{route.km.toFixed(1)} km{minutes !== null ? `, about ${minutes} min at ${formatPace(pace!)}` : ''}</b>
+                  <span>{route.file} · choose or drop another to replace it</span>
+                </div>
+              </>
+            ) : (
+              <div className="bots-route-empty">
+                <b>Drop a GPX route here</b>
+                <span>or click to choose a file</span>
+              </div>
             )}
           </label>
         </div>
-        <div style={{ marginTop: '1rem', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <button style={primaryBtn} disabled={sending || !configured} onClick={() => void send()}>
-            {sending ? 'Sending…' : 'Send bot'}
+
+        <div className="bots-send">
+          <p role="status" className={message ? (message.ok ? 'is-ok' : 'is-bad') : undefined}>{message?.text ?? summary}</p>
+          <button className="bots-btn is-primary" type="button" disabled={sending || !configured} onClick={() => void send()}>
+            {sending ? 'Sending…' : 'Create and send bot'}
           </button>
-          {message && <span style={message.ok ? okText : errorText}>{message.text}</span>}
         </div>
       </div>
 
-      <div style={headerRow}>
-        <h3 style={{ ...subheading, fontSize: '1rem' }}>Bots</h3>
-        <button style={secondaryBtn} onClick={() => void loadBots()}>Refresh</button>
+      <div className="bots-listhead">
+        <h3>Bots on this server</h3>
+        <button type="button" className="bots-btn" onClick={() => void loadBots()}>Refresh</button>
       </div>
-      {bots === 'loading' && <p style={muted}>Loading…</p>}
-      {typeof bots === 'object' && 'error' in bots && <p style={errorText}>{bots.error}</p>}
+      {bots === 'loading' && <p className="bots-empty">Loading…</p>}
+      {typeof bots === 'object' && 'error' in bots && <p className="bots-alert">{bots.error}</p>}
       {typeof bots === 'object' && 'bots' in bots && (bots.bots.length === 0
-        ? <p style={muted}>No bots.</p>
+        ? <p className="bots-empty">No bots. One you send shows here until the service forgets it.</p>
         : (
-          <table style={table}>
-            <thead><tr><th style={th}>Bot</th><th style={th}>Status</th><th style={th}>Ends</th><th style={th} /></tr></thead>
-            <tbody>
-              {bots.bots.map(b => (
-                <tr key={b.botId} style={tr}>
-                  <td style={td}>{b.botId}</td>
-                  <td style={td}>
-                    {b.status}
-                    {b.detail && <div style={{ ...muted, fontSize: '0.8rem' }}>{b.detail}</div>}
-                  </td>
-                  <td style={td}>{new Date(b.endsAt).toLocaleTimeString()}</td>
-                  <td style={td}>
-                    {!OVER.has(b.status) && <button style={smallBtn} onClick={() => void stop(b.botId)}>Stop</button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="bots-list">
+            {bots.bots.map(b => {
+              const label = labels[b.botId]
+              const over = OVER.has(b.status)
+              const from = Date.parse(b.startAt)
+              const to = Date.parse(b.endsAt)
+              const done = to > from ? Math.min(1, Math.max(0, (Date.now() - from) / (to - from))) : 0
+              return (
+                <li key={b.botId} className={over ? 'bots-item is-over' : 'bots-item'}>
+                  <span className="bots-dot" aria-hidden="true">{label?.mark}</span>
+                  <div className="bots-who">
+                    <b>{label ? [label.name || label.mark, label.group].filter(Boolean).join(' in ') : b.botId}</b>
+                    <span>{[label ? b.botId : '', b.detail].filter(Boolean).join(' · ')}</span>
+                  </div>
+                  <span className={`bots-status ${TONE[b.status] ?? ''}`}>{b.status}</span>
+                  <div className="bots-when">
+                    {over ? <span>Was due to end {clock(b.endsAt)}</span> : (
+                      <>
+                        <span>{Date.now() < from ? `Starts ${clock(from)}, ends ${clock(to)}` : `Ends ${clock(to)}`}</span>
+                        <div className="bots-bar"><i style={{ width: `${done * 100}%` }} /></div>
+                      </>
+                    )}
+                  </div>
+                  {over ? <span /> : <button type="button" className="bots-btn" onClick={() => void stop(b.botId)}>Stop</button>}
+                </li>
+              )
+            })}
+          </ul>
         ))}
-    </>
+    </div>
   )
 }
 
-const subheading: CSSProperties = { fontSize: '1.1rem', fontWeight: 700, margin: '2rem 0 0' }
-const headerRow: CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', margin: '2rem 0 0.25rem' }
-const note: CSSProperties = { margin: '0.25rem 0 0.75rem', fontSize: '0.875rem', opacity: 0.7 }
-const muted: CSSProperties = { color: '#64748b' }
-const errorText: CSSProperties = { color: '#dc2626', margin: '0.5rem 0' }
-const okText: CSSProperties = { color: '#15803d', margin: '0.5rem 0' }
-const table: CSSProperties = { width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }
-const th: CSSProperties = { textAlign: 'left', padding: '0.5rem 0.75rem', borderBottom: '2px solid #e2e8f0', color: '#64748b', fontWeight: 600 }
-const tr: CSSProperties = { borderBottom: '1px solid #f1f5f9' }
-const td: CSSProperties = { padding: '0.5rem 0.75rem', verticalAlign: 'middle' }
-const panel: CSSProperties = { padding: '1rem', background: '#f8fafc', borderTop: '1px solid #e2e8f0', borderBottom: '2px solid #e2e8f0' }
-const formGrid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(16rem, 1fr))', gap: '0.75rem 1rem' }
-const field: CSSProperties = { display: 'flex', flexDirection: 'column', gap: '0.25rem' }
-const fieldLabel: CSSProperties = { fontSize: '0.8rem', fontWeight: 600, color: '#475569' }
-const inputStyle: CSSProperties = { fontSize: '0.9rem', padding: '0.4rem 0.6rem', borderRadius: 6, border: '1.5px solid #ccc', background: '#fff' }
-const primaryBtn: CSSProperties = {
-  padding: '0.5rem 1rem', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer',
-  fontFamily: 'system-ui, sans-serif', fontSize: '0.9rem', fontWeight: 600,
+function NumberField({ label, unit, value, placeholder, onChange }: {
+  label: string
+  unit: string
+  value: string
+  placeholder?: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="bots-field">
+      <span>{label}</span>
+      <span className="bots-control">
+        <input inputMode={unit === '/km' ? 'text' : 'decimal'} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} />
+        <i>{unit}</i>
+      </span>
+    </label>
+  )
 }
-const secondaryBtn: CSSProperties = { ...primaryBtn, background: '#f1f5f9', color: '#1e293b', border: '1px solid #e2e8f0' }
-const smallBtn: CSSProperties = { ...secondaryBtn, fontSize: '0.75rem', padding: '0.2rem 0.5rem' }

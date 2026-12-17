@@ -43,6 +43,28 @@ export function routeLengthMeters(points: [number, number][]): number {
   return total
 }
 
+/**
+ * The route's shape as an SVG path in a box 100 units on its longer side, north up, with its start point.
+ * Points are [lon, lat]; longitude is narrowed by the latitude so the shape isn't stretched.
+ */
+export function routeShape(points: [number, number][]): { d: string; width: number; height: number; start: [number, number] } {
+  const k = Math.cos((points[0][1] * Math.PI) / 180)
+  const flat = points.map(([lon, lat]) => [lon * k, -lat])
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const [x, y] of flat) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+  }
+  const scale = 100 / (Math.max(maxX - minX, maxY - minY) || 1)
+  const fitted = flat.map(([x, y]) => [(x - minX) * scale, (y - minY) * scale] as [number, number])
+  return {
+    d: fitted.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(''),
+    width: (maxX - minX) * scale,
+    height: (maxY - minY) * scale,
+    start: fitted[0],
+  }
+}
+
 export type BuiltInstruction = { ok: true; body: Record<string, unknown> } | { ok: false; error: string }
 
 /** The instruction for POST /admin/bots, or what's wrong with the form. */
