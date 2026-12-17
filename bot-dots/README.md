@@ -41,6 +41,15 @@ A bot that can't join (a group that needs an account, a wrong code) shows as `Fa
 If the server has deleted a bot, it shows as `Stopped`. A restart of this service forgets its bots: send the
 instruction again and the bot rejoins where the clock says it should be.
 
+## From the admin page
+
+The admin page has a **Bots** tab: pick a group that allows guests, give initials (or a race number), pace, spread, start
+delay and end stand, choose a GPX file, and send. Below it the running bots are listed with their status (a refused
+join shows the reason) and a Stop button. The server only relays to this service (`/admin/bots`, behind the admin token),
+so it needs two settings where it runs: `Bots__ServiceUrl` (this service's in-cluster address, such as
+`http://dot-watcher-bot-dots.dot-watcher-bot-dots.svc.cluster.local:8080`) and `Bots__ServiceToken` (the same value as
+this service's `BotDots__ServiceToken`). Unset, the tab says the service isn't set up.
+
 ## Configuration (`BotDots` section, or environment `BotDots__Name`)
 
 | Setting | Default | Notes |

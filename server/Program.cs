@@ -39,6 +39,13 @@ builder.Services.AddSingleton<CrewCodeLimiter>();
 builder.Services.AddSingleton<WatchLinkLimiter>();
 builder.Services.AddSingleton<NearbyLimiter>();
 builder.Services.AddSingleton<GuestJoinLimiter>();
+builder.Services.AddHttpClient<BotServiceClient>((sp, client) =>
+{
+    // Bot-dots: set only where the bot service is deployed (see .ai/plans/bot-dot-army.md). Unset, the admin Bots tab says so.
+    if (Uri.TryCreate(sp.GetRequiredService<IConfiguration>()["Bots:ServiceUrl"], UriKind.Absolute, out var url))
+        client.BaseAddress = url;
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 builder.Services.AddSingleton<BotServiceAuth>();
 builder.Services.AddSingleton<CrewFinder>();
 builder.Services.AddSingleton<FeatureFlags>();
