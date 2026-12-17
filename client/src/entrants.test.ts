@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stateWords, type Entrant } from './entrants.ts'
+import { lastSeenWords, mapName, stateWords, type Entrant } from './entrants.ts'
 
 const now = Date.parse('2026-12-16T09:00:00Z')
 const base: Entrant = {
@@ -24,4 +24,22 @@ test('not seen says for how long, never "missing"', () => {
 
 test('stopped, an hour or more ago', () => {
   assert.equal(stateWords({ ...base, state: 'stopped', lastSeenAt: '2026-12-16T07:30:00Z' }, now), 'Stopped · 1 h 30 min ago')
+})
+
+test('last seen is just the time since the last position', () => {
+  assert.equal(lastSeenWords({ ...base, state: 'sharing', lastSeenAt: '2026-12-16T08:59:50Z' }, now), '10 s')
+  assert.equal(lastSeenWords({ ...base, state: 'sharing', notSeen: true, lastSeenAt: '2026-12-16T08:42:00Z' }, now), '18 min')
+  assert.equal(lastSeenWords({ ...base, state: 'stopped', lastSeenAt: '2026-12-16T07:56:00Z' }, now), '1 h 4 min')
+})
+
+test('last seen is empty when there has been no position', () => {
+  assert.equal(lastSeenWords(base, now), '')
+})
+
+test('the map shows the short name, else the first word of the name', () => {
+  assert.equal(mapName('Ana Lee', 'Annie'), 'Annie')
+  assert.equal(mapName('Ana Lee', null), 'Ana')
+  assert.equal(mapName('  Ana   Lee ', '  '), 'Ana')
+  assert.equal(mapName('Pi', undefined), 'Pi')
+  assert.equal(mapName(null, null), null)
 })
