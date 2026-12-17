@@ -98,7 +98,7 @@ port: 80
 hostname: dot-watcher.skelstar.io
 ```
 
-The `client/Dockerfile` builds with yarn and serves via nginx. `nginx.conf` handles SPA client-side routing with `try_files`.
+The `client/Dockerfile` installs from `package-lock.json` (`npm ci`), builds, and serves via nginx. `nginx.conf` handles SPA client-side routing with `try_files`.
 
 > **Important:** Vite bakes env vars into the JS bundle at build time — they cannot be injected at runtime. Before deploying, copy your `.env` into `/home/skelstar/deployments/dot-watcher-client/src/`:
 >
