@@ -68,8 +68,8 @@ for ($i = 0; $i -lt 60; $i++) {
 
 # A straight route due north from the start point.
 $points = 0..10 | ForEach-Object {
-    $lat = $Lat + ($Meters * $_ / 10) / 111320.0
-    "<trkpt lat=`"$lat`" lon=`"$Lon`"/>"
+    $pointLat = $Lat + ($Meters * $_ / 10) / 111320.0
+    "<trkpt lat=`"$pointLat`" lon=`"$Lon`"/>"
 }
 $gpx = "<gpx><trk><trkseg>$($points -join '')</trkseg></trk></gpx>"
 
