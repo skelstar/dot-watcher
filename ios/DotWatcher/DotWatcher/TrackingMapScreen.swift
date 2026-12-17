@@ -258,9 +258,9 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let messages = (messagePins?.pins ?? []).map { pin in
             LinzMapMarker(
                 id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2,
-                size: MessagePinMarker.markerSize
+                size: MessagePinMarker.markerSize(for: location.messagePinSize)
             ) {
-                MessagePinMarker()
+                MessagePinMarker(size: location.messagePinSize)
             }
         }
         return greyDots + people + messages

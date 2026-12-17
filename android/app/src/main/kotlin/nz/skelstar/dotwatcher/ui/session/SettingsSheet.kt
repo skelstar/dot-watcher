@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.location.CrewAlertSettings
 import nz.skelstar.dotwatcher.location.GroupsNearbySettings
+import nz.skelstar.dotwatcher.ui.map.DotSizePicker
+import nz.skelstar.dotwatcher.ui.map.PinSizePicker
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
 internal const val PRIVACY_URL = "https://dot-watcher.skelstar.io/privacy"
@@ -37,8 +39,7 @@ internal const val LOCATION_DISCLAIMER = "Location data can be delayed, inaccura
 /**
  * App preferences, opened from the gear in the start screen's header and the gear on the map rail.
  * Who you are (initials, crew name, blocked users, sign out) lives in [AccountSheet]. Mirrors iOS's
- * `SettingsSheet`, which also has dot size and satellite alerts; Android gains those here when it
- * gets them. Crew alerts are here already.
+ * `SettingsSheet`, which also has satellite alerts; Android gains those here when it gets them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,8 +48,12 @@ fun SettingsSheet(
     @Suppress("UNUSED_PARAMETER") appearance: AppearanceMode,
     @Suppress("UNUSED_PARAMETER") onAppearanceChange: (AppearanceMode) -> Unit,
     onDismiss: () -> Unit,
+    /** The person's own initials, shown on the Dot size choices. */
+    initials: String,
     /** Puts the start screen into edit mode. Only from the start screen, for testers; null hides the row. */
     onEditTiles: (() -> Unit)? = null,
+    /** Whether this account sees message pins (the "map-pins" feature), and so gets their size. */
+    showPinSize: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -64,6 +69,18 @@ fun SettingsSheet(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
+
+            Text(
+                "Appearance",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Dot size", style = MaterialTheme.typography.bodyLarge)
+            DotSizePicker(initials)
+            if (showPinSize) {
+                Text("Pin size", style = MaterialTheme.typography.bodyLarge)
+                PinSizePicker()
+            }
 
             onEditTiles?.let { edit ->
                 TextButton(onClick = edit) { Text("Edit start screen") }

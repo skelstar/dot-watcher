@@ -1,11 +1,13 @@
 package nz.skelstar.dotwatcher.ui.map
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.text.format.DateUtils
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +71,31 @@ internal suspend fun <T> pinRequest(request: suspend () -> Response<T>, onSucces
     }
 }
 
+/** How big message pins are drawn on the maps. Medium is the size they were before this setting existed. */
+internal enum class MessagePinSize(val label: String, val scale: Float) {
+    Small("Small", 0.75f),
+    Medium("Medium", 1f),
+    Large("Large", 1.4f),
+}
+
+/** The chosen pin size: kept on this phone, never sent to the server. Compose state, so a map behind the Settings
+ *  sheet redraws as soon as it changes. */
+internal object MessagePinSizeSetting {
+    private const val KEY = "message_pin_size"
+
+    private var chosen by mutableStateOf<MessagePinSize?>(null)
+
+    fun get(context: Context): MessagePinSize = chosen ?: run {
+        val saved = mapPrefs(context).getString(KEY, null)
+        MessagePinSize.entries.firstOrNull { it.name == saved } ?: MessagePinSize.Medium
+    }
+
+    fun set(context: Context, size: MessagePinSize) {
+        chosen = size
+        mapPrefs(context).edit().putString(KEY, size.name).apply()
+    }
+}
+
 private const val PIN_WIDTH_DP = 26f
 private const val PIN_HEAD_DP = 18f
 private const val PIN_NEEDLE_DP = 12f
@@ -116,6 +143,20 @@ internal fun messagePinBitmap(density: Float): Bitmap {
         200f, 60f, false, paint,
     )
     return bitmap
+}
+
+/** The Pin size choice, laid out like [DotSizePicker]: three tiles, each showing a message pin at that size. */
+@Composable
+internal fun PinSizePicker() {
+    val context = LocalContext.current
+    val density = context.resources.displayMetrics.density
+    SizeTiles(
+        sizes = MessagePinSize.entries,
+        selected = MessagePinSizeSetting.get(context),
+        label = { it.label },
+        image = { size -> remember(size, density) { messagePinBitmap(density * size.scale) } },
+        onSelect = { MessagePinSizeSetting.set(context, it) },
+    )
 }
 
 /** Typing the message for a pin about to be dropped. [onDrop] returns null when the pin went on, else the error. */

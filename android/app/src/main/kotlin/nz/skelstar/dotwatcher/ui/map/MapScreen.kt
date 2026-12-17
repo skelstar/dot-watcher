@@ -104,7 +104,8 @@ private const val CHEVRONS_LAYER_ID = "chevrons-layer"
 
 private const val MESSAGE_PINS_SOURCE_ID = "message-pins-source"
 private const val MESSAGE_PINS_LAYER_ID = "message-pins-layer"
-private const val MESSAGE_PIN_IMAGE = "message-pin"
+/** One image per pin size, named for it, so a change of size in Settings picks up at once. */
+private const val MESSAGE_PIN_IMAGE_PREFIX = "message-pin-"
 private const val MESSAGE_PIN_ID_PROPERTY = "pinId"
 
 private const val ROUTE_SOURCE_ID = "route-source"
@@ -112,7 +113,15 @@ private const val ROUTE_LAYER_ID = "route-line"
 /** Strava orange, as on iOS (LinzMap.swift). */
 private const val ROUTE_COLOR = "#FC4C02"
 
-private fun chevronIconId(colorIndex: Int) = "runner-chevron-$colorIndex"
+/** Images drawn with a dot are named for the dot size too, so a change in Settings picks up at once. */
+private fun chevronIconId(colorIndex: Int, size: MapDotSize) = "runner-chevron-$colorIndex-${size.name}"
+private fun pinIconId(spec: PinSpec, size: MapDotSize) = "${spec.key}|${size.name}"
+private fun nearbyIconId(locked: Boolean, size: MapDotSize) =
+    "${if (locked) NEARBY_LOCKED_IMAGE else NEARBY_IMAGE}-${size.name}"
+
+/** Grey dots are this much of a runner's dot, as on iOS; [nearbyBitmap] draws them at 80% of [pinBitmap]'s. */
+private const val NEARBY_SCALE = 0.9f / 0.8f
+private const val FOLLOW_RADIUS = 25f
 
 /**
  * Live map for one session: LINZ topo basemap (matching client/'s style, see
@@ -195,6 +204,9 @@ fun MapScreen(
     val currentOnCenterChanged by rememberUpdatedState(onCenterChanged)
     val currentOnMessagePinTapped by rememberUpdatedState(onMessagePinTapped)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val pinSize = MessagePinSizeSetting.get(context)
+    val dotSize = MapDotSizeSetting.get(context)
+    val currentPinSize by rememberUpdatedState(pinSize)
     // The route lines last sent to the map: `update` runs every second (the clock), and a long route
     // shouldn't be re-uploaded each time.
     val shownRoutes = remember { ShownRoutes() }
@@ -300,7 +312,7 @@ fun MapScreen(
                             val slop = 28f // finger-sized hit area around the tap
                             // A pin wins over a dot beside it. Its head sits above its tip, so look further down.
                             val pinId = map.queryRenderedFeatures(
-                                RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop + 16 * density),
+                                RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop + 16 * density * currentPinSize.scale),
                                 MESSAGE_PINS_LAYER_ID,
                             ).firstOrNull()?.getStringProperty(MESSAGE_PIN_ID_PROPERTY)
                             if (pinId != null) {
@@ -322,11 +334,6 @@ fun MapScreen(
                         }
                         val styleUrl = "https://basemaps.linz.govt.nz/v1/styles/topographic-v2.json?api=$linzApiKey"
                         map.setStyle(styleUrl) { loadedStyle ->
-                            // One heading chevron per palette color, registered up front. Pin bitmaps
-                            // depend on runner state, so those are registered lazily in `update`.
-                            RunnerColorPalette.allColors().forEachIndexed { index, color ->
-                                loadedStyle.addImage(chevronIconId(index), chevronBitmap(color, density))
-                            }
                             loadedStyle.addSource(GeoJsonSource(CHEVRONS_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(CHEVRONS_LAYER_ID, CHEVRONS_SOURCE_ID).withProperties(
@@ -349,8 +356,6 @@ fun MapScreen(
                                 CHEVRONS_LAYER_ID,
                             )
                             shownRoutes.lines = null
-                            loadedStyle.addImage(NEARBY_IMAGE, nearbyBitmap(locked = false, density = density))
-                            loadedStyle.addImage(NEARBY_LOCKED_IMAGE, nearbyBitmap(locked = true, density = density))
                             loadedStyle.addSource(GeoJsonSource(NEARBY_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(NEARBY_LAYER_ID, NEARBY_SOURCE_ID).withProperties(
@@ -389,7 +394,7 @@ fun MapScreen(
                             loadedStyle.addSource(GeoJsonSource(FOLLOW_SOURCE_ID))
                             loadedStyle.addLayerBelow(
                                 CircleLayer(FOLLOW_LAYER_ID, FOLLOW_SOURCE_ID).withProperties(
-                                    circleRadius(25f),
+                                    circleRadius(FOLLOW_RADIUS),
                                     circleOpacity(0f),
                                     circleStrokeColor("#0A84FF"),
                                     circleStrokeWidth(3f),
@@ -397,11 +402,10 @@ fun MapScreen(
                                 RUNNERS_LAYER_ID,
                             )
                             // Added last, so pins draw above the runners.
-                            loadedStyle.addImage(MESSAGE_PIN_IMAGE, messagePinBitmap(density))
                             loadedStyle.addSource(GeoJsonSource(MESSAGE_PINS_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(MESSAGE_PINS_LAYER_ID, MESSAGE_PINS_SOURCE_ID).withProperties(
-                                    iconImage(MESSAGE_PIN_IMAGE),
+                                    iconImage(get(ICON_PROPERTY)),
                                     iconAnchor(Property.ICON_ANCHOR_BOTTOM),
                                     iconAllowOverlap(true),
                                     iconIgnorePlacement(true),
@@ -427,14 +431,34 @@ fun MapScreen(
                 val (tagged, plain) = positions.partition { !it.raceNumber.isNullOrBlank() }
                 val specs = allSpecs.filterKeys { name -> plain.any { it.runnerName == name } }
                 updateRaceTags(currentStyle, mapRef[0], tagged, allSpecs, currentUserName, density, raceTagImages)
+                // Dot images are drawn as they are first needed, at the chosen size.
+                val dotDensity = density * dotSize.scale
                 specs.values.distinctBy { it.key }.forEach { spec ->
-                    if (currentStyle.getImage(spec.key) == null) {
-                        currentStyle.addImage(spec.key, pinBitmap(spec, density))
+                    val image = pinIconId(spec, dotSize)
+                    if (currentStyle.getImage(image) == null) {
+                        currentStyle.addImage(image, pinBitmap(spec, dotDensity))
+                    }
+                    val chevron = chevronIconId(spec.colorIndex, dotSize)
+                    if (currentStyle.getImage(chevron) == null) {
+                        val color = RunnerColorPalette.colorAt(spec.colorIndex)
+                        currentStyle.addImage(chevron, chevronBitmap(color, dotDensity))
                     }
                 }
-                source.setGeoJson(plain.toPinFeatures(specs))
-                currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures())
-                currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)?.setGeoJson(messagePins.toMessagePinFeatures())
+                nearby.map { it.inSession }.distinct().forEach { locked ->
+                    val image = nearbyIconId(locked, dotSize)
+                    if (currentStyle.getImage(image) == null) {
+                        currentStyle.addImage(image, nearbyBitmap(locked, dotDensity * NEARBY_SCALE))
+                    }
+                }
+                currentStyle.getLayer(FOLLOW_LAYER_ID)?.setProperties(circleRadius(FOLLOW_RADIUS * dotSize.scale))
+                source.setGeoJson(plain.toPinFeatures(specs, dotSize))
+                currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures(dotSize))
+                val pinImage = MESSAGE_PIN_IMAGE_PREFIX + pinSize.name
+                if (currentStyle.getImage(pinImage) == null) {
+                    currentStyle.addImage(pinImage, messagePinBitmap(density * pinSize.scale))
+                }
+                currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)
+                    ?.setGeoJson(messagePins.toMessagePinFeatures(pinImage))
                 val drawable = routes.filter { it.isDrawable() }
                 if (shownRoutes.lines != drawable) {
                     currentStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)?.let { routeSource ->
@@ -446,7 +470,7 @@ fun MapScreen(
                 val spots = listOfNotNull(joinRange) + otherJoinRanges
                 joinRangeSource?.setGeoJson(FeatureCollection.fromFeatures(spots.map { Feature.fromGeometry(it.toPolygon()) }))
                 currentStyle.getSourceAs<GeoJsonSource>(CHEVRONS_SOURCE_ID)
-                    ?.setGeoJson(plain.toChevronFeatures(specs))
+                    ?.setGeoJson(plain.toChevronFeatures(specs, dotSize))
 
                 val followedPosition = followedRunner?.let { name -> positions.firstOrNull { it.runnerName == name } }
                 val followSource = currentStyle.getSourceAs<GeoJsonSource>(FOLLOW_SOURCE_ID)
@@ -511,20 +535,21 @@ private class CameraAim(
     var zoomedInOn: String? = null,
 )
 
-private fun List<MapMessagePin>.toMessagePinFeatures(): FeatureCollection =
+private fun List<MapMessagePin>.toMessagePinFeatures(image: String): FeatureCollection =
     FeatureCollection.fromFeatures(
         map { pin ->
             Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
                 addStringProperty(MESSAGE_PIN_ID_PROPERTY, pin.id)
+                addStringProperty(ICON_PROPERTY, image)
             }
         }
     )
 
-private fun List<NearbyDot>.toNearbyFeatures(): FeatureCollection =
+private fun List<NearbyDot>.toNearbyFeatures(size: MapDotSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         map { dot ->
             Feature.fromGeometry(Point.fromLngLat(dot.longitude, dot.latitude)).apply {
-                addStringProperty(ICON_PROPERTY, if (dot.inSession) NEARBY_LOCKED_IMAGE else NEARBY_IMAGE)
+                addStringProperty(ICON_PROPERTY, nearbyIconId(dot.inSession, size))
             }
         }
     )
@@ -589,20 +614,20 @@ private fun updateRaceTags(
     }
 }
 
-private fun List<RunnerPosition>.toPinFeatures(specs: Map<String, PinSpec>): FeatureCollection =
+private fun List<RunnerPosition>.toPinFeatures(specs: Map<String, PinSpec>, size: MapDotSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         mapNotNull { position ->
             val spec = specs[position.runnerName] ?: return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(position.longitude, position.latitude)).apply {
                 addStringProperty(RUNNER_NAME_PROPERTY, position.runnerName)
-                addStringProperty(ICON_PROPERTY, spec.key)
+                addStringProperty(ICON_PROPERTY, pinIconId(spec, size))
             }
         }
     )
 
 /** Chevrons only for runners who are moving and reporting: iOS drops the chevron for stale and
  *  disconnected runners, since a heading from a position that old is misleading. */
-private fun List<RunnerPosition>.toChevronFeatures(specs: Map<String, PinSpec>): FeatureCollection =
+private fun List<RunnerPosition>.toChevronFeatures(specs: Map<String, PinSpec>, size: MapDotSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         mapNotNull { position ->
             val spec = specs[position.runnerName] ?: return@mapNotNull null
@@ -610,7 +635,7 @@ private fun List<RunnerPosition>.toChevronFeatures(specs: Map<String, PinSpec>):
             if (spec.state != PinState.Live || spec.paused) return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(position.longitude, position.latitude)).apply {
                 addNumberProperty(HEADING_PROPERTY, heading)
-                addStringProperty(ICON_PROPERTY, chevronIconId(spec.colorIndex))
+                addStringProperty(ICON_PROPERTY, chevronIconId(spec.colorIndex, size))
             }
         }
     )
