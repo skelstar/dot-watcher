@@ -159,7 +159,7 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
 
   return (
     <div className="bots">
-      <h2>Bots</h2>
+      <h2>Bots 🤖</h2>
       <p className="bots-intro">
         Send a robot runner into a group. It joins as a guest, walks the route at its pace, stands still at the end,
         then goes. The group needs “Allow guests” (Groups tab) and the “Join without an account” switch must be on.

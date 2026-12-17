@@ -97,11 +97,11 @@ const SWITCH_ONLY = new Set(['guest-join'])
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
-  { id: 'users', label: 'Users' },
+  { id: 'users', label: 'Users 👨🏻‍🦲' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'groups', label: 'Groups' },
-  { id: 'bots', label: 'Bots' },
-  { id: 'crew', label: 'Crew' },
+  { id: 'bots', label: 'Bots 🤖' },
+  { id: 'crew', label: 'Crew ' },
   { id: 'go', label: 'Go runs' },
   { id: 'activity', label: 'Activity' },
   { id: 'palette', label: 'Palette' },
