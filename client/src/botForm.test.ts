@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildInstruction, formatPace, parsePace, routeLengthMeters, type BotFormValues } from './botForm.ts'
+import { buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
 
 const good: BotFormValues = {
   inviteCode: 'ABC123', initials: 'rj', raceNumber: '', name: '', pace: '6:00', spreadPct: '5',
@@ -64,4 +64,12 @@ test('route length is the sum of the legs', () => {
   const km = routeLengthMeters([[174, -41], [174, -41.0045], [174, -41.009]])
   assert.ok(km > 990 && km < 1010)
   assert.equal(routeLengthMeters([[174, -41]]), 0)
+})
+
+test('the route shape fits a box 100 units on its longer side, north up', () => {
+  const shape = routeShape([[0, 0], [0, 1], [0.5, 1]])
+  assert.equal(shape.height, 100)
+  assert.equal(Math.round(shape.width), 50)
+  assert.deepEqual(shape.start, [0, 100])
+  assert.ok(shape.d.startsWith('M0.00 100.00L0.00 0.00L'))
 })
