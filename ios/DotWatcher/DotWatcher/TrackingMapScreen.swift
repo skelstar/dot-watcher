@@ -131,8 +131,10 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showRemoveRoute = false
     @State private var routeError: String?
     @State private var pendingPin: PendingMessagePin?
-    /// Pins whose message cards are open; each stays open until its pin or its card is tapped again.
-    @State private var openPinIds: Set<String> = []
+    /// Which pins' message cards are open, and where each was moved to; kept on the phone (`MessagePinCards`).
+    @State private var pinCards = MessagePinCards.load()
+    /// The card being dragged, and how far the finger has moved it so far.
+    @State private var cardDrag: (id: String, translation: CGSize)?
     @State private var pinToDelete: MapMessagePin?
     @State private var pinError: String?
     /// The map's centre after it last settled, for the crosshair's buttons.
@@ -170,7 +172,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             pinToDelete: $pinToDelete,
             pinError: $pinError,
             onDeleted: { pin in
-                openPinIds.remove(pin.id)
+                pinCards.forget(pin.id)
             }
         ))
     }
@@ -188,10 +190,12 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 onUserMovedCamera: { controller.userMovedCamera() },
                 onMarkerTap: handleMarkerTap,
                 onLongPress: longPressHandler,
+                onMarkerDrag: handleCardDrag,
                 onCenterChanged: { mapCentre = $0 },
                 onScaleChanged: { metersPerPoint = $0 }
             )
             .onChange(of: context.date) { _, _ in reframe() }
+            .onChange(of: pinCards) { _, cards in cards.save() }
             .overlay {
                 if showsCrosshair { MapCrosshair() }
             }
@@ -281,20 +285,23 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
 
     /// Each open pin's message card, above the pin, and its trash can's tap area when the pin is this person's.
     private var openPinCards: [LinzMapMarker] {
-        (messagePins?.pins ?? []).filter { openPinIds.contains($0.id) }.flatMap { cardMarkers(for: $0) }
+        let open = pinCards.openIds
+        return (messagePins?.pins ?? []).filter { open.contains($0.id) }.flatMap { cardMarkers(for: $0) }
     }
 
     private func cardMarkers(for pin: MapMessagePin) -> [LinzMapMarker] {
         let pinSize = location.messagePinSize
         let canDelete = pin.isMine == true
         let card = MessagePinCard.size(message: pin.message, canDelete: canDelete)
+        let offset = cardOffset(for: pin.id)
         var markers = [
             LinzMapMarker(
                 id: Self.messageCardMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 3,
-                size: MessagePinCard.markerSize(card: card, pinSize: pinSize),
-                tapArea: MessagePinCard.tapArea(card: card, pinSize: pinSize)
+                size: MessagePinCard.markerSize(card: card, pinSize: pinSize, offset: offset),
+                tapArea: MessagePinCard.tapArea(card: card, pinSize: pinSize, offset: offset),
+                isDraggable: true
             ) {
-                MessagePinCardMarker(pin: pin, card: card, pinSize: pinSize)
+                MessagePinCardMarker(pin: pin, card: card, pinSize: pinSize, offset: offset)
             },
         ]
         if canDelete {
@@ -302,12 +309,37 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             markers.append(LinzMapMarker(
                 id: Self.messageTrashMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 4,
                 size: CGSize(width: 1, height: 1),
-                tapArea: MessagePinCard.trashArea(card: card, pinSize: pinSize)
+                tapArea: MessagePinCard.trashArea(card: card, pinSize: pinSize, offset: offset)
             ) {
                 Color.clear
             })
         }
         return markers
+    }
+
+    /// Where a card sits from just above its pin: where it was left, plus the finger's movement while it's dragged.
+    private func cardOffset(for pinId: String) -> CGSize {
+        let saved = pinCards.offset(for: pinId)
+        guard let cardDrag, cardDrag.id == Self.messageCardMarkerPrefix + pinId else { return saved }
+        return CGSize(
+            width: saved.width + cardDrag.translation.width,
+            height: saved.height + cardDrag.translation.height)
+    }
+
+    /// A card held and dragged follows the finger; let go, it stays there (or goes back, if let go close to its
+    /// usual place).
+    private func handleCardDrag(_ markerId: String, _ translation: CGSize, _ ended: Bool) {
+        guard markerId.hasPrefix(Self.messageCardMarkerPrefix) else { return }
+        guard ended else {
+            cardDrag = (markerId, translation)
+            return
+        }
+        let pinId = String(markerId.dropFirst(Self.messageCardMarkerPrefix.count))
+        let saved = pinCards.offset(for: pinId)
+        pinCards.move(pinId, to: CGSize(
+            width: saved.width + translation.width,
+            height: saved.height + translation.height))
+        cardDrag = nil
     }
 
     /// Tapping a runner's dot follows them; tapping them again goes back to everyone. Grey dots are
@@ -319,12 +351,12 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             return
         }
         if markerId.hasPrefix(Self.messageCardMarkerPrefix) {
-            openPinIds.remove(String(markerId.dropFirst(Self.messageCardMarkerPrefix.count)))
+            pinCards.close(String(markerId.dropFirst(Self.messageCardMarkerPrefix.count)))
             return
         }
         if markerId.hasPrefix(Self.messagePinMarkerPrefix) {
             let id = String(markerId.dropFirst(Self.messagePinMarkerPrefix.count))
-            if openPinIds.remove(id) == nil { openPinIds.insert(id) }
+            pinCards.toggle(id)
             return
         }
         guard markerId.hasPrefix(Self.runnerMarkerPrefix) else { return }

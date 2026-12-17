@@ -152,6 +152,8 @@ struct LinzMapMarker: Identifiable {
     /// Where a tap counts as on this marker, in points from the coordinate's spot on screen. nil: within a finger's
     /// reach of the coordinate. A marker drawn away from its coordinate (a pin's message card) says where it is.
     let tapArea: CGRect?
+    /// Press and hold inside `tapArea` drags this marker (`LinzMapView.onMarkerDrag`) instead of dropping a pin.
+    let isDraggable: Bool
     let content: AnyView
 
     /// Room for the largest ordinary marker (a 36 pt pin plus its badge).
@@ -160,6 +162,7 @@ struct LinzMapMarker: Identifiable {
     init<Content: View>(
         id: String, coordinate: CLLocationCoordinate2D, zIndex: CGFloat = 0, size: CGSize = LinzMapMarker.defaultSize,
         tapArea: CGRect? = nil,
+        isDraggable: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
         self.id = id
@@ -167,6 +170,7 @@ struct LinzMapMarker: Identifiable {
         self.zIndex = zIndex
         self.size = size
         self.tapArea = tapArea
+        self.isDraggable = isDraggable
         self.content = AnyView(content())
     }
 }
@@ -193,6 +197,9 @@ struct LinzMapView: UIViewRepresentable {
     /// Called with the map coordinate under the finger when the person presses and holds on the map.
     /// nil leaves press-and-hold to the map.
     var onLongPress: ((CLLocationCoordinate2D) -> Void)?
+    /// Called while a draggable marker is pressed, held and moved: with its id, how far the finger has moved since
+    /// the hold began (screen points), and whether the drag has ended. The map doesn't pan meanwhile.
+    var onMarkerDrag: ((String, CGSize, Bool) -> Void)?
     /// Called with the map's centre each time the camera settles, for whatever moved it (a drag, a zoom, a
     /// camera request). The crosshair's point when choosing a join location.
     var onCenterChanged: ((CLLocationCoordinate2D) -> Void)?
@@ -238,6 +245,7 @@ struct LinzMapView: UIViewRepresentable {
         coordinator.onUserMovedCamera = onUserMovedCamera
         coordinator.onMarkerTap = onMarkerTap
         coordinator.onLongPress = onLongPress
+        coordinator.onMarkerDrag = onMarkerDrag
         coordinator.onCenterChanged = onCenterChanged
         coordinator.onScaleChanged = onScaleChanged
         coordinator.update(markers: markers)
@@ -251,6 +259,7 @@ struct LinzMapView: UIViewRepresentable {
         var onUserMovedCamera: () -> Void = {}
         var onMarkerTap: ((String) -> Void)?
         var onLongPress: ((CLLocationCoordinate2D) -> Void)?
+        var onMarkerDrag: ((String, CGSize, Bool) -> Void)?
         var onCenterChanged: ((CLLocationCoordinate2D) -> Void)?
         var onScaleChanged: ((Double) -> Void)?
         var requestedCamera = LinzMapCamera()
@@ -271,6 +280,10 @@ struct LinzMapView: UIViewRepresentable {
         private var entries: [String: MarkerEntry] = [:]
         /// Markers' own tap areas (`LinzMapMarker.tapArea`), by id.
         private var tapAreas: [String: CGRect] = [:]
+        /// Markers that a press and hold drags (`LinzMapMarker.isDraggable`).
+        private var draggable: Set<String> = []
+        /// The marker being dragged, and where the finger was when the hold began.
+        private var drag: (id: String, start: CGPoint)?
 
         private var style: MLNStyle?
         private var routes: [[CLLocationCoordinate2D]] = []
@@ -329,9 +342,11 @@ struct LinzMapView: UIViewRepresentable {
             var seen = Set<String>()
             var added: [MLNPointAnnotation] = []
             tapAreas = [:]
+            draggable = []
             for marker in markers {
                 guard seen.insert(marker.id).inserted else { continue }
                 if let area = marker.tapArea { tapAreas[marker.id] = area }
+                if marker.isDraggable { draggable.insert(marker.id) }
                 if let entry = entries[marker.id] {
                     let old = entry.annotation.coordinate
                     if old.latitude != marker.coordinate.latitude || old.longitude != marker.coordinate.longitude {
@@ -405,12 +420,47 @@ struct LinzMapView: UIViewRepresentable {
             if let best { onMarkerTap(best.id) }
         }
 
-        /// Fires once, as the hold is recognised, with the coordinate under the finger.
+        /// A hold that starts on a draggable marker drags it, with the map held still; anywhere else it fires
+        /// `onLongPress` once, as the hold is recognised, with the coordinate under the finger.
         @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
-            guard recognizer.state == .began, let mapView, let onLongPress else { return }
+            guard let mapView else { return }
             let point = recognizer.location(in: mapView)
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onLongPress(mapView.convert(point, toCoordinateFrom: mapView))
+            switch recognizer.state {
+            case .began:
+                if let id = draggableMarker(at: point), let onMarkerDrag {
+                    drag = (id, point)
+                    mapView.isScrollEnabled = false  // stops the pan that started with the same finger
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onMarkerDrag(id, .zero, false)
+                } else if let onLongPress {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onLongPress(mapView.convert(point, toCoordinateFrom: mapView))
+                }
+            case .changed:
+                guard let drag else { return }
+                onMarkerDrag?(drag.id, CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y), false)
+            case .ended, .cancelled, .failed:
+                guard let drag else { return }
+                self.drag = nil
+                mapView.isScrollEnabled = true
+                onMarkerDrag?(drag.id, CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y), true)
+            default:
+                break
+            }
+        }
+
+        /// The draggable marker drawn on top whose tap area holds the point, if any.
+        private func draggableMarker(at point: CGPoint) -> String? {
+            guard let mapView else { return nil }
+            var best: (id: String, zIndex: CGFloat)?
+            for id in draggable {
+                guard let entry = entries[id], let area = tapAreas[id] else { continue }
+                let spot = mapView.convert(entry.annotation.coordinate, toPointTo: mapView)
+                guard area.contains(CGPoint(x: point.x - spot.x, y: point.y - spot.y)) else { continue }
+                let zIndex = entry.view.layer.zPosition
+                if best == nil || zIndex > best!.zIndex { best = (id, zIndex) }
+            }
+            return best?.id
         }
 
         fileprivate func annotationView(for annotation: MLNAnnotation) -> MLNAnnotationView? {

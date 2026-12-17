@@ -49,6 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableIntStateOf
+import org.json.JSONObject
 import kotlinx.coroutines.launch
 import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
@@ -222,6 +225,90 @@ internal fun DropPinSheet(audience: String, onDrop: suspend (String) -> String?,
     }
 }
 
+/**
+ * Which pins' cards are open and where each was moved to (in dp, from just above its pin), kept on this phone so
+ * they come back after leaving the map or restarting the app. Entries untouched for two weeks are dropped: Go pins
+ * go when the run ends and session pins with the session. Compose state, so the maps redraw when a card opens,
+ * closes or moves.
+ */
+internal object PinCards {
+    private const val KEY = "pin_cards"
+    private const val KEEP_MS = 14L * 24 * 60 * 60 * 1000
+    /** A card let go closer than this to its usual place goes back there. */
+    private const val SNAP_DP = 16f
+
+    private class Entry(val open: Boolean, val dx: Float, val dy: Float, val touched: Long)
+
+    private var cache: MutableMap<String, Entry>? = null
+    // Bumped on every change, so readers recompose.
+    private var version by mutableIntStateOf(0)
+
+    private fun entries(context: Context): MutableMap<String, Entry> {
+        @Suppress("UNUSED_VARIABLE") val seen = version
+        return cache ?: load(context).also { cache = it }
+    }
+
+    private fun load(context: Context): MutableMap<String, Entry> {
+        val cutoff = System.currentTimeMillis() - KEEP_MS
+        val saved = mapPrefs(context).getString(KEY, null) ?: "{}"
+        val json = runCatching { JSONObject(saved) }.getOrNull() ?: JSONObject()
+        val result = mutableMapOf<String, Entry>()
+        json.keys().forEach { id ->
+            val e = json.optJSONObject(id) ?: return@forEach
+            val entry = Entry(
+                open = e.optBoolean("o"),
+                dx = e.optDouble("x", 0.0).toFloat(),
+                dy = e.optDouble("y", 0.0).toFloat(),
+                touched = e.optLong("t"),
+            )
+            if (entry.touched > cutoff) result[id] = entry
+        }
+        return result
+    }
+
+    private fun save(context: Context, entries: Map<String, Entry>) {
+        val json = JSONObject()
+        entries.forEach { (id, e) ->
+            json.put(
+                id,
+                JSONObject().put("o", e.open).put("x", e.dx.toDouble()).put("y", e.dy.toDouble()).put("t", e.touched),
+            )
+        }
+        mapPrefs(context).edit().putString(KEY, json.toString()).apply()
+        version++
+    }
+
+    private fun change(context: Context, id: String, update: (Entry?) -> Entry?) {
+        val entries = entries(context)
+        val next = update(entries[id])
+        if (next == null) entries.remove(id) else entries[id] = next
+        save(context, entries)
+    }
+
+    fun openIds(context: Context): Set<String> = entries(context).filterValues { it.open }.keys
+
+    /** Where the card sits from just above its pin, in dp. */
+    fun offset(context: Context, id: String): Offset =
+        entries(context)[id]?.let { Offset(it.dx, it.dy) } ?: Offset.Zero
+
+    /** Opens a closed card, closes an open one. A card closed and opened again comes back where it was moved to. */
+    fun toggle(context: Context, id: String) = change(context, id) {
+        Entry(!(it?.open ?: false), it?.dx ?: 0f, it?.dy ?: 0f, System.currentTimeMillis())
+    }
+
+    fun close(context: Context, id: String) = change(context, id) {
+        it?.let { e -> Entry(false, e.dx, e.dy, System.currentTimeMillis()) }
+    }
+
+    /** Where the card was let go, in dp from just above its pin; close enough to there, it goes back. */
+    fun move(context: Context, id: String, to: Offset) = change(context, id) {
+        val snaps = to.getDistance() < SNAP_DP
+        Entry(it?.open ?: true, if (snaps) 0f else to.x, if (snaps) 0f else to.y, System.currentTimeMillis())
+    }
+
+    fun forget(context: Context, id: String) = change(context, id) { null }
+}
+
 /** How far the card's bottom edge sits above the pin's head, and its widest. */
 private val PIN_CARD_GAP = 6.dp
 private val PIN_CARD_MAX_WIDTH = 240.dp
@@ -229,9 +316,16 @@ private val PIN_CARD_MAX_WIDTH = 240.dp
 /** How far above the pin's spot (its needle's tip) a tapped pin's card ends, at the chosen pin size. */
 internal fun pinCardLift(size: MessagePinSize): Dp = (PIN_HEAD_DP + PIN_NEEDLE_DP + 2f).dp * size.scale + PIN_CARD_GAP
 
+/** How far above the pin's spot the middle of its head is: where a moved card's line starts. */
+internal fun pinHeadCentre(size: MessagePinSize): Dp = (PIN_NEEDLE_DP + PIN_HEAD_DP / 2).dp * size.scale
+
+/** A moved card's line to its pin: thin, the dark grey of the card's text. */
+internal val PIN_CARD_LINE_COLOR = Color(0xFF3C4149)
+
 /**
  * A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
- * tapped again ([onClose]), and several can be open at once. The person who dropped the pin also gets a trash can ([onDelete]).
+ * tapped again ([onClose]), and several can be open at once. Pressing and holding it drags it (MapScreen.kt). The
+ * person who dropped the pin also gets a trash can ([onDelete]).
  */
 @Composable
 internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {

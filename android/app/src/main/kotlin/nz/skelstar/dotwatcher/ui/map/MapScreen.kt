@@ -21,6 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -506,20 +510,60 @@ fun MapScreen(
                     map!!.projection.toScreenLocation(LatLng(openPin.latitude, openPin.longitude))
                 }
                 val lift = pinCardLift(pinSize)
+                val headCentre = pinHeadCentre(pinSize)
+                // Where the card was left (dp, from just above the pin), and the finger's movement while dragging (px).
+                val saved = PinCards.offset(context, openPin.id)
+                var dragged by remember { mutableStateOf(Offset.Zero) }
+                // The card's size from its last layout, for the line's end.
+                val cardSize = remember { CardSize() }
+                fun letGo() {
+                    val moved = PinCards.offset(context, openPin.id) + dragged / density
+                    dragged = Offset.Zero
+                    PinCards.move(context, openPin.id, moved)
+                }
                 PinMessageCard(
                     pin = openPin,
                     onClose = { onPinCardTapped(openPin.id) },
                     onDelete = { onDeletePinTapped(openPin) },
-                    // Centred over the pin, its bottom edge just above the pin's head.
-                    modifier = Modifier.layout { measurable, constraints ->
-                        val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            card.place(
-                                (spot.x - card.width / 2f).roundToInt(),
-                                (spot.y - lift.toPx() - card.height).roundToInt(),
+                    modifier = Modifier
+                        // A moved card: a thin line from the pin's head to the card's nearest edge.
+                        .drawBehind {
+                            val dx = saved.x.dp.toPx() + dragged.x
+                            val dy = saved.y.dp.toPx() + dragged.y
+                            if (dx == 0f && dy == 0f) return@drawBehind
+                            val left = spot.x - cardSize.width / 2f + dx
+                            val top = spot.y - lift.toPx() - cardSize.height + dy
+                            val head = Offset(spot.x, spot.y - headCentre.toPx())
+                            val end = Offset(
+                                head.x.coerceIn(left, left + cardSize.width),
+                                head.y.coerceIn(top, top + cardSize.height),
                             )
+                            drawLine(PIN_CARD_LINE_COLOR, head, end, strokeWidth = 1.dp.toPx())
                         }
-                    },
+                        // Centred over the pin with its bottom edge just above the pin's head, then moved.
+                        .layout { measurable, constraints ->
+                            val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                            cardSize.width = card.width
+                            cardSize.height = card.height
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                card.place(
+                                    (spot.x - card.width / 2f + saved.x.dp.toPx() + dragged.x).roundToInt(),
+                                    (spot.y - lift.toPx() - card.height + saved.y.dp.toPx() + dragged.y).roundToInt(),
+                                )
+                            }
+                        }
+                        // Press and hold, then drag; let go and it stays (or goes back, if let go near its usual place).
+                        .pointerInput(openPin.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { mapView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragged += amount
+                                },
+                                onDragEnd = { letGo() },
+                                onDragCancel = { letGo() },
+                            )
+                        },
                 )
             }
         }
@@ -552,6 +596,9 @@ internal fun JoinRange.toPolygon(): Polygon {
     }
     return Polygon.fromLngLats(listOf(ring))
 }
+
+/** A card's size from its last layout, for drawing its line: not Compose state, as layout comes before drawing. */
+private class CardSize(var width: Int = 0, var height: Int = 0)
 
 /** Not Compose state: only read and written inside the map's `update`. Null until a style has had
  *  its route source filled. */

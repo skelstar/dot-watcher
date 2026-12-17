@@ -88,8 +88,14 @@ dropped). A tap opens the message in a square, 70% white card just above the pin
 5 pt top and bottom); it stays until the pin or the card is tapped again, and any number can be open at once. The person who dropped the pin gets a trash can on
 the card, which asks "Delete this pin?" first. A session owner no longer gets Delete on other people's pins (the
 server still allows it). Author and time aren't shown.
-- [x] iOS: `MessagePinCard` (a map marker; `LinzMapMarker.tapArea` lets the map find taps on the card and trash can).
-- [x] Android: `PinMessageCard` over the map in `MapScreen`, kept on its pin as the camera moves; `DeletePinDialog`.
+Press and hold a card to drag it; let go and it stays, with a thin line back to its pin's head (let go within 16 pt of
+its usual place and it goes back). The offset is in screen points, so it's the same at every zoom. Which cards are
+open and where each was moved are kept on the phone (two weeks after last touched), so they come back after leaving
+the map or restarting the app.
+- [x] iOS: `MessagePinCard` (a map marker; `LinzMapMarker.tapArea` lets the map find taps on the card and trash can;
+  `isDraggable` and `LinzMapView.onMarkerDrag` turn a hold on a card into a drag); `MessagePinCards` in UserDefaults.
+- [x] Android: `PinMessageCard` over the map in `MapScreen`, kept on its pin as the camera moves, dragged after a
+  long press; `PinCards` in SharedPreferences; `DeletePinDialog`.
 - [ ] CI green, iOS preview, and checked on both phones.
 
 ## 5. Later / out of scope
