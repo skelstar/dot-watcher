@@ -96,6 +96,36 @@ public partial class SessionStore
         return (state, notSeen);
     }
 
+    /// <summary>
+    /// The group-admin page's header (see .ai/plans/group-admin.md): the group behind an invite code, when the user
+    /// organises it. Null when there's no such code, it's the casual or demo session, or the user isn't the owner, so
+    /// the caller can't tell those apart.
+    /// </summary>
+    public GroupAdminInfo? GetGroupAdminInfo(string inviteCode, string userId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, session_name, shown_by
+            FROM app_sessions
+            WHERE invite_code = @inviteCode AND owner_user_id = @userId AND archived_at IS NULL
+            """;
+        cmd.Parameters.AddWithValue("@inviteCode", inviteCode);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            return null;
+
+        var sessionId = reader.GetString(0);
+        if (sessionId == CasualSessionId || sessionId == DemoSessionId)
+            return null;
+
+        var name = reader.GetString(1);
+        var shownBy = GroupShownBy.FromStored(reader.IsDBNull(2) ? null : reader.GetString(2));
+        reader.Close();
+        return new GroupAdminInfo(sessionId, name, shownBy, HasRoute(sessionId));
+    }
+
     /// <summary>Whether the user organises the group (owns the session).</summary>
     public bool IsGroupOwner(string sessionId, string userId)
     {
@@ -156,3 +186,6 @@ public record Entrant(
     string? LastSeenAt,
     double? Latitude,
     double? Longitude);
+
+/// <summary>What the group-admin page needs to know about a group: its id (for the other owner-only calls), name, how it shows members, and whether it has a route.</summary>
+public record GroupAdminInfo(string SessionId, string Name, string ShownBy, bool HasRoute);
