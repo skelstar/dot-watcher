@@ -38,15 +38,15 @@ does not know a bot from a guest phone, except for one flag (point 4).
    tracking and stop. Position is a pure function of `(route, pace, seed, startAt, now)`, so a restarted service puts a
    bot back where it should be. The service keeps an in-memory list of its bots and their tokens; if it restarts it
    forgets them, and the instruction is simply sent again (idempotent by a caller-supplied `botId`).
-4. **The `isBot` flag, so bots store nothing.** The guest account gets an `is_bot` flag (set by the join request when
-   the call carries the service's own secret, never by a normal client). For a bot account the server **keeps the
-   latest position in memory only**: no `location_updates` rows, no replay, no activity events, no casual run. The
-   group's live reads (`GetParticipants`, `GetLatestPositions`, the watch feed) still show it. That is the same
-   no-rows promise part 1 made, kept for the bot as a person rather than as a special store. Bots are never counted
-   in admin counts or stats, and a group's replay won't contain them. **To find out before building:** how
-   `AddPosition` and `GetLatestPositions` (SessionStore.cs, ~lines 1854 and 1939) can merge an in-memory latest
-   position without disturbing the DB path; the plan for that is one `BotPositions` dictionary consulted by those two
-   reads when the group has bot members.
+4. **The `is_bot` flag (decided 18 December: option A, stored briefly).** Bots are ordinary guests as far as the group
+   can tell, so they write ordinary rows (`casual_runs`, `location_updates`) and every live view, the watch feed and the
+   organiser's list work unchanged. A guest posts to the *casual* session (a Go run, stored in Postgres and read in SQL
+   by every live view), not to a named session, so keeping bot positions in memory only would have meant changing all
+   those reads (option B, rejected). The flag instead does three things: `POST /auth/guest` accepts it only with the
+   service's secret (`X-Bot-Service-Secret`, `Bots:ServiceSecret`; none configured means bots are off); admin user
+   counts leave bots out; and bots are **deleted with all their data** by the hourly maintenance once they have no open
+   run and 15 minutes of quiet, or 48 hours after they were made. Bots skip the guest-join rate limit and the 30-day
+   keep.
 5. **Safeguards (small, because it is production with real groups).** The service only joins a group whose code it is
    given in an instruction. A hard cap on bots per instruction and in total. `BotService:Token` and an
    `Admin`-only way to reach the service. Bots show as ordinary people to members, so the organiser should be the one
@@ -81,7 +81,7 @@ without touching the join, post and lifecycle code.
 `Wanderer`, `Router`, Valhalla, `Spawner`, the cells client.
 
 **Build order:**
-- [ ] Server `bot-dots-guest` from staging: `is_bot` column on users, accepted on `POST /auth/guest` only with the
+- [x] (built, pushed, no PR, not compiled) Server `bot-dots-guest` from staging: `is_bot` column on users, accepted on `POST /auth/guest` only with the
       service secret; in-memory latest position for bot accounts in `AddPosition` and the two live reads; excluded from
       admin counts. Tests: a bot post writes no `location_updates`/activity rows; a normal guest is unchanged; the
       flag cannot be set without the secret; the group sees the bot in the live read and the watch feed.
