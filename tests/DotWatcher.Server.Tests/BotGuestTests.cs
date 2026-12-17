@@ -163,7 +163,7 @@ public class BotGuestTests
     // A full account that has turned "visible to people nearby" on.
     private static async Task<(string Token, string UserId)> ViewerAsync(HttpClient client, string username, string initials)
     {
-        var account = await AuthTestHelpers.RegisterAsync(client, username, initials);
+        var account = await AuthTestHelpers.RegisterWithResponseAsync(client, username, initials);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Put, "/me/casual/settings", account.AccessToken,
             new { visibleToNonCrew = true, hideStartArea = false })).StatusCode);
         return (account.AccessToken, account.User.UserId);
