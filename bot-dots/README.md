@@ -54,14 +54,38 @@ instruction again and the bot rejoins where the clock says it should be.
 
 ## Running locally
 
-Run the server with `Bots:ServiceSecret` set, then in `bot-dots/BotDots.Service`:
+Start the server (`start-local.ps1`; `appsettings.Development.json` sets `Bots:ServiceSecret` to `dev-bot-secret`), then:
 
 ```
-BotDots__ServiceSecret=dev-secret BotDots__ServiceToken=dev-token dotnet run
+./bot-dots/try-local.ps1
 ```
+
+It switches on `guest-join`, makes a test group that allows guests, starts the service in its own window and sends one
+bot on a 1.5 km route. It prints the group's code: join it in the app, the simulator or the web client to see the
+bot. `-Meters`, `-Pace`, `-Lat` and `-Lon` change the route.
+
+The service doesn't have to run next to the server. To post to another server (production, say) from your machine:
+
+```
+./bot-dots/try-local.ps1 -ServerUrl https://dot-watcher-server.skelstar.io -Secret <its Bots:ServiceSecret> -JoinCode <a test group's code>
+```
+
+That server needs the bot-dots server change, its `Bots__ServiceSecret` set, `guest-join` on, and the group set to allow
+guests. The bot lasts only while your service window is open. It is a real group: use a test one.
 
 ## Deploying (Kraken)
 
 Its own deployment, **one replica, `strategy: Recreate`**. `.deploy.yaml` has no hostname, so nothing outside the
 cluster can reach `POST /bots`; the two secrets come from the cluster's secrets. Not yet wired into `release.yml`;
 build from `bot-dots/` with the Dockerfile.
+
+### Checklist for going live
+
+1. Make two random secrets (for example `openssl rand -hex 32`): **A** (shared) and **B** (the service token).
+2. Server: set `Bots__ServiceSecret` to **A** where its other secrets are set, and redeploy it. It must include the
+   bot-dots server change (#587), so release `staging` to `main` first. Unset means bots are off.
+3. Service: deploy the `bot-dots/` folder with `BotDots__ServiceSecret` = **A** and `BotDots__ServiceToken` = **B**, both
+   as secrets, one replica.
+4. Admin: switch on the `guest-join` feature, and turn on `allowGuests` for a test group.
+5. From inside the cluster, `POST /bots` with `Authorization: Bearer <B>` (see above). Try a small test group first.
+
