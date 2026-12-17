@@ -85,7 +85,7 @@ without touching the join, post and lifecycle code.
       service secret; in-memory latest position for bot accounts in `AddPosition` and the two live reads; excluded from
       admin counts. Tests: a bot post writes no `location_updates`/activity rows; a normal guest is unchanged; the
       flag cannot be set without the secret; the group sees the bot in the live read and the watch feed.
-- [ ] Service `bot-dots-service` from `origin/bot-dots`: `POST /bots`, the guest-join client, the route walker at a
+- [x] (built, pushed, not compiled) Service `bot-dots-service` from `origin/bot-dots`: `POST /bots`, the guest-join client, the route walker at a
       pace, end-still then stop, the cap, tests for the walker (pace, end stand, restart).
 - [ ] Try it once in a small test group (a race group with guests allowed) before using it anywhere real.
 

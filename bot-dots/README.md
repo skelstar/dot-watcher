@@ -1,0 +1,67 @@
+# Bot-dots service
+
+Makes robot runners for DotWatcher, for demos and tests. A bot does what a guest's phone does: it joins a group that
+allows guests, starts a Go run, posts a position every 15 s, walks a route, stands still at the end, then stops.
+The server knows it as a flagged guest (`is_bot`), so the group sees it like anyone else, and the server deletes it
+soon after it stops. Plan: [`.ai/plans/bot-dot-army.md`](../.ai/plans/bot-dot-army.md), revision 6.
+
+## Make a bot
+
+`POST /bots` with `Authorization: Bearer <BotDots__ServiceToken>`:
+
+```json
+{
+  "botId": "ridge-1",
+  "type": "route",
+  "initials": "RJ",
+  "joinCode": "ABC123",
+  "gpx": "<gpx>...</gpx>",
+  "paceSecPerKm": 360,
+  "spreadPct": 5,
+  "startAt": "2026-12-20T08:00:00Z",
+  "endStillSeconds": 120
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `botId` | Yours. Sending it again while the bot exists does nothing, so it is safe to retry. 1 to 40 letters, digits, dashes. |
+| `type` | `route` only for now. `wander` and `follow` are planned. |
+| `initials` or `raceNumber` | What the group shows. Initials are 1 or 2 letters; a number is for a group shown by number. `name` is optional. |
+| `joinCode` | The invite code of a group that allows guests (an admin sets `allowGuests`, and the `guest-join` switch must be on). |
+| `gpx` | The route: track points, or route points if there are none. |
+| `paceSecPerKm` | 360 is 6 minutes per km. `spreadPct` (0 to 30) nudges it by a fixed amount per `botId`, so a crowd doesn't move in step. |
+| `startAt` | Default now, at most 24 h ahead. The bot joins a minute before, not earlier, because the server deletes a bot that sits quiet. |
+| `endStillSeconds` | Default 120. |
+
+Other calls: `GET /bots` lists them with their status; `DELETE /bots/{botId}` stops one (it leaves the map at once).
+`GET /healthz` needs no token.
+
+A bot that can't join (a group that needs an account, a wrong code) shows as `Failed` in the list, with the reason.
+If the server has deleted a bot, it shows as `Stopped`. A restart of this service forgets its bots: send the
+instruction again and the bot rejoins where the clock says it should be.
+
+## Configuration (`BotDots` section, or environment `BotDots__Name`)
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `ServerUrl` | `http://localhost:8080` | Production is the only server. |
+| `ServiceSecret` | (required) | Must equal the server's `Bots:ServiceSecret`. From a secret, never a file. Unset on the server means bots are off. |
+| `ServiceToken` | (required) | Callers of `POST /bots` send this as a bearer token. From a secret. |
+| `MaxBots` | 20 | Bots running at once; more get 429. |
+| `PostIntervalSeconds` | 15 | |
+| `JoinLeadSeconds` | 60 | |
+
+## Running locally
+
+Run the server with `Bots:ServiceSecret` set, then in `bot-dots/BotDots.Service`:
+
+```
+BotDots__ServiceSecret=dev-secret BotDots__ServiceToken=dev-token dotnet run
+```
+
+## Deploying (Kraken)
+
+Its own deployment, **one replica, `strategy: Recreate`**. `.deploy.yaml` has no hostname, so nothing outside the
+cluster can reach `POST /bots`; the two secrets come from the cluster's secrets. Not yet wired into `release.yml`;
+build from `bot-dots/` with the Dockerfile.
