@@ -264,6 +264,22 @@ public class SessionsController(
     }
 
     /// <summary>
+    /// Owner only (see .ai/plans/group-admin.md): the group behind an invite code, for the group-admin web page. Not
+    /// signed in gets 401. Anyone but the organiser, or an unknown code, gets 404, so codes can't be probed.
+    /// </summary>
+    [HttpGet("/group-admin/{inviteCode}")]
+    [ProducesResponseType(typeof(GroupAdminInfo), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetGroupAdmin(string inviteCode)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.GetGroupAdminInfo(inviteCode.Trim().ToUpperInvariant(), user.UserId) is { } info ? Ok(info) : NotFound();
+    }
+
+    /// <summary>
     /// Owner only (see .ai/plans/scan-and-run.md, step 7): everyone in the group, with whether they've started, are
     /// sharing or have stopped, and when they were last heard from. Sharing but not heard from for 15 minutes is
     /// "not seen", first. Anyone else gets 404, so group ids can't be probed.
