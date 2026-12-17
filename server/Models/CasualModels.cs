@@ -88,7 +88,9 @@ public record CasualLiveEntry(
     // The runner's own setting: when false, their crew don't see them.
     bool VisibleToCrew = true,
     // The run this position belongs to; null where it isn't known (a watch-link check).
-    string? RunId = null
+    string? RunId = null,
+    // A bot-dot: an anonymous one is shown only to viewers with "see-bots".
+    bool IsBot = false
 );
 
 public enum CasualPostOutcome

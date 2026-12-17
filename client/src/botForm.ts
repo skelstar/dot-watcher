@@ -1,6 +1,9 @@
 // The admin Bots tab's form (see .ai/plans/bot-dot-army.md): turns what's typed into the bot service's instruction.
 // Kept apart from the component so it can be tested. The service checks everything again; this only catches typos early.
 
+/** The group choice for a bot that joins none, and is seen as a person nearby. */
+export const NO_GROUP = 'none'
+
 export interface BotFormValues {
   inviteCode: string
   initials: string
@@ -72,7 +75,8 @@ export function buildInstruction(values: BotFormValues, botId: string, now: Date
   if (!values.inviteCode) return { ok: false, error: 'Pick a group.' }
   const initials = values.initials.trim()
   const raceNumber = values.raceNumber.trim()
-  if (!initials && !raceNumber) return { ok: false, error: 'Give initials (1 or 2 letters) or a race number.' }
+  const grouped = values.inviteCode !== NO_GROUP
+  if (grouped && !initials && !raceNumber) return { ok: false, error: 'Give initials (1 or 2 letters) or a race number.' }
   if (initials && !/^[A-Za-z]{1,2}$/.test(initials)) return { ok: false, error: 'Initials are 1 or 2 letters.' }
   const pace = parsePace(values.pace)
   if (pace === null || pace < 120 || pace > 1800) return { ok: false, error: 'Pace is minutes per km, like 6:00 (between 2:00 and 30:00).' }
@@ -89,10 +93,12 @@ export function buildInstruction(values: BotFormValues, botId: string, now: Date
     body: {
       botId,
       type: 'route',
-      joinCode: values.inviteCode,
-      ...(initials ? { initials: initials.toUpperCase() } : {}),
-      ...(raceNumber ? { raceNumber } : {}),
-      ...(values.name.trim() ? { name: values.name.trim() } : {}),
+      ...(grouped ? {
+        joinCode: values.inviteCode,
+        ...(initials ? { initials: initials.toUpperCase() } : {}),
+        ...(raceNumber ? { raceNumber } : {}),
+        ...(values.name.trim() ? { name: values.name.trim() } : {}),
+      } : {}),
       gpx: values.gpx,
       paceSecPerKm: pace,
       spreadPct: spread,

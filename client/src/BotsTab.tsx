@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiHeaders } from './apiHeaders'
 import { parseGpxCoordinates } from './gpx.ts'
-import { buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
+import { NO_GROUP, buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
 import './BotsTab.css'
 
 // The admin Bots tab (see .ai/plans/bot-dot-army.md): send a robot runner into a group. The server only relays to the
@@ -82,6 +82,7 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
 
   const group = groups.find(g => g.inviteCode === form.inviteCode)
   const byNumber = group?.shownBy === 'number'
+  const noGroup = form.inviteCode === NO_GROUP
   const set = (patch: Partial<BotFormValues>) => {
     setMessage(null)
     setForm(f => ({ ...f, ...patch }))
@@ -119,7 +120,7 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
           ...labels,
           [built.body.botId as string]: {
             mark: String(built.body.initials ?? built.body.raceNumber ?? ''),
-            name: form.name.trim(),
+            name: noGroup ? 'Nearby bot' : form.name.trim(),
             group: group?.sessionName ?? '',
           },
         }
@@ -150,10 +151,11 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
 
   // What pressing Send will do, said once the form has enough to say it.
   const startIn = Number(form.startInMinutes || 0)
-  const summary = group && mark && minutes !== null && Number.isFinite(startIn)
-    ? `${mark} joins ${group.sessionName}, ${startIn > 0 ? `starts at ${clock(Date.now() + startIn * 60_000)}` : 'starts now'}`
+  const who = noGroup ? 'A bot appears nearby' : group && mark ? `${mark} joins ${group.sessionName}` : ''
+  const summary = who && minutes !== null && Number.isFinite(startIn)
+    ? `${who}, ${startIn > 0 ? `starts at ${clock(Date.now() + startIn * 60_000)}` : 'starts now'}`
       + ` and reaches the end at about ${clock(Date.now() + (startIn + minutes) * 60_000)}.`
-    : 'Pick a group, give the bot a mark and choose a route.'
+    : 'Pick a group or “No group”, and choose a route.'
 
   return (
     <div className="bots">
@@ -161,7 +163,8 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
       <p className="bots-intro">
         Send a robot runner into a group. It joins as a guest, walks the route at its pace, stands still at the end,
         then goes. The group needs “Allow guests” (Groups tab) and the “Join without an account” switch must be on.
-        The server deletes a bot soon after it stops.
+        The server deletes a bot soon after it stops. With no group it only tracks: accounts with “See bots” (Users
+        tab) see it as a person nearby.
       </p>
 
       {!configured && (
@@ -178,34 +181,37 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
                   <span>Group (allows guests)</span>
                   <span className="bots-control">
                     <select value={form.inviteCode} onChange={e => set({ inviteCode: e.target.value })}>
-                      <option value="">{groups.length ? 'Choose a group…' : 'No active group allows guests'}</option>
+                      <option value="">Choose…</option>
+                      <option value={NO_GROUP}>No group (appears as a person nearby)</option>
                       {groups.map(g => (
                         <option key={g.sessionId} value={g.inviteCode}>{g.sessionName} ({g.inviteCode})</option>
                       ))}
                     </select>
                   </span>
                 </label>
-                {byNumber ? (
-                  <label className="bots-field bots-wide">
-                    <span>Race number</span>
+                {!noGroup && (<>
+                  {byNumber ? (
+                    <label className="bots-field bots-wide">
+                      <span>Race number</span>
+                      <span className="bots-control">
+                        <input value={form.raceNumber} onChange={e => set({ raceNumber: e.target.value })} placeholder="142" />
+                      </span>
+                    </label>
+                  ) : (
+                    <label className="bots-field bots-wide">
+                      <span>Initials (1 or 2 letters)</span>
+                      <span className="bots-control">
+                        <input value={form.initials} maxLength={2} onChange={e => set({ initials: e.target.value })} placeholder="RJ" />
+                      </span>
+                    </label>
+                  )}
+                  <label className="bots-field bots-full">
+                    <span>Name (optional, for the organiser's list)</span>
                     <span className="bots-control">
-                      <input value={form.raceNumber} onChange={e => set({ raceNumber: e.target.value })} placeholder="142" />
+                      <input value={form.name} maxLength={40} onChange={e => set({ name: e.target.value })} />
                     </span>
                   </label>
-                ) : (
-                  <label className="bots-field bots-wide">
-                    <span>Initials (1 or 2 letters)</span>
-                    <span className="bots-control">
-                      <input value={form.initials} maxLength={2} onChange={e => set({ initials: e.target.value })} placeholder="RJ" />
-                    </span>
-                  </label>
-                )}
-                <label className="bots-field bots-full">
-                  <span>Name (optional, for the organiser's list)</span>
-                  <span className="bots-control">
-                    <input value={form.name} maxLength={40} onChange={e => set({ name: e.target.value })} />
-                  </span>
-                </label>
+                </>)}
               </div>
             </fieldset>
 

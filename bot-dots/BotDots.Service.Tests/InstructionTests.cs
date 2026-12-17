@@ -27,7 +27,6 @@ public class InstructionTests
         { "botId", i => i with { BotId = "has space" } },
         { "botId", i => i with { BotId = null } },
         { "type", i => i with { Type = "wander" } },
-        { "joinCode", i => i with { JoinCode = " " } },
         { "initials", i => i with { Initials = null } },
         { "initials", i => i with { Initials = "ABC" } },
         { "pace", i => i with { PaceSecPerKm = 30 } },

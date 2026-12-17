@@ -24,7 +24,10 @@ public sealed record BotInstruction
     /// <summary>Optional name for the organiser's list.</summary>
     public string? Name { get; init; }
 
-    /// <summary>The invite code of a group that allows guests.</summary>
+    /// <summary>
+    /// The invite code of a group that allows guests. Left out, the bot joins no group: it just tracks, and is seen as
+    /// a person nearby by accounts that see bots.
+    /// </summary>
     public string? JoinCode { get; init; }
 
     /// <summary>The route, as GPX text.</summary>
@@ -55,9 +58,7 @@ public sealed record BotInstruction
             return Fail("botId must be 1 to 40 letters, digits or dashes.", out error);
         if (!string.Equals(Type, RouteType, StringComparison.Ordinal))
             return Fail($"Unknown type. Known types: {RouteType}.", out error);
-        if (string.IsNullOrWhiteSpace(JoinCode))
-            return Fail("joinCode is required.", out error);
-        if (Initials is null && string.IsNullOrWhiteSpace(RaceNumber))
+        if (!string.IsNullOrWhiteSpace(JoinCode) && Initials is null && string.IsNullOrWhiteSpace(RaceNumber))
             return Fail("Give initials (1 or 2 letters) or a raceNumber.", out error);
         if (Initials is not null && !InitialsPattern.IsMatch(Initials))
             return Fail("initials must be 1 or 2 letters.", out error);

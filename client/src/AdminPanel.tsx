@@ -89,6 +89,7 @@ type FeatureSwitch = { feature: string; enabled: boolean }
 const FEATURE_LABELS: Record<string, string> = {
   'tile-edit': 'Tile editing',
   'map-pins': 'Map pins',
+  'see-bots': 'See bots',
   'guest-join': 'Join without an account',
 }
 // Switches for everyone that are never granted per account, and start off (Scan and Run: a guest has no account yet).

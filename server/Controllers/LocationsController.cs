@@ -120,7 +120,8 @@ public class LocationsController(
             account.VisibleToCrew,
             result.Self,
             now,
-            viewerIsGuest: user.IsGuest);
+            viewerIsGuest: user.IsGuest,
+            viewerSeesBots: features.ForUser(user.UserId).Contains(Features.SeeBots));
         return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 

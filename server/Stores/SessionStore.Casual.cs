@@ -447,7 +447,8 @@ public partial class SessionStore
         bool viewerVisibleToCrew,
         CasualLiveEntry? self,
         DateTimeOffset now,
-        bool viewerIsGuest = false)
+        bool viewerIsGuest = false,
+        bool viewerSeesBots = false)
     {
         var entries = GetCasualSnapshot(now).ToList();
         if (self is not null)
@@ -481,7 +482,8 @@ public partial class SessionStore
             GetCasualRouteTimes(conn, runIds),
             groupTies,
             organiserOnly,
-            GetCasualRunPins(conn, runIds));
+            GetCasualRunPins(conn, runIds),
+            viewerSeesBots);
 
         // A guest only sees their own group (see .ai/plans/scan-and-run.md), so no other groups' join areas.
         if (viewerPosition is { } here && !viewerIsGuest)
@@ -521,8 +523,9 @@ public partial class SessionStore
             SELECT DISTINCT ON (l.runner_user_id)
                    l.runner_user_id, l.runner_name, l.latitude, l.longitude, l.heading, l.timestamp,
                    l.next_expected_at, l.is_ultra_constrained, l.battery_level, l.in_session, l.received_at,
-                   (u.casual_visible_to_non_crew AND NOT u.is_guest), r.start_lat, r.start_lon, u.casual_hide_start_area,
-                   u.casual_visible_to_crew, l.casual_run_id
+                   ((u.casual_visible_to_non_crew AND NOT u.is_guest) OR u.is_bot), r.start_lat, r.start_lon,
+                   (u.casual_hide_start_area AND NOT u.is_bot),
+                   u.casual_visible_to_crew, l.casual_run_id, u.is_bot
             FROM location_updates l
             JOIN casual_runs r ON r.id = l.casual_run_id AND r.ended_at IS NULL
             JOIN users u ON u.id = l.runner_user_id
@@ -553,7 +556,8 @@ public partial class SessionStore
                 DateTimeOffset.Parse(reader.GetString(10)),
                 reader.GetBoolean(14),
                 reader.GetBoolean(15),
-                reader.IsDBNull(16) ? null : reader.GetString(16)));
+                reader.IsDBNull(16) ? null : reader.GetString(16),
+                reader.GetBoolean(17)));
         }
         return entries;
     }
