@@ -7,7 +7,8 @@ public class LocationsController(
     SessionStore store,
     UserTokenAuth userAuth,
     TimeProvider timeProvider,
-    ILogger<LocationsController> logger) : ControllerBase
+    ILogger<LocationsController> logger,
+    FeatureFlags features) : ControllerBase
 {
     /// <summary>Records a runner's position and returns the session's active participant names plus latest positions.</summary>
     [HttpPost("/location")]
