@@ -1,6 +1,6 @@
 # Bot-dot army — Plan
 
-*DotWatcher — plan, November 2026, revised 16 December 2026 ("no impact", "server commands, dumb service", then "a bot is a phone analog"). Status: the old design was built on branch `bot-dots` (never merged); it is being replaced by the design in the next section. Nothing is merged.*
+*DotWatcher — plan, November 2026, revised 16 December 2026 ("no impact", "server commands, dumb service", then "a bot is a phone analog", then Revision 6, "a bot is a guest phone"). **Revision 6 (next section) supersedes revisions 3 to 5.** The old design was built on branch `bot-dots` (never merged). Server part 1 (#569, `bot-dots-server`) is superseded: close it, do not merge it.*
 
 Goal: a separate service that runs "bot-dots" (robot runners). They send positions like real runners, so people see
 them as **grey dots** on the casual map, and a person can add one as **crew** to practise the crew flow. The service
@@ -12,6 +12,69 @@ Tick boxes as work lands: `- [ ]` → `- [x]`. Per `AGENTS.md`, build/test verif
 
 ---
 
+## Revision 6 (18 December 2026): a bot is a guest phone, commanded directly
+
+Sean's decisions, on top of everything above. **Supersedes revisions 3 to 5.** Bots are not for filling the map
+automatically. They are for demos and tests, and they go **in real groups**. So the "no impact on anything else" rule
+is dropped on purpose, and with it the ambient idea (planner, `wander`, cells, the `bot-dots` audience, the nearby
+append, `BotDotStore` as a separate store, bot tokens, the `POST /location` branch).
+
+**The idea:** the bot-service gives each bot the same life a phone has, through the **public API only**. The server
+does not know a bot from a guest phone, except for one flag (point 4).
+
+1. **Identity: a guest account.** Scan and Run is merged to staging: `POST /auth/guest` makes a guest account and joins
+   a group in one step, with initials or a race number, and returns a token. A bot does exactly that. Needs the
+   `guest-join` switch on and a group that allows guests (a race group made in admin). Guests are purged 30 days after
+   their group ends (`KeepGuestUntilAfter`), so cleanup mostly exists already. A bot in a group that does **not**
+   allow guests needs a real account; that is a later option, not part of the first build.
+2. **The instruction** (one HTTP endpoint on the service, bearer `BotService:Token`, in-cluster only):
+   `POST /bots` with
+   `{ name or initials, raceNumber?, joinCode, route (GPX or point list), startPosition?, paceSecPerKm, spreadPct?, startAt?, endStillSeconds (default 120) }`.
+   `name`/`initials` is what the group shows; `paceSecPerKm` is the characteristic (6 min/km = 360); `spreadPct` and a
+   seeded jitter make a crowd of bots not move in lock step. `startPosition` is where it appears before `startAt`
+   (default: the route's first point).
+3. **The bot's life:** join the group with the code, post `POST /location` every 15 s like a phone (cadence, jitter and
+   backoff, as the apps), walk the route at its pace, **stand still at the end for about two minutes**, then end its
+   tracking and stop. Position is a pure function of `(route, pace, seed, startAt, now)`, so a restarted service puts a
+   bot back where it should be. The service keeps an in-memory list of its bots and their tokens; if it restarts it
+   forgets them, and the instruction is simply sent again (idempotent by a caller-supplied `botId`).
+4. **The `isBot` flag, so bots store nothing.** The guest account gets an `is_bot` flag (set by the join request when
+   the call carries the service's own secret, never by a normal client). For a bot account the server **keeps the
+   latest position in memory only**: no `location_updates` rows, no replay, no activity events, no casual run. The
+   group's live reads (`GetParticipants`, `GetLatestPositions`, the watch feed) still show it. That is the same
+   no-rows promise part 1 made, kept for the bot as a person rather than as a special store. Bots are never counted
+   in admin counts or stats, and a group's replay won't contain them. **To find out before building:** how
+   `AddPosition` and `GetLatestPositions` (SessionStore.cs, ~lines 1854 and 1939) can merge an in-memory latest
+   position without disturbing the DB path; the plan for that is one `BotPositions` dictionary consulted by those two
+   reads when the group has bot members.
+5. **Safeguards (small, because it is production with real groups).** The service only joins a group whose code it is
+   given in an instruction. A hard cap on bots per instruction and in total. `BotService:Token` and an
+   `Admin`-only way to reach the service. Bots show as ordinary people to members, so the organiser should be the one
+   who hands over the join code. No other app change: **no phone change at all**.
+6. **Source of instructions:** an admin (curl, or a tab in the admin page later). The server is not involved in
+   commanding.
+
+**What is reused from `origin/bot-dots`:** `BotServerClient` (HTTP, retry, post location; swap register/login for
+`/auth/guest`), the movement and `Wanderer`-free route walking, the persona/jitter, the tests. **Not reused:**
+`Wanderer`, `Router`, Valhalla, `Spawner`, the cells client.
+
+**Build order:**
+- [ ] Server `bot-dots-guest` from staging: `is_bot` column on users, accepted on `POST /auth/guest` only with the
+      service secret; in-memory latest position for bot accounts in `AddPosition` and the two live reads; excluded from
+      admin counts. Tests: a bot post writes no `location_updates`/activity rows; a normal guest is unchanged; the
+      flag cannot be set without the secret; the group sees the bot in the live read and the watch feed.
+- [ ] Service `bot-dots-service` from `origin/bot-dots`: `POST /bots`, the guest-join client, the route walker at a
+      pace, end-still then stop, the cap, tests for the walker (pace, end stand, restart).
+- [ ] Try it once in a small test group (a race group with guests allowed) before using it anywhere real.
+
+**Still open:**
+- Are bots allowed into groups that do not allow guests (needs a real account, and the `users.botdot-` prefix idea)?
+- Do any bots need to appear in a group's finish list or results (they would not, as they store nothing)?
+- Does "end session" mean only stop tracking, or does the service also leave the group?
+- Where the service runs (Kraken cluster, as the old design) and whether it ever commands Staging (there is only
+  Production now: see [`single-environment`]).
+
+---
 ## Revision 3 (16 December 2026): no impact on anything else
 
 **Rule: until we choose to use bot-dots, they touch no Go run, group, crew, session, account or table, and
