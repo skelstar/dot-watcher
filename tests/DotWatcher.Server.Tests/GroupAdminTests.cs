@@ -52,6 +52,59 @@ public class GroupAdminTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // ---- the roster: a name against a bib, typed in by the organiser ---------------------------------
+
+    [Fact]
+    public async Task TheOrganiser_AddsReplacesListsAndRemovesNames()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, organiser) = await CreateGroupAsync(client);
+        var url = $"/sessions/{race.SessionId}/roster";
+
+        var added = await SendAsync(client, HttpMethod.Put, $"{url}/nzl%2032", organiser, new { name = "  Sam Hill " });
+        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        Assert.Equal(new RosterEntry("NZL32", "Sam Hill"), await added.Content.ReadFromJsonAsync<RosterEntry>());
+        await SendAsync(client, HttpMethod.Put, $"{url}/214", organiser, new { name = "Ana" });
+        await SendAsync(client, HttpMethod.Put, $"{url}/214", organiser, new { name = "Ana Lee", shortName = " Annie " });
+
+        var list = await (await SendAsync(client, HttpMethod.Get, url, organiser)).Content.ReadFromJsonAsync<List<RosterEntry>>();
+        Assert.Equal(new[] { new RosterEntry("214", "Ana Lee", "Annie"), new RosterEntry("NZL32", "Sam Hill") }, list);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Delete, $"{url}/214", organiser)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Delete, $"{url}/214", organiser)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ABadBibOrName_Gets400()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, organiser) = await CreateGroupAsync(client);
+        var url = $"/sessions/{race.SessionId}/roster";
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(client, HttpMethod.Put, $"{url}/TOOLONG1", organiser, new { name = "Ana" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(client, HttpMethod.Put, $"{url}/214", organiser, new { name = "  " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(client, HttpMethod.Put, $"{url}/214", organiser, new { name = new string('x', 41) })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(client, HttpMethod.Put, $"{url}/214", organiser, new { name = "Ana", shortName = new string('x', 13) })).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheRoster_IsForTheOrganiserOnly()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, organiser) = await CreateGroupAsync(client);
+        var other = await AuthTestHelpers.RegisterAsync(client, "other", "OT");
+        var url = $"/sessions/{race.SessionId}/roster";
+        await SendAsync(client, HttpMethod.Put, $"{url}/214", organiser, new { name = "Ana" });
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, url, other)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Put, $"{url}/87", other, new { name = "Bo" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Delete, $"{url}/214", other)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(url)).StatusCode);
+    }
+
     private static async Task<(SessionMembership Race, string OrganiserToken)> CreateGroupAsync(HttpClient client)
     {
         var organiser = await AuthTestHelpers.RegisterAsync(client, "organiser", "OR");
@@ -62,9 +115,15 @@ public class GroupAdminTests
         return ((await response.Content.ReadFromJsonAsync<SessionMembership>())!, organiser);
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string url, string accessToken)
+    private static Task<HttpResponseMessage> SendAsync(HttpClient client, string url, string accessToken) =>
+        SendAsync(client, HttpMethod.Get, url, accessToken);
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client, HttpMethod method, string url, string accessToken, object? body = null)
     {
-        using var request = AuthTestHelpers.WithUserToken(HttpMethod.Get, url, accessToken);
+        using var request = AuthTestHelpers.WithUserToken(method, url, accessToken);
+        if (body is not null)
+            request.Content = JsonContent.Create(body);
         return await client.SendAsync(request);
     }
 }

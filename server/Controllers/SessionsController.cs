@@ -300,6 +300,71 @@ public class SessionsController(
     }
 
     /// <summary>
+    /// Owner only (see .ai/plans/group-admin.md): the organiser's name list for the group, a name against each bib. It
+    /// only labels runners; it never decides who can join. Anyone else gets 404.
+    /// </summary>
+    [HttpGet("/sessions/{sessionId}/roster")]
+    [ProducesResponseType(typeof(IReadOnlyList<RosterEntry>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetRoster(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!store.IsGroupOwner(sessionId, user.UserId) || store.GetRoster(sessionId) is not { } roster)
+            return NotFound();
+
+        return Ok(roster);
+    }
+
+    /// <summary>Owner only: puts a name (and an optional short name for the map) against a bib, or replaces what is there. The bib is tidied as joins are (capitals, no spaces).</summary>
+    [HttpPut("/sessions/{sessionId}/roster/{number}")]
+    [ProducesResponseType(typeof(RosterEntry), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult SetRosterEntry(string sessionId, string number, [FromBody] RosterEntryRequest body)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!store.IsGroupOwner(sessionId, user.UserId) || store.GetRoster(sessionId) is null)
+            return NotFound();
+
+        if (RaceNumber.Normalize(number) is not { } raceNumber)
+            return BadRequest(new { error = "That isn't a valid number. Use letters and digits, up to 6." });
+
+        if (RaceNumber.NormalizeName(body?.Name) is not { } name || !RaceNumber.IsValidName(name))
+            return BadRequest(new { error = $"Enter a name, up to {RaceNumber.MaxNameLength} characters." });
+
+        var shortName = RaceNumber.NormalizeName(body?.ShortName);
+        if (shortName is not null && (shortName.Length > SessionStore.MaxShortNameLength || shortName.Any(char.IsControl)))
+            return BadRequest(new { error = $"The short name can be up to {SessionStore.MaxShortNameLength} characters." });
+
+        if (!store.SetRosterEntry(sessionId, raceNumber, name, shortName))
+            return BadRequest(new { error = "The list is full." });
+
+        return Ok(new RosterEntry(raceNumber, name, shortName));
+    }
+
+    /// <summary>Owner only: removes a bib's name. 404 when there is none (or for anyone but the organiser).</summary>
+    [HttpDelete("/sessions/{sessionId}/roster/{number}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult DeleteRosterEntry(string sessionId, string number)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!store.IsGroupOwner(sessionId, user.UserId) || RaceNumber.Normalize(number) is not { } raceNumber)
+            return NotFound();
+
+        return store.DeleteRosterEntry(sessionId, raceNumber) ? NoContent() : NotFound();
+    }
+
+    /// <summary>
     /// Owner only (see .ai/plans/scan-and-run.md, step 7): takes someone out of the group, as if they'd left, and frees
     /// their race number. Anyone else, or someone not in it, gets 404.
     /// </summary>

@@ -13,6 +13,18 @@ a map and a table of runners. Nothing more for now.
   already does most of this (sign-in, entrants list, map with last positions, remove a runner, free a bib). This page is
   the same thing reached by invite code, plus a GPX upload. It stays generic: any group, any kind of event.
 
+## Names form (added after the first slice)
+A small form on the page: bib and name, Add. It is a label list, not a registration system: it never decides who
+can join. A runner's own name wins; otherwise the table shows the organiser's name for their bib. A name whose bib
+nobody has joined with shows as "Not joined". Each row with a bib has an Edit button that opens a dialog to set,
+change or remove the name (the bib itself is fixed).
+- Server: `group_roster (session_id, race_number, name)`; owner-only `GET /sessions/{id}/roster`,
+  `PUT /sessions/{id}/roster/{number}` (add or replace; bib tidied like a join's, name 1-40 characters),
+  `DELETE /sessions/{id}/roster/{number}`. 404 for anyone but the organiser, 401 signed out. Up to 2000 names.
+- Short name: each entry can carry an optional short name (up to 12 characters). A tapped map label shows it, or the
+  first word of the name when there is none. The table always shows the full name.
+- Still out: matching on join, gating joins, CSV import.
+
 ## What the page shows
 
 1. **Sign-in.** Reuse `SignInPanel` and `useAuthSession`. Signed out, the page shows only the sign-in form (no group
@@ -64,7 +76,6 @@ a map and a table of runners. Nothing more for now.
   a GPX, sign in as someone else and get "Not found".
 
 ## Out of scope (later, if wanted)
-- A roster: names and bibs typed in ahead of the event, matched when a runner joins.
 - Gating joins to rostered bibs.
 - Link to this page from the iOS and Android group screens.
 - Download the table as CSV.

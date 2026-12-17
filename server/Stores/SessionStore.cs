@@ -99,6 +99,15 @@ public partial class SessionStore(string connectionString) : IDisposable
                 FOREIGN KEY(session_id) REFERENCES app_sessions(id)
             );
 
+            CREATE TABLE IF NOT EXISTS group_roster (
+                session_id  TEXT NOT NULL REFERENCES app_sessions(id),
+                race_number TEXT NOT NULL,
+                name        TEXT NOT NULL,
+                short_name  TEXT,
+                PRIMARY KEY (session_id, race_number)
+            );
+            ALTER TABLE group_roster ADD COLUMN IF NOT EXISTS short_name TEXT;
+
             CREATE TABLE IF NOT EXISTS blocked_users (
                 blocker_user_id TEXT NOT NULL,
                 blocked_user_id TEXT NOT NULL,
