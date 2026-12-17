@@ -267,7 +267,7 @@
     <p>Each run takes one commit and turns it into one release on the Play <strong>internal testing</strong> track. It never touches closed, open or production testing: anything beyond internal stays a button you press in Play Console.</p>
     <div class="flow">
       <div><strong>Check out</strong>The branch you picked (or the tagged commit), with full git history.</div>
-      <div><strong>Work out the version</strong>Version name from the project (or the typed one); version code from the commit count.</div>
+      <div><strong>Work out the version</strong>Version name from the project (or the typed one); version code from the run number.</div>
       <div><strong>Add secrets</strong>Writes <code>local.properties</code> (map key, upload keystore and passwords).</div>
       <div><strong>Build</strong><code>bundleRelease</code>, so it talks to Production, then checks the bundle is signed.</div>
       <div><strong>Upload</strong>To the internal track as a completed release. Testers get it from the Play Store within minutes.</div>
@@ -277,24 +277,24 @@
 
   <div class="section-title" id="numbers">Version name and version code</div>
   <div class="card">
-    <h2>Testers see "1.4.3 (981)"</h2>
+    <h2>Testers see "1.6.3 (10031)"</h2>
     <p>Every Android build carries two numbers. People see the first; Play only cares about the second.</p>
     <div class="numbers">
       <div class="number">
         <div class="label">Version name</div>
-        <div class="big">1.4.3</div>
+        <div class="big">1.6.3</div>
         <p><strong>You set this.</strong> <code>projectVersionName</code> near the top of <code>android/app/build.gradle.kts</code>. A run can override it for one build with a typed version; nothing is committed.</p>
       </div>
       <div class="number">
         <div class="label">Version code</div>
-        <div class="big">981</div>
-        <p><strong>Set automatically.</strong> The number of commits in the history of the commit being built (<code>git rev-list --count HEAD</code>), worked out by <code>build.gradle.kts</code> for local builds too. The same number as the iOS build of that commit.</p>
+        <div class="big">10031</div>
+        <p><strong>Set automatically.</strong> 10000 plus the workflow's run number (run 31 uploads 10031). Every run of the workflow, on any branch, gets the next number, so it is always higher than the last upload.</p>
       </div>
     </div>
 
     <h3>The rule Play enforces</h3>
     <ul>
-      <li><strong>Every upload's version code must be higher than every version code uploaded before, on any track.</strong> Uploading the same commit twice gives the same code, so the second upload is refused.</li>
+      <li><strong>Every upload's version code must be higher than every version code uploaded before, on any track.</strong> A new run always is. Re-running a run keeps its number, so re-running one whose upload worked is refused: start a new run instead.</li>
       <li><strong>Unlike TestFlight, a new version name doesn't reset this.</strong> Bumping 1.4.3 to 1.4.4 does not let a lower version code through.</li>
       <li>The version name is free text to Play: it isn't checked, only shown.</li>
     </ul>
@@ -305,22 +305,22 @@
       <li><strong><code>ios-v*</code> tags</strong> and <strong>server releases</strong> (<code>v1.x.y</code>) are separate.</li>
       <li><strong><code>X-Api-Version</code></strong> is what the server uses to decide whether a phone is too old. Bump it only for changes that could break against the server.</li>
     </ul>
-    <div class="callout ok">Release bundles built in Android Studio use the same version code, so manual and workflow uploads can be mixed. The version codes before this scheme stopped at 29; the commit count is far above that, so the switch was safe.</div>
+    <div class="callout ok"><strong>History.</strong> Version codes were 1 to 29 at first, then the commit count (about 980 to 1530), and from December 2026 10000 plus the run number. The commit count clashed whenever two branches were the same number of commits past <code>staging</code>: 1.6.3 from <code>ios-version-1.6.3</code> was refused because 1.6.2 from <code>android-map-pins</code> had already used 1529. Bundles built in Android Studio still use the commit count, so to upload one by hand, build it with <code>-PappVersionCode</code> set above the last upload.</div>
   </div>
 
   <div class="section-title" id="recipes">What do I do when…</div>
   <div class="card">
     <h3>…I want testers to try the latest staging?</h3>
-    <p>Run the workflow on <code>staging</code>. New commits mean a higher version code. Nothing to edit.</p>
+    <p>Run the workflow on <code>staging</code>. Nothing to edit.</p>
 
     <h3>…I'm starting a new version (say 1.4.4)?</h3>
     <p>Either type <code>1.4.4</code> in the run's version box (this build only), or change <code>projectVersionName</code> to <code>"1.4.4"</code> in a normal PR and run on <code>staging</code>, or tag it: <code>git tag android-v1.4.4 &amp;&amp; git push origin android-v1.4.4</code>.</p>
 
     <h3>…I want to test a feature branch?</h3>
-    <p>Run the workflow on that branch; it works. But its version code is then used up, and <code>staging</code> can't upload until it has more commits. See <a href="#branches">branches and version codes</a>.</p>
+    <p>Run the workflow on that branch. It doesn't get in the way of later uploads from <code>staging</code> or anywhere else.</p>
 
     <h3>…I ran it and nothing has changed since the last upload?</h3>
-    <p>Same commit, same version code: the upload is refused. Make a commit first.</p>
+    <p>It uploads again with a new version code. Testers get a second build of the same code.</p>
 
     <h3>…I start two runs at once?</h3>
     <p>The second waits for the first to finish. It is never cancelled.</p>
@@ -331,16 +331,8 @@
 
   <div class="section-title" id="branches">Branches and version codes</div>
   <div class="card">
-    <h2>Commit counts differ between branches</h2>
-    <p>The version code is the commit count of whatever you build. With <code>staging</code> at 980 commits:</p>
-    <div class="timeline">
-      <div class="row"><div><span class="build">980</span></div><div>Upload from <code>staging</code>. <span class="tag ok">accepted</span></div></div>
-      <div class="row"><div><span class="build">983</span></div><div>Upload from <code>my-feature</code>: <code>staging</code> plus 3 commits. <span class="tag ok">accepted</span></div></div>
-      <div class="row"><div><span class="build">982</span></div><div><code>staging</code> gets 2 more commits, then you upload it. 982 is lower than 983. <span class="tag bad">refused</span></div></div>
-      <div class="row"><div><span class="build">985+</span></div><div>Merge <code>my-feature</code> into <code>staging</code>: its commits and the merge commit now count too. <span class="tag ok">accepted</span></div></div>
-    </div>
-    <p style="margin-top:0.9rem"><strong>If an upload is refused for this reason</strong>, merge the feature branch first, or wait until the branch you're building has more commits than the last upload. Bumping the version name doesn't help on Android.</p>
-    <div class="callout ok"><strong>Rule of thumb:</strong> upload from <code>staging</code>. Upload a feature branch only when you need testers on it, and merge it soon after.</div>
+    <h2>Any branch, any order</h2>
+    <p>The version code comes from the run, not the branch, so uploads from <code>staging</code> and from feature branches can be mixed in any order. The old commit-count codes meant a branch with more commits than <code>staging</code> blocked <code>staging</code>'s next upload, and two branches with the same count clashed; neither happens now.</p>
   </div>
 
   <div class="section-title" id="run">Running it</div>
@@ -420,8 +412,8 @@ git push origin android-v1.4.3</pre>
           </tr>
           <tr>
             <td>Upload: "Version code N has already been used"</td>
-            <td>That version code, or a higher one, is already on Play.</td>
-            <td>See <a href="#branches">branches</a>: merge first or wait for more commits.</td>
+            <td>That version code, or a higher one, is already on Play. With run-number codes this only happens when a run whose upload worked is re-run.</td>
+            <td>Start a new run instead of re-running.</td>
           </tr>
           <tr>
             <td>Upload: "The caller does not have permission"</td>

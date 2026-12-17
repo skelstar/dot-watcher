@@ -131,7 +131,12 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showRemoveRoute = false
     @State private var routeError: String?
     @State private var pendingPin: PendingMessagePin?
-    @State private var selectedPin: MapMessagePin?
+    /// Which pins' message cards are open, and where each was moved to; kept on the phone (`MessagePinCards`).
+    @State private var pinCards = MessagePinCards.load()
+    /// The card being dragged, and how far the finger has moved it so far.
+    @State private var cardDrag: (id: String, translation: CGSize)?
+    @State private var pinToDelete: MapMessagePin?
+    @State private var pinError: String?
     /// The map's centre after it last settled, for the crosshair's buttons.
     @State private var mapCentre: CLLocationCoordinate2D?
     /// The map's scale (metres per point) when it last settled, for grouping close race-number tags.
@@ -139,6 +144,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
 
     private static var runnerMarkerPrefix: String { "runner-" }
     private static var messagePinMarkerPrefix: String { "msgpin-" }
+    private static var messageCardMarkerPrefix: String { "msgcard-" }
+    private static var messageTrashMarkerPrefix: String { "msgtrash-" }
 
     var body: some View {
         ZStack {
@@ -159,7 +166,15 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             onPickedRoute: handlePickedRoute,
             onRemoveRoute: removeRoute
         ))
-        .modifier(MessagePinSheets(actions: messagePins, pendingPin: $pendingPin, selectedPin: $selectedPin))
+        .modifier(MessagePinSheets(
+            actions: messagePins,
+            pendingPin: $pendingPin,
+            pinToDelete: $pinToDelete,
+            pinError: $pinError,
+            onDeleted: { pin in
+                pinCards.forget(pin.id)
+            }
+        ))
     }
 
     // MARK: Map
@@ -175,10 +190,12 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 onUserMovedCamera: { controller.userMovedCamera() },
                 onMarkerTap: handleMarkerTap,
                 onLongPress: longPressHandler,
+                onMarkerDrag: handleCardDrag,
                 onCenterChanged: { mapCentre = $0 },
                 onScaleChanged: { metersPerPoint = $0 }
             )
             .onChange(of: context.date) { _, _ in reframe() }
+            .onChange(of: pinCards) { _, cards in cards.save() }
             .overlay {
                 if showsCrosshair { MapCrosshair() }
             }
@@ -258,20 +275,88 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let messages = (messagePins?.pins ?? []).map { pin in
             LinzMapMarker(
                 id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2,
-                size: MessagePinMarker.markerSize
+                size: MessagePinMarker.markerSize(for: location.messagePinSize)
             ) {
-                MessagePinMarker()
+                MessagePinMarker(size: location.messagePinSize)
             }
         }
-        return greyDots + people + messages
+        return greyDots + people + messages + openPinCards
+    }
+
+    /// Each open pin's message card, above the pin, and its trash can's tap area when the pin is this person's.
+    private var openPinCards: [LinzMapMarker] {
+        let open = pinCards.openIds
+        return (messagePins?.pins ?? []).filter { open.contains($0.id) }.flatMap { cardMarkers(for: $0) }
+    }
+
+    private func cardMarkers(for pin: MapMessagePin) -> [LinzMapMarker] {
+        let pinSize = location.messagePinSize
+        let canDelete = pin.isMine == true
+        let card = MessagePinCard.size(message: pin.message, canDelete: canDelete)
+        let offset = cardOffset(for: pin.id)
+        var markers = [
+            LinzMapMarker(
+                id: Self.messageCardMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 3,
+                size: MessagePinCard.markerSize(card: card, pinSize: pinSize, offset: offset),
+                tapArea: MessagePinCard.tapArea(card: card, pinSize: pinSize, offset: offset),
+                isDraggable: true
+            ) {
+                MessagePinCardMarker(pin: pin, card: card, pinSize: pinSize, offset: offset)
+            },
+        ]
+        if canDelete {
+            // Draws nothing: only the trash can's end of the card, which wins over the card for a tap.
+            markers.append(LinzMapMarker(
+                id: Self.messageTrashMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 4,
+                size: CGSize(width: 1, height: 1),
+                tapArea: MessagePinCard.trashArea(card: card, pinSize: pinSize, offset: offset)
+            ) {
+                Color.clear
+            })
+        }
+        return markers
+    }
+
+    /// Where a card sits from just above its pin: where it was left, plus the finger's movement while it's dragged.
+    private func cardOffset(for pinId: String) -> CGSize {
+        let saved = pinCards.offset(for: pinId)
+        guard let cardDrag, cardDrag.id == Self.messageCardMarkerPrefix + pinId else { return saved }
+        return CGSize(
+            width: saved.width + cardDrag.translation.width,
+            height: saved.height + cardDrag.translation.height)
+    }
+
+    /// A card held and dragged follows the finger; let go, it stays there (or goes back, if let go close to its
+    /// usual place).
+    private func handleCardDrag(_ markerId: String, _ translation: CGSize, _ ended: Bool) {
+        guard markerId.hasPrefix(Self.messageCardMarkerPrefix) else { return }
+        guard ended else {
+            cardDrag = (markerId, translation)
+            return
+        }
+        let pinId = String(markerId.dropFirst(Self.messageCardMarkerPrefix.count))
+        let saved = pinCards.offset(for: pinId)
+        pinCards.move(pinId, to: CGSize(
+            width: saved.width + translation.width,
+            height: saved.height + translation.height))
+        cardDrag = nil
     }
 
     /// Tapping a runner's dot follows them; tapping them again goes back to everyone. Grey dots are
     /// anonymous and can't be followed.
     private func handleMarkerTap(_ markerId: String) {
+        if markerId.hasPrefix(Self.messageTrashMarkerPrefix) {
+            let id = String(markerId.dropFirst(Self.messageTrashMarkerPrefix.count))
+            pinToDelete = messagePins?.pins.first { $0.id == id }
+            return
+        }
+        if markerId.hasPrefix(Self.messageCardMarkerPrefix) {
+            pinCards.close(String(markerId.dropFirst(Self.messageCardMarkerPrefix.count)))
+            return
+        }
         if markerId.hasPrefix(Self.messagePinMarkerPrefix) {
             let id = String(markerId.dropFirst(Self.messagePinMarkerPrefix.count))
-            selectedPin = messagePins?.pins.first { $0.id == id }
+            pinCards.toggle(id)
             return
         }
         guard markerId.hasPrefix(Self.runnerMarkerPrefix) else { return }
@@ -520,11 +605,13 @@ private struct TrackingMapSheets: ViewModifier {
     }
 }
 
-/// Dropping a message pin where the person pressed and held, and a tapped pin's detail.
+/// Dropping a message pin where the person pressed and held, and the open card's trash can.
 private struct MessagePinSheets: ViewModifier {
     let actions: MessagePinActions?
     @Binding var pendingPin: PendingMessagePin?
-    @Binding var selectedPin: MapMessagePin?
+    @Binding var pinToDelete: MapMessagePin?
+    @Binding var pinError: String?
+    let onDeleted: (MapMessagePin) -> Void
 
     func body(content: Content) -> some View {
         content
@@ -534,11 +621,32 @@ private struct MessagePinSheets: ViewModifier {
                 }
                 .presentationDetents([.medium])
             }
-            .sheet(item: $selectedPin) { pin in
-                MessagePinDetailSheet(pin: pin) {
-                    try await actions?.delete(pin)
+            .alert(
+                "Delete this pin?",
+                isPresented: Binding(get: { pinToDelete != nil }, set: { if !$0 { pinToDelete = nil } }),
+                presenting: pinToDelete
+            ) { pin in
+                Button("Delete", role: .destructive) {
+                    Task {
+                        do {
+                            try await actions?.delete(pin)
+                            onDeleted(pin)
+                        } catch {
+                            pinError = error.localizedDescription
+                        }
+                    }
                 }
-                .presentationDetents([.height(240), .medium])
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("No one will see it any more.")
+            }
+            .alert("Couldn't delete the pin", isPresented: Binding(
+                get: { pinError != nil },
+                set: { if !$0 { pinError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                if let pinError { Text(pinError) }
             }
     }
 }

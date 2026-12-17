@@ -29,6 +29,14 @@ struct SettingsSheet: View {
                         DotSizePicker(selection: $location.mapDotSize, initials: location.runnerName)
                     }
                     .padding(.vertical, 4)
+                    // Only for accounts that see pins.
+                    if location.features.contains(mapPinsFeature) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Pin size")
+                            PinSizePicker(selection: $location.messagePinSize)
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
                 if let onEditTiles {
                     Section {
@@ -186,6 +194,37 @@ private struct DotSizePicker: View {
                     selection = size
                 } label: {
                     RunnerMapPin(name: initials.isEmpty ? "ME" : initials, size: size.pinSize, isHighlighted: true)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 72)
+                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2.5)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 12))
+                }
+                // Plain style, or a Form row fires every button in it on any tap.
+                .buttonStyle(.plain)
+                .accessibilityLabel(size.label)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .animation(.easeInOut(duration: 0.15), value: selection)
+    }
+}
+
+/// The Pin size choice, laid out like `DotSizePicker`: three tiles, each showing a message pin at that size.
+private struct PinSizePicker: View {
+    @Binding var selection: MessagePinSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(MessagePinSize.allCases) { size in
+                let isSelected = size == selection
+                Button {
+                    selection = size
+                } label: {
+                    MessagePinMarker(size: size, isOnMap: false)
                         .frame(maxWidth: .infinity)
                         .frame(height: 72)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))

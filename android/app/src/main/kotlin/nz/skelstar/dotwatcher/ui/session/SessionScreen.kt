@@ -58,6 +58,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.ui.map.initialsFor
 import nz.skelstar.dotwatcher.ui.start.TileSpan
 import nz.skelstar.dotwatcher.ui.landing.openState
 import nz.skelstar.dotwatcher.ui.landing.NearbyTile
@@ -180,6 +181,8 @@ fun SessionScreen(
     loadPreviewFix: (suspend () -> Fix?)? = null,
     /** Testers (the "tile-edit" feature) can edit the tiles, and see the What's new tile, which does nothing yet. */
     isTileTester: Boolean = false,
+    /** The "map-pins" feature: Settings offers the pin size. */
+    hasMapPins: Boolean = false,
     /** A tapped server notification's `tap` to open here ("group:{id}", "join:{id}"); null when none. */
     pendingAlertTap: String? = null,
     onAlertTapHandled: () -> Unit = {},
@@ -572,6 +575,8 @@ fun SessionScreen(
             appearance = appearance,
             onAppearanceChange = onAppearanceChange,
             onDismiss = { showSettings = false },
+            showPinSize = hasMapPins,
+            initials = initialsFor(account.displayName),
             onEditTiles = if (isTileTester) {
                 {
                     showSettings = false

@@ -24,6 +24,7 @@ import nz.skelstar.dotwatcher.network.UpdateRequiredState
 import nz.skelstar.dotwatcher.ui.crew.CrewConfirmDialog
 import nz.skelstar.dotwatcher.ui.UpdateRequiredScreen
 import nz.skelstar.dotwatcher.ui.auth.AuthScreen
+import nz.skelstar.dotwatcher.ui.map.MAP_PINS_FEATURE
 import nz.skelstar.dotwatcher.ui.map.BackgroundLocationRequiredScreen
 import nz.skelstar.dotwatcher.ui.map.CasualMapScreen
 import nz.skelstar.dotwatcher.ui.map.LiveMapScreen
@@ -131,6 +132,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     hasPreciseLocation = viewModel.hasPreciseLocation,
                     loadPreviewFix = viewModel::previewFix,
                     isTileTester = viewModel.repository.hasFeature(TILE_EDIT_FEATURE),
+                    hasMapPins = viewModel.repository.hasFeature(MAP_PINS_FEATURE),
                     pendingAlertTap = pendingAlertTap,
                     onAlertTapHandled = viewModel::onAlertTapHandled,
                     linkCode = pendingJoinCode,

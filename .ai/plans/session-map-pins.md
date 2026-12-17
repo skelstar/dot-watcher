@@ -68,8 +68,35 @@ them.
   there; session: add pins to the session reply), then diff ids against a persisted seen set and
   notify for a new pin within ~1 km that isn't mine.
 
-## 4. Android (follow-up)
-Same as iOS; notification posted from `LocationTrackingService`.
+## 4. Android (branch `android-map-pins`)
+- [x] `ui/map/MessagePins.kt` (marker, drop and detail sheets), a pin layer and press-and-hold in `MapScreen`,
+  a rail button, on both the Go and session maps, behind the "map-pins" feature.
+- [ ] CI green.
+- [ ] Device check: drop, see on the other phone, delete, Go pins gone after stop.
+- [ ] Local notifications for new pins, posted from `LocationTrackingService`. Waits on the same work as iOS.
+
+## Pin size (branch `map-pin-size`)
+- [x] Small / Medium / Large in Settings, on iOS (under Dot size) and Android; kept on the phone. Medium is the
+  original size. Shown only with the "map-pins" feature.
+- [x] Android also gets Dot size, as on iOS (27 / 33 / 40.5 dp circle, grey dots at 90%), in an Appearance
+  section. Medium is the default, so Android dots shrink a little from 35 dp.
+- [ ] CI green, and checked on both phones.
+
+## Message card (branch `map-pin-card`, 17 December 2026)
+Replaces the detail sheet. Nothing about a pin shows until it is tapped (labels always on the map were mocked and
+dropped). A tap opens the message in a square, 70% white card just above the pin, with slim padding (6 pt sides,
+5 pt top and bottom); it stays until the pin or the card is tapped again, and any number can be open at once. The person who dropped the pin gets a trash can on
+the card, which asks "Delete this pin?" first. A session owner no longer gets Delete on other people's pins (the
+server still allows it). Author and time aren't shown.
+Press and hold a card to drag it; let go and it stays, with a thin line back to its pin's head (let go within 16 pt of
+its usual place and it goes back). The offset is in screen points, so it's the same at every zoom. Which cards are
+open and where each was moved are kept on the phone (two weeks after last touched), so they come back after leaving
+the map or restarting the app.
+- [x] iOS: `MessagePinCard` (a map marker; `LinzMapMarker.tapArea` lets the map find taps on the card and trash can;
+  `isDraggable` and `LinzMapView.onMarkerDrag` turn a hold on a card into a drag); `MessagePinCards` in UserDefaults.
+- [x] Android: `PinMessageCard` over the map in `MapScreen`, kept on its pin as the camera moves, dragged after a
+  long press; `PinCards` in SharedPreferences; `DeletePinDialog`.
+- [ ] CI green, iOS preview, and checked on both phones.
 
 ## 5. Later / out of scope
 - Snap to route: on create, snap to the nearest point on the loaded route if within ~30 m (Turf

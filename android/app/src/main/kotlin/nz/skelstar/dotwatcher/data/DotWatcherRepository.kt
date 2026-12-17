@@ -3,6 +3,8 @@ package nz.skelstar.dotwatcher.data
 import nz.skelstar.dotwatcher.groups.GroupRule
 import nz.skelstar.dotwatcher.groups.GroupShownBy
 import nz.skelstar.dotwatcher.groups.RaceEntry
+import nz.skelstar.dotwatcher.network.CreateMapPinRequest
+import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.InviteDetails
 import nz.skelstar.dotwatcher.network.AuthenticatedUser
 import nz.skelstar.dotwatcher.network.GuestJoinRequest
@@ -300,6 +302,24 @@ class DotWatcherRepository(
         api.createCasualWatchLink(bearer(requireToken()))
 
     suspend fun revokeCasualWatchLinks(): Response<Unit> = api.revokeCasualWatchLinks(bearer(requireToken()))
+
+    // --- Message pins ------------------------------------------------------------------
+
+    suspend fun createCasualPin(latitude: Double, longitude: Double, message: String): Response<MapMessagePin> =
+        api.createCasualPin(bearer(requireToken()), CreateMapPinRequest(latitude, longitude, message))
+
+    suspend fun deleteCasualPin(pinId: String): Response<Unit> = api.deleteCasualPin(pinId, bearer(requireToken()))
+
+    suspend fun getSessionPins(sessionId: String): Response<List<MapMessagePin>> =
+        api.getSessionPins(sessionId, bearer(requireToken()))
+
+    suspend fun createSessionPin(
+        sessionId: String, latitude: Double, longitude: Double, message: String,
+    ): Response<MapMessagePin> =
+        api.createSessionPin(sessionId, bearer(requireToken()), CreateMapPinRequest(latitude, longitude, message))
+
+    suspend fun deleteSessionPin(sessionId: String, pinId: String): Response<Unit> =
+        api.deleteSessionPin(sessionId, pinId, bearer(requireToken()))
 
     // --- GPX routes: the same raw-XML calls iOS makes (CasualStore.setRoute, LocationManager.uploadRoute).
 

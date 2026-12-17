@@ -71,6 +71,7 @@ import nz.skelstar.dotwatcher.location.LocationTrackingService
 import nz.skelstar.dotwatcher.location.POST_INTERVAL_SECONDS
 import nz.skelstar.dotwatcher.location.TrackingState
 import nz.skelstar.dotwatcher.nearby.NearbyOrganiser
+import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.network.SessionMembership
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
@@ -81,6 +82,7 @@ import nz.skelstar.dotwatcher.route.parseGpxTrack
 import nz.skelstar.dotwatcher.ui.casual.StopPill
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
+import nz.skelstar.dotwatcher.ui.groups.MapCrosshair
 import nz.skelstar.dotwatcher.ui.nearby.NearbyOrganiserSheet
 import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
 import java.time.Duration
@@ -91,6 +93,7 @@ import java.time.Instant
  *  own position is [LocationTrackingService]'s job (Milestone 2), independent of this screen's
  *  lifecycle so it survives the screen being locked or the app being backgrounded. */
 private const val POLL_INTERVAL_MS = 10_000L
+private const val PIN_POLL_INTERVAL_MS = 15_000L
 
 /**
  * Hosts the live map for [membership]'s session, laid out per the "In-Session Map Redesign v2"
@@ -208,6 +211,53 @@ fun LiveMapScreen(
                 delay(POLL_INTERVAL_MS)
             }
         }
+    }
+
+    // Message pins: everyone in the session sees them, runners drop them. None without the feature. They don't
+    // come with position reads, so they have their own slower poll.
+    val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
+    var messagePins by remember(membership.sessionId) { mutableStateOf<List<MapMessagePin>>(emptyList()) }
+    var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
+    // Which pins' message cards are open (and where they were moved to) is kept on the phone: PinCards.
+    var pinToDelete by remember { mutableStateOf<MapMessagePin?>(null) }
+    var mapCentre by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    val canDropPin = hasMapPins && membership.role == "runner" && trackingState is TrackingState.Tracking
+    LaunchedEffect(membership.sessionId, lifecycleOwner, hasMapPins) {
+        if (!hasMapPins) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                // A failure keeps the pins already shown.
+                runCatching { repository.getSessionPins(membership.sessionId) }
+                    .getOrNull()?.body()?.let { messagePins = it }
+                delay(PIN_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    pendingPin?.let { spot ->
+        DropPinSheet(
+            audience = "Everyone in this session will see it.",
+            onDrop = { message ->
+                pinRequest({
+                    repository.createSessionPin(membership.sessionId, spot.latitude, spot.longitude, message)
+                }) { pin ->
+                    if (pin != null) messagePins = messagePins.filterNot { it.id == pin.id } + pin
+                }
+            },
+            onDismiss = { pendingPin = null },
+        )
+    }
+
+    pinToDelete?.let { pin ->
+        DeletePinDialog(
+            onDelete = {
+                pinRequest({ repository.deleteSessionPin(membership.sessionId, pin.id) }) {
+                    messagePins = messagePins.filterNot { it.id == pin.id }
+                    PinCards.forget(context, pin.id)
+                }
+            },
+            onDismiss = { pinToDelete = null },
+        )
     }
 
     // The session's one GPX route, shared by everyone in it. Loaded when the session changes and each
@@ -344,6 +394,17 @@ fun LiveMapScreen(
                 ?.takeIf { it.status.nearby }
                 ?.meetingPoint
                 ?.let { JoinRange(it.latitude, it.longitude, nearbyOrganiser.status.radiusMeters) },
+            onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
+            messagePins = messagePins,
+            onMessagePinTapped = { id -> PinCards.toggle(context, id) },
+            openPinIds = PinCards.openIds(context),
+            onPinCardTapped = { id -> PinCards.close(context, id) },
+            onDeletePinTapped = { pinToDelete = it },
+            onLongPress = if (canDropPin) {
+                { latitude, longitude -> pendingPin = PendingPin(latitude, longitude) }
+            } else {
+                null
+            },
             onRunnerTapped = { name ->
                 // Tapping the runner you're following lets go again.
                 followedRunner = if (name == followedRunner) null else name
@@ -354,6 +415,11 @@ fun LiveMapScreen(
                 fitAll = false
             },
         )
+
+        // The crosshair marks where the pin button drops; not needed while the centre is on your own dot.
+        if (canDropPin && followedRunner == null && !(fitAll && positions.size <= 1)) {
+            MapCrosshair(modifier = Modifier.align(Alignment.Center))
+        }
 
         // Top-left: the wordmark, which becomes the auto-stop timer pill while this device is sharing.
         Box(
@@ -389,6 +455,12 @@ fun LiveMapScreen(
             }
             RailButton(RailIcon.Globe, "Open web map") { context.openWebMap(membership) }
             RailButton(RailIcon.Hash, "Invite code") { showInviteCode = true }
+            // Drops a pin at the map's centre; press and hold on the map drops one there.
+            if (canDropPin) {
+                RailButton(RailIcon.MessagePin, "Drop a pin here") {
+                    mapCentre?.let { (latitude, longitude) -> pendingPin = PendingPin(latitude, longitude) }
+                }
+            }
             RouteRailButton(routeActions) {
                 // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
                 followedRunner = null
@@ -536,6 +608,8 @@ internal enum class RailIcon(val paths: List<String>) {
     Globe(listOf("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18")),
     Hash(listOf("M5 9h14M5 15h14M10 4L8 20M16 4l-2 16")),
     Pin(listOf("M12 21s-6-5.2-6-10a6 6 0 0 1 12 0c0 4.8-6 10-6 10zM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5")),
+    /** A drawing pin, for dropping a message pin ([Pin] is the map marker shape). */
+    MessagePin(listOf("M8 3h8M9.5 3v6L6 13v2h12v-2l-3.5-4V3M12 15v6")),
     More(listOf("M5 12h.01M12 12h.01M19 12h.01")),
     /** Two people, for the crew sheet. */
     Crew(listOf(

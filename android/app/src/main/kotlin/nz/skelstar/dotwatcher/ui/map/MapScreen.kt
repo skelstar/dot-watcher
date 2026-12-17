@@ -2,6 +2,7 @@ package nz.skelstar.dotwatcher.ui.map
 
 import android.graphics.PointF
 import android.graphics.RectF
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,11 +13,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -24,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import nz.skelstar.dotwatcher.location.nextPostAt
+import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.NearbyDot
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.route.RoutePoint
@@ -72,6 +81,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private const val RUNNERS_SOURCE_ID = "runners-source"
 private const val RUNNERS_LAYER_ID = "runners-layer"
@@ -100,12 +110,26 @@ private const val NEARBY_LOCKED_IMAGE = "nearby-dot-locked"
 private const val CHEVRONS_SOURCE_ID = "chevrons-source"
 private const val CHEVRONS_LAYER_ID = "chevrons-layer"
 
+private const val MESSAGE_PINS_SOURCE_ID = "message-pins-source"
+private const val MESSAGE_PINS_LAYER_ID = "message-pins-layer"
+/** One image per pin size, named for it, so a change of size in Settings picks up at once. */
+private const val MESSAGE_PIN_IMAGE_PREFIX = "message-pin-"
+private const val MESSAGE_PIN_ID_PROPERTY = "pinId"
+
 private const val ROUTE_SOURCE_ID = "route-source"
 private const val ROUTE_LAYER_ID = "route-line"
 /** Strava orange, as on iOS (LinzMap.swift). */
 private const val ROUTE_COLOR = "#FC4C02"
 
-private fun chevronIconId(colorIndex: Int) = "runner-chevron-$colorIndex"
+/** Images drawn with a dot are named for the dot size too, so a change in Settings picks up at once. */
+private fun chevronIconId(colorIndex: Int, size: MapDotSize) = "runner-chevron-$colorIndex-${size.name}"
+private fun pinIconId(spec: PinSpec, size: MapDotSize) = "${spec.key}|${size.name}"
+private fun nearbyIconId(locked: Boolean, size: MapDotSize) =
+    "${if (locked) NEARBY_LOCKED_IMAGE else NEARBY_IMAGE}-${size.name}"
+
+/** Grey dots are this much of a runner's dot, as on iOS; [nearbyBitmap] draws them at 80% of [pinBitmap]'s. */
+private const val NEARBY_SCALE = 0.9f / 0.8f
+private const val FOLLOW_RADIUS = 25f
 
 /**
  * Live map for one session: LINZ topo basemap (matching client/'s style, see
@@ -159,6 +183,17 @@ fun MapScreen(
     /** Called with the map's centre each time the camera settles, whatever moved it: the crosshair's point
      *  when choosing a group's join location (see JoinLocationOnMap.kt). */
     onCenterChanged: ((latitude: Double, longitude: Double) -> Unit)? = null,
+    /** Message pins (MessagePins.kt), drawn above the runners; tapping one calls [onMessagePinTapped]. */
+    messagePins: List<MapMessagePin> = emptyList(),
+    onMessagePinTapped: (String) -> Unit = {},
+    /** Pins whose message cards are open (MessagePins.kt's [PinMessageCard]), each drawn above its pin. */
+    openPinIds: Set<String> = emptySet(),
+    /** Tapping an open card, with its pin's id: the caller closes it. */
+    onPinCardTapped: (String) -> Unit = {},
+    /** An open card's trash can, shown only on the person's own pins. */
+    onDeletePinTapped: (MapMessagePin) -> Unit = {},
+    /** Called for a press and hold on the map, to drop a pin there; null when this map can't. */
+    onLongPress: ((latitude: Double, longitude: Double) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -174,6 +209,8 @@ fun MapScreen(
     // Race-number tag bitmaps registered with the style, by key, so ones no longer drawn can be removed.
     val raceTagImages = remember { mutableMapOf<String, RaceTagBitmap>() }
     val camera = remember { CameraAim() }
+    // Counts camera moves, so an open pin card follows its pin while the map is dragged or zoomed.
+    var cameraTick by remember { mutableIntStateOf(0) }
     val density = context.resources.displayMetrics.density
 
     // 1 Hz clock: drives stale/disconnected transitions and the send-countdown ring.
@@ -181,6 +218,11 @@ fun MapScreen(
     val currentOnRunnerTapped by rememberUpdatedState(onRunnerTapped)
     val currentOnUserMoved by rememberUpdatedState(onUserMovedCamera)
     val currentOnCenterChanged by rememberUpdatedState(onCenterChanged)
+    val currentOnMessagePinTapped by rememberUpdatedState(onMessagePinTapped)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val pinSize = MessagePinSizeSetting.get(context)
+    val dotSize = MapDotSizeSetting.get(context)
+    val currentPinSize by rememberUpdatedState(pinSize)
     // The route lines last sent to the map: `update` runs every second (the clock), and a long route
     // shouldn't be re-uploaded each time.
     val shownRoutes = remember { ShownRoutes() }
@@ -265,7 +307,9 @@ fun MapScreen(
                                 camera.userGesture = true
                             }
                         }
+                        map.addOnCameraMoveListener { cameraTick++ }
                         map.addOnCameraIdleListener {
+                            cameraTick++
                             map.cameraPosition.target?.let { centre ->
                                 currentOnCenterChanged?.invoke(centre.latitude, centre.longitude)
                             }
@@ -284,6 +328,15 @@ fun MapScreen(
                         map.addOnMapClickListener { latLng ->
                             val point: PointF = map.projection.toScreenLocation(latLng)
                             val slop = 28f // finger-sized hit area around the tap
+                            // A pin wins over a dot beside it. Its head sits above its tip, so look further down.
+                            val pinId = map.queryRenderedFeatures(
+                                RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop + 16 * density * currentPinSize.scale),
+                                MESSAGE_PINS_LAYER_ID,
+                            ).firstOrNull()?.getStringProperty(MESSAGE_PIN_ID_PROPERTY)
+                            if (pinId != null) {
+                                currentOnMessagePinTapped(pinId)
+                                return@addOnMapClickListener true
+                            }
                             val hit = map.queryRenderedFeatures(
                                 RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop),
                                 RUNNERS_LAYER_ID, RACE_TAGS_LAYER_ID,
@@ -291,13 +344,14 @@ fun MapScreen(
                             if (hit != null) currentOnRunnerTapped(hit)
                             hit != null
                         }
+                        map.addOnMapLongClickListener { latLng ->
+                            val drop = currentOnLongPress ?: return@addOnMapLongClickListener false
+                            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            drop(latLng.latitude, latLng.longitude)
+                            true
+                        }
                         val styleUrl = "https://basemaps.linz.govt.nz/v1/styles/topographic-v2.json?api=$linzApiKey"
                         map.setStyle(styleUrl) { loadedStyle ->
-                            // One heading chevron per palette color, registered up front. Pin bitmaps
-                            // depend on runner state, so those are registered lazily in `update`.
-                            RunnerColorPalette.allColors().forEachIndexed { index, color ->
-                                loadedStyle.addImage(chevronIconId(index), chevronBitmap(color, density))
-                            }
                             loadedStyle.addSource(GeoJsonSource(CHEVRONS_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(CHEVRONS_LAYER_ID, CHEVRONS_SOURCE_ID).withProperties(
@@ -320,8 +374,6 @@ fun MapScreen(
                                 CHEVRONS_LAYER_ID,
                             )
                             shownRoutes.lines = null
-                            loadedStyle.addImage(NEARBY_IMAGE, nearbyBitmap(locked = false, density = density))
-                            loadedStyle.addImage(NEARBY_LOCKED_IMAGE, nearbyBitmap(locked = true, density = density))
                             loadedStyle.addSource(GeoJsonSource(NEARBY_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(NEARBY_LAYER_ID, NEARBY_SOURCE_ID).withProperties(
@@ -360,12 +412,22 @@ fun MapScreen(
                             loadedStyle.addSource(GeoJsonSource(FOLLOW_SOURCE_ID))
                             loadedStyle.addLayerBelow(
                                 CircleLayer(FOLLOW_LAYER_ID, FOLLOW_SOURCE_ID).withProperties(
-                                    circleRadius(25f),
+                                    circleRadius(FOLLOW_RADIUS),
                                     circleOpacity(0f),
                                     circleStrokeColor("#0A84FF"),
                                     circleStrokeWidth(3f),
                                 ),
                                 RUNNERS_LAYER_ID,
+                            )
+                            // Added last, so pins draw above the runners.
+                            loadedStyle.addSource(GeoJsonSource(MESSAGE_PINS_SOURCE_ID))
+                            loadedStyle.addLayer(
+                                SymbolLayer(MESSAGE_PINS_LAYER_ID, MESSAGE_PINS_SOURCE_ID).withProperties(
+                                    iconImage(get(ICON_PROPERTY)),
+                                    iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                                    iconAllowOverlap(true),
+                                    iconIgnorePlacement(true),
+                                )
                             )
                             style = loadedStyle
                         }
@@ -387,13 +449,34 @@ fun MapScreen(
                 val (tagged, plain) = positions.partition { !it.raceNumber.isNullOrBlank() }
                 val specs = allSpecs.filterKeys { name -> plain.any { it.runnerName == name } }
                 updateRaceTags(currentStyle, mapRef[0], tagged, allSpecs, currentUserName, density, raceTagImages)
+                // Dot images are drawn as they are first needed, at the chosen size.
+                val dotDensity = density * dotSize.scale
                 specs.values.distinctBy { it.key }.forEach { spec ->
-                    if (currentStyle.getImage(spec.key) == null) {
-                        currentStyle.addImage(spec.key, pinBitmap(spec, density))
+                    val image = pinIconId(spec, dotSize)
+                    if (currentStyle.getImage(image) == null) {
+                        currentStyle.addImage(image, pinBitmap(spec, dotDensity))
+                    }
+                    val chevron = chevronIconId(spec.colorIndex, dotSize)
+                    if (currentStyle.getImage(chevron) == null) {
+                        val color = RunnerColorPalette.colorAt(spec.colorIndex)
+                        currentStyle.addImage(chevron, chevronBitmap(color, dotDensity))
                     }
                 }
-                source.setGeoJson(plain.toPinFeatures(specs))
-                currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures())
+                nearby.map { it.inSession }.distinct().forEach { locked ->
+                    val image = nearbyIconId(locked, dotSize)
+                    if (currentStyle.getImage(image) == null) {
+                        currentStyle.addImage(image, nearbyBitmap(locked, dotDensity * NEARBY_SCALE))
+                    }
+                }
+                currentStyle.getLayer(FOLLOW_LAYER_ID)?.setProperties(circleRadius(FOLLOW_RADIUS * dotSize.scale))
+                source.setGeoJson(plain.toPinFeatures(specs, dotSize))
+                currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures(dotSize))
+                val pinImage = MESSAGE_PIN_IMAGE_PREFIX + pinSize.name
+                if (currentStyle.getImage(pinImage) == null) {
+                    currentStyle.addImage(pinImage, messagePinBitmap(density * pinSize.scale))
+                }
+                currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)
+                    ?.setGeoJson(messagePins.toMessagePinFeatures(pinImage))
                 val drawable = routes.filter { it.isDrawable() }
                 if (shownRoutes.lines != drawable) {
                     currentStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)?.let { routeSource ->
@@ -405,7 +488,7 @@ fun MapScreen(
                 val spots = listOfNotNull(joinRange) + otherJoinRanges
                 joinRangeSource?.setGeoJson(FeatureCollection.fromFeatures(spots.map { Feature.fromGeometry(it.toPolygon()) }))
                 currentStyle.getSourceAs<GeoJsonSource>(CHEVRONS_SOURCE_ID)
-                    ?.setGeoJson(plain.toChevronFeatures(specs))
+                    ?.setGeoJson(plain.toChevronFeatures(specs, dotSize))
 
                 val followedPosition = followedRunner?.let { name -> positions.firstOrNull { it.runnerName == name } }
                 val followSource = currentStyle.getSourceAs<GeoJsonSource>(FOLLOW_SOURCE_ID)
@@ -418,6 +501,72 @@ fun MapScreen(
                 }
             },
         )
+
+        val map = mapRef[0]
+        val openPins = if (map != null && style != null) messagePins.filter { it.id in openPinIds } else emptyList()
+        for (openPin in openPins) {
+            key(openPin.id) {
+                val spot = remember(cameraTick, openPin.latitude, openPin.longitude) {
+                    map!!.projection.toScreenLocation(LatLng(openPin.latitude, openPin.longitude))
+                }
+                val lift = pinCardLift(pinSize)
+                val headCentre = pinHeadCentre(pinSize)
+                // Where the card was left (dp, from just above the pin), and the finger's movement while dragging (px).
+                val saved = PinCards.offset(context, openPin.id)
+                var dragged by remember { mutableStateOf(Offset.Zero) }
+                // The card's size from its last layout, for the line's end.
+                val cardSize = remember { CardSize() }
+                fun letGo() {
+                    val moved = PinCards.offset(context, openPin.id) + dragged / density
+                    dragged = Offset.Zero
+                    PinCards.move(context, openPin.id, moved)
+                }
+                PinMessageCard(
+                    pin = openPin,
+                    onClose = { onPinCardTapped(openPin.id) },
+                    onDelete = { onDeletePinTapped(openPin) },
+                    modifier = Modifier
+                        // A moved card: a thin line from the pin's head to the card's nearest edge.
+                        .drawBehind {
+                            val dx = saved.x.dp.toPx() + dragged.x
+                            val dy = saved.y.dp.toPx() + dragged.y
+                            if (dx == 0f && dy == 0f) return@drawBehind
+                            val left = spot.x - cardSize.width / 2f + dx
+                            val top = spot.y - lift.toPx() - cardSize.height + dy
+                            val head = Offset(spot.x, spot.y - headCentre.toPx())
+                            val end = Offset(
+                                head.x.coerceIn(left, left + cardSize.width),
+                                head.y.coerceIn(top, top + cardSize.height),
+                            )
+                            drawLine(PIN_CARD_LINE_COLOR, head, end, strokeWidth = 1.dp.toPx())
+                        }
+                        // Centred over the pin with its bottom edge just above the pin's head, then moved.
+                        .layout { measurable, constraints ->
+                            val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                            cardSize.width = card.width
+                            cardSize.height = card.height
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                card.place(
+                                    (spot.x - card.width / 2f + saved.x.dp.toPx() + dragged.x).roundToInt(),
+                                    (spot.y - lift.toPx() - card.height + saved.y.dp.toPx() + dragged.y).roundToInt(),
+                                )
+                            }
+                        }
+                        // Press and hold, then drag; let go and it stays (or goes back, if let go near its usual place).
+                        .pointerInput(openPin.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { mapView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragged += amount
+                                },
+                                onDragEnd = { letGo() },
+                                onDragCancel = { letGo() },
+                            )
+                        },
+                )
+            }
+        }
 
         if (positions.isEmpty()) {
             Text(
@@ -448,6 +597,9 @@ internal fun JoinRange.toPolygon(): Polygon {
     return Polygon.fromLngLats(listOf(ring))
 }
 
+/** A card's size from its last layout, for drawing its line: not Compose state, as layout comes before drawing. */
+private class CardSize(var width: Int = 0, var height: Int = 0)
+
 /** Not Compose state: only read and written inside the map's `update`. Null until a style has had
  *  its route source filled. */
 private class ShownRoutes(var lines: List<List<RoutePoint>>? = null)
@@ -470,11 +622,21 @@ private class CameraAim(
     var zoomedInOn: String? = null,
 )
 
-private fun List<NearbyDot>.toNearbyFeatures(): FeatureCollection =
+private fun List<MapMessagePin>.toMessagePinFeatures(image: String): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        map { pin ->
+            Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
+                addStringProperty(MESSAGE_PIN_ID_PROPERTY, pin.id)
+                addStringProperty(ICON_PROPERTY, image)
+            }
+        }
+    )
+
+private fun List<NearbyDot>.toNearbyFeatures(size: MapDotSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         map { dot ->
             Feature.fromGeometry(Point.fromLngLat(dot.longitude, dot.latitude)).apply {
-                addStringProperty(ICON_PROPERTY, if (dot.inSession) NEARBY_LOCKED_IMAGE else NEARBY_IMAGE)
+                addStringProperty(ICON_PROPERTY, nearbyIconId(dot.inSession, size))
             }
         }
     )
@@ -539,20 +701,20 @@ private fun updateRaceTags(
     }
 }
 
-private fun List<RunnerPosition>.toPinFeatures(specs: Map<String, PinSpec>): FeatureCollection =
+private fun List<RunnerPosition>.toPinFeatures(specs: Map<String, PinSpec>, size: MapDotSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         mapNotNull { position ->
             val spec = specs[position.runnerName] ?: return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(position.longitude, position.latitude)).apply {
                 addStringProperty(RUNNER_NAME_PROPERTY, position.runnerName)
-                addStringProperty(ICON_PROPERTY, spec.key)
+                addStringProperty(ICON_PROPERTY, pinIconId(spec, size))
             }
         }
     )
 
 /** Chevrons only for runners who are moving and reporting: iOS drops the chevron for stale and
  *  disconnected runners, since a heading from a position that old is misleading. */
-private fun List<RunnerPosition>.toChevronFeatures(specs: Map<String, PinSpec>): FeatureCollection =
+private fun List<RunnerPosition>.toChevronFeatures(specs: Map<String, PinSpec>, size: MapDotSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         mapNotNull { position ->
             val spec = specs[position.runnerName] ?: return@mapNotNull null
@@ -560,7 +722,7 @@ private fun List<RunnerPosition>.toChevronFeatures(specs: Map<String, PinSpec>):
             if (spec.state != PinState.Live || spec.paused) return@mapNotNull null
             Feature.fromGeometry(Point.fromLngLat(position.longitude, position.latitude)).apply {
                 addNumberProperty(HEADING_PROPERTY, heading)
-                addStringProperty(ICON_PROPERTY, chevronIconId(spec.colorIndex))
+                addStringProperty(ICON_PROPERTY, chevronIconId(spec.colorIndex, size))
             }
         }
     )
