@@ -26,6 +26,18 @@ export function stateWords(entrant: Entrant, now: number): string {
   }
 }
 
+/** The name for a map label: the short name when there is one, otherwise just the first word of the name. */
+export function mapName(name: string | null, shortName: string | null | undefined): string | null {
+  const short = shortName?.trim()
+  if (short) return short
+  return name?.trim().split(/\s+/)[0] || null
+}
+
+/** Just the time since the last position, "10 s" or "3 min" or "1 h 4 min"; empty when there has been none. */
+export function lastSeenWords(entrant: Entrant, now: number): string {
+  return entrant.lastSeenAt ? since(Date.parse(entrant.lastSeenAt), now) : ''
+}
+
 function since(then: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - then) / 1000))
   if (seconds < 60) return `${seconds} s`
