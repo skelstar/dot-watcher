@@ -133,13 +133,10 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
       const existing = markers.get(e.userId)
       if (existing) {
         existing.setLngLat([e.longitude, e.latitude])
-        existing.getElement().textContent = label(e)
-        existing.getElement().style.background = e.notSeen ? NOT_SEEN : NAVY
+        paintPin(existing.getElement(), e)
       } else {
-        const el = document.createElement('div')
-        Object.assign(el.style, pin)
-        el.textContent = label(e)
-        el.style.background = e.notSeen ? NOT_SEEN : NAVY
+        const el = makePin()
+        paintPin(el, e)
         markers.set(e.userId, new Marker({ element: el }).setLngLat([e.longitude, e.latitude]).addTo(map))
       }
     }
@@ -152,7 +149,27 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     }
   }, [entrants, mapReady])
 
+  // Zoom the map out to show every runner who has a position.
+  function showEveryone() {
+    const map = mapRef.current
+    if (!map || !entrants) return
+    const bounds = new LngLatBounds()
+    let any = false
+    for (const e of entrants) {
+      if (e.latitude === null || e.longitude === null) continue
+      bounds.extend([e.longitude, e.latitude])
+      any = true
+    }
+    if (any) map.fitBounds(bounds, { padding: 60, maxZoom: 16 })
+  }
+
+  // Click a runner to zoom to them; click them again to zoom back out to everyone.
   function select(entrant: Entrant) {
+    if (entrant.userId === selectedId) {
+      setSelectedId(null)
+      showEveryone()
+      return
+    }
     setSelectedId(entrant.userId)
     if (entrant.latitude !== null && entrant.longitude !== null) {
       mapRef.current?.flyTo({ center: [entrant.longitude, entrant.latitude], zoom: 16 })
@@ -265,6 +282,29 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   )
 }
 
+// A runner on the map: a small dot at their position, and the bib off to one side on a light line to the dot. The
+// element has no size of its own, so the marker's point is the dot's centre.
+const LABEL_DX = 26
+const LABEL_DY = -18
+
+function makePin(): HTMLElement {
+  const root = document.createElement('div')
+  root.style.cssText = 'width:0;height:0;position:relative;'
+  root.innerHTML = `
+    <svg width="${LABEL_DX}" height="${-LABEL_DY}" style="position:absolute;left:0;bottom:0;overflow:visible;pointer-events:none">
+      <line x1="0" y1="${-LABEL_DY}" x2="${LABEL_DX}" y2="0" stroke="rgba(31,51,80,.45)" stroke-width="1.5"/>
+    </svg>
+    <div data-dot style="position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-sizing:content-box;margin:-2px 0 0 -2px;box-shadow:0 0 3px rgba(0,0,0,.5)"></div>
+    <div data-label style="position:absolute;left:${LABEL_DX + 3}px;top:${LABEL_DY}px;transform:translateY(-50%);color:${NAVY};background:rgba(255,255,255,.88);font:700 13px 'Space Mono',ui-monospace,Menlo,monospace;padding:1px 5px;border-radius:4px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.25)"></div>`
+  return root
+}
+
+function paintPin(root: HTMLElement, entrant: Entrant) {
+  const dot = root.querySelector<HTMLElement>('[data-dot]')!
+  dot.style.background = entrant.notSeen ? NOT_SEEN : NAVY
+  root.querySelector<HTMLElement>('[data-label]')!.textContent = label(entrant)
+}
+
 /** The bib, or the name the group sees them by. */
 function label(entrant: Entrant): string {
   return entrant.raceNumber ?? entrant.displayName
@@ -298,8 +338,4 @@ const primaryButton: CSSProperties = {
 const removeButton: CSSProperties = {
   marginLeft: 10, padding: '11px 16px', fontSize: 15, background: 'none', color: '#B91C1C',
   border: '1px solid #B91C1C', borderRadius: 10, cursor: 'pointer',
-}
-const pin: Partial<CSSStyleDeclaration> = {
-  color: '#fff', font: '700 13px "Space Mono", ui-monospace, Menlo, monospace', padding: '3px 7px', borderRadius: '12px',
-  border: '2px solid #fff', boxShadow: '0 1px 4px rgba(0,0,0,.4)', whiteSpace: 'nowrap',
 }
