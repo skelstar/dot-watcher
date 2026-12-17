@@ -54,6 +54,28 @@ does not know a bot from a guest phone, except for one flag (point 4).
 6. **Source of instructions:** an admin (curl, or a tab in the admin page later). The server is not involved in
    commanding.
 
+### Instruction types (added 18 December 2026)
+
+`POST /bots` takes a `type`. Everything below the line "Common" is the same for every type; only the movement differs.
+The service treats a type as a **movement strategy**: given the bot's seed and the time, where is it now?
+
+**Common to all types:** identity (name or initials, race number), the group join code, persona (pace, jitter, `spreadPct`),
+`startAt`, `botId` (for idempotence), the lifecycle (join, post every 15 s, finish, stand still, stop), the caps.
+
+| Type | Movement | Reproducible after a restart? | Notes |
+|---|---|---|---|
+| `route` | follow a path at a pace, stand still at the end (**first build**) | yes, from `(route, pace, seed, startAt, now)` | as described above |
+| `wander` | start at a position, head in a bearing, drift a little, at a pace | yes, if the seed fixes the drift | first cut is a plain bearing walk with no routing (it will cross buildings and water); road- or trail-following reuses the old `Wanderer` and Valhalla, a later option |
+| `follow` | trail a user at a distance | no, it depends on the target's live position; after a restart it picks up from wherever the target is | see below |
+
+**`follow`:** the bot is a member of the group, so it reads the group's live positions through the normal public API,
+like a phone. It needs no server change, but the target must be in the same group and only what the group rules show a
+member is visible to it. Open points: the target should be someone who knows (Sean testing, say); the bot keeps a
+distance behind rather than sitting on top of them; a maximum follow time; what it does when the target stops being
+visible (stand still, then stop).
+
+Build `route` first, but write the service around the type and the strategy from the start so the others slot in
+without touching the join, post and lifecycle code.
 **What is reused from `origin/bot-dots`:** `BotServerClient` (HTTP, retry, post location; swap register/login for
 `/auth/guest`), the movement and `Wanderer`-free route walking, the persona/jitter, the tests. **Not reused:**
 `Wanderer`, `Router`, Valhalla, `Spawner`, the cells client.
