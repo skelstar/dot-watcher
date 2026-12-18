@@ -28,6 +28,7 @@ on:
     paths:
       - "server/**"
       - "client/**"
+      - "bot-dots/**"
       - "tests/**"
       - ".github/workflows/release.yml"
   workflow_dispatch:
@@ -44,6 +45,7 @@ concurrency:
 env:
   SERVER_IMAGE: ghcr.io/skelstar/dot-watcher-server
   CLIENT_IMAGE: ghcr.io/skelstar/dot-watcher-client
+  BOT_DOTS_IMAGE: ghcr.io/skelstar/dot-watcher-bot-dots
 
 jobs:
   # Decides the version bump from the merged pull request's release:* labels.
@@ -258,17 +260,28 @@ jobs:
             VITE_APP_VERSION=v${{ steps.version.outputs.version }}
             VITE_LINZ_API_KEY=${{ secrets.LINZ_API_KEY }}
 
+      - name: Build and push bot-dots image
+        id: botdots
+        uses: docker/build-push-action@v6
+        with:
+          context: bot-dots
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.BOT_DOTS_IMAGE }}:${{ steps.version.outputs.version }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
       # release.json is what Kraken reads. The digests pin exactly what was built, and the
-      # server and client always deploy together as one release.
+      # server, client and bot-dots service always deploy together as one release.
       - name: Write release.json
         env:
           VERSION: ${{ steps.version.outputs.version }}
           MIGRATIONS: ${{ steps.migrations.outputs.migrations }}
           SERVER_DIGEST: ${{ steps.server.outputs.digest }}
           CLIENT_DIGEST: ${{ steps.client.outputs.digest }}
+          BOT_DOTS_DIGEST: ${{ steps.botdots.outputs.digest }}
         run: |
           set -euo pipefail
-          for d in "$SERVER_DIGEST" "$CLIENT_DIGEST"; do
+          for d in "$SERVER_DIGEST" "$CLIENT_DIGEST" "$BOT_DOTS_DIGEST"; do
             [[ "$d" == sha256:* ]] || { echo "::error::Missing image digest from a build"; exit 1; }
           done
           jq -n \
@@ -277,7 +290,8 @@ jobs:
             --argjson migrations "$MIGRATIONS" \
             --arg server "$SERVER_IMAGE@$SERVER_DIGEST" \
             --arg client "$CLIENT_IMAGE@$CLIENT_DIGEST" \
-            '{project: "dot-watcher", version: $version, commit: $commit, migrations: $migrations, images: {server: $server, client: $client}}' \
+            --arg botdots "$BOT_DOTS_IMAGE@$BOT_DOTS_DIGEST" \
+            '{project: "dot-watcher", version: $version, commit: $commit, migrations: $migrations, images: {server: $server, client: $client, "bot-dots": $botdots}}' \
             > release.json
           cat release.json
 
