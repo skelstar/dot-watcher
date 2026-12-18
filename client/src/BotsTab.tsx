@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiHeaders } from './apiHeaders'
 import { parseGpxCoordinates } from './gpx.ts'
-import { NO_GROUP, buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
+import { NO_GROUP, TYPE_CODE, buildInstructions, parseCount, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
 import './BotsTab.css'
 
 // The admin Bots tab (see .ai/plans/bot-dot-army.md): send a robot runner into a group. The server only relays to the
@@ -28,8 +28,8 @@ interface BotInfo {
 type BotList = { configured: boolean; bots: BotInfo[] } | 'loading' | { error: string }
 
 const EMPTY: BotFormValues = {
-  inviteCode: '', initials: '', raceNumber: '', name: '', pace: '6:00', spreadPct: '5',
-  startInMinutes: '', endStillSeconds: '120', gpx: '',
+  inviteCode: '', joinCode: '', initials: '', raceNumber: '', name: '', pace: '6:00', spreadPct: '5',
+  startInMinutes: '', count: '', staggerSeconds: '5', endStillSeconds: '120', gpx: '',
 }
 
 const OVER = new Set(['Finished', 'Stopped', 'Failed'])
@@ -83,6 +83,7 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
   const group = groups.find(g => g.inviteCode === form.inviteCode)
   const byNumber = group?.shownBy === 'number'
   const noGroup = form.inviteCode === NO_GROUP
+  const typeCode = form.inviteCode === TYPE_CODE
   const set = (patch: Partial<BotFormValues>) => {
     setMessage(null)
     setForm(f => ({ ...f, ...patch }))
@@ -105,36 +106,45 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
   }
 
   async function send() {
-    const built = buildInstruction(form, `admin-${crypto.randomUUID().slice(0, 8)}`, new Date())
+    const built = buildInstructions(form, `admin-${Math.random().toString(36).slice(2, 10)}`, new Date())
     if (!built.ok) { setMessage({ ok: false, text: built.error }); return }
     setSending(true)
     setMessage(null)
+    let sent = 0
+    let next = labels
     try {
-      const res = await fetch(`${serverUrl}/admin/bots`, {
-        method: 'POST',
-        headers: { ...headers(), 'Content-Type': 'application/json' },
-        body: JSON.stringify(built.body),
-      })
-      if (res.ok) {
-        const next = {
-          ...labels,
-          [built.body.botId as string]: {
-            mark: String(built.body.initials ?? built.body.raceNumber ?? ''),
-            name: noGroup ? 'Nearby bot' : form.name.trim(),
+      // One at a time, so a refusal (a full service, a wrong code) stops the rest instead of repeating.
+      for (const body of built.bodies) {
+        const res = await fetch(`${serverUrl}/admin/bots`, {
+          method: 'POST',
+          headers: { ...headers(), 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        if (!res.ok) {
+          const reason = await res.json().then((j: { error?: string }) => j.error).catch(() => undefined)
+          const why = reason ?? `The server said HTTP ${res.status}.`
+          setMessage({ ok: false, text: built.bodies.length > 1 ? `Sent ${sent} of ${built.bodies.length}. ${why}` : why })
+          return
+        }
+        sent++
+        next = {
+          ...next,
+          [body.botId as string]: {
+            mark: String(body.initials ?? body.raceNumber ?? ''),
+            name: noGroup ? 'Nearby bot' : String(body.name ?? ''),
             group: group?.sessionName ?? '',
           },
         }
+      }
+      setMessage({ ok: true, text: sent > 1 ? `Sent ${sent} bots. Each joins a minute before its start time.` : 'Sent. The bot joins a minute before its start time.' })
+    } catch (e) {
+      setMessage({ ok: false, text: `${sent > 0 ? `Sent ${sent} of ${built.bodies.length}. ` : ''}${e instanceof Error ? e.message : String(e)}` })
+    } finally {
+      if (sent > 0) {
         setLabels(next)
         sessionStorage.setItem(LABELS_KEY, JSON.stringify(next))
-        setMessage({ ok: true, text: 'Sent. The bot joins a minute before its start time.' })
         void loadBots()
-      } else {
-        const reason = await res.json().then((j: { error?: string }) => j.error).catch(() => undefined)
-        setMessage({ ok: false, text: reason ?? `The server said HTTP ${res.status}.` })
       }
-    } catch (e) {
-      setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) })
-    } finally {
       setSending(false)
     }
   }
@@ -147,14 +157,17 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
   const pace = parsePace(form.pace)
   const minutes = route && pace !== null ? Math.round((route.km * pace) / 60) : null
   const configured = typeof bots === 'object' && 'configured' in bots ? bots.configured : true
-  const mark = (byNumber ? form.raceNumber : form.initials.toUpperCase()).trim()
+  const mark = ((byNumber || (typeCode && !form.initials.trim())) ? form.raceNumber : form.initials.toUpperCase()).trim()
 
   // What pressing Send will do, said once the form has enough to say it.
   const startIn = Number(form.startInMinutes || 0)
-  const who = noGroup ? 'A bot appears nearby' : group && mark ? `${mark} joins ${group.sessionName}` : ''
+  const howMany = parseCount(form.count) ?? 1
+  const stagger = Number(form.staggerSeconds || 0)
+  const who = noGroup ? (howMany > 1 ? `${howMany} bots appear nearby` : 'A bot appears nearby') : typeCode && form.joinCode.trim() && mark ? `${howMany > 1 ? `${howMany} bots join` : `${mark} joins`} group ${form.joinCode.trim().toUpperCase()}` : group && mark ? `${howMany > 1 ? `${howMany} bots join` : `${mark} joins`} ${group.sessionName}` : ''
   const summary = who && minutes !== null && Number.isFinite(startIn)
     ? `${who}, ${startIn > 0 ? `starts at ${clock(Date.now() + startIn * 60_000)}` : 'starts now'}`
-      + ` and reaches the end at about ${clock(Date.now() + (startIn + minutes) * 60_000)}.`
+      + `${howMany > 1 ? `, one every ${stagger} s,` : ''}`
+      + ` and reaches the end at about ${clock(Date.now() + (startIn + minutes + (howMany - 1) * stagger / 60) * 60_000)}.`
     : 'Pick a group or “No group”, and choose a route.'
 
   return (
@@ -183,14 +196,38 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
                     <select value={form.inviteCode} onChange={e => set({ inviteCode: e.target.value })}>
                       <option value="">Choose…</option>
                       <option value={NO_GROUP}>No group (appears as a person nearby)</option>
+                      <option value={TYPE_CODE}>Type an invite code…</option>
                       {groups.map(g => (
                         <option key={g.sessionId} value={g.inviteCode}>{g.sessionName} ({g.inviteCode})</option>
                       ))}
                     </select>
                   </span>
                 </label>
+                {typeCode && (
+                  <label className="bots-field bots-wide">
+                    <span>Invite code</span>
+                    <span className="bots-control">
+                      <input value={form.joinCode} maxLength={20} onChange={e => set({ joinCode: e.target.value })} placeholder="ABC123" />
+                    </span>
+                  </label>
+                )}
                 {!noGroup && (<>
-                  {byNumber ? (
+                  {typeCode ? (
+                    <>
+                      <label className="bots-field bots-wide">
+                        <span>Initials (1 or 2 letters)</span>
+                        <span className="bots-control">
+                          <input value={form.initials} maxLength={2} onChange={e => set({ initials: e.target.value })} placeholder="RJ" />
+                        </span>
+                      </label>
+                      <label className="bots-field bots-wide">
+                        <span>or race number</span>
+                        <span className="bots-control">
+                          <input value={form.raceNumber} onChange={e => set({ raceNumber: e.target.value })} placeholder="142" />
+                        </span>
+                      </label>
+                    </>
+                  ) : byNumber ? (
                     <label className="bots-field bots-wide">
                       <span>Race number</span>
                       <span className="bots-control">
@@ -221,6 +258,8 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
                 <NumberField label="Pace" unit="/km" value={form.pace} onChange={pace => set({ pace })} />
                 <NumberField label="Pace spread" unit="%" value={form.spreadPct} onChange={spreadPct => set({ spreadPct })} />
                 <NumberField label="Starts in" unit="min" placeholder="now" value={form.startInMinutes} onChange={startInMinutes => set({ startInMinutes })} />
+                <NumberField label="How many" unit="bots" placeholder="1" value={form.count} onChange={count => set({ count })} />
+                {howMany > 1 && <NumberField label="Stagger" unit="sec" value={form.staggerSeconds} onChange={staggerSeconds => set({ staggerSeconds })} />}
                 <NumberField label="Still at end" unit="sec" value={form.endStillSeconds} onChange={endStillSeconds => set({ endStillSeconds })} />
               </div>
             </fieldset>
