@@ -319,7 +319,8 @@ export default function BotsTab({ serverUrl, token }: { serverUrl: string; token
         ? <p className="bots-empty">No bots. One you send shows here until the service forgets it.</p>
         : (
           <ul className="bots-list">
-            {bots.bots.map(b => {
+            {/* Newest start first; the id breaks a tie, so a batch lists its last bot on top. */}
+            {[...bots.bots].sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt) || b.botId.localeCompare(a.botId, undefined, { numeric: true })).map(b => {
               const label = labels[b.botId]
               const over = OVER.has(b.status)
               const from = Date.parse(b.startAt)
