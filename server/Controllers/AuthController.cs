@@ -156,6 +156,10 @@ public class AuthController(
         if (!IsValidRequestId(request.RequestId))
             return BadRequest(new { error = "requestId must be 16-64 letters, digits or dashes." });
 
+        // Only the bot service may join no group at all: a bot that just starts tracking, to be seen nearby.
+        if (isBot && string.IsNullOrWhiteSpace(request.InviteCode))
+            return JoinAsGrouplessBot(request);
+
         if (string.IsNullOrWhiteSpace(request.InviteCode))
             return NotFound(new { error = "Invite not found." });
 
@@ -292,6 +296,18 @@ public class AuthController(
             GuestUpgradeOutcome.NotGuest => Conflict(new { error = "This account already has a sign-in.", reason = "not_guest" }),
             _ => Ok(ToResponse(new UserAccount(user.UserId, username, displayName, PasswordHash: ""))),
         };
+    }
+
+    private IActionResult JoinAsGrouplessBot(GuestJoinRequest request)
+    {
+        var account = store.GetGuestByRequestId(request.RequestId!)
+            ?? store.CreateGuest(request.RequestId!, NormalizeGuestInitials(request.Initials) ?? "BT", isBot: true).Account;
+
+        HttpContext.Items["Log:Runner"] = account.DisplayName;
+        HttpContext.Items["Log:Username"] = account.Username;
+
+        var auth = ToResponse(account);
+        return Ok(new { auth.AccessToken, auth.ExpiresAt, auth.User });
     }
 
     /// <summary>A guest's initials: 1 or 2 letters, in capitals. Null when it isn't.</summary>

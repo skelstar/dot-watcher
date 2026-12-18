@@ -76,7 +76,8 @@ public class CasualController(
             account.VisibleToCrew,
             self: null,
             now,
-            viewerIsGuest: user.IsGuest);
+            viewerIsGuest: user.IsGuest,
+            viewerSeesBots: features.ForUser(user.UserId).Contains(Features.SeeBots));
         return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 

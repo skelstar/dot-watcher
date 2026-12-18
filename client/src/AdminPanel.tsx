@@ -3,6 +3,7 @@ import { apiHeaders } from './apiHeaders'
 import LoadRouteButton from './LoadRouteButton.tsx'
 import ActivityTab from './ActivityTab.tsx'
 import GroupsTab from './GroupsTab.tsx'
+import BotsTab from './BotsTab.tsx'
 import CrewTab from './CrewTab.tsx'
 import { BEARER_TOKEN_KEY, readAdminToken } from './adminToken.ts'
 import { withFeature } from './featureGrants.ts'
@@ -88,17 +89,19 @@ type FeatureSwitch = { feature: string; enabled: boolean }
 const FEATURE_LABELS: Record<string, string> = {
   'tile-edit': 'Tile editing',
   'map-pins': 'Map pins',
+  'see-bots': 'See bots',
   'guest-join': 'Join without an account',
 }
 // Switches for everyone that are never granted per account, and start off (Scan and Run: a guest has no account yet).
 const SWITCH_ONLY = new Set(['guest-join'])
 
-type AdminTab = 'users' | 'sessions' | 'groups' | 'crew' | 'go' | 'activity' | 'palette'
+type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
-  { id: 'users', label: 'Users' },
+  { id: 'users', label: 'Users 👨🏻‍🦲' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'groups', label: 'Groups' },
-  { id: 'crew', label: 'Crew' },
+  { id: 'bots', label: 'Bots 🤖' },
+  { id: 'crew', label: 'Crew ' },
   { id: 'go', label: 'Go runs' },
   { id: 'activity', label: 'Activity' },
   { id: 'palette', label: 'Palette' },
@@ -1136,6 +1139,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       )}
 
       {tab === 'groups' && token && <GroupsTab serverUrl={serverUrl} token={token} />}
+
+      {tab === 'bots' && token && <BotsTab serverUrl={serverUrl} token={token} />}
 
       {tab === 'crew' && token && <CrewTab serverUrl={serverUrl} token={token} />}
 

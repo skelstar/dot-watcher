@@ -60,6 +60,9 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
     /// <summary>The <c>Bots:ServiceSecret</c> config. Empty by default: no bot is accepted.</summary>
     public string BotServiceSecret { get; init; } = "";
 
+    /// <summary>Any other config entries (e.g. <c>Bots:ServiceUrl</c>).</summary>
+    public Dictionary<string, string> Settings { get; init; } = [];
+
     /// <summary>The <c>Palette:*</c> config entries (e.g. <c>GoBg</c>). Empty by default: no palette is served.</summary>
     public Dictionary<string, string> Palette { get; init; } = [];
 
@@ -81,6 +84,8 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
             };
             if (BotServiceSecret.Length > 0)
                 settings["Bots:ServiceSecret"] = BotServiceSecret;
+            foreach (var (key, value) in Settings)
+                settings[key] = value;
             for (var i = 0; i < EnabledForAll.Length; i++)
                 settings[$"Features:EnabledForAll:{i}"] = EnabledForAll[i];
             foreach (var (key, value) in Palette)
