@@ -4,14 +4,20 @@
 /** The group choice for a bot that joins none, and is seen as a person nearby. */
 export const NO_GROUP = 'none'
 
+/** The group choice for typing an invite code, for a group that isn't in the list. */
+export const TYPE_CODE = 'code'
+
 export interface BotFormValues {
-  inviteCode: string
+  inviteCode: string // a group's code, NO_GROUP, or TYPE_CODE (then joinCode is used)
+  joinCode: string // the typed code, used when inviteCode is TYPE_CODE
   initials: string
   raceNumber: string
   name: string
   pace: string // "6:00" (minutes:seconds per km) or "6" (minutes)
   spreadPct: string
   startInMinutes: string // "" or "0" for now
+  count: string // how many bots, "" or "1" for one
+  staggerSeconds: string // gap between one bot's start and the next, when there are several
   endStillSeconds: string
   gpx: string
 }
@@ -68,11 +74,31 @@ export function routeShape(points: [number, number][]): { d: string; width: numb
   }
 }
 
+/** The most bots one send may make; the service's own cap (BotDots:MaxBots, 20 by default) still applies. */
+export const MAX_BOTS = 20
+
+/** "AA", "AB", … "AZ", "BA", … for the bot at index i (from 0). */
+export function botInitials(i: number): string {
+  const letter = (n: number) => String.fromCharCode(65 + (n % 26))
+  return letter(Math.floor(i / 26)) + letter(i)
+}
+
+/** How many bots the form asks for: 1 when blank, null when it isn't 1 to MAX_BOTS. */
+export function parseCount(text: string): number | null {
+  const t = text.trim()
+  if (t === '') return 1
+  if (!/^\d+$/.test(t)) return null
+  const n = Number(t)
+  return n >= 1 && n <= MAX_BOTS ? n : null
+}
+
 export type BuiltInstruction = { ok: true; body: Record<string, unknown> } | { ok: false; error: string }
 
 /** The instruction for POST /admin/bots, or what's wrong with the form. */
 export function buildInstruction(values: BotFormValues, botId: string, now: Date): BuiltInstruction {
   if (!values.inviteCode) return { ok: false, error: 'Pick a group.' }
+  const code = values.inviteCode === TYPE_CODE ? values.joinCode.trim().toUpperCase() : values.inviteCode
+  if (!code) return { ok: false, error: 'Type the invite code.' }
   const initials = values.initials.trim()
   const raceNumber = values.raceNumber.trim()
   const grouped = values.inviteCode !== NO_GROUP
@@ -94,7 +120,7 @@ export function buildInstruction(values: BotFormValues, botId: string, now: Date
       botId,
       type: 'route',
       ...(grouped ? {
-        joinCode: values.inviteCode,
+        joinCode: code,
         ...(initials ? { initials: initials.toUpperCase() } : {}),
         ...(raceNumber ? { raceNumber } : {}),
         ...(values.name.trim() ? { name: values.name.trim() } : {}),
@@ -106,4 +132,41 @@ export function buildInstruction(values: BotFormValues, botId: string, now: Date
       endStillSeconds: still,
     },
   }
+}
+
+export type BuiltInstructions = { ok: true; bodies: Record<string, unknown>[] } | { ok: false; error: string }
+
+/**
+ * One instruction per bot. One bot keeps the id it is given; several get "-1", "-2", … after it, start one
+ * stagger apart, and take their own identity: a race number counting up from the one typed (when no initials
+ * are), otherwise initials AA, AB, AC…. A name gets the bot's number after it.
+ */
+export function buildInstructions(values: BotFormValues, baseId: string, now: Date): BuiltInstructions {
+  const count = parseCount(values.count)
+  if (count === null) return { ok: false, error: `How many is a whole number from 1 to ${MAX_BOTS}.` }
+  if (count === 1) {
+    const one = buildInstruction(values, baseId, now)
+    return one.ok ? { ok: true, bodies: [one.body] } : one
+  }
+  const stagger = values.staggerSeconds.trim() === '' ? 0 : Number(values.staggerSeconds)
+  if (!Number.isFinite(stagger) || stagger < 0 || stagger > 600) return { ok: false, error: 'Stagger is 0 to 600 seconds.' }
+
+  const grouped = values.inviteCode !== NO_GROUP
+  const firstNumber = values.raceNumber.trim()
+  const byNumber = grouped && firstNumber !== '' && values.initials.trim() === ''
+  if (byNumber && !/^\d{1,6}$/.test(firstNumber)) return { ok: false, error: 'Race numbers count up, so the first one must be a number.' }
+
+  const bodies: Record<string, unknown>[] = []
+  for (let i = 0; i < count; i++) {
+    const each: BotFormValues = {
+      ...values,
+      initials: grouped && !byNumber ? botInitials(i) : '',
+      raceNumber: byNumber ? String(Number(firstNumber) + i) : '',
+      name: values.name.trim() ? `${values.name.trim()} ${i + 1}` : '',
+    }
+    const built = buildInstruction(each, `${baseId}-${i + 1}`, new Date(now.getTime() + i * stagger * 1000))
+    if (!built.ok) return built
+    bodies.push(built.body)
+  }
+  return { ok: true, bodies }
 }
