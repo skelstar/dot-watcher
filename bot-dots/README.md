@@ -85,8 +85,9 @@ guests. The bot lasts only while your service window is open. It is a real group
 ## Deploying (Kraken)
 
 Its own deployment, **one replica, `strategy: Recreate`**. `.deploy.yaml` has no hostname, so nothing outside the
-cluster can reach `POST /bots`; the two secrets come from the cluster's secrets. Not yet wired into `release.yml`;
-build from `bot-dots/` with the Dockerfile.
+cluster can reach `POST /bots`; the two secrets come from the cluster's secrets. `release.yml` builds its image (`ghcr.io/skelstar/dot-watcher-bot-dots`) with the server and client and
+lists it in `release.json` as the `bot-dots` part, so Kraken deploys all three together. Its manifest is
+`bot-dots.yaml` in Tatooine-Configuration's `deployments/dot-watcher/k8s`.
 
 ### Checklist for going live
 
