@@ -116,6 +116,39 @@ public class BotGuestTests
         Assert.Equal(1, store.PurgeFinishedBots(DateTimeOffset.UtcNow + SessionStore.BotKeptAtMost + TimeSpan.FromMinutes(1)));
     }
 
+    [Fact]
+    public async Task ABotWithNoGroup_IsSeenNearby_OnlyByAccountsThatSeeBots()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+        await GuestGroupAsync(client); // switches guest join on
+        var seer = await ViewerAsync(client, "seer", "SE");
+        var other = await ViewerAsync(client, "other", "OT");
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Put, $"/admin/users/{seer.UserId}/features", Admin,
+            new { features = new[] { Features.SeeBots } })).StatusCode);
+
+        var joined = await JoinAsync(client, null, null, Secret);
+        Assert.Equal(HttpStatusCode.OK, joined.StatusCode);
+        var (botToken, _) = await ReadAsync(joined);
+        await TrackAsync(client, botToken);
+
+        var seen = await TrackAsync(client, seer.Token);
+        Assert.Single(seen.GetProperty("nearby").EnumerateArray());
+        // The viewers are visible to each other, so the other one gets that one dot and not the bot as well.
+        var unseen = await TrackAsync(client, other.Token);
+        Assert.Single(unseen.GetProperty("nearby").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task AGuestThatIsNotABot_CannotJoinWithNoGroup()
+    {
+        using var factory = Factory();
+        using var client = factory.CreateClient();
+        await GuestGroupAsync(client);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await JoinAsync(client, null, "JT", null)).StatusCode);
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------
 
     private static async Task<SessionMembership> GuestGroupAsync(HttpClient client)
@@ -127,7 +160,32 @@ public class BotGuestTests
         return group;
     }
 
-    private static async Task<HttpResponseMessage> JoinAsync(HttpClient client, string inviteCode, string initials, string? secret)
+    // A full account that has turned "visible to people nearby" on.
+    private static async Task<(string Token, string UserId)> ViewerAsync(HttpClient client, string username, string initials)
+    {
+        var account = await AuthTestHelpers.RegisterWithResponseAsync(client, username, initials);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Put, "/me/casual/settings", account.AccessToken,
+            new { visibleToNonCrew = true, hideStartArea = false })).StatusCode);
+        return (account.AccessToken, account.User.UserId);
+    }
+
+    // Starts tracking and posts one position, all at the same spot; returns the reply.
+    private static async Task<JsonElement> TrackAsync(HttpClient client, string token)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, "/casual/start", token)).StatusCode);
+        var post = await SendAsync(client, HttpMethod.Post, "/location", token, new
+        {
+            sessionId = SessionStore.CasualSessionId,
+            runnerName = "XX",
+            latitude = -41.29,
+            longitude = 174.78,
+            timestamp = DateTimeOffset.UtcNow,
+        });
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+        return JsonDocument.Parse(await post.Content.ReadAsStringAsync()).RootElement;
+    }
+
+    private static async Task<HttpResponseMessage> JoinAsync(HttpClient client, string? inviteCode, string? initials, string? secret)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/auth/guest")
         {

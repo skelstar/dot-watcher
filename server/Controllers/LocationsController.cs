@@ -7,7 +7,8 @@ public class LocationsController(
     SessionStore store,
     UserTokenAuth userAuth,
     TimeProvider timeProvider,
-    ILogger<LocationsController> logger) : ControllerBase
+    ILogger<LocationsController> logger,
+    FeatureFlags features) : ControllerBase
 {
     /// <summary>Records a runner's position and returns the session's active participant names plus latest positions.</summary>
     [HttpPost("/location")]
@@ -120,7 +121,8 @@ public class LocationsController(
             account.VisibleToCrew,
             result.Self,
             now,
-            viewerIsGuest: user.IsGuest);
+            viewerIsGuest: user.IsGuest,
+            viewerSeesBots: features.ForUser(user.UserId).Contains(Features.SeeBots));
         return Ok(live with { Alerts = store.WaitingAlertCount(user.UserId, now) });
     }
 

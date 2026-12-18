@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
+import { NO_GROUP, buildInstruction, formatPace, parsePace, routeLengthMeters, routeShape, type BotFormValues } from './botForm.ts'
 
 const good: BotFormValues = {
   inviteCode: 'ABC123', initials: 'rj', raceNumber: '', name: '', pace: '6:00', spreadPct: '5',
@@ -64,6 +64,13 @@ test('route length is the sum of the legs', () => {
   const km = routeLengthMeters([[174, -41], [174, -41.0045], [174, -41.009]])
   assert.ok(km > 990 && km < 1010)
   assert.equal(routeLengthMeters([[174, -41]]), 0)
+})
+
+test('a bot with no group needs no initials and sends no join code', () => {
+  const built = buildInstruction({ ...good, inviteCode: NO_GROUP, initials: '' }, 'admin-1', now)
+  if (!built.ok) throw new Error(built.error)
+  assert.equal('joinCode' in built.body, false)
+  assert.equal('initials' in built.body, false)
 })
 
 test('the route shape fits a box 100 units on its longer side, north up', () => {

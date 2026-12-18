@@ -28,7 +28,7 @@ soon after it stops. Plan: [`.ai/plans/bot-dot-army.md`](../.ai/plans/bot-dot-ar
 | `botId` | Yours. Sending it again while the bot exists does nothing, so it is safe to retry. 1 to 40 letters, digits, dashes. |
 | `type` | `route` only for now. `wander` and `follow` are planned. |
 | `initials` or `raceNumber` | What the group shows. Initials are 1 or 2 letters; a number is for a group shown by number. `name` is optional. |
-| `joinCode` | The invite code of a group that allows guests (an admin sets `allowGuests`, and the `guest-join` switch must be on). |
+| `joinCode` | The invite code of a group that allows guests (an admin sets `allowGuests`). Left out, the bot joins no group and needs no initials: accounts granted `see-bots` see it as a person nearby. The `guest-join` switch must be on either way. |
 | `gpx` | The route: track points, or route points if there are none. |
 | `paceSecPerKm` | 360 is 6 minutes per km. `spreadPct` (0 to 30) nudges it by a fixed amount per `botId`, so a crowd doesn't move in step. |
 | `startAt` | Default now, at most 24 h ahead. The bot joins a minute before, not earlier, because the server deletes a bot that sits quiet. |
@@ -43,7 +43,7 @@ instruction again and the bot rejoins where the clock says it should be.
 
 ## From the admin page
 
-The admin page has a **Bots** tab: pick a group that allows guests, give initials (or a race number), pace, spread, start
+The admin page has a **Bots** tab: pick a group that allows guests (or “No group”), give initials (or a race number), pace, spread, start
 delay and end stand, choose a GPX file, and send. Below it the running bots are listed with their status (a refused
 join shows the reason) and a Stop button. The server only relays to this service (`/admin/bots`, behind the admin token),
 so it needs two settings where it runs: `Bots__ServiceUrl` (this service's in-cluster address, such as

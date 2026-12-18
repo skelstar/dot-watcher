@@ -25,6 +25,10 @@ public static class Features
     // (a guest has none yet); an admin switches it on for everyone. Switching it off stops new guests, not current ones.
     public const string GuestJoin = "guest-join";
 
+    // Bot-dots (see .ai/plans/bot-dot-army.md): the account sees bots as nearby dots. Per account,
+    // so test bots are never shown to anyone as a real person.
+    public const string SeeBots = "see-bots";
+
     /// <summary>
     /// Open to every account, and nothing on the server checks them. They are still sent at sign-in and by
     /// GET /me: phones already installed hide groups and Create without them. Stop once no such build is in use.
@@ -32,7 +36,7 @@ public static class Features
     public static readonly IReadOnlyList<string> Everyone = [Crew, Casual, Events, Groups, CreateGroups, ServerAlerts];
 
     /// <summary>Granted per account.</summary>
-    public static readonly IReadOnlyList<string> All = [TileEdit, MapPins];
+    public static readonly IReadOnlyList<string> All = [TileEdit, MapPins, SeeBots];
 
     /// <summary>Global switches that stay off until an admin switches them on (PUT /admin/features/{feature}).</summary>
     public static readonly IReadOnlyList<string> OffUntilSwitchedOn = [GuestJoin];

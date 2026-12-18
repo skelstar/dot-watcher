@@ -26,6 +26,7 @@ namespace DotWatcher.Server;
 /// within <see cref="NearbyRadiusMeters"/> of the viewer, and they are not within
 /// <see cref="StartFuzzMeters"/> of where their own run began (unless they turned
 /// <see cref="CasualLiveEntry.HideStartArea"/> off).</item>
+/// <item>A bot-dot appears as an anonymous dot only to viewers with "see-bots".</item>
 /// <item>Blocked people never appear.</item>
 /// <item>Named dots other than the viewer's own carry <see cref="RunnerPosition.UserId"/>, so the viewer can block
 /// or report them from the Go map.</item>
@@ -72,7 +73,8 @@ public static class CasualVisibility
         IReadOnlyDictionary<string, DateTimeOffset>? routeTimes = null,
         IReadOnlyDictionary<string, GroupTie>? groupTies = null,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? organiserOnly = null,
-        IReadOnlyDictionary<string, List<StoredCasualPin>>? pinsByRun = null)
+        IReadOnlyDictionary<string, List<StoredCasualPin>>? pinsByRun = null,
+        bool viewerSeesBots = false)
     {
         var participants = new List<string>();
         var positions = new List<RunnerPosition[]>();
@@ -159,6 +161,10 @@ public static class CasualVisibility
 
             // Crew hidden by the crew switch don't show as an anonymous dot either (crew could tell them apart).
             if (isCrew)
+                continue;
+
+            // A bot is never shown as a stranger to someone who didn't ask to see bots.
+            if (entry.IsBot && !viewerSeesBots)
                 continue;
 
             if (!viewerVisibleToNonCrew || !entry.VisibleToNonCrew || viewerPosition is not { } here)

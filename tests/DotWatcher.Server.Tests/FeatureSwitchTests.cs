@@ -17,7 +17,7 @@ public class FeatureSwitchTests
         var switches = (await (await SendAsync(client, HttpMethod.Get, "/admin/features", "test-token"))
             .Content.ReadFromJsonAsync<List<FeatureSwitch>>())!;
 
-        Assert.Equal(new[] { "tile-edit", "map-pins", "guest-join" }, switches.Select(s => s.Feature));
+        Assert.Equal(new[] { "tile-edit", "map-pins", "see-bots", "guest-join" }, switches.Select(s => s.Feature));
         Assert.All(switches.Where(s => s.Feature != Features.GuestJoin), s => Assert.True(s.Enabled));
         // Joining without an account stays off until an admin switches it on (see .ai/plans/scan-and-run.md).
         Assert.False(switches.Single(s => s.Feature == Features.GuestJoin).Enabled);
