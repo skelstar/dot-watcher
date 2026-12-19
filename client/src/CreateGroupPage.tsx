@@ -219,24 +219,30 @@ export default function CreateGroupPage({ serverUrl }: Props) {
     return (
       <Shell>
         <Sign title="Group created" sub={created.sessionName} />
-        <div style={doneBody}>
-          <CodeLine
-            label="Invite code" value={created.inviteCode} copied={copied === 'invite'} onCopy={() => copy('invite', created.inviteCode)}
-            note="Works from anywhere. Give it to the people who should join; they enter it in the app."
-          />
-          {madeEntryCode && (
+        <div className="cg-grid">
+          <div>
             <CodeLine
-              label="Entry code" value={madeEntryCode} copied={copied === 'entry'} onCopy={() => copy('entry', madeEntryCode)}
-              note="Asked of people who join from the yellow area. It only works there."
+              first label="Invite code" value={created.inviteCode} copied={copied === 'invite'} onCopy={() => copy('invite', created.inviteCode)}
+              note="Works from anywhere. Give it to the people who should join; they enter it in the app."
             />
-          )}
-          <p style={note}>Ends {endText(hours, created.endsAt ? new Date(Date.parse(created.endsAt) - hours * 3_600_000) : new Date())}.</p>
-          {routeResult === 'uploaded' && <p style={note}>Route uploaded.</p>}
-          {routeResult === 'failed' && <p style={warnText}>The group is made, but the route didn’t upload. Add it again on the group admin page.</p>}
-          <a href={adminPath} style={{ ...createButton, display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 24 }}>
-            Open group admin
-          </a>
-          <p style={note}>See who has joined, add names and upload a route.</p>
+            {madeEntryCode && (
+              <CodeLine
+                label="Entry code" value={madeEntryCode} copied={copied === 'entry'} onCopy={() => copy('entry', madeEntryCode)}
+                note="Asked of people who join from the capture area (yellow circle). It only works there."
+              />
+            )}
+          </div>
+          <aside className="cg-side" aria-label="Next">
+            <div style={summaryBox}>
+              <dl style={summaryList}>
+                <SummaryRow term="Ends" value={endText(hours, created.endsAt ? new Date(Date.parse(created.endsAt) - hours * 3_600_000) : new Date())} />
+                {routeResult && <SummaryRow term="Route" value={routeResult === 'uploaded' ? 'Uploaded' : 'Not uploaded'} />}
+              </dl>
+              {routeResult === 'failed' && <p style={warnText}>The group is made, but the route didn’t upload. Add it again in group admin.</p>}
+              <a href={adminPath} style={{ ...createButton, textAlign: 'center', textDecoration: 'none' }}>Open group admin</a>
+              <p style={note}>{routeResult === 'uploaded' ? 'See who has joined and add names.' : 'See who has joined, add names and upload a route.'}</p>
+            </div>
+          </aside>
         </div>
       </Shell>
     )
@@ -470,9 +476,9 @@ function SummaryRow({ term, value }: { term: string; value: string }) {
   )
 }
 
-function CodeLine({ label, value, note: help, copied, onCopy }: { label: string; value: string; note: string; copied: boolean; onCopy: () => void }) {
+function CodeLine({ label, value, note: help, copied, onCopy, first = false }: { label: string; value: string; note: string; copied: boolean; onCopy: () => void; first?: boolean }) {
   return (
-    <div style={{ marginTop: 24 }}>
+    <div style={first ? undefined : { marginTop: 32, paddingTop: 24, borderTop: `1px solid ${RULE}` }}>
       <p style={fieldLabel}>{label}</p>
       <div style={codeLineRow}>
         <span style={codeBig}>{value}</span>
