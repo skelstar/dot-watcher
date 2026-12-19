@@ -3,6 +3,7 @@ import { apiHeaders } from './apiHeaders.ts'
 import { useAuthSession } from './useAuthSession.ts'
 import SignInPanel from './SignInPanel.tsx'
 import JoinLocationPicker, { type LatLon } from './JoinLocationPicker.tsx'
+import { parseGpxCoordinates } from './gpx.ts'
 import { InitialsPicture, NumberPicture, RulePicture, type RuleValue } from './GroupPictures.tsx'
 
 interface Props {
@@ -100,6 +101,10 @@ export default function CreateGroupPage({ serverUrl }: Props) {
   const [created, setCreated] = useState<CreatedGroup | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const [madeEntryCode, setMadeEntryCode] = useState<string | null>(null)
+  // An optional route: the file's text and name, kept until the group exists and the route can go to it.
+  const [gpx, setGpx] = useState<{ name: string; text: string; coords: [number, number][] } | null>(null)
+  const [gpxError, setGpxError] = useState<string | null>(null)
+  const [routeResult, setRouteResult] = useState<'uploaded' | 'failed' | null>(null)
 
   const trimmed = name.trim()
   const ruleInfo = RULES.find(r => r.value === rule) ?? RULES[0]
@@ -122,6 +127,20 @@ export default function CreateGroupPage({ serverUrl }: Props) {
     )
   }
 
+  async function pickGpx(file: File | undefined) {
+    if (!file) return
+    setGpxError(null)
+    try {
+      const text = await file.text()
+      const coords = parseGpxCoordinates(text)
+      if (coords.length < 2) throw new Error('That file has no route in it.')
+      setGpx({ name: file.name, text, coords })
+    } catch (e) {
+      setGpx(null)
+      setGpxError(e instanceof Error ? e.message : 'Couldn’t read that file.')
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (missing || busy) return
@@ -141,7 +160,17 @@ export default function CreateGroupPage({ serverUrl }: Props) {
       })
       if (res.ok) {
         setMadeEntryCode(nearby && askForCode ? entryCode : null)
-        setCreated(await res.json() as CreatedGroup)
+        const group = await res.json() as CreatedGroup
+        // The group exists now. A route that won't go up doesn't undo it: the admin page can add it again.
+        if (gpx) {
+          const up = await fetch(`${serverUrl}/sessions/${group.sessionId}/route`, {
+            method: 'POST',
+            headers: { ...apiHeaders(), 'Content-Type': 'application/gpx+xml' },
+            body: gpx.text,
+          }).catch(() => null)
+          setRouteResult(up?.ok ? 'uploaded' : 'failed')
+        }
+        setCreated(group)
         return
       }
       const body = await res.json().catch(() => null) as { error?: string; reason?: string } | null
@@ -158,6 +187,31 @@ export default function CreateGroupPage({ serverUrl }: Props) {
 
   const nearbySummary = !nearby ? 'Invite code only'
     : `${radius} m around the pin${askForCode && entryCode ? `, code ${entryCode}` : ''}`
+
+  // One map for both jobs: where people can join from (only with nearby joining on) and the route, if there is one.
+  const mapBlock = (
+    <div>
+      <div style={{ position: 'relative' }}>
+        <JoinLocationPicker
+          value={nearby ? point : null} radiusMeters={radius} onChange={setPoint}
+          route={gpx ? gpx.coords : null} placing={nearby}
+        />
+        {nearby && !point && <div style={mapHint}><span style={mapHintText}>Click the map to place the pin</span></div>}
+      </div>
+      {nearby ? (
+        <div style={mapFoot}>
+          <button type="button" className="cg-btn" style={secondaryButton} onClick={findMe} disabled={locating}>
+            {locating ? 'Finding you…' : 'Use my location'}
+          </button>
+          <span style={{ ...note, margin: 0, flex: '1 1 220px' }}>
+            Drag the pin to adjust. The yellow area is where people can join from
+            {gpx ? '; the red line is your route' : ''}. GPS can be off by 10 to 50 m, so a wider range is easier to join from.
+          </span>
+        </div>
+      ) : <p style={note}>The red line is your route.</p>}
+      {locateFailed && <p style={warnText}>Couldn’t get your location. Click the map instead.</p>}
+    </div>
+  )
 
   if (created) {
     const adminPath = `/group/admin/${created.inviteCode}`
@@ -177,6 +231,8 @@ export default function CreateGroupPage({ serverUrl }: Props) {
             />
           )}
           <p style={note}>Ends {endText(hours, created.endsAt ? new Date(Date.parse(created.endsAt) - hours * 3_600_000) : new Date())}.</p>
+          {routeResult === 'uploaded' && <p style={note}>Route uploaded.</p>}
+          {routeResult === 'failed' && <p style={warnText}>The group is made, but the route didn’t upload. Add it again on the group admin page.</p>}
           <a href={adminPath} style={{ ...createButton, display: 'block', textAlign: 'center', textDecoration: 'none', marginTop: 24 }}>
             Open group admin
           </a>
@@ -221,7 +277,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
             <Switch on={nearby} onChange={setNearby} label="Let people nearby join" />
             <p style={note}>
               {nearby
-                ? 'People near the pin can find this group and join with one tap. Everyone else joins with the invite code.'
+                ? 'People near the pin (inside the capture area) can see this group and join with one tap. Everyone else joins with the invite code.'
                 : 'Off: people join with an invite code. You’ll get it after creating the group.'}
             </p>
             {nearby && (
@@ -231,21 +287,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
                   label="Range" value={radius} onChange={setRadius}
                   options={RANGES.map(m => ({ value: m, label: `${m} m` }))}
                 />
-                <p style={{ ...fieldLabel, marginTop: 20 }}>Where people can join from</p>
-                <div style={{ position: 'relative' }}>
-                  <JoinLocationPicker value={point} radiusMeters={radius} onChange={setPoint} />
-                  {!point && <div style={mapHint}><span style={mapHintText}>Click the map to place the pin</span></div>}
-                </div>
-                <div style={mapFoot}>
-                  <button type="button" className="cg-btn" style={secondaryButton} onClick={findMe} disabled={locating}>
-                    {locating ? 'Finding you…' : 'Use my location'}
-                  </button>
-                  <span style={{ ...note, margin: 0, flex: '1 1 220px' }}>
-                    Drag the pin to adjust. GPS can be off by 10 to 50 m, so a wider range is easier to join from.
-                  </span>
-                </div>
-                {locateFailed && <p style={warnText}>Couldn’t get your location. Click the map instead.</p>}
-
+                <div style={{ marginTop: 16 }}>{mapBlock}</div>
                 <div style={{ marginTop: 24 }}>
                   <Switch
                     on={askForCode} label="Ask people nearby for a code"
@@ -273,11 +315,31 @@ export default function CreateGroupPage({ serverUrl }: Props) {
                         4 to 8 letters or numbers. Only works inside the yellow area. Your invite code is separate and works anywhere.
                       </p>
                     </>
-                  ) : <p style={note}>Off: anyone nearby can join with one tap.</p>}
+                  ) : <p style={note}>Off: anyone in the capture area (yellow circle) can join the group.</p>}
                 </div>
               </div>
             )}
           </Section>
+
+          <div style={routeRow}>
+            <span style={routeLabel}>Route</span>
+            <label className="cg-btn" style={routeButton}>
+              {gpx ? 'Change GPX' : 'Choose GPX file'}
+              <input
+                type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" style={{ display: 'none' }}
+                onChange={e => { void pickGpx(e.target.files?.[0]); e.target.value = '' }}
+              />
+            </label>
+            {gpx ? (
+              <>
+                <span style={fileName}>{gpx.name}</span>
+                <button type="button" className="cg-btn" style={removeLink} onClick={() => setGpx(null)}>Remove</button>
+              </>
+            ) : <span style={routeHint}>Optional. Drawn on the map; add or change it later in group admin.</span>}
+          </div>
+          {gpxError && <p style={errorText}>{gpxError}</p>}
+          {/* With nearby joining off, the map has nothing to place, so it sits with the route it shows. */}
+          {!nearby && gpx && <div style={{ marginTop: 16 }}>{mapBlock}</div>}
 
           <Section title="Who sees whom">
             <Cards label="Who sees whom" value={rule} onChange={setRule}>
@@ -311,7 +373,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
             <div style={{ marginTop: 24 }}>
               <Switch on={alertOnJoin} onChange={setAlertOnJoin} label="Get a notification when someone joins" />
               <p style={note}>
-                The notification goes to your phone, not this page, and only while you’re in the group in the app.
+                The notification goes to your phone, not this page, and only while you’re in the group and tracking in the app.
                 {alertOnJoin && ' For example: “Aroha joined ' + (trimmed || 'your group') + '”. Several close together come as one.'}
               </p>
             </div>
@@ -325,6 +387,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
             <dl style={summaryList}>
               <SummaryRow term="Name" value={trimmed || '—'} />
               <SummaryRow term="Joining" value={nearbySummary} />
+              <SummaryRow term="Route" value={gpx ? gpx.name : 'None'} />
               <SummaryRow term="Who sees whom" value={ruleInfo.name} />
               <SummaryRow term="Shown by" value={shownByInfo.name} />
               <SummaryRow term="Ends" value={endText(hours, new Date())} />
@@ -586,6 +649,17 @@ const tile: CSSProperties = {
 const tileName: CSSProperties = {
   flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 18, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
 }
+const routeRow: CSSProperties = {
+  display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', marginTop: 28, paddingTop: 12, borderTop: `1px solid ${RULE}`,
+}
+const routeLabel: CSSProperties = { fontFamily: MONO, fontWeight: 700, fontSize: 18 }
+const routeButton: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', minHeight: 40, padding: '0 14px', fontSize: 14, fontWeight: 600, color: NAVY,
+  background: '#fff', border: '1.5px solid rgba(31, 51, 80, .4)', borderRadius: 10, cursor: 'pointer',
+}
+const routeHint: CSSProperties = { fontSize: 13, color: MUTED, flex: '1 1 220px' }
+const fileName: CSSProperties = { fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }
+const removeLink: CSSProperties = { background: 'none', border: 'none', padding: '8px 4px', color: ERROR, fontSize: 14, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit' }
 const summaryList: CSSProperties = { margin: 0 }
 const summaryRow: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderTop: `1px solid ${RULE}` }
 const summaryTerm: CSSProperties = { fontSize: 14, color: MUTED, flex: 'none' }
