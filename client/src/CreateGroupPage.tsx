@@ -231,6 +231,9 @@ export default function CreateGroupPage({ serverUrl }: Props) {
                 note="Asked of people who join from the capture area (yellow circle). It only works there."
               />
             )}
+            <div style={{ marginTop: 32, paddingTop: 24, borderTop: `1px solid ${RULE}`, maxWidth: 360 }}>
+              <GroupTilePreview name={created.sessionName} />
+            </div>
           </div>
           <aside className="cg-side" aria-label="Next">
             <div style={summaryBox}>
@@ -450,7 +453,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function GroupTilePreview({ name }: { name: string }) {
   return (
     <figure style={tileFigure}>
-      <figcaption style={tileCaption}>On your start screen</figcaption>
+      <figcaption style={tileCaption}>How it appears on the start screen</figcaption>
       <div style={{ ...tile, opacity: name ? 1 : 0.55 }} role="img" aria-label={`Preview of the group's tile on your start screen: ${name || 'Saturday long run'}`}>
         <svg viewBox="0 0 58 48" width="23" height="19" fill="currentColor" aria-hidden="true" style={{ flex: 'none' }}>
           <circle cx="39" cy="15" r="9.5" />
