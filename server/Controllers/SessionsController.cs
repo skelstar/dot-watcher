@@ -1043,6 +1043,26 @@ public class SessionsController(
         return Ok(routeUploadAuth.CreateToken(sessionId));
     }
 
+    /// <summary>
+    /// The session's GPX route (application/gpx+xml) for a member of it, by session id. The group-admin page uses this:
+    /// the by-invite-code download refuses a join code once the group has a watch code.
+    /// </summary>
+    [HttpGet("/sessions/{sessionId}/route")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetRoute(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!store.CanReadSession(sessionId, user.UserId))
+            return NotFound();
+
+        var gpx = store.GetRoute(sessionId);
+        return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
+    }
+
     /// <summary>Replaces a session's GPX route with an uploaded body (raw XML text). Accepts the admin bearer token, a session member's user token, or a route-upload token for this session.</summary>
     [HttpPost("/sessions/{sessionId}/route")]
     [ProducesResponseType(StatusCodes.Status200OK)]
