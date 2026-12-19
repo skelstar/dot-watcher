@@ -16,6 +16,8 @@ interface CreatedGroup {
   sessionName: string
   inviteCode: string
   endsAt?: string | null
+  /** A group with a watch code is watched with that, not its invite code. */
+  watchCode?: string | null
 }
 
 const MAX_NAME = 30
@@ -216,6 +218,24 @@ export default function CreateGroupPage({ serverUrl }: Props) {
   if (created) {
     const adminPath = `/group/admin/${created.inviteCode}`
     const copy = (what: string, text: string) => { void navigator.clipboard?.writeText(text).then(() => setCopied(what)) }
+    // The phone's invite message (InviteLink.shareMessage): the join link, the code, and a watch link.
+    const shareMessage = `Join my DotWatcher session!
+
+Tap to join in the app:
+${window.location.origin}/join/${created.inviteCode}
+
+Invite code: ${created.inviteCode}
+
+Just want to watch?
+${window.location.origin}/code/${created.watchCode ?? created.inviteCode}`
+    // The device's share sheet where there is one; on a desktop browser without it, the message goes to the clipboard.
+    const share = () => {
+      if (navigator.share) {
+        void navigator.share({ text: shareMessage }).catch(() => undefined)
+      } else {
+        copy('share', shareMessage)
+      }
+    }
     return (
       <Shell>
         <Sign title="Group created" sub={created.sessionName} />
@@ -223,6 +243,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
           <div>
             <CodeLine
               first label="Invite code" value={created.inviteCode} copied={copied === 'invite'} onCopy={() => copy('invite', created.inviteCode)}
+              onShare={share} shareLabel={copied === 'share' ? 'Invite copied' : 'Share'}
               note="Works from anywhere. Give it to the people who should join; they enter it in the app."
             />
             {madeEntryCode && (
@@ -479,13 +500,16 @@ function SummaryRow({ term, value }: { term: string; value: string }) {
   )
 }
 
-function CodeLine({ label, value, note: help, copied, onCopy, first = false }: { label: string; value: string; note: string; copied: boolean; onCopy: () => void; first?: boolean }) {
+function CodeLine({ label, value, note: help, copied, onCopy, onShare, shareLabel = 'Share', first = false }: {
+  label: string; value: string; note: string; copied: boolean; onCopy: () => void; onShare?: () => void; shareLabel?: string; first?: boolean
+}) {
   return (
     <div style={first ? undefined : { marginTop: 32, paddingTop: 24, borderTop: `1px solid ${RULE}` }}>
       <p style={fieldLabel}>{label}</p>
       <div style={codeLineRow}>
         <span style={codeBig}>{value}</span>
         <button type="button" className="cg-btn" style={secondaryButton} onClick={onCopy}>{copied ? 'Copied' : 'Copy'}</button>
+        {onShare && <button type="button" className="cg-btn" style={secondaryButton} onClick={onShare}>{shareLabel}</button>}
       </div>
       <p style={note}>{help}</p>
     </div>
