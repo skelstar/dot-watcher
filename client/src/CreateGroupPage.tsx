@@ -321,6 +321,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
         <aside className="cg-side" aria-label="Summary">
           <div style={summaryBox}>
             <h2 style={summaryTitle}>Summary</h2>
+            <GroupTilePreview name={trimmed} />
             <dl style={summaryList}>
               <SummaryRow term="Name" value={trimmed || '—'} />
               <SummaryRow term="Joining" value={nearbySummary} />
@@ -369,6 +370,31 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 style={sectionTitle}>{title}</h2>
       {children}
     </section>
+  )
+}
+
+/**
+ * The group's tile as it will look on the organiser's phone start screen (the 6x1 group sign in
+ * ios/DotWatcher/DotWatcher/GroupsViews.swift, .ai/mockups/tile-library.html): orange with ink lettering, the people
+ * icon, the name on one line, and a gear because it's theirs. Faded until there's a name, as on the phone's sheet.
+ */
+function GroupTilePreview({ name }: { name: string }) {
+  return (
+    <figure style={tileFigure}>
+      <figcaption style={tileCaption}>On your start screen</figcaption>
+      <div style={{ ...tile, opacity: name ? 1 : 0.55 }} role="img" aria-label={`Preview of the group's tile on your start screen: ${name || 'Saturday long run'}`}>
+        <svg viewBox="0 0 58 48" width="23" height="19" fill="currentColor" aria-hidden="true" style={{ flex: 'none' }}>
+          <circle cx="39" cy="15" r="9.5" />
+          <path d="M33 46 V38 C33 31 37 28.5 42 28.5 C50 28.5 56 33.5 56 41 V44 Q56 46 54 46 Z" />
+          <circle cx="21" cy="13" r="11.5" />
+          <path d="M2 44 C2 33 10 27.5 21 27.5 C32 27.5 40 33 40 44 Q40 46 38 46 H4 Q2 46 2 44 Z" />
+        </svg>
+        <span style={tileName}>{name || 'Saturday long run'}</span>
+        <svg viewBox="0 0 56 56" width="22" height="22" fill="currentColor" aria-hidden="true" style={{ flex: 'none' }}>
+          <path fillRule="evenodd" d="M45.95 23.54 L52.41 23.94 L52.41 32.06 L45.95 32.46 L43.85 37.54 L48.14 42.39 L42.39 48.14 L37.54 43.85 L32.46 45.95 L32.06 52.41 L23.94 52.41 L23.54 45.95 L18.46 43.85 L13.61 48.14 L7.86 42.39 L12.15 37.54 L10.05 32.46 L3.59 32.06 L3.59 23.94 L10.05 23.54 L12.15 18.46 L7.86 13.61 L13.61 7.86 L18.46 12.15 L23.54 10.05 L23.94 3.59 L32.06 3.59 L32.46 10.05 L37.54 12.15 L42.39 7.86 L48.14 13.61 L43.85 18.46 Z M28 20 A8 8 0 1 0 28 36 A8 8 0 1 0 28 20 Z" />
+        </svg>
+      </div>
+    </figure>
   )
 }
 
@@ -479,7 +505,7 @@ const CSS = `
   outline: 3px solid ${ORANGE}; outline-offset: 2px;
 }
 .cg-btn:hover:not(:disabled) { background-color: #EFE8D6; }
-.cg-create:hover:not(:disabled) { background-color: #F49A3E; }
+.cg-create:hover:not(:disabled) { background-color: #2B4468; }
 @media (prefers-reduced-motion: no-preference) {
   .cg-btn, .cg-create { transition: background-color .15s ease-out, border-color .15s ease-out; }
 }
@@ -551,13 +577,22 @@ const reloadButton: CSSProperties = {
 
 const summaryBox: CSSProperties = { background: '#fff', border: `1px solid ${RULE}`, borderRadius: 12, padding: 20 }
 const summaryTitle: CSSProperties = { margin: '0 0 12px', fontFamily: MONO, fontWeight: 700, fontSize: 16 }
+const tileFigure: CSSProperties = { margin: '0 0 16px' }
+const tileCaption: CSSProperties = { margin: '0 0 6px', fontSize: 13, color: MUTED }
+const tile: CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 12, height: 56, padding: '0 14px', boxSizing: 'border-box',
+  background: ORANGE, color: '#1F2A3D',
+}
+const tileName: CSSProperties = {
+  flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 18, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+}
 const summaryList: CSSProperties = { margin: 0 }
 const summaryRow: CSSProperties = { display: 'flex', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderTop: `1px solid ${RULE}` }
 const summaryTerm: CSSProperties = { fontSize: 14, color: MUTED, flex: 'none' }
 const summaryValue: CSSProperties = { margin: 0, fontSize: 14, fontWeight: 700, textAlign: 'right', overflowWrap: 'anywhere' }
 const createButton: CSSProperties = {
   display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 16, minHeight: 52, padding: '14px 20px', fontSize: 17, fontWeight: 800,
-  color: NAVY, background: ORANGE, border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
+  color: SAND, background: NAVY, border: 'none', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
 }
 const codeLineRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }
 const codeBig: CSSProperties = { fontFamily: MONO, fontWeight: 700, fontSize: 40, letterSpacing: 4, lineHeight: 1.1 }
