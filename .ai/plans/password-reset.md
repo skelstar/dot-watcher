@@ -1,0 +1,137 @@
+# Password reset: Plan
+
+*DotWatcher, 21 December 2026. Status: decided, nothing built.*
+
+**Goal:** someone who forgets their password can set a new one from an email link, without asking Sean.
+
+- **Web first.** The iPhone and Android apps come after, in their own step.
+- **Why now:** every reset today is done by hand in the database (callumlltt, 21 December).
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Accounts with no email (older ones, like "callumlltt") | Ask for one at their next sign-in |
+| Is the email checked? | Yes, with a link, before it can be used for a reset |
+| Does "Forgot password" say if the account exists? | No. Always the same reply |
+| How long does a reset link work? | 1 hour, once. A newer link cancels older ones |
+| After the new password is set | Signed in straight away, back on the page they started from |
+| Other phones and browsers signed in as them | Signed out |
+| Password rule | 8 or more characters, as everywhere else |
+| Confirm field | Kept, with a "Show" toggle on both fields |
+| Password manager tip | None. The fields are marked so managers offer to make and save one |
+
+## The flow
+
+### Forgot password
+1. The sign-in panel (`SignInPanel.tsx`) gets a **"Forgot your password?"** link under the password field.
+2. It switches the panel to: "Enter the email you use for DotWatcher." One email field and **Send link**.
+3. After sending, always: **"If that email has an account, we've sent a link to it. It works for an hour."**
+   The same text whether or not there's an account, so nobody can test which emails are signed up.
+4. The email: subject "Reset your DotWatcher password", one button, "Didn't ask for this? Ignore this email. Your
+   password hasn't changed."
+
+### New password
+5. The link opens `/reset-password#<token>`. The token is after the `#` so it never reaches the server's request log
+   or another site's referrer.
+6. The page: **"Choose a new password"**, two fields ("New password", "Type it again"), a Show toggle, and **Save
+   password**. The button says what's missing above it: "8 or more characters" or "The two passwords don't match".
+   Fields use `autocomplete="new-password"`, with the email in a hidden `username` field, so password managers save
+   it against the right account.
+7. If the link is used, too old or replaced: "This link has expired. Send a new one" (back to step 2).
+8. On save: signed in, a short "Password changed" note, then the page they were on when they tapped "Forgot your
+   password?". With none (or if the link is opened on another device), the start page.
+9. A second email: "Your DotWatcher password was changed. If this wasn't you, reply to this email."
+
+### Adding an email at next sign-in
+10. The sign-in reply says when the account has no confirmed email. Sign-in still works; nothing is blocked.
+11. The web then shows: **"Add your email"**, "So you can reset your password if you forget it." Email field,
+    **Send confirmation** and **Not now**. "Not now" asks again at the next sign-in, never more than once a day.
+12. The confirmation email's link opens `/confirm-email#<token>`: "Email confirmed." Until then it can't be used
+    for a reset, so a typo can't lock anyone out.
+13. Accounts whose username is already an email (everyone who signed up since email was required) get that email
+    copied in, counted as confirmed, and are never asked.
+
+## Server
+
+### Data
+- `users.email` (text, may be empty), unique ignoring case. Filled from `username` where the username is an email.
+- `users.email_confirmed_at`.
+- `users.tokens_valid_after`: a token issued before this time is refused. Set on a password reset.
+- New table `account_links`: `token_hash` (SHA-256 of the token; the token itself is never stored), `user_id`,
+  `purpose` (`reset` or `confirm_email`), `email`, `return_to`, `created_at`, `expires_at`, `used_at`.
+  Rows are deleted a day after they expire.
+
+`return_to` is kept here, not in the link, so the link can't be made to send anyone to another site. Only paths on
+our own site are accepted (starting with one `/`).
+
+### Endpoints
+All under `/auth/` or `/me/`, so request bodies stay out of the request log (`Program.cs`).
+
+- `POST /auth/password-reset` `{ email, returnTo }`: always `202` with no body. Sends the email only when the email
+  is confirmed on a full account (never a guest or bot).
+- `POST /auth/password-reset/complete` `{ token, password }`: checks the link, sets the hash, sets
+  `tokens_valid_after`, marks the link used, clears the failed-sign-in lockout for that account, sends the "changed"
+  email. Returns the same reply as sign-in plus `returnTo`.
+- `POST /me/email` `{ email }`: saves it unconfirmed and sends the confirmation. `409` if another account has it.
+- `POST /auth/confirm-email` `{ token }`: confirms it.
+- Sign-in, `/me` and register replies gain `needsEmail` (true when there's no confirmed email). Older phones ignore it.
+- Sign-in accepts the email as well as the username.
+
+### Limits
+- Reset emails: 3 an hour per email address, 10 an hour per IP. Over the limit still replies `202` and sends nothing.
+- Confirmation emails: 3 an hour per account.
+- Kept in memory, like `AuthAttemptLimiter`.
+
+### Signing out other devices
+`UserTokenAuth.TryAuthenticate` already reads the account row on each request (`GetGuestAndBot`). Read
+`tokens_valid_after` in the same query and refuse a token whose `iat` is earlier. The new token from the reset is
+issued after it, so it works.
+
+### Sending email
+There's no email code yet, so this comes first.
+- A provider with a simple API: Postmark, Resend or Amazon SES (open question 1).
+- Sender `no-reply@skelstar.io` (or a `mail.` subdomain), with SPF, DKIM and DMARC records, or the emails go to spam.
+- The API key goes into the `dot-watcher-server-secrets` secret, like `JwtSigningKey`. With no key set (local dev,
+  tests) the email is written to the log instead of sent.
+- Plain, short emails: text plus a simple HTML version, no images.
+
+## Build steps
+
+### 1. Email sending (server)
+- [ ] Pick the provider, set up the domain records, add the key to the secret.
+- [ ] An `IEmailSender` with the provider version and a log-only version.
+- [ ] An admin-only "send a test email" endpoint, to check delivery before anything depends on it.
+
+### 2. Accounts get emails (server)
+- [ ] The new columns and the copy from email usernames.
+- [ ] `account_links`, `POST /me/email`, `POST /auth/confirm-email`, `needsEmail` in the replies.
+- [ ] Sign-in by email.
+- [ ] Tests: copy-in, duplicate email, confirm link used twice, expired link.
+
+### 3. Reset (server)
+- [ ] The two reset endpoints, limits, `tokens_valid_after`, lockout cleared, "changed" email.
+- [ ] Tests: unknown email gives the same reply, guest gets nothing, link used twice, newer link cancels older,
+      old tokens refused after reset, `returnTo` to another site refused, password under 8 refused.
+- [ ] Admin Users tab shows whether each account has a confirmed email.
+
+### 4. Web
+- [ ] "Forgot your password?" in `SignInPanel.tsx`, with the email form and the "If that email..." reply.
+- [ ] `/reset-password` and `/confirm-email` pages in `App.tsx`'s `parseUrl`.
+- [ ] The "Add your email" step after sign-in.
+- [ ] Remember the current page when "Forgot your password?" is tapped, and go back there after saving.
+
+Deploy the server before the web. Older phones keep working throughout: nothing they send changes.
+
+### 5. Phones (later, separate plan step)
+- [ ] "Forgot your password?" on the iPhone and Android sign-in screens, using the same endpoint.
+- [ ] The "Add your email" step.
+- [ ] Open reset links in the app: universal links / app links for `/reset-password`. The link format above already
+      works for this (see `ios-universal-invite-links.md`). Until then the link opens the web page, and the phone
+      signs in with the new password.
+
+## Open questions
+1. Which email provider? Postmark is the simplest to set up and delivers well; SES is the cheapest.
+2. Sender address and name: "DotWatcher <no-reply@skelstar.io>"? And where do replies to the "changed" email go?
+3. Should the Settings / Account screen also let people change their email or password while signed in? Not needed
+   for this plan, but it reuses most of it.
