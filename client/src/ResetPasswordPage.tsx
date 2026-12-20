@@ -1,0 +1,128 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { completePasswordReset } from './auth.ts'
+import { passwordProblem, safeReturnPath } from './accountRules.ts'
+import ForgotPasswordForm from './ForgotPasswordForm.tsx'
+import { page, card } from './cardPageStyles.ts'
+import { bodyText, errorText, fieldLabel, heading, hint, input, linkButton, primaryButton, primaryButtonDisabled } from './accountFormStyles.ts'
+
+// /reset-password#<token>: where the link in the reset email lands (see .ai/plans/password-reset.md). The token is
+// after the # so it never reaches a server log or another site's referrer, and it's taken out of the address bar as
+// soon as it's read. Saving signs them in and takes them back to the page they started from.
+
+const REDIRECT_AFTER_MS = 1500
+
+function readToken(): string {
+  return window.location.hash.replace(/^#/, '').trim()
+}
+
+type Step =
+  | { kind: 'form' }
+  | { kind: 'saving' }
+  | { kind: 'done'; returnTo: string }
+  | { kind: 'expired' }
+
+export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) {
+  const [token] = useState(readToken)
+  const [password, setPassword] = useState('')
+  const [again, setAgain] = useState('')
+  const [show, setShow] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [step, setStep] = useState<Step>(() => (token ? { kind: 'form' } : { kind: 'expired' }))
+
+  useEffect(() => {
+    if (window.location.hash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (step.kind !== 'done') return
+    const timer = window.setTimeout(() => window.location.assign(step.returnTo), REDIRECT_AFTER_MS)
+    return () => window.clearTimeout(timer)
+  }, [step])
+
+  const problem = passwordProblem(password, again)
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (problem || step.kind === 'saving') return
+    setStep({ kind: 'saving' })
+    setError(null)
+    const result = await completePasswordReset(serverUrl, token, password)
+    if (result.ok) {
+      setPassword('')
+      setAgain('')
+      setStep({ kind: 'done', returnTo: safeReturnPath(result.returnTo) })
+    } else if (result.reason === 'expired') {
+      setStep({ kind: 'expired' })
+    } else {
+      setError(result.error)
+      setStep({ kind: 'form' })
+    }
+  }
+
+  const type = show ? 'text' : 'password'
+  const saving = step.kind === 'saving'
+
+  return (
+    <main style={page}>
+      <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: '0.65rem', textAlign: 'left' }}>
+        {step.kind === 'done' ? (
+          <>
+            <h1 style={heading}>Password changed</h1>
+            <p style={bodyText} role="status">You're signed in.</p>
+            <button style={primaryButton} type="button" onClick={() => window.location.assign(step.returnTo)}>Continue</button>
+          </>
+        ) : step.kind === 'expired' ? (
+          <>
+            <h1 style={heading}>This link has expired</h1>
+            <p style={bodyText}>Links work once, for an hour. Enter your email and we'll send a new one.</p>
+            <ForgotPasswordForm serverUrl={serverUrl} returnTo={null} onBack={() => window.location.assign('/')} backLabel="Go to DotWatcher" />
+          </>
+        ) : (
+          <form style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} onSubmit={event => { void handleSubmit(event) }}>
+            <h1 style={heading}>Choose a new password</h1>
+
+            <label style={fieldLabel} htmlFor="dw-reset-password">New password</label>
+            <input
+              id="dw-reset-password"
+              style={input}
+              type={type}
+              value={password}
+              onChange={event => setPassword(event.target.value)}
+              autoComplete="new-password"
+              autoFocus
+            />
+
+            <label style={fieldLabel} htmlFor="dw-reset-again">Type it again</label>
+            <input
+              id="dw-reset-again"
+              style={input}
+              type={type}
+              value={again}
+              onChange={event => setAgain(event.target.value)}
+              autoComplete="new-password"
+            />
+
+            <label style={{ ...hint, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input type="checkbox" checked={show} onChange={event => setShow(event.target.checked)} />
+              Show passwords
+            </label>
+
+            {error && <p style={errorText} role="alert">{error}</p>}
+            {problem && <p style={{ ...hint, textAlign: 'center', margin: 0 }}>{problem}</p>}
+
+            <button
+              style={!problem && !saving ? primaryButton : { ...primaryButton, ...primaryButtonDisabled }}
+              type="submit"
+              disabled={!!problem || saving}
+            >
+              {saving ? 'Saving…' : 'Save password'}
+            </button>
+            <button style={linkButton} type="button" onClick={() => window.location.assign('/')}>Cancel</button>
+          </form>
+        )}
+      </div>
+    </main>
+  )
+}

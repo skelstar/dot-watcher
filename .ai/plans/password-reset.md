@@ -155,10 +155,24 @@ Changes from the plan while building it:
   reset still works. Acceptable; the tests wait a second between the two.
 
 ### 4. Web
-- [ ] "Forgot your password?" in `SignInPanel.tsx`, with the email form and the "If that email..." reply.
-- [ ] `/reset-password` and `/confirm-email` pages in `App.tsx`'s `parseUrl`.
-- [ ] The "Add your email" step after sign-in.
-- [ ] Remember the current page when "Forgot your password?" is tapped, and go back there after saving.
+Written on branch `password-reset-web` (21 December), stacked on `password-reset-link`. The client's tests pass (182)
+and it builds; not yet looked at in a browser:
+- [x] "Forgot your password?" in `SignInPanel.tsx` (`ForgotPasswordForm.tsx`), with the "If that email..." reply.
+- [x] `/reset-password` (`ResetPasswordPage.tsx`) and `/confirm-email` (`ConfirmEmailPage.tsx`) in `App.tsx`'s
+      `parseUrl`. The token is read once and taken out of the address bar.
+- [x] The "Add your email" / "Confirm your email" step after sign-in (`AddEmailForm.tsx`), at most once a day, and
+      a button for it in the signed-in view for anyone who tapped "Not now".
+- [x] The page they were on goes to the server with the request (`currentPagePath`) and comes back in the reply.
+- [x] `auth.ts`: `requestPasswordReset`, `completePasswordReset`, `confirmEmail`, `addEmail`, `refreshAccount`; the
+      signed-in account now carries `needsEmail` and `email`.
+
+Changes from the plan while building it:
+- No hidden `username` field on the new-password page, so a password manager can't pair the new password with the
+  account by itself: the link's token doesn't say whose account it is, and the page is only told after saving.
+- The page to return to isn't remembered in the browser: it goes to the server with the request, which keeps it with
+  the link, so it works when the link is opened on another device.
+- The form styles moved out of `SignInPanel.tsx` into `accountFormStyles.ts` so the new forms look the same.
+- After a link is used in one tab, `refreshAccount` (GET /me) lets other tabs of the same browser stop asking.
 
 Deploy the server before the web. Older phones keep working throughout: nothing they send changes.
 
@@ -184,6 +198,7 @@ For picking this up on another machine. Everything is in git; nothing here is on
 | Plan, and 1: email sending | `password-reset-email-sender` | #612 | Merged to `staging`. Not in `main`, so not in Production |
 | 2: email on accounts | `password-reset-accounts` | #613 | Open, CI green |
 | 3: the reset itself | `password-reset-link` | none yet | Pushed after step 2; suite passes locally |
+| 4: the web pages | `password-reset-web` | none yet | Pushed after step 3; client tests pass and it builds |
 | SES settings for the server | `dot-watcher-ses-email` in **Tatooine-Configuration** | none yet (open it in the browser: `gh` here can't see that repo) | Pushed, not merged |
 
 Done on the AWS side: SES in Sydney verified for skelstar.io (DKIM, `mail.skelstar.io` MAIL FROM, DMARC `p=none` in
@@ -205,9 +220,9 @@ manager.
 3. Merge #613, then the step 3 PR, then release `staging` to `main` and press deploy in Kraken.
 4. On the admin Email tab, check it says "Set up (Amazon SES)", send a test to an address that is **not** verified in
    SES (that proves production access), and look at the Users tab's Email column.
-5. Then step 4 (web): "Forgot your password?", the `/reset-password` and `/confirm-email` pages and the "Add your
-   email" step. Nothing in the apps uses any of this until then, and `Forgot password` only works for people who have
-   confirmed an email, so the first people to do that are the ones asked at next sign-in.
+5. Release step 4 with the rest (the web has to go out after the server). "Forgot password" only works for people who
+   have confirmed an email, so the first people to do that are the ones asked at next sign-in.
+6. Then step 5: the iPhone and Android sign-in screens, and opening these links in the app.
 
 Local testing: `docker compose up -d`, then `dotnet run` in `server/` (email goes to the server log without a key; the
 link is in it). If a server is already running, `dotnet test --artifacts-path <elsewhere>` avoids the locked exe.
