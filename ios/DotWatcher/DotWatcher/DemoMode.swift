@@ -50,6 +50,9 @@ enum DemoMode {
         case newGroupNumber
         /// The organiser's sheet for their own nearby group (.ai/mockups/group-sheet-tidy.html).
         case organiserGroup
+        /// First launch, signed out: the welcome screen (.ai/mockups/welcome-screen.html). The one scene that doesn't
+        /// count as signed in; it shows the welcome screen and loads nothing.
+        case welcome
     }
 
     /// Whether a scene opens the New group sheet.

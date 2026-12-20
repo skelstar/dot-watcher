@@ -280,6 +280,57 @@ public class SessionsController(
     }
 
     /// <summary>
+    /// Owner only (see .ai/plans/group-admin.md, "Replay"): the group's name and the time range of its replay, ended or
+    /// not. The admin may see any group's. Otherwise not signed in gets 401, and anyone but the owner, or an unknown
+    /// code, gets 404.
+    /// </summary>
+    [HttpGet("/group-admin/{inviteCode}/recording/meta")]
+    [ProducesResponseType(typeof(GroupReplayInfo), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetGroupReplayMeta(string inviteCode)
+    {
+        if (!TryAuthorizeReplay(out var ownerId))
+            return Unauthorized();
+
+        return store.GetGroupReplayInfo(inviteCode.Trim().ToUpperInvariant(), ownerId) is { } info ? Ok(info) : NotFound();
+    }
+
+    /// <summary>
+    /// Owner or admin: everyone's positions from while they were in the group, as NDJSON, optionally windowed.
+    /// </summary>
+    [HttpGet("/group-admin/{inviteCode}/recording")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetGroupReplay(string inviteCode, DateTimeOffset? since, DateTimeOffset? until)
+    {
+        if (!TryAuthorizeReplay(out var ownerId))
+            return Unauthorized();
+
+        if (store.GetGroupReplayAsNdjson(inviteCode.Trim().ToUpperInvariant(), ownerId, since, until) is not { } replay)
+            return NotFound();
+
+        if (replay.Truncated)
+            Response.Headers.Append("X-Truncated", "true");
+        return Content(replay.Ndjson, "application/x-ndjson");
+    }
+
+    // Who may watch a group's replay: the admin (ownerId null, meaning any group), or a signed-in user as its owner.
+    private bool TryAuthorizeReplay(out string? ownerId)
+    {
+        ownerId = null;
+        if (auth.IsAuthorized(Request))
+            return true;
+
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return false;
+
+        ownerId = user.UserId;
+        return true;
+    }
+
+    /// <summary>
     /// Owner only (see .ai/plans/scan-and-run.md, step 7): everyone in the group, with whether they've started, are
     /// sharing or have stopped, and when they were last heard from. Sharing but not heard from for 15 minutes is
     /// "not seen", first. Anyone else gets 404, so group ids can't be probed.
@@ -1041,6 +1092,26 @@ public class SessionsController(
             return StatusCode(StatusCodes.Status403Forbidden);
 
         return Ok(routeUploadAuth.CreateToken(sessionId));
+    }
+
+    /// <summary>
+    /// The session's GPX route (application/gpx+xml) for a member of it, by session id. The group-admin page uses this:
+    /// the by-invite-code download refuses a join code once the group has a watch code.
+    /// </summary>
+    [HttpGet("/sessions/{sessionId}/route")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetRoute(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (!store.CanReadSession(sessionId, user.UserId))
+            return NotFound();
+
+        var gpx = store.GetRoute(sessionId);
+        return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
     }
 
     /// <summary>Replaces a session's GPX route with an uploaded body (raw XML text). Accepts the admin bearer token, a session member's user token, or a route-upload token for this session.</summary>

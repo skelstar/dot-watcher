@@ -97,10 +97,10 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     if (res.ok) setRoster(await res.json() as RosterEntry[])
   }, [serverUrl])
 
-  const loadRoute = useCallback(async () => {
-    const res = await fetch(`${serverUrl}/session-invites/${encodeURIComponent(inviteCode)}/route`, { headers: apiHeaders() })
+  const loadRoute = useCallback(async (sessionId: string) => {
+    const res = await fetch(`${serverUrl}/sessions/${sessionId}/route`, { headers: apiHeaders() })
     setRoute(res.ok ? parseGpxCoordinates(await res.text()) : null)
-  }, [serverUrl, inviteCode])
+  }, [serverUrl])
 
   const sessionId = group?.sessionId
   useEffect(() => {
@@ -116,7 +116,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
       if (!cancelled) setNow(Date.now())
     }
     void tick()
-    void loadRoute().catch(() => undefined)
+    void loadRoute(sessionId!).catch(() => undefined)
     const id = setInterval(() => { if (!document.hidden) void tick() }, POLL_MS)
     return () => { cancelled = true; clearInterval(id) }
   }, [sessionId, loadEntrants, loadRoster, loadRoute])
@@ -285,7 +285,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
         body: gpx,
       })
       if (!res.ok) throw new Error('Upload failed. Try again.')
-      await loadRoute()
+      await loadRoute(group.sessionId)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed. Try again.')
     } finally {
@@ -308,7 +308,8 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
         {denied ? (
           <>
             <p style={note}>Only the group&rsquo;s organiser can see this page. Sign in with the organiser&rsquo;s account.</p>
-            {!session && <button type="button" style={primaryButton} onClick={() => setSignInOpen(true)}>Sign in</button>}
+            {session && <p style={note}>You&rsquo;re signed in as {session.user.displayName || session.user.username}, who doesn&rsquo;t organise this group.</p>}
+            <button type="button" style={primaryButton} onClick={() => setSignInOpen(true)}>{session ? 'Use a different account' : 'Sign in'}</button>
           </>
         ) : <p style={note}>{error ?? 'Loading…'}</p>}
         {signInOpen && <SignInPanel serverUrl={serverUrl} onClose={() => setSignInOpen(false)} />}
@@ -324,6 +325,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     <div style={scroller}>
       <main style={page}>
       <h1 style={title}>{group.name}</h1>
+      <p><a href={`/group/replay/${encodeURIComponent(inviteCode)}`}>Watch replay</a></p>
       {entrants && (
         <p style={summary}>
           {entrants.length} joined &middot; {sharing} sharing{notSeen > 0 && <b style={notSeenText}> &middot; {notSeen} not seen</b>}

@@ -17,6 +17,7 @@ import AdminRunReplayPage from './AdminRunReplayPage.tsx'
 import RouteUploadPage from './RouteUploadPage.tsx'
 import GroupAdminPage from './GroupAdminPage.tsx'
 import CreateGroupPage from './CreateGroupPage.tsx'
+import GroupReplayPage from './GroupReplayPage.tsx'
 import LandingPage from './LandingPage.tsx'
 import JoinPage from './JoinPage.tsx'
 import CrewLinkPage from './CrewLinkPage.tsx'
@@ -47,6 +48,8 @@ interface RouteState {
   groupAdminCode: string | null
   // /group/create: make a group from a computer, as on the phone's New group sheet.
   isGroupCreate: boolean
+  // /group/replay/{inviteCode}: the owner's replay of their group.
+  groupReplayCode: string | null
 }
 
 // The only routes the app generates: '/' (landing), '/code/{code}', '/join/{code}' and '/crew/{code}' (shared
@@ -58,9 +61,10 @@ interface RouteState {
 function parseUrl(): RouteState {
   const parts = window.location.pathname.replace(/^\//, '').split('/')
   const norm = (s: string) => s.toUpperCase() || null
-  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null, groupAdminCode: null, isGroupCreate: false }
+  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null, groupAdminCode: null, groupReplayCode: null, isGroupCreate: false }
   if (parts[0] === 'group' && parts[1] === 'create') return { ...base, isGroupCreate: true }
   if (parts[0] === 'group' && parts[1] === 'admin' && parts[2]) return { ...base, groupAdminCode: norm(parts[2]) }
+  if (parts[0] === 'group' && parts[1] === 'replay' && parts[2]) return { ...base, groupReplayCode: norm(parts[2]) }
   if (parts[0] === 'admin' && parts[1] === 'go' && parts[2]) return { ...base, adminGoRunId: parts[2] }
   if (parts[0] === 'admin') return { ...base, isAdmin: true }
   if (parts[0] === 'privacy') return { ...base, legalPage: 'privacy' }
@@ -77,7 +81,7 @@ function parseUrl(): RouteState {
 }
 
 export default function App() {
-  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId, groupAdminCode, isGroupCreate } = parseUrl()
+  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId, groupAdminCode, groupReplayCode, isGroupCreate } = parseUrl()
 
   // Unknown paths (e.g. /log) fall back to the landing page below; rewrite the address bar to '/' so
   // they don't sit on a URL that means nothing.
@@ -101,6 +105,10 @@ export default function App() {
 
   if (groupAdminCode) {
     return <GroupAdminPage serverUrl={SERVER_URL} inviteCode={groupAdminCode} />
+  }
+
+  if (groupReplayCode) {
+    return <GroupReplayPage serverUrl={SERVER_URL} inviteCode={groupReplayCode} />
   }
 
   if (organiseSessionId) {

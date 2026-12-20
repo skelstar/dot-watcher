@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome screen mockup</title>
+<meta name="claude:search" content="A mockup of a phone app's first-launch welcome screen, shown as three phone screens side by side: the welcome screen of bold square signs, the join-with-a-code sheet, and the create-account form. Navy, orange and cream sign tiles lettered in a monospace font, with native-looking iOS sheets. Also called an onboarding screen or sign-in screen design.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--navy:#1F3350;--sand:#F2EFE4;--cream:#F6F1E4;--orange:#F28C28;--ink:#1F2A3D;--muted:#4A5568;--rule:rgba(31,51,80,.18);--blue:#007AFF;--grouped:#F2F2F7;--sec:#8A8A8E;--sign:"Space Mono",ui-monospace,Menlo,monospace;--app:"Red Hat Text",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sand);color:var(--navy);font:17px/1.5 var(--app);overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:40px clamp(16px,4vw,48px) 64px}
+h1{font:700 clamp(32px,4vw,46px)/1.05 var(--sign);letter-spacing:-.02em;margin:0 0 12px}
+.lede{max-width:62ch;color:var(--muted);margin:0 0 36px}
+.screens{display:flex;flex-wrap:wrap;gap:36px 28px;justify-content:center;align-items:flex-start}
+figure{margin:0;width:min(340px,100%)}
+figcaption{margin-top:14px;font-size:15px;color:var(--muted)}
+figcaption b{display:block;color:var(--navy);font-size:17px}
+
+/* phone outline, no hardware */
+.phone{border:5px solid var(--navy);border-radius:30px;background:#fff;overflow:hidden;height:690px;position:relative;display:flex;flex-direction:column;color:#000}
+.status{display:flex;justify-content:space-between;padding:12px 26px 6px;font:600 15px var(--app)}
+.status i{font-style:normal;letter-spacing:2px;font-size:12px}
+
+/* welcome */
+.welcome{flex:1;display:flex;flex-direction:column;padding:14px 16px 18px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;--sq:calc((100% - 40px)/6)}
+.sign{all:unset;box-sizing:border-box;position:relative;display:flex;cursor:pointer;font-family:var(--sign)}
+.sign:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+.sign:active{box-shadow:inset 0 0 0 999px rgba(31,42,61,.08)}
+.sign svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.go{grid-column:span 6;background:var(--navy);color:var(--sand);flex-direction:column;justify-content:space-between;padding:26px 16px 16px;aspect-ratio:6/3}
+.go::before{content:"";position:absolute;inset:0 0 auto;height:12px;background:var(--sand)}
+.go .dots{display:flex;gap:7px}
+.go .dots span{width:15px;height:15px;border-radius:50%;background:var(--sand)}
+.go .dots span:nth-child(2){background:var(--orange)}
+.go .dots span:nth-child(3){background:#2563EB}
+.go b{display:block;font-weight:400;font-size:34px;line-height:1.05}
+.go small,.row small{display:block;font-size:13px;line-height:1.3;margin-top:4px}
+.join{grid-column:span 6;background:var(--orange);color:var(--ink);padding:14px 16px;aspect-ratio:6/2;align-items:flex-end;gap:12px}
+.join .t{flex:1}
+.join b{display:block;font-weight:400;font-size:28px;line-height:1.05}
+.join svg{width:34px;height:34px;align-self:flex-start}
+.tile{grid-column:span 3;aspect-ratio:3/2;background:var(--cream);color:var(--navy);box-shadow:inset 0 0 0 2px var(--navy);flex-direction:column;justify-content:space-between;padding:10px 14px}
+.tile svg{width:22px;height:22px;align-self:flex-end}
+.tile b{display:block;font-weight:400;font-size:24px;line-height:1.05}
+.tile small{display:block;font-size:12px;margin-top:3px}
+.hint{font-size:13px;color:var(--sec);margin:10px 2px 0;line-height:1.35}
+.legal{margin-top:auto;display:flex;justify-content:center;gap:18px;font-size:13px}
+.legal a{color:var(--blue);text-decoration:none}
+.disc{font-size:11.5px;color:var(--sec);text-align:center;margin:6px 8px 0;line-height:1.35}
+
+/* sheet over the welcome screen */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.28)}
+.behind{flex:1;display:flex;flex-direction:column;padding:14px 16px 18px;transform:scale(.93) translateY(-6px);transform-origin:top;border-radius:14px;filter:saturate(.9)}
+.sheet{position:absolute;inset:auto 0 0;height:420px;background:#fff;border-radius:14px 14px 0 0;padding:10px 28px 22px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+.grab{width:36px;height:5px;border-radius:3px;background:#D1D1D6}
+.sheet h3{font:700 22px var(--app);margin:6px 0 0}
+.paste{display:inline-flex;align-items:center;gap:6px;background:rgba(0,122,255,.12);color:var(--blue);border-radius:999px;padding:7px 14px;font:600 15px var(--app)}
+.boxes{display:flex;gap:7px}
+.boxes span{width:38px;height:48px;border:2px dashed #B9BEC6;border-radius:14px;display:grid;place-items:center;font:700 22px var(--sign);color:#000}
+.boxes span.f{border-style:solid;border-color:var(--blue)}
+.foot{font-size:13px;color:var(--sec);line-height:1.35;margin:0}
+.prom{background:var(--blue);color:#fff;border-radius:999px;padding:10px 26px;font:600 17px var(--app);opacity:.45}
+.cancel{color:var(--sec);font-size:17px}
+
+/* account form */
+.form{flex:1;background:var(--grouped);display:flex;flex-direction:column}
+.nav{display:flex;align-items:center;padding:4px 10px 2px;color:var(--blue);font-size:17px}
+.nav svg{width:12px;height:20px;stroke:var(--blue);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;margin-right:4px}
+.form h2{font:700 30px var(--app);margin:4px 20px 14px}
+.sec{margin:0 16px 22px}
+.sec>p{font-size:13px;color:var(--sec);margin:0 16px 6px;text-transform:none}
+.card{background:#fff;border-radius:12px}
+.card>div{padding:11px 16px;border-bottom:.5px solid #E2E2E7;font-size:17px}
+.card>div:last-child{border:0}
+.ph{color:#C2C2C7}
+.lab{font-size:12px;color:var(--sec);margin-bottom:6px}
+.ini{display:flex;gap:7px}
+.ini span{width:40px;height:46px;border:2px solid var(--blue);border-radius:14px;display:grid;place-items:center;font:700 22px var(--sign)}
+.ini span+span{border:2px dashed #B9BEC6}
+.btn{color:var(--blue);text-align:center;font-weight:500}
+.btn.off{color:#B8B8BD}
+.switch{text-align:center;font-size:15px;color:var(--sec);margin:-8px 0 18px}
+.switch a{color:var(--blue);text-decoration:none;font-weight:600}
+.form .legal{margin:auto 0 8px}
+
+/* notes below */
+.notes{margin-top:56px;border-top:1px solid var(--rule);padding-top:28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px}
+.notes h2{font:700 22px/1.1 var(--sign);margin:0 0 8px}
+.notes p,.notes li{color:var(--muted);font-size:16px;margin:0 0 8px}
+.notes ul{padding-left:18px;margin:0}
+.notes b{color:var(--navy)}
+</style>
+</head>
+<body>
+<main>
+<h1>First launch: a welcome screen</h1>
+<p class="lede">What a new person sees with no account and no link. It replaces today's Account form. Opening a poster's join link still skips this and goes straight to the join sheet.</p>
+
+<div class="screens">
+
+<figure>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="welcome" id="welcome">
+      <div class="grid">
+        <div class="sign go" role="img" aria-label="DotWatcher. Live location for the people you choose.">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <div><b>dotwatcher</b><small>Live location for the people you choose.</small></div>
+        </div>
+        <button class="sign join" aria-label="Join a group. With the organiser's code. No account needed.">
+          <div class="t"><b>join a group</b><small>With the organiser's code.<br>No account needed.</small></div>
+          <svg viewBox="0 0 56 56" stroke-width="6.5"><path d="M31 3.25H52.75V52.75H31M3.25 28H39M27.5 16.5L39 28 27.5 39.5"/></svg>
+        </button>
+        <button class="sign tile" aria-label="Sign in. I have an account.">
+          <svg viewBox="0 0 56 56" stroke-width="6.5"><path d="M19 10L37 28 19 46"/></svg>
+          <div><b>sign in</b><small>I have an account</small></div>
+        </button>
+        <button class="sign tile" aria-label="Create. Make an account.">
+          <svg viewBox="0 0 56 56" stroke-width="6.5"><path d="M28 3.25V52.75M3.25 28H52.75"/></svg>
+          <div><b>create</b><small>Make an account</small></div>
+        </button>
+      </div>
+      <p class="hint">Got a poster? Scan its code with your Camera app.</p>
+      <div class="legal"><a href="#">Privacy Policy</a><a href="#">Terms of Use</a></div>
+      <p class="disc">Location data can be delayed, inaccurate, or unavailable.</p>
+    </div>
+  </div>
+  <figcaption><b>1. Welcome</b>One sign says what the app is. Orange is the usual way in: joining a group with no account. Sign in and Create sit side by side, as Join and Create do on the start screen.</figcaption>
+</figure>
+
+<figure>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="behind" aria-hidden="true">
+      <div class="grid">
+        <div class="sign go"><div class="dots"><span></span><span></span><span></span></div><div><b>dotwatcher</b><small>Live location for the people you choose.</small></div></div>
+        <div class="sign join"><div class="t"><b>join a group</b><small>With the organiser's code.<br>No account needed.</small></div><svg viewBox="0 0 56 56" stroke-width="6.5"><path d="M31 3.25H52.75V52.75H31M3.25 28H39M27.5 16.5L39 28 27.5 39.5"/></svg></div>
+      </div>
+    </div>
+    <div class="dim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <h3>Enter your invite code</h3>
+      <span class="paste">⧉ Paste</span>
+      <div class="boxes"><span>K</span><span>7</span><span class="f"></span><span></span><span></span><span></span></div>
+      <p class="foot">Next you'll see the group and who will see you, before you join.</p>
+      <span class="prom">Next</span>
+      <span class="cancel">Cancel</span>
+    </div>
+  </div>
+  <figcaption><b>2. Join a group</b>The code sheet the app already has, with Paste and the code boxes together. Next looks the group up and opens the guest join sheet, as today.</figcaption>
+</figure>
+
+<figure>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="form">
+      <div class="nav"><svg viewBox="0 0 12 20"><path d="M10 2L2 10l8 8"/></svg>Welcome</div>
+      <h2>Create account</h2>
+      <div class="sec">
+        <div class="card">
+          <div><div class="lab">Your initials</div><div class="ini"><span>S</span><span></span></div></div>
+          <div class="ph">Email address</div>
+          <div class="ph">Password</div>
+        </div>
+      </div>
+      <div class="sec"><div class="card"><div class="btn off">Create Account</div></div></div>
+      <p class="switch">Already have an account? <a href="#">Sign in</a></p>
+      <div class="legal"><a href="#">Privacy Policy</a><a href="#">Terms of Use</a></div>
+    </div>
+  </div>
+  <figcaption><b>3. Create (or Sign in)</b>A plain iOS form pushed from the welcome screen, already in the right mode, so the Sign In / Create switch goes. Sign in is the same page with username and password.</figcaption>
+</figure>
+
+</div>
+
+<section class="notes">
+  <div>
+    <h2>What changes</h2>
+    <ul>
+      <li>The <b>Account</b> form stops being the first screen. Signed-out people see the welcome screen instead.</li>
+      <li>Joining comes first, since most new people come from a race poster or link.</li>
+      <li>The <b>Sign In / Create switch</b> goes. Each tile opens its own form, so nobody lands on Sign In by mistake.</li>
+      <li>The "Copied a group code?" row moves into the code sheet, which already has Paste.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>What stays</h2>
+    <ul>
+      <li>Poster and <b>/join/</b> links skip the welcome screen and open the join sheet.</li>
+      <li>A group that needs an account still says so, and points to Sign in or Create.</li>
+      <li>The guest account page (Make an account, Delete my data) is unchanged.</li>
+      <li>Signs follow the server palette like the start screen's do.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Open questions</h2>
+    <ul>
+      <li>"Join a <b>group</b>" matches every other screen. Should it say "race" instead?</li>
+      <li>Should an in-app QR scanner go on the code sheet? Left out here.</li>
+    </ul>
+  </div>
+</section>
+</main>
+</body>
+</html>
