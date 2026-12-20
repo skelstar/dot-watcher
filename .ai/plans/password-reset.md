@@ -20,6 +20,7 @@
 | Password rule | 8 or more characters, as everywhere else |
 | Confirm field | Kept, with a "Show" toggle on both fields |
 | Password manager tip | None. The fields are marked so managers offer to make and save one |
+| Email provider | Amazon SES, on a personal AWS account (costs cents a year) |
 
 ## The flow
 
@@ -90,17 +91,27 @@ issued after it, so it works.
 
 ### Sending email
 There's no email code yet, so this comes first.
-- A provider with a simple API: Postmark, Resend or Amazon SES (open question 1).
+- **Amazon SES** (decided 21 December). About $0.10–$0.16 per 1,000 emails with no monthly fee, so a few cents a year
+  at our size, and no hard monthly cap. Postmark's free plan (100 a month, then sending stops) and Cloudflare Email
+  Service (beta; needs Workers Paid to email users) were the other options.
+- A **personal** AWS account, not a work one.
 - Sender `no-reply@skelstar.io` (or a `mail.` subdomain), with SPF, DKIM and DMARC records, or the emails go to spam.
-- The API key goes into the `dot-watcher-server-secrets` secret, like `JwtSigningKey`. With no key set (local dev,
-  tests) the email is written to the log instead of sent.
+- An IAM user that can only send (`ses:SendEmail`), whose access key goes into the `dot-watcher-server-secrets`
+  secret, like `JwtSigningKey`. With no key set (local dev, tests) the email is written to the log instead of sent.
+- Use the SES v2 API through the AWS SDK for .NET (`AWSSDK.SimpleEmailV2`), not SMTP.
 - Plain, short emails: text plus a simple HTML version, no images.
 
 ## Build steps
 
 ### 1. Email sending (server)
-- [ ] Pick the provider, set up the domain records, add the key to the secret.
-- [ ] An `IEmailSender` with the provider version and a log-only version.
+- [ ] Sean: in a personal AWS account, verify skelstar.io in SES (one region, e.g. `ap-southeast-2`) and add its DKIM,
+      SPF and DMARC records to the DNS.
+- [ ] Sean: apply for production access. New SES accounts are in a "sandbox" that only sends to verified addresses.
+      The form asks what the emails are: "Account email confirmations and password resets, only to people who signed
+      up, a few dozen a month." Approval can take a day or more, so do this first.
+- [ ] Sean: make the send-only IAM user and add its key and region to the secret.
+- [ ] An `IEmailSender` with an SES version and a log-only version.
+- [ ] Log every failed send clearly, and show emails sent this month on the admin page.
 - [ ] An admin-only "send a test email" endpoint, to check delivery before anything depends on it.
 
 ### 2. Accounts get emails (server)
@@ -131,7 +142,7 @@ Deploy the server before the web. Older phones keep working throughout: nothing 
       signs in with the new password.
 
 ## Open questions
-1. Which email provider? Postmark is the simplest to set up and delivers well; SES is the cheapest.
+1. ~~Which email provider?~~ Amazon SES (21 December).
 2. Sender address and name: "DotWatcher <no-reply@skelstar.io>"? And where do replies to the "changed" email go?
 3. Should the Settings / Account screen also let people change their email or password while signed in? Not needed
    for this plan, but it reuses most of it.
