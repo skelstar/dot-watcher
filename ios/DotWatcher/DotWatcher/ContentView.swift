@@ -466,6 +466,11 @@ struct ContentView: View {
     #if DEBUG
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
+        // Signed out: the welcome screen over an empty start screen, as on first launch.
+        if scene == .welcome {
+            showAuth = true
+            return
+        }
         location.applyDemo(
             initials: scene.isGuest ? "214" : "SK",
             features: [tileEditFeature],
