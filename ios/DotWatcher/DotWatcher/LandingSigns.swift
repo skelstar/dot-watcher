@@ -610,7 +610,8 @@ extension Color {
 /// `nudging` gives the chevrons the Go sign's "this way" nudge, for a tile that leads somewhere (a run to join,
 /// the ask to allow location); the placeholder stays still.
 struct EventSignButton: View {
-    let eyebrow: String
+    /// Nil for a sign without the small line, such as the welcome screen's Join a group.
+    let eyebrow: String?
     let title: String
     let subtitle: String
     var organiser: String? = nil
@@ -649,7 +650,7 @@ struct EventSignButton: View {
         }
         .buttonStyle(.signTile(SignColors.current.accentInk))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(eyebrow). \(title). \(subtitle)")
+        .accessibilityLabel([eyebrow, title, subtitle].compactMap { $0 }.joined(separator: ". "))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -664,6 +665,44 @@ struct EventSignButton: View {
         )
         .padding(.horizontal, 16)
         .padding(.vertical, padding)
+    }
+}
+
+/// The welcome screen's top sign (.ai/mockups/welcome-screen.html): the Go sign's colours and sand bar, saying what the
+/// app is. Not a button. Three dots (the sign's lettering, the accent, your own blue) stand for people on the map.
+struct WelcomeSign: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        let colors = SignColors.current
+        VStack(spacing: 0) {
+            colors.goBar.frame(height: signBarHeight * 1.5)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 7) {
+                    Circle().fill(colors.goFg).frame(width: 15, height: 15)
+                    Circle().fill(colors.accent).frame(width: 15, height: 15)
+                    Circle().fill(Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255)).frame(width: 15, height: 15)
+                }
+                Spacer(minLength: 28)
+                VStack(alignment: .leading, spacing: signLineSpacing) {
+                    FittedSignTitle(title: title, size: 44)
+                    Text(subtitle)
+                        .font(SignFont.font(size: signSubtitleSize))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 18)
+            .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
+            .foregroundStyle(colors.goFg)
+            .background(colors.goBg)
+        }
+        .signEdge(colors.edge(for: .go))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title). \(subtitle)")
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

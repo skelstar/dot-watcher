@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Signed in: the Account sheet (who the person is: initials, crew name, blocked users, sign out,
-/// delete account), opened from the person icon on the start screen. Signed out: the sign-in /
-/// create-account screen. App preferences live in `SettingsSheet`.
+/// delete account), opened from the person icon on the start screen. Signed out: the welcome screen
+/// (.ai/mockups/welcome-screen.html), whose Sign in and Create tiles each open their own form. App preferences live
+/// in `SettingsSheet`.
 struct AuthSheet: View {
     @Bindable var location: LocationManager
     var crew: CrewStore
@@ -15,7 +16,8 @@ struct AuthSheet: View {
 
     @State private var nicknameDraft = ""
     @State private var isSavingNickname = false
-    @State private var mode: AuthMode = .signIn
+    /// Signed out: the form opened from the welcome screen, if any (Sign in or Create).
+    @State private var authPath: [AuthMode] = []
     @State private var username: String = ""
     @State private var password: String = ""
     @State private var displayName: String = ""
@@ -42,129 +44,16 @@ struct AuthSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if location.isAuthenticated && location.isGuest {
-                    guestSections
-                } else if location.isAuthenticated {
-                    Section {
-                        LabeledContent("User", value: location.currentUser?.username ?? "")
-                        LabeledContent("Initials") {
-                            CodeBoxField(text: $location.runnerName, length: 2, lettersOnly: true)
-                        }
-                    }
-                    crewSection
-                    Section("Privacy") {
-                        NavigationLink("Blocked Users") {
-                            BlockedUsersView(location: location)
-                        }
-                    }
-                    Section {
-                        Button("Sign out", role: .destructive) {
-                            Task { await location.signOut() }
-                        }
-                        Button("Delete account", role: .destructive) {
-                            showDeleteConfirmation = true
-                        }
-                        .disabled(isBusy)
-                    }
+        NavigationStack(path: $authPath) {
+            Group {
+                if location.isAuthenticated {
+                    accountForm
                 } else {
-                    // First launch (.ai/plans/scan-and-run.md): Paste first, for a code copied on the race's web page,
-                    // then typing it, then signing in. iOS's own Paste button reads the clipboard only when tapped, and
-                    // without the paste warning; the app never reads it otherwise.
-                    Section {
-                        HStack {
-                            Text("Copied a group code from the web page?")
-                            Spacer()
-                            PasteButton(payloadType: String.self) { strings in
-                                Task { @MainActor in pasted(strings.first ?? "") }
-                            }
-                            .labelStyle(.titleAndIcon)
-                            .buttonBorderShape(.capsule)
-                            .disabled(isLookingUp)
-                        }
-                        Button("Enter a code") { showRaceCode = true }
-                            .disabled(isLookingUp)
-                        if let raceCodeError {
-                            Text(raceCodeError)
-                                .foregroundStyle(.red)
-                            if let retry = raceCodeRetry {
-                                Button(retry.title) {
-                                    self.raceCodeError = nil
-                                    raceCodeRetry = nil
-                                    switch retry {
-                                    case .anotherCode:
-                                        raceCode = ""
-                                        showRaceCode = true
-                                    case .tryAgain:
-                                        Task { await lookUpRace() }
-                                    }
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("Joining a group?")
-                    } footer: {
-                        Text("No account needed. Or scan the poster again with your Camera app.")
-                    }
-                    Section {
-                        Picker("Mode", selection: $mode) {
-                            Text("Sign In").tag(AuthMode.signIn)
-                            Text("Create").tag(AuthMode.register)
-                        }
-                        .pickerStyle(.segmented)
-
-                        if mode == .register {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Your initials")
-                                    .font(.app(.caption))
-                                    .foregroundStyle(.secondary)
-                                CodeBoxField(text: $displayName, length: 2, lettersOnly: true)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        TextField(mode == .register ? "Email address" : "Username or email", text: $username)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(mode == .register ? .emailAddress : .default)
-                            .textContentType(mode == .register ? .emailAddress : .username)
-                        if mode == .register {
-                            if !username.isEmpty && !isValidEmail {
-                                Text("Enter a valid email address")
-                                    .font(.app(.caption))
-                                    .foregroundStyle(.orange)
-                            }
-                        } else if !username.isEmpty && username.count < 3 {
-                            Text("Username must be at least 3 characters")
-                                .font(.app(.caption))
-                                .foregroundStyle(.orange)
-                        }
-                        SecureField("Password", text: $password)
-                            .textContentType(.password)
-                    } header: {
-                        Text(mode == .signIn ? "I already have an account" : "Make an account")
-                    }
-
-                    Section {
-                        Button(mode == .signIn ? "Sign In" : "Create Account") {
-                            Task { await submit() }
-                        }
-                        .disabled(isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.count < 8 || (mode == .register && (displayName.count != 2 || !isValidEmail)))
-                    }
-                    Section {
-                        Link("Privacy Policy", destination: LegalLinks.privacy)
-                        Link("Terms of Use", destination: LegalLinks.terms)
-                    } footer: {
-                        Text(LegalLinks.disclaimer)
-                    }
+                    welcome
                 }
-
-                if let error {
-                    Section {
-                        Text(error)
-                            .foregroundStyle(.red)
-                    }
-                }
+            }
+            .navigationDestination(for: AuthMode.self) { mode in
+                credentialsForm(mode)
             }
             .task(id: linkCode) {
                 guard let code = linkCode, code != handledLinkCode, !location.isAuthenticated else { return }
@@ -172,7 +61,7 @@ struct AuthSheet: View {
                 raceCode = code
                 await lookUpRace()
             }
-            .navigationTitle("Account")
+            .onChange(of: location.isAuthenticated) { _, _ in authPath = [] }
             .toolbar {
                 if location.isAuthenticated {
                     ToolbarItem(placement: .confirmationAction) {
@@ -192,7 +81,7 @@ struct AuthSheet: View {
             .sheet(item: $guestCandidate) { candidate in
                 NearbyJoinSheet(
                     event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
-                    onHaveAccount: { mode = .signIn },
+                    onHaveAccount: { authPath = [.signIn] },
                     onJoined: { dismiss() },
                     onEnterAnotherCode: {
                         // After the join sheet has gone: a sheet presented while another is leaving is dropped.
@@ -216,6 +105,191 @@ struct AuthSheet: View {
                     : "This removes your account, memberships, owned sessions, and stored location rows linked to your account. This cannot be undone.")
             }
         }
+    }
+
+    /// Signed in (or a guest): who the person is, and signing out or deleting.
+    private var accountForm: some View {
+        Form {
+            if location.isGuest {
+                guestSections
+            } else {
+                Section {
+                    LabeledContent("User", value: location.currentUser?.username ?? "")
+                    LabeledContent("Initials") {
+                        CodeBoxField(text: $location.runnerName, length: 2, lettersOnly: true)
+                    }
+                }
+                crewSection
+                Section("Privacy") {
+                    NavigationLink("Blocked Users") {
+                        BlockedUsersView(location: location)
+                    }
+                }
+                Section {
+                    Button("Sign out", role: .destructive) {
+                        Task { await location.signOut() }
+                    }
+                    Button("Delete account", role: .destructive) {
+                        showDeleteConfirmation = true
+                    }
+                    .disabled(isBusy)
+                }
+            }
+            if let error {
+                Section {
+                    Text(error)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .navigationTitle("Account")
+    }
+
+    /// First launch, signed out (.ai/mockups/welcome-screen.html): one sign saying what the app is, Join a group (no
+    /// account needed, .ai/plans/scan-and-run.md) as the usual way in, then Sign in and Create side by side, as Join
+    /// and Create sit on the start screen. Pasting a code is on the code sheet, beside the code boxes.
+    private var welcome: some View {
+        let colors = SignColors.current
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                WelcomeSign(title: "DotWatcher", subtitle: "Live location for the people you choose.")
+                EventSignButton(
+                    eyebrow: nil, title: "Join a group",
+                    subtitle: "With the organiser's code. No account needed.", icon: .enter
+                ) {
+                    raceCodeError = nil
+                    raceCodeRetry = nil
+                    showRaceCode = true
+                }
+                .disabled(isLookingUp)
+                if let raceCodeError {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(raceCodeError)
+                            .font(.app(.subheadline, weight: .semibold))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let retry = raceCodeRetry {
+                            Button(retry.title) {
+                                self.raceCodeError = nil
+                                raceCodeRetry = nil
+                                switch retry {
+                                case .anotherCode:
+                                    raceCode = ""
+                                    showRaceCode = true
+                                case .tryAgain:
+                                    Task { await lookUpRace() }
+                                }
+                            }
+                            .font(.app(.subheadline, weight: .semibold))
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                HStack(spacing: 8) {
+                    SignTile(
+                        title: "Sign in", subtitle: "I have an account", spokenSubtitle: "I have an account",
+                        icon: .right
+                    ) { openForm(.signIn) }
+                    .aspectRatio(3 / 2, contentMode: .fit)
+                    SignTile(
+                        title: "Create", subtitle: "Make an account", spokenSubtitle: "Make an account",
+                        icon: .plus
+                    ) { openForm(.register) }
+                    .aspectRatio(3 / 2, contentMode: .fit)
+                }
+                Text("Got a poster? Scan its code with your Camera app.")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+                VStack(spacing: 6) {
+                    HStack(spacing: 20) {
+                        Link("Privacy Policy", destination: LegalLinks.privacy)
+                        Link("Terms of Use", destination: LegalLinks.terms)
+                    }
+                    .font(.app(.footnote))
+                    Text(LegalLinks.disclaimer)
+                        .font(.app(.caption))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 24)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background((colors.screen ?? Color(.systemBackground)).ignoresSafeArea())
+        // The pushed form's back button says where it goes back to.
+        .navigationTitle("Welcome")
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func openForm(_ mode: AuthMode) {
+        error = nil
+        authPath = [mode]
+    }
+
+    /// Sign in or Create, opened from the welcome screen already in its mode, with a link to the other one.
+    private func credentialsForm(_ mode: AuthMode) -> some View {
+        Form {
+            Section {
+                if mode == .register {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Your initials")
+                            .font(.app(.caption))
+                            .foregroundStyle(.secondary)
+                        CodeBoxField(text: $displayName, length: 2, lettersOnly: true)
+                    }
+                    .padding(.vertical, 4)
+                }
+                TextField(mode == .register ? "Email address" : "Username or email", text: $username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(mode == .register ? .emailAddress : .default)
+                    .textContentType(mode == .register ? .emailAddress : .username)
+                if mode == .register {
+                    if !username.isEmpty && !isValidEmail {
+                        Text("Enter a valid email address")
+                            .font(.app(.caption))
+                            .foregroundStyle(.orange)
+                    }
+                } else if !username.isEmpty && username.count < 3 {
+                    Text("Username must be at least 3 characters")
+                        .font(.app(.caption))
+                        .foregroundStyle(.orange)
+                }
+                SecureField(mode == .register ? "Password (8 or more characters)" : "Password", text: $password)
+                    .textContentType(mode == .register ? .newPassword : .password)
+            }
+
+            if let error {
+                Section {
+                    Text(error)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section {
+                Button(mode == .signIn ? "Sign In" : "Create Account") {
+                    Task { await submit(mode) }
+                }
+                .disabled(isBusy || username.trimmingCharacters(in: .whitespaces).isEmpty || password.count < 8 || (mode == .register && (displayName.count != 2 || !isValidEmail)))
+            }
+
+            Section {
+                Button(mode == .signIn ? "New here? Create an account" : "Already have an account? Sign in") {
+                    openForm(mode == .signIn ? .register : .signIn)
+                }
+            }
+
+            Section {
+                Link("Privacy Policy", destination: LegalLinks.privacy)
+                Link("Terms of Use", destination: LegalLinks.terms)
+            } footer: {
+                Text(LegalLinks.disclaimer)
+            }
+        }
+        .navigationTitle(mode == .signIn ? "Sign In" : "Create Account")
     }
 
     /// A guest's account sheet (.ai/plans/scan-and-run.md): no username, crew or sign out, since a guest account has
@@ -277,7 +351,7 @@ struct AuthSheet: View {
         }
     }
 
-    private func submit() async {
+    private func submit(_ mode: AuthMode) async {
         isBusy = true
         error = nil
         do {
@@ -292,17 +366,6 @@ struct AuthSheet: View {
             self.error = error.localizedDescription
         }
         isBusy = false
-    }
-
-    /// Something was pasted: a code (or the link the race's web page copied) looks the group up, as typing it would.
-    private func pasted(_ text: String) {
-        guard let code = InviteLink.code(fromPasted: text) else {
-            raceCodeError = "That isn't a group code. Copy it again on the race's web page, or enter it below."
-            raceCodeRetry = .anotherCode
-            return
-        }
-        raceCode = code
-        Task { await lookUpRace() }
     }
 
     /// The race code was entered: look the group up, and open the guest join sheet if it takes guests.
@@ -325,7 +388,7 @@ struct AuthSheet: View {
                 raceCodeError = "That group has ended."
                 raceCodeRetry = .anotherCode
             } else if details.allowGuests != true {
-                raceCodeError = "This group needs an account. Sign in or create one below, then join with the code."
+                raceCodeError = "This group needs an account. Sign in or create one, then join with the code."
             } else {
                 raceCode = ""
                 guestCandidate = CodeJoinCandidate(code: code, event: details.asEvent(code: code))

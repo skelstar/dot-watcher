@@ -50,12 +50,12 @@ public enum PaletteDeleteResult { Deleted, NotFound, InUse }
 /// Which palette a phone gets. Palettes are saved in the database and do nothing until an admin assigns one to an
 /// minor release such as "1.4" (phones send <c>X-App-Version</c>, e.g. "1.4.6 (20)"), or to "fallback". A palette's
 /// name is the release name the phones show, so releases are named per minor version, never per patch.
-/// A phone gets, in order: the palette for its exact version (older patch-level assignments, or a test token), the
-/// palette for its minor version, the most recent palette assigned at or below its version, the fallback one, the
-/// <c>Palette</c> config section, then none. Never a newer version's palette: it may rely on start-screen changes an
-/// older app doesn't have (Android 1.4.4 once picked up a palette made for 1.4.6), so a phone older than every
-/// assigned version gets the fallback. A phone that sends no version, or one that isn't dot-separated numbers, gets
-/// the highest assigned version's palette. A missing section or a bad hex value is rejected when saved, and ignored (with a warning logged) in
+/// A tag is the palette for that release's first build: "1.6" is 1.6.0. A phone gets, in order: the palette for its
+/// exact version (a test token), the palette tagged with its version ("1.6" for 1.6.0), the palette with the lowest tag
+/// above its version (1.6.1 gets "1.7"; 1.5.3 gets "1.6"), the highest tag when it is newer than all of them, the
+/// fallback one, the <c>Palette</c> config section, then none. So a phone can get a palette tagged for a later
+/// release: every palette has to work on every app version. A phone that sends no version, or one that isn't
+/// dot-separated numbers, gets the highest assigned version's palette; the fallback is for when none is assigned. A missing section or a bad hex value is rejected when saved, and ignored (with a warning logged) in
 /// config, so a typo leaves the apps on their built-in colours. Contrast is not checked: the playground shows the
 /// ratio as advice, and choosing readable colours is up to whoever saves the palette.
 /// </summary>
@@ -121,12 +121,16 @@ public sealed partial class PaletteProvider
                 return forVersion;
             if (VersionParts(version) is { } phone)
             {
-                if (phone.Length >= 2 && assigned.TryGetValue($"{phone[0]}.{phone[1]}", out var forMinor))
-                    return forMinor;
-                if (Latest(assigned.Keys, atMost: phone) is { } earlier)
-                    return assigned[earlier];
-                // Older than every assigned version: never a newer palette.
-                return assigned.TryGetValue(FallbackKey, out var olderFallback) ? olderFallback : _configured;
+                // A tag is the palette for that release's first build ("1.6" is 1.6.0); later builds move up.
+                var atOrBelow = Latest(assigned.Keys, atMost: phone);
+                if (atOrBelow is not null && Compare(VersionParts(atOrBelow)!, phone) == 0)
+                    return assigned[atOrBelow];
+                if (Earliest(assigned.Keys, above: phone) is { } next)
+                    return assigned[next];
+                // Newer than every tag: the latest one.
+                if (atOrBelow is not null)
+                    return assigned[atOrBelow];
+                return assigned.TryGetValue(FallbackKey, out var noVersions) ? noVersions : _configured;
             }
         }
         // No readable version: the newest.
@@ -148,6 +152,21 @@ public sealed partial class PaletteProvider
             if (VersionParts(version) is not { } parts || (atMost is not null && Compare(parts, atMost) > 0))
                 continue;
             if (bestParts is null || Compare(parts, bestParts) > 0 || (Compare(parts, bestParts) == 0 && string.CompareOrdinal(version, best) > 0))
+                (best, bestParts) = (version, parts);
+        }
+        return best;
+    }
+
+    /// <summary>The lowest assigned app version strictly above <paramref name="above"/>; null when none is.</summary>
+    private static string? Earliest(IEnumerable<string> versions, int[] above)
+    {
+        string? best = null;
+        int[]? bestParts = null;
+        foreach (var version in versions)
+        {
+            if (VersionParts(version) is not { } parts || Compare(parts, above) <= 0)
+                continue;
+            if (bestParts is null || Compare(parts, bestParts) < 0 || (Compare(parts, bestParts) == 0 && string.CompareOrdinal(version, best) < 0))
                 (best, bestParts) = (version, parts);
         }
         return best;

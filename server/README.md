@@ -528,12 +528,13 @@ neither changes what is served. `version` is the schema version and stays `1`.
 versions such as `1.4.6` are refused (`400`), because the palette's name is shown on the phones as the release name,
 and releases are named per minor version. (A token that is not a version number, like the Bruno run's `bruno-test`,
 is also accepted.) Phones send `X-App-Version` (for example `1.4.6 (20)`); the part before the space is the phone's
-version. A phone gets, in order: the palette assigned to exactly that version (patch-level assignments saved before
-the rule, or a test token), the palette for its minor version (`1.4`), the most recent palette assigned at or below
-its version (compared number by number, so `1.10` beats `1.9`), the palette assigned to `fallback`, the `Palette`
-config section, then none (the built-in colours). Never a newer version's palette, which may rely on start-screen
-changes an older app doesn't have: a phone older than every assigned version gets `fallback`. A phone that sends no
-version header gets the highest assigned version's palette. Assignments and palettes are
+version. A tag is the palette for that release's first build: `1.6` means 1.6.0, and a version holds one palette.
+Versions compare number by number, so `1.10` is above `1.9`. A phone gets, in order: the palette tagged with exactly
+its version (`1.6` for 1.6.0, or a test token), the palette with the lowest tag above its version (1.6.1 gets `1.7`,
+and 1.5.3 gets `1.6`), the highest tag when the phone is newer than every tag, the palette assigned to `fallback`,
+the `Palette` config section, then none (the built-in colours). So a phone can get a palette tagged for a later
+release: every palette has to work on every app version. `fallback` is used only when no version is tagged. A phone
+that sends no version header gets the highest tagged version's palette. Assignments and palettes are
 cached for about five seconds. Apps pick the change up on their next launch or return to the front.
 
 Editing a palette that is assigned changes what those phones get straight away. To stage a change, save it as a new
