@@ -19,8 +19,21 @@ public record AuthenticatedUser(
     bool IsGuest = false,
     // A bot-dot (see .ai/plans/bot-dot-army.md): a guest made by the bot service. Never sent to a client.
     [property: System.Text.Json.Serialization.JsonIgnore]
-    bool IsBot = false
+    bool IsBot = false,
+    // True when this is a full account without a confirmed email, so it can't reset its password (see
+    // .ai/plans/password-reset.md). Sent only when true; sign-in, register and GET /me. Older clients ignore it.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool NeedsEmail = false,
+    // The address on file, confirmed or not (so the app can say "confirm" rather than "add"). Left out when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Email = null
 );
+
+/// <summary>POST /me/email: the address to add to the account. A confirmation link is sent to it.</summary>
+public record AddEmailRequest(string? Email = null);
+
+/// <summary>POST /auth/confirm-email: the token from the link in the confirmation email.</summary>
+public record ConfirmEmailRequest(string? Token = null);
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
 public record SetFeaturesRequest(IReadOnlyList<string>? Features);
@@ -35,7 +48,9 @@ public record UserAccount(
     string DisplayName,
     string PasswordHash,
     // A guest has no password and can't sign in with /auth/login (see .ai/plans/scan-and-run.md).
-    bool IsGuest = false
+    bool IsGuest = false,
+    // An address to start the account with, counted as confirmed: set only when the username is itself an email.
+    string? Email = null
 );
 
 /// <summary>

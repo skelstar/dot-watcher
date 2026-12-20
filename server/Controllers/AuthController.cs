@@ -11,6 +11,9 @@ public class AuthController(
     AuthAttemptLimiter attemptLimiter,
     GuestJoinLimiter guestLimiter,
     BotServiceAuth botAuth,
+    Mailer mailer,
+    EmailLimiter emailLimiter,
+    IConfiguration configuration,
     TimeProvider timeProvider) : ControllerBase
 {
     /// <summary>Gets the caller's account, including the features it can use. Clients call this to pick up a newly granted feature without signing in again.</summary>
@@ -22,11 +25,14 @@ public class AuthController(
         if (!tokenAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
+        var (email, emailConfirmed) = store.GetAccountEmail(user.UserId);
         return Ok(user with
         {
             Features = features.ForUser(user.UserId),
             Config = new UserConfig(palette.For(Request.Headers["X-App-Version"])),
             Alerts = store.WaitingAlertCount(user.UserId, timeProvider.GetUtcNow()),
+            NeedsEmail = !user.IsGuest && !user.IsBot && !emailConfirmed,
+            Email = email,
         });
     }
 
@@ -56,7 +62,10 @@ public class AuthController(
             Id: Guid.NewGuid().ToString("N"),
             Username: username,
             DisplayName: displayName,
-            PasswordHash: PasswordHasher.Hash(request.Password));
+            PasswordHash: PasswordHasher.Hash(request.Password),
+            // A username that is an email address is the account's email, counted as confirmed (see
+            // .ai/plans/password-reset.md). Any other username leaves the account without one, to be asked for later.
+            Email: EmailSettings.IsValidAddress(username) ? username : null);
 
         if (!store.CreateUser(account))
             return Conflict(new { error = "Username is already registered." });
@@ -90,7 +99,8 @@ public class AuthController(
         if (request is null)
             return BadRequest(new { error = "Request body is required." });
 
-        var username = NormalizeUsername(request.Username);
+        // Sign in with the username, or with a confirmed email address, which can be longer than a username.
+        var username = NormalizeLogin(request.Username);
         if (username is null || request.Password is null)
             return Unauthorized();
 
@@ -108,7 +118,7 @@ public class AuthController(
         }
 
         // A guest has no password, so it can never sign in here; checked anyway rather than left to the empty hash.
-        var account = store.GetUserByUsername(username);
+        var account = store.GetUserByLogin(username);
         if (account is null || account.IsGuest || !PasswordHasher.Verify(request.Password, account.PasswordHash))
         {
             attemptLimiter.RecordFailure(attemptKey);
@@ -290,7 +300,8 @@ public class AuthController(
         if (displayName.Length is < 1 or > 80)
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
-        return store.UpgradeGuest(user.UserId, username, displayName, PasswordHasher.Hash(request.Password)) switch
+        var email = EmailSettings.IsValidAddress(username) ? username : null;
+        return store.UpgradeGuest(user.UserId, username, displayName, PasswordHasher.Hash(request.Password), email) switch
         {
             GuestUpgradeOutcome.Taken => Conflict(new { error = "Username is already registered." }),
             GuestUpgradeOutcome.NotGuest => Conflict(new { error = "This account already has a sign-in.", reason = "not_guest" }),
@@ -320,6 +331,80 @@ public class AuthController(
     private static bool IsValidRequestId(string? value) =>
         value is { Length: >= 16 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
+    /// <summary>
+    /// Adds an email address to the caller's account and sends a link to confirm it (see .ai/plans/password-reset.md).
+    /// Until it's confirmed it can't sign in or be sent a reset link. A different address can't replace a confirmed one
+    /// yet, and an address another account has confirmed is refused.
+    /// </summary>
+    [HttpPost("/me/email")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> AddEmail([FromBody] AddEmailRequest? request, CancellationToken cancellationToken)
+    {
+        if (!tokenAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (user.IsGuest || user.IsBot)
+            return Conflict(new { error = "Make an account first.", reason = "guest" });
+
+        var email = request?.Email?.Trim().ToLowerInvariant();
+        if (!EmailSettings.IsValidAddress(email))
+            return BadRequest(new { error = "Enter a valid email address." });
+
+        var (current, confirmed) = store.GetAccountEmail(user.UserId);
+        if (confirmed)
+        {
+            return string.Equals(current, email, StringComparison.OrdinalIgnoreCase)
+                ? Ok(new { email, confirmed = true })
+                : Conflict(new { error = "This account already has a confirmed email.", reason = "email_already_set" });
+        }
+
+        // Every request counts, so this can't be used to flood an inbox or to test which addresses have accounts.
+        if (!emailLimiter.TryAcquire($"confirm:{user.UserId}", AccountLinks.ConfirmEmailPerAccountPerHour, TimeSpan.FromHours(1), out var retryAfter))
+        {
+            Response.Headers["Retry-After"] = Math.Ceiling(retryAfter.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many emails. Try again later." });
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var token = AccountLinks.NewToken();
+        if (!store.StartEmailConfirmation(user.UserId, email!, AccountLinks.Hash(token), now, now + AccountLinks.ConfirmEmailLifetime))
+            return Conflict(new { error = "Another account already uses that email address.", reason = "email_taken" });
+
+        var failure = await mailer.SendAsync(EmailTemplates.ConfirmEmail(email!, AccountLinks.ConfirmEmailUrl(configuration, token)), cancellationToken);
+        if (failure is not null)
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = "We couldn't send the email. Try again in a little while." });
+
+        return Ok(new { email, confirmed = false });
+    }
+
+    /// <summary>
+    /// Uses the link from a confirmation email. Needs no sign-in: the link is opened in whatever browser the email is
+    /// read in. An unknown, used, expired or replaced link all answer the same.
+    /// </summary>
+    [HttpPost("/auth/confirm-email")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public IActionResult ConfirmEmail([FromBody] ConfirmEmailRequest? request)
+    {
+        var token = request?.Token?.Trim();
+        if (string.IsNullOrEmpty(token) || token.Length > 200)
+            return StatusCode(StatusCodes.Status410Gone, new { error = "This link has expired. Ask for a new one.", reason = "link_expired" });
+
+        var (outcome, email) = store.ConfirmEmailLink(AccountLinks.Hash(token), timeProvider.GetUtcNow());
+        return outcome switch
+        {
+            EmailConfirmOutcome.Confirmed => Ok(new { confirmed = true, email }),
+            EmailConfirmOutcome.Taken => Conflict(new { error = "Another account already uses that email address.", reason = "email_taken" }),
+            _ => StatusCode(StatusCodes.Status410Gone, new { error = "This link has expired. Ask for a new one.", reason = "link_expired" }),
+        };
+    }
+
     /// <summary>Revokes the caller's current access token.</summary>
     [HttpPost("/auth/logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -348,10 +433,19 @@ public class AuthController(
     private AuthResponse ToResponse(UserAccount account)
     {
         var token = tokenAuth.CreateToken(account);
+        var (email, emailConfirmed) = store.GetAccountEmail(account.Id);
         return new AuthResponse(
             token.Value,
             token.ExpiresAt,
-            new AuthenticatedUser(account.Id, account.Username, account.DisplayName, features.ForUser(account.Id), new UserConfig(palette.For(Request.Headers["X-App-Version"])), IsGuest: account.IsGuest));
+            new AuthenticatedUser(account.Id, account.Username, account.DisplayName, features.ForUser(account.Id), new UserConfig(palette.For(Request.Headers["X-App-Version"])),
+                IsGuest: account.IsGuest, NeedsEmail: !account.IsGuest && !emailConfirmed, Email: email));
+    }
+
+    /// <summary>What's typed to sign in: a username (3-64) or an email address (up to 254), trimmed and in lower case.</summary>
+    private static string? NormalizeLogin(string? value)
+    {
+        var login = value?.Trim().ToLowerInvariant();
+        return login?.Length is >= 3 and <= 254 ? login : null;
     }
 
     private static string? NormalizeUsername(string? value)

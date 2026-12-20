@@ -118,10 +118,18 @@ There's no email code yet, so this comes first.
 - [x] An admin-only "send a test email" endpoint, to check delivery before anything depends on it.
 
 ### 2. Accounts get emails (server)
-- [ ] The new columns and the copy from email usernames.
-- [ ] `account_links`, `POST /me/email`, `POST /auth/confirm-email`, `needsEmail` in the replies.
-- [ ] Sign-in by email.
-- [ ] Tests: copy-in, duplicate email, confirm link used twice, expired link.
+Written on branch `password-reset-accounts` (21 December), not yet compiled:
+- [x] The new columns and the copy from email usernames (on every start, only for accounts with no email).
+- [x] `account_links`, `POST /me/email`, `POST /auth/confirm-email`, `needsEmail` and `email` in the replies.
+- [x] Sign-in by email (a username always wins over another account's email).
+- [x] Tests (`AccountEmailTests.cs`): copy-in, duplicate email, confirm link used twice, expired link, replaced link, limits.
+
+Changes from the plan while building it:
+- Only a **confirmed** address is unique, so someone typing another person's address can't block them from using it.
+  `POST /me/email` is refused only when another account has it confirmed (`409`).
+- An account with a confirmed email can't swap it for another yet (`409`); that comes with "change email" on the account screen.
+- New accounts and guests who make an account with an email username get it confirmed straight away, as the copy-in does.
+- `POST /me/email` and its replies are left out of the request log, as `/auth` already is.
 
 ### 3. Reset (server)
 - [ ] The two reset endpoints, limits, `tokens_valid_after`, lockout cleared, "changed" email.

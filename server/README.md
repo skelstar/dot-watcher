@@ -311,6 +311,8 @@ Authenticates a local app user and returns a user access token.
 }
 ```
 
+`username` can also be a confirmed email address (up to 254 characters). A username always wins over another account's email.
+
 **Responses:** `200` with `{ "accessToken": "...", "expiresAt": "...", "user": { ... } }`, `401` for invalid credentials, `429` with `Retry-After` after repeated failed login attempts.
 
 ---
@@ -319,11 +321,37 @@ Authenticates a local app user and returns a user access token.
 
 Returns the caller's account (`userId`, `username`, `displayName`, `features`, `config`). Login and register return the same `user` object.
 
+`needsEmail` (left out when false) is true for a full account with no confirmed email address, so it can't reset its password; `email` is the address on file, confirmed or not (left out when none). A username that is an email address counts as the account's confirmed email. See `.ai/plans/password-reset.md`.
+
 `config.palette` carries the start-screen colours (`version`, `goBg`, `goFg`, `goBar`, `altBg`, `altFg`, `accent`, `accentInk`, `screen`; optionally `goBorder`, `accentBorder`, `altBorder` and `smallBorder`, true or false, which say whether those tiles get an edge, left out to decide by contrast with the screen; each a `#rrggbb` string). It comes from the `Palette` section of `appsettings.json` and is omitted when that section is missing or invalid (a bad hex value or an unknown `Version` logs a warning at start-up and serves no palette). Clients treat a missing palette as "use the built-in colours". See `.ai/plans/remote-palette.md`.
 
 **Auth:** User access token required.
 
 **Responses:** `200` with the user, `401` for a missing or invalid token.
+
+---
+
+### `POST /me/email`
+
+Adds an email address to the account and sends a link to confirm it. Until it's confirmed it can't sign in or be sent a reset link. Links work once, for 24 hours; asking again cancels the earlier one. Up to 3 an hour per account.
+
+**Auth:** User access token required (a guest or bot gets `409`).
+
+**Request body:** `{ "email": "alice@example.com" }`
+
+**Responses:** `200` with `{ "email": "...", "confirmed": false }` (`true`, with nothing sent, when it's the address already confirmed), `400` for an invalid address, `401`, `409` with `reason` `email_taken` (another account has confirmed it), `email_already_set` (the account has a different confirmed one) or `guest`, `429` with `Retry-After`, `502` when the email couldn't be sent.
+
+---
+
+### `POST /auth/confirm-email`
+
+Uses the link from a confirmation email: the address becomes the account's confirmed one. The link is `<web>/confirm-email#<token>`; the web page posts the token here.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "..." }`
+
+**Responses:** `200` with `{ "confirmed": true, "email": "..." }`, `409` with `reason` `email_taken` (another account confirmed it first), `410` with `reason` `link_expired` for a link that's unknown, used, expired or replaced.
 
 ---
 
@@ -749,7 +777,7 @@ AWS_SECRET_ACCESS_KEY=...
 AWS_REGION=ap-southeast-2
 ```
 
-Optional: `Email__From` (default `DotWatcher <no-reply@skelstar.io>`) and `Email__ReplyTo`. With no key, email is
+Optional: `Email__From` (default `DotWatcher <no-reply@skelstar.io>`), `Email__ReplyTo` and `Email__LinkBaseUrl` (the web app's address, default `https://dot-watcher.skelstar.io`, used for links in emails). With no key, email is
 written to the log in Development and fails everywhere else, so a missing key shows as failed sends on the admin
 page's Email tab, which also has a "Send test" button. Like `ConnectionString`, each key must be wired into the
 Deployment's pod spec as a `secretKeyRef` env var, unless the Deployment uses `envFrom` for the whole secret.
