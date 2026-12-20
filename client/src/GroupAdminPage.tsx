@@ -325,6 +325,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     <div style={scroller}>
       <main style={page}>
       <h1 style={title}>{group.name}</h1>
+      <p><a href={`/group/replay/${encodeURIComponent(inviteCode)}`}>Watch replay</a></p>
       {entrants && (
         <p style={summary}>
           {entrants.length} joined &middot; {sharing} sharing{notSeen > 0 && <b style={notSeenText}> &middot; {notSeen} not seen</b>}

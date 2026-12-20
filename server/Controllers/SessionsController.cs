@@ -280,6 +280,42 @@ public class SessionsController(
     }
 
     /// <summary>
+    /// Owner only (see .ai/plans/group-admin.md, "Replay"): the group's name and the time range of its replay, ended or
+    /// not. Not signed in gets 401; anyone but the owner, or an unknown code, gets 404.
+    /// </summary>
+    [HttpGet("/group-admin/{inviteCode}/recording/meta")]
+    [ProducesResponseType(typeof(GroupReplayInfo), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetGroupReplayMeta(string inviteCode)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.GetGroupReplayInfo(inviteCode.Trim().ToUpperInvariant(), user.UserId) is { } info ? Ok(info) : NotFound();
+    }
+
+    /// <summary>
+    /// Owner only: everyone's positions from while they were in the group, as NDJSON, optionally windowed.
+    /// </summary>
+    [HttpGet("/group-admin/{inviteCode}/recording")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetGroupReplay(string inviteCode, DateTimeOffset? since, DateTimeOffset? until)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (store.GetGroupReplayAsNdjson(inviteCode.Trim().ToUpperInvariant(), user.UserId, since, until) is not { } replay)
+            return NotFound();
+
+        if (replay.Truncated)
+            Response.Headers.Append("X-Truncated", "true");
+        return Content(replay.Ndjson, "application/x-ndjson");
+    }
+
+    /// <summary>
     /// Owner only (see .ai/plans/scan-and-run.md, step 7): everyone in the group, with whether they've started, are
     /// sharing or have stopped, and when they were last heard from. Sharing but not heard from for 15 minutes is
     /// "not seen", first. Anyone else gets 404, so group ids can't be probed.

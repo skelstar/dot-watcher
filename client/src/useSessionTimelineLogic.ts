@@ -58,6 +58,8 @@ export function normalizeUpdate(obj: any): RunnerPosition {
     nextExpectedAt: obj.nextExpectedAt ?? obj.NextExpectedAt ?? null,
     isUltraConstrained: obj.isUltraConstrained ?? obj.IsUltraConstrained ?? false,
     batteryLevel: obj.batteryLevel ?? obj.BatteryLevel ?? null,
+    // Only a numbered group's replay sends one; it draws the dot as a race-number tag.
+    ...(obj.raceNumber ? { raceNumber: obj.raceNumber } : {}),
   }
 }
 

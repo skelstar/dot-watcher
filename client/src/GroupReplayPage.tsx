@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type { MapLibreMap } from 'maplibre-gl'
+import RunnerMap from './RunnerMap.tsx'
+import ReplayControls from './ReplayControls.tsx'
+import MapPlayButton from './MapPlayButton.tsx'
+import SignInPanel from './SignInPanel.tsx'
+import { useSessionTimeline, type TimelineSource } from './useSessionTimeline.ts'
+import { useRouteLayer } from './useRouteLayer.ts'
+import { useAuthSession } from './useAuthSession.ts'
+import { parseGpxCoordinates } from './gpx.ts'
+import { apiHeaders } from './apiHeaders.ts'
+
+interface Props {
+  serverUrl: string
+  inviteCode: string
+}
+
+/** What GET /group-admin/{code}/recording/meta sends. */
+interface ReplayInfo {
+  name: string
+  runStartTimestamp: string | null
+  latestTimestamp: string | null
+}
+
+type Lookup = { status: 'loading' | 'not-found' | 'error' } | { status: 'ok'; info: ReplayInfo }
+
+/**
+ * The owner's replay of their group, at /group/replay/{inviteCode} (.ai/plans/group-admin.md, "Replay"): sign in, then
+ * the session map's player with everyone who tracked while in the group. Anyone but the owner gets "Not found".
+ */
+export default function GroupReplayPage({ serverUrl, inviteCode }: Props) {
+  const session = useAuthSession()
+  const [signInOpen, setSignInOpen] = useState(false)
+  const [lookup, setLookup] = useState<Lookup>({ status: 'loading' })
+  const base = `${serverUrl}/group-admin/${encodeURIComponent(inviteCode)}`
+
+  // Who is asking decides everything: look the group up whenever the sign-in changes.
+  useEffect(() => {
+    setLookup({ status: 'loading' })
+    if (!session) return
+    let cancelled = false
+    fetch(`${base}/recording/meta`, { headers: apiHeaders() })
+      .then(async res => {
+        const next: Lookup = res.ok ? { status: 'ok', info: await res.json() as ReplayInfo }
+          : { status: res.status === 404 || res.status === 401 ? 'not-found' : 'error' }
+        if (!cancelled) setLookup(next)
+      })
+      .catch(() => { if (!cancelled) setLookup({ status: 'error' }) })
+    return () => { cancelled = true }
+  }, [base, session?.accessToken]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (session && lookup.status === 'ok' && lookup.info.runStartTimestamp) {
+    return <Replay key={session.accessToken} serverUrl={serverUrl} inviteCode={inviteCode} name={lookup.info.name} />
+  }
+
+  const message = !session ? 'Sign in as the group’s owner to watch its replay.'
+    : lookup.status === 'loading' ? 'Loading…'
+    : lookup.status === 'not-found' ? 'Not found. Only the group’s owner can watch its replay.'
+    : lookup.status === 'error' ? 'Couldn’t load the replay. Reload the page to try again.'
+    : 'There’s nothing to replay. Either nobody tracked while in this group, or the positions have been deleted (they are kept for a few days).'
+
+  return (
+    <div style={page}>
+      <h1 style={heading}>{lookup.status === 'ok' ? lookup.info.name : 'Group replay'}</h1>
+      <p>{message}</p>
+      {!session && <button type="button" style={button} onClick={() => setSignInOpen(true)}>Sign in</button>}
+      {signInOpen && <SignInPanel serverUrl={serverUrl} onClose={() => setSignInOpen(false)} />}
+    </div>
+  )
+}
+
+function Replay({ serverUrl, inviteCode, name }: Props & { name: string }) {
+  const mapRef = useRef<MapLibreMap | null>(null)
+  const recordingBase = `${serverUrl}/group-admin/${encodeURIComponent(inviteCode)}`
+  const source = useMemo<TimelineSource>(
+    () => ({ recordingBase, liveUrl: null, headers: apiHeaders() }),
+    [recordingBase],
+  )
+  const timeline = useSessionTimeline(source)
+
+  const [route, setRoute] = useState<[number, number][] | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    fetch(`${serverUrl}/session-invites/${encodeURIComponent(inviteCode)}/route`, { headers: apiHeaders() })
+      .then(async res => {
+        if (!res.ok) return
+        const coordinates = parseGpxCoordinates(await res.text())
+        if (!cancelled) setRoute(coordinates)
+      })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [serverUrl, inviteCode])
+  useRouteLayer(mapRef, route, timeline.runStartMs === null)
+
+  return (
+    <RunnerMap mapRef={mapRef} data={timeline}>
+      <div style={title}>{name} · replay</div>
+      {timeline.runStartMs !== null && (
+        <>
+          <ReplayControls timeline={timeline} />
+          {!timeline.playing && <MapPlayButton onPlay={timeline.play} />}
+        </>
+      )}
+    </RunnerMap>
+  )
+}
+
+const page: CSSProperties = {
+  maxWidth: 420,
+  margin: '0 auto',
+  padding: '48px 16px',
+  textAlign: 'center',
+  fontFamily: 'system-ui, sans-serif',
+  color: '#1e293b',
+}
+
+const heading: CSSProperties = { fontSize: '1.4rem' }
+
+const button: CSSProperties = {
+  background: '#3b82f6',
+  color: '#fff',
+  border: 0,
+  borderRadius: 6,
+  padding: '10px 20px',
+  fontSize: '1rem',
+  cursor: 'pointer',
+}
+
+const title: CSSProperties = {
+  position: 'absolute',
+  top: 10,
+  left: '50%',
+  transform: 'translateX(-50%)',
+  zIndex: 8,
+  maxWidth: 'calc(100vw - 120px)',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  background: '#fff',
+  borderRadius: 6,
+  boxShadow: '0 0 0 2px rgba(0,0,0,0.1)',
+  padding: '6px 12px',
+  fontFamily: 'system-ui, sans-serif',
+  fontSize: '0.9rem',
+  color: '#1e293b',
+}
