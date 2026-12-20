@@ -269,7 +269,7 @@ export async function setEntryCode(organiser: AuthedUser, sessionId: string, ent
 
 // What the app's start screen shows as tiles: groups whose meeting point is within their radius of the
 // phone. Only joinable entries (with a sessionId) are returned.
-export type NearbyGroup = { sessionId: string; title: string; eyebrow: string; subtitle: string; needsCode?: boolean; endsAt?: string }
+export type NearbyGroup = { sessionId: string; title: string; eyebrow: string; subtitle: string; needsCode?: boolean; endsAt?: string; shownBy?: string }
 
 export async function findNearbyGroups(user: AuthedUser, point: { lat: number; lon: number }): Promise<NearbyGroup[]> {
   await enableGo(user)
@@ -287,7 +287,7 @@ export async function findNearbyGroups(user: AuthedUser, point: { lat: number; l
 // Joins one of findNearbyGroups' groups from where the phone is, as the app's tile does. The server checks
 // the position against the radius again; a wrong code is a 403 with "That code doesn't match…".
 export async function joinNearbyGroup(
-  user: AuthedUser, sessionId: string, point: { lat: number; lon: number }, displayName: string, entryCode?: string,
+  user: AuthedUser, sessionId: string, point: { lat: number; lon: number }, displayName: string, entryCode?: string, raceNumber?: string,
 ): Promise<SessionMembership> {
   const res = await fetch(`${SERVER_URL}/nearby/sessions/${sessionId}/join`, {
     method: 'POST',
@@ -298,6 +298,7 @@ export async function joinNearbyGroup(
       accuracy: SIM_ACCURACY_METERS,
       displayName,
       ...(entryCode && { entryCode }),
+      ...(raceNumber && { raceNumber }),
     }),
   })
   if (!res.ok) throw new ApiError(await errorMessage(res, `Joining the group failed (${res.status}).`))
