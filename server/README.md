@@ -740,6 +740,20 @@ BearerToken=your-secret-token
 JwtSigningKey=your-long-random-jwt-signing-key
 ```
 
+**Email.** The server sends email (password reset links, see [`.ai/plans/password-reset.md`](../.ai/plans/password-reset.md))
+through Amazon SES when the secret also has the send-only IAM user's key:
+
+```
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_REGION=ap-southeast-2
+```
+
+Optional: `Email__From` (default `DotWatcher <no-reply@skelstar.io>`) and `Email__ReplyTo`. With no key, email is
+written to the log in Development and fails everywhere else, so a missing key shows as failed sends on the admin
+page's Email tab, which also has a "Send test" button. Like `ConnectionString`, each key must be wired into the
+Deployment's pod spec as a `secretKeyRef` env var, unless the Deployment uses `envFrom` for the whole secret.
+
 ---
 
 ## Notes
