@@ -19,6 +19,8 @@ interface AdminUser {
   // Last authenticated request or sign-in; null if not seen since the server started tracking it
   // (and absent from an older server).
   lastSeenAt?: string | null
+  // Whether the account has a confirmed email address, so it can reset its password (absent from an older server).
+  emailConfirmed?: boolean
 }
 
 type UserSortKey = 'username' | 'displayName' | 'createdAt' | 'lastSeenAt'
@@ -794,6 +796,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                   </th>
                 )
               })}
+              <th style={th} title="Has a confirmed email address, so can reset their password">Email</th>
               {featureSwitches.length > 0 && <th style={th}>Features</th>}
             </tr>
           </thead>
@@ -816,6 +819,9 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                   {user.lastSeenAt ? formatDate(user.lastSeenAt) : '—'}
                 </td>
                 <td style={td} title={formatDate(user.createdAt)}>{timeAgo(user.createdAt)}</td>
+                <td style={td} title={user.emailConfirmed ? 'Confirmed email' : 'No confirmed email'}>
+                  {user.emailConfirmed ? '✓' : '—'}
+                </td>
                 {featureSwitches.length > 0 && (
                   <td style={td}>
                     {/* The system accounts get no grants: their features come from the server itself. */}

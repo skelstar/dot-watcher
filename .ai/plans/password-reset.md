@@ -1,6 +1,6 @@
 # Password reset: Plan
 
-*DotWatcher, 21 December 2026. Status: decided; step 1's code written (branch `password-reset-email-sender`).*
+*DotWatcher, 21 December 2026. Status: decided; steps 1 to 3 written, see "Where things stand" at the end.*
 
 **Goal:** someone who forgets their password can set a new one from an email link, without asking Sean.
 
@@ -82,7 +82,9 @@ All under `/auth/` or `/me/`, so request bodies stay out of the request log (`Pr
 - Sign-in accepts the email as well as the username.
 
 ### Limits
-- Reset emails: 3 an hour per email address, 10 an hour per IP. Over the limit still replies `202` and sends nothing.
+- Reset emails: 3 an hour per email address, and 100 an hour across the server (not per IP: behind the front proxy
+  every caller can look like one address, as `GuestJoinLimiter` notes). Only a real send counts, so asking about
+  addresses with no account can't use up anyone's allowance. Over a limit still replies `202` and sends nothing.
 - Confirmation emails: 3 an hour per account.
 - Kept in memory, like `AuthAttemptLimiter`.
 
@@ -136,10 +138,21 @@ Changes from the plan while building it:
 - `POST /me/email` and its replies are left out of the request log, as `/auth` already is.
 
 ### 3. Reset (server)
-- [ ] The two reset endpoints, limits, `tokens_valid_after`, lockout cleared, "changed" email.
-- [ ] Tests: unknown email gives the same reply, guest gets nothing, link used twice, newer link cancels older,
-      old tokens refused after reset, `returnTo` to another site refused, password under 8 refused.
-- [ ] Admin Users tab shows whether each account has a confirmed email.
+Written on branch `password-reset-link` (21 December), stacked on `password-reset-accounts`; the whole server suite
+passes locally (657 tests):
+- [x] The two reset endpoints, limits, `tokens_valid_after`, lockout cleared, "changed" email.
+- [x] Tests (`PasswordResetTests.cs`): unknown email gives the same reply, unconfirmed address / no email / guest get
+      nothing, link used twice, expired, newer link cancels older, a confirmation link can't reset, old tokens refused
+      after reset, `returnTo` to another site dropped, password under 8 refused without using up the link, lockout
+      cleared, limits, admin list.
+- [x] Admin Users tab shows whether each account has a confirmed email (a ✓ column; never the address).
+
+Changes from the plan while building it:
+- The reset email is sent **after the reply** (`Response.OnCompleted`), so how long the request takes doesn't say
+  whether the address has an account. A failed send is only in the log and the Email tab's counts, never the reply.
+- Limits count only real sends, and the server-wide cap (100 an hour) replaces the per-IP one. See Limits above.
+- Tokens are refused when `iat` is earlier than the reset's second, so a token made in the very same second as the
+  reset still works. Acceptable; the tests wait a second between the two.
 
 ### 4. Web
 - [ ] "Forgot your password?" in `SignInPanel.tsx`, with the email form and the "If that email..." reply.
@@ -161,3 +174,40 @@ Deploy the server before the web. Older phones keep working throughout: nothing 
 2. Sender address and name: "DotWatcher <no-reply@skelstar.io>"? And where do replies to the "changed" email go?
 3. Should the Settings / Account screen also let people change their email or password while signed in? Not needed
    for this plan, but it reuses most of it.
+
+## Where things stand (21 December 2026)
+
+For picking this up on another machine. Everything is in git; nothing here is only in a chat.
+
+| Step | Branch | Pull request | State |
+|---|---|---|---|
+| Plan, and 1: email sending | `password-reset-email-sender` | #612 | Merged to `staging`. Not in `main`, so not in Production |
+| 2: email on accounts | `password-reset-accounts` | #613 | Open, CI green |
+| 3: the reset itself | `password-reset-link` | none yet | Pushed after step 2; suite passes locally |
+| SES settings for the server | `dot-watcher-ses-email` in **Tatooine-Configuration** | none yet (open it in the browser: `gh` here can't see that repo) | Pushed, not merged |
+
+Done on the AWS side: SES in Sydney verified for skelstar.io (DKIM, `mail.skelstar.io` MAIL FROM, DMARC `p=none` in
+Cloudflare DNS), production access granted, IAM user `dotwatcher-ses-sender` (send-only) with its key in a password
+manager.
+
+**Still to do, in this order:**
+1. **At home, on Tatooine** (SSH times out from work): put the key in the server's secret. Never recreate the secret
+   from `server/.env`, which would drop `ConnectionString`:
+   ```bash
+   read -rsp "AWS access key id: " AKID; echo
+   read -rsp "AWS secret access key: " SAK; echo
+   kubectl patch secret dot-watcher-server-secrets -n dot-watcher-server --type merge \
+     -p "{\"stringData\":{\"AWS_ACCESS_KEY_ID\":\"$AKID\",\"AWS_SECRET_ACCESS_KEY\":\"$SAK\"}}"
+   unset AKID SAK
+   kubectl describe secret dot-watcher-server-secrets -n dot-watcher-server   # should list both new keys
+   ```
+2. Merge the Tatooine-Configuration branch `dot-watcher-ses-email` (adds the three env entries; Flux applies it).
+3. Merge #613, then the step 3 PR, then release `staging` to `main` and press deploy in Kraken.
+4. On the admin Email tab, check it says "Set up (Amazon SES)", send a test to an address that is **not** verified in
+   SES (that proves production access), and look at the Users tab's Email column.
+5. Then step 4 (web): "Forgot your password?", the `/reset-password` and `/confirm-email` pages and the "Add your
+   email" step. Nothing in the apps uses any of this until then, and `Forgot password` only works for people who have
+   confirmed an email, so the first people to do that are the ones asked at next sign-in.
+
+Local testing: `docker compose up -d`, then `dotnet run` in `server/` (email goes to the server log without a key; the
+link is in it). If a server is already running, `dotnet test --artifacts-path <elsewhere>` avoids the locked exe.

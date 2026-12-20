@@ -35,6 +35,15 @@ public record AddEmailRequest(string? Email = null);
 /// <summary>POST /auth/confirm-email: the token from the link in the confirmation email.</summary>
 public record ConfirmEmailRequest(string? Token = null);
 
+/// <summary>
+/// POST /auth/password-reset: the confirmed email address to send a reset link to. <c>ReturnTo</c> is the page on
+/// our own site (a path starting with one /) to go back to after the new password is saved; anything else is ignored.
+/// </summary>
+public record PasswordResetRequest(string? Email = null, string? ReturnTo = null);
+
+/// <summary>POST /auth/password-reset/complete: the token from the link in the reset email, and the new password.</summary>
+public record CompletePasswordResetRequest(string? Token = null, string? Password = null);
+
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
 public record SetFeaturesRequest(IReadOnlyList<string>? Features);
 
@@ -303,7 +312,9 @@ public record AdminUserSummary(
     string CreatedAt,
     IReadOnlyList<string> Features,
     // Last authenticated request or sign-in (to within a few minutes); null if not seen since this was tracked.
-    string? LastSeenAt = null
+    string? LastSeenAt = null,
+    // Whether the account has a confirmed email address, so it can reset its password. The address itself isn't sent.
+    bool EmailConfirmed = false
 );
 
 public record AdminSessionSummary(

@@ -355,6 +355,30 @@ Uses the link from a confirmation email: the address becomes the account's confi
 
 ---
 
+### `POST /auth/password-reset`
+
+"I forgot my password": emails a reset link (`<web>/reset-password#<token>`, works once, for 1 hour) to an address a full account has confirmed. The reply is always the same empty `202`, whether or not an account has that address, and the email goes out after the reply, so neither the answer nor how long it took says who's signed up. Asking again cancels the earlier link. At most 3 emails per address per hour and 100 across the server per hour; only real sends count, and a refused ask looks the same.
+
+**Auth:** None.
+
+**Request body:** `{ "email": "alice@example.com", "returnTo": "/code/ABC123" }`. `returnTo` is optional: a path on our own site (one leading `/`) to go back to after the new password is saved; anything else is dropped.
+
+**Responses:** `202` with no body, `400` for something that isn't an email address.
+
+---
+
+### `POST /auth/password-reset/complete`
+
+Uses the link from a reset email: sets the new password, signs every other phone and browser out (their access tokens stop working), clears any sign-in lockout for the account, emails "your password was changed" and signs this one in.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "...", "password": "at-least-8-characters" }`
+
+**Responses:** `200` with `{ "accessToken": "...", "expiresAt": "...", "user": { ... }, "returnTo": "/code/ABC123" }` (`returnTo` null when none), `400` for a password under 8 characters (the link isn't used up), `410` with `reason` `link_expired` for a link that's unknown, used, expired or replaced.
+
+---
+
 ### `POST /auth/logout`
 
 Revokes the current user access token until its expiry time plus configured clock skew.
