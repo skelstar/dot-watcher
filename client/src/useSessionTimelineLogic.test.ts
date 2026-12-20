@@ -567,6 +567,12 @@ test('formatShortTimeOfDay renders a compact 12-hour time with lowercase am/pm',
   assert.equal(formatShortTimeOfDay(new Date(2024, 0, 1, 0, 0).getTime()), '12:00am')
 })
 
+test('normalizeUpdate keeps a race number, and adds none when there is none', () => {
+  const update = { runnerName: 'AB', latitude: 0, longitude: 0, heading: null, timestamp: '2024-01-01T00:00:00Z' }
+  assert.equal(normalizeUpdate({ ...update, raceNumber: '214' }).raceNumber, '214')
+  assert.equal('raceNumber' in normalizeUpdate({ ...update, raceNumber: null }), false)
+})
+
 test('normalizeUpdate carries nextExpectedAt through from camelCase and PascalCase payloads', () => {
   assert.equal(
     normalizeUpdate({
