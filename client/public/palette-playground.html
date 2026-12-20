@@ -23,6 +23,12 @@
   h3 { margin: 0; font-size: 14px; }
   p.lede { color: var(--muted); max-width: 75ch; margin: 0 0 20px; }
   .layout { display: grid; grid-template-columns: minmax(300px, 1fr) 360px; gap: 28px; align-items: start; }
+  /* Coolors embedded beside the form (Show Coolors in the Colours toolbar): a column between the form and the phone. */
+  .layout.with-coolors { grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr) 360px; }
+  .coolors-pane { position: sticky; top: 16px; background: var(--card); border-radius: 10px; padding: 8px; }
+  .coolors-pane[hidden] { display: none; }
+  .coolors-pane iframe { display: block; width: 100%; height: 720px; border: 0; border-radius: 6px; }
+  .coolors-pane .hint { margin: 8px 6px 2px; }
   .panel { background: var(--card); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
   .panel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .panel-head h2 { font-size: 16px; margin: 0; }
@@ -247,9 +253,14 @@
     .ratio.mid { background: #5a4208; color: #fbeccb; }
     .ratio.low { background: #5c1d17; color: #f6d4d0; }
   }
+  /* Too narrow for three columns: Coolors drops below the form and the phone. */
+  @media (max-width: 1100px) {
+    .layout.with-coolors { grid-template-columns: minmax(300px, 1fr) 360px; }
+    .coolors-pane { grid-column: 1 / -1; order: 3; position: static; }
+  }
   /* Small screens (iPhone). Kept last so these override the base rules above. */
   @media (max-width: 820px) {
-    .layout { grid-template-columns: 1fr; gap: 16px; }
+    .layout, .layout.with-coolors { grid-template-columns: 1fr; gap: 16px; }
     /* Phone first, so the preview sits at the top of the screen with the controls below it. */
     .sticky { order: -1; position: static; }
     main { padding-top: 12px; }
@@ -336,6 +347,7 @@
           <button class="btn" id="coolors-go">Import</button>
           <button class="btn" id="random">Random</button>
           <button class="btn undo-btn" disabled title="Undo the last colour change (Cmd/Ctrl+Z)">Undo</button>
+          <button class="btn" id="coolors-toggle" aria-expanded="false" aria-controls="coolors-pane">Show Coolors</button>
           <a class="link" id="coolors-open" href="https://coolors.co/generate" target="_blank" rel="noopener">Open in Coolors</a>
         </div>
         <div class="coolors-after" id="coolors-after" hidden>
@@ -380,6 +392,10 @@
         </div>
       </details>
     </div>
+
+    <aside class="coolors-pane" id="coolors-pane" aria-label="Coolors" hidden>
+      <p class="hint">Generate here, then use Coolors' Export to copy the hex codes or the link, paste them into the box under Colours and press Import. The page can't be read from here, so nothing comes across on its own.</p>
+    </aside>
 
     <div class="sticky">
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1014,6 +1030,33 @@
     var saved = null;
     try { saved = localStorage.getItem('dw-coolors-import'); } catch (e) {}
     if (saved) { coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, ''); importColours(saved, false); }
+  })();
+
+  // The Coolors site in a frame beside the form. Loaded the first time it is shown, opened on the current colours.
+  (function coolorsPane() {
+    var btn = document.getElementById('coolors-toggle');
+    var pane = document.getElementById('coolors-pane');
+    var layout = document.querySelector('.layout');
+    var frame = null;
+    function show(on) {
+      if (on && !frame) {
+        frame = document.createElement('iframe');
+        frame.title = 'Coolors';
+        frame.setAttribute('allow', 'clipboard-write');
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
+        frame.src = coolorsOpen.href;
+        pane.insertBefore(frame, pane.firstChild);
+      }
+      pane.hidden = !on;
+      layout.classList.toggle('with-coolors', on);
+      btn.textContent = on ? 'Hide Coolors' : 'Show Coolors';
+      btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      try { localStorage.setItem('dw-coolors-pane', on ? '1' : '0'); } catch (e) {}
+    }
+    btn.addEventListener('click', function () { show(pane.hidden); });
+    var saved = null;
+    try { saved = localStorage.getItem('dw-coolors-pane'); } catch (e) {}
+    if (saved === '1') show(true);
   })();
 
   // ---- snapshots (localStorage, best-effort)
