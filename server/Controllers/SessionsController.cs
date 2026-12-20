@@ -281,7 +281,8 @@ public class SessionsController(
 
     /// <summary>
     /// Owner only (see .ai/plans/group-admin.md, "Replay"): the group's name and the time range of its replay, ended or
-    /// not. Not signed in gets 401; anyone but the owner, or an unknown code, gets 404.
+    /// not. The admin may see any group's. Otherwise not signed in gets 401, and anyone but the owner, or an unknown
+    /// code, gets 404.
     /// </summary>
     [HttpGet("/group-admin/{inviteCode}/recording/meta")]
     [ProducesResponseType(typeof(GroupReplayInfo), StatusCodes.Status200OK)]
@@ -289,14 +290,14 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetGroupReplayMeta(string inviteCode)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
+        if (!TryAuthorizeReplay(out var ownerId))
             return Unauthorized();
 
-        return store.GetGroupReplayInfo(inviteCode.Trim().ToUpperInvariant(), user.UserId) is { } info ? Ok(info) : NotFound();
+        return store.GetGroupReplayInfo(inviteCode.Trim().ToUpperInvariant(), ownerId) is { } info ? Ok(info) : NotFound();
     }
 
     /// <summary>
-    /// Owner only: everyone's positions from while they were in the group, as NDJSON, optionally windowed.
+    /// Owner or admin: everyone's positions from while they were in the group, as NDJSON, optionally windowed.
     /// </summary>
     [HttpGet("/group-admin/{inviteCode}/recording")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -304,15 +305,29 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetGroupReplay(string inviteCode, DateTimeOffset? since, DateTimeOffset? until)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
+        if (!TryAuthorizeReplay(out var ownerId))
             return Unauthorized();
 
-        if (store.GetGroupReplayAsNdjson(inviteCode.Trim().ToUpperInvariant(), user.UserId, since, until) is not { } replay)
+        if (store.GetGroupReplayAsNdjson(inviteCode.Trim().ToUpperInvariant(), ownerId, since, until) is not { } replay)
             return NotFound();
 
         if (replay.Truncated)
             Response.Headers.Append("X-Truncated", "true");
         return Content(replay.Ndjson, "application/x-ndjson");
+    }
+
+    // Who may watch a group's replay: the admin (ownerId null, meaning any group), or a signed-in user as its owner.
+    private bool TryAuthorizeReplay(out string? ownerId)
+    {
+        ownerId = null;
+        if (auth.IsAuthorized(Request))
+            return true;
+
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return false;
+
+        ownerId = user.UserId;
+        return true;
     }
 
     /// <summary>

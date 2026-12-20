@@ -91,7 +91,8 @@ change or remove the name (the bib itself is fixed).
 
 `/group/replay/{invite-code}`: the owner signs in and watches the group in the session map's player, ended or not.
 
-- **Who sees what.** Owner only; everyone else gets "Not found". Everyone who tracked while in the group is in it, under
+- **Who sees what.** The owner, and the admin for any group (the admin Groups tab has a "Replay" link, using the token
+  already signed in there). Everyone else gets "Not found". Everyone who tracked while in the group is in it, under
   every "who can see whom" rule.
 - **What's in it.** Each member's Go positions from when they joined until they left, or the group ended or ran out of
   time, plus anything sent to the group itself. Anyone blocked either way with the owner is left out.

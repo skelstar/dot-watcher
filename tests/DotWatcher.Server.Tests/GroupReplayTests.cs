@@ -28,6 +28,18 @@ public class GroupReplayTests
     }
 
     [Fact]
+    public async Task TheAdmin_GetsAnyGroupsReplay()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (group, _) = await CreateGroupAsync(client);
+
+        foreach (var path in new[] { "recording/meta", "recording" })
+            Assert.Equal(HttpStatusCode.OK, (await GetAsync(client, $"/group-admin/{group.InviteCode}/{path}", "test-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(client, "/group-admin/NOSUCHCODE/recording/meta", "test-token")).StatusCode);
+    }
+
+    [Fact]
     public async Task TheOwner_GetsAGroupWithNothingRecorded_EvenAfterEndingIt()
     {
         using var factory = GroupsFactory();

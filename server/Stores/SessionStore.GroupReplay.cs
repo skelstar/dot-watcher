@@ -6,8 +6,8 @@ namespace DotWatcher.Server;
 
 // The owner's replay of their group (/group/replay/{invite}, see .ai/plans/group-admin.md, "Replay"). Members track
 // on Go, whose positions are stored for Go only, so the group's replay is put together when asked: each member's Go
-// positions from while they were in the group, plus anything sent to the group itself. Only the owner gets it, so
-// everyone is in it under every "who can see whom" rule. Positions are purged on the usual schedules.
+// positions from while they were in the group, plus anything sent to the group itself. Only the owner and the
+// admin get it, so everyone is in it under every "who can see whom" rule. Positions are purged on the usual schedules.
 public partial class SessionStore
 {
     // Shared by the meta and recording queries. @createdAt and @overAt bound the group's life; a member's Go positions
@@ -28,11 +28,12 @@ public partial class SessionStore
 
     /// <summary>
     /// The group behind an invite code with its replay's time range, when the user owns it, ended or not. Null when
-    /// there's no such code, it's the casual or demo session, or the user isn't the owner.
+    /// there's no such code, it's the casual or demo session, or the user isn't the owner. A null
+    /// <paramref name="ownerId"/> is the admin: any group, as its owner would see it.
     /// </summary>
-    public GroupReplayInfo? GetGroupReplayInfo(string inviteCode, string userId)
+    public GroupReplayInfo? GetGroupReplayInfo(string inviteCode, string? ownerId)
     {
-        if (FindReplayGroup(inviteCode, userId) is not { } group)
+        if (FindReplayGroup(inviteCode, ownerId) is not { } group)
             return null;
 
         DateTimeOffset? first = null, last = null;
@@ -57,9 +58,9 @@ public partial class SessionStore
     /// as the group shows the member (initials, and race number in a numbered group). Null as for the info.
     /// </summary>
     public (string Ndjson, bool Truncated)? GetGroupReplayAsNdjson(
-        string inviteCode, string userId, DateTimeOffset? since, DateTimeOffset? until)
+        string inviteCode, string? ownerId, DateTimeOffset? since, DateTimeOffset? until)
     {
-        if (FindReplayGroup(inviteCode, userId) is not { } group)
+        if (FindReplayGroup(inviteCode, ownerId) is not { } group)
             return null;
 
         using var conn = Connect();
@@ -114,17 +115,17 @@ public partial class SessionStore
         return (string.Join("\n", positions.Select(p => JsonSerializer.Serialize(p, _jsonOptions))), truncated);
     }
 
-    private ReplayGroup? FindReplayGroup(string inviteCode, string userId)
+    private ReplayGroup? FindReplayGroup(string inviteCode, string? ownerId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT id, session_name, created_at, max_length_hours, archived_at, shown_by
+            SELECT id, session_name, created_at, max_length_hours, archived_at, shown_by, owner_user_id
             FROM app_sessions
-            WHERE invite_code = @inviteCode AND owner_user_id = @userId
+            WHERE invite_code = @inviteCode AND (@ownerId IS NULL OR owner_user_id = @ownerId)
             """;
         cmd.Parameters.AddWithValue("@inviteCode", inviteCode);
-        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.Add(new NpgsqlParameter("ownerId", NpgsqlDbType.Text) { Value = (object?)ownerId ?? DBNull.Value });
         using var reader = cmd.ExecuteReader();
         if (!reader.Read())
             return null;
@@ -144,7 +145,7 @@ public partial class SessionStore
         }
 
         return new ReplayGroup(
-            sessionId, reader.GetString(1), userId, createdAt, overAt,
+            sessionId, reader.GetString(1), reader.GetString(6), createdAt, overAt,
             GroupShownBy.FromStored(reader.IsDBNull(5) ? null : reader.GetString(5)));
     }
 

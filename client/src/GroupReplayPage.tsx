@@ -9,6 +9,7 @@ import { useRouteLayer } from './useRouteLayer.ts'
 import { useAuthSession } from './useAuthSession.ts'
 import { parseGpxCoordinates } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
+import { readAdminToken } from './adminToken.ts'
 
 interface Props {
   serverUrl: string
@@ -27,33 +28,41 @@ type Lookup = { status: 'loading' | 'not-found' | 'error' } | { status: 'ok'; in
 /**
  * The owner's replay of their group, at /group/replay/{inviteCode} (.ai/plans/group-admin.md, "Replay"): sign in, then
  * the session map's player with everyone who tracked while in the group. Anyone but the owner gets "Not found".
+ * An admin signed in on /admin in this tab sees any group's replay without signing in here.
  */
 export default function GroupReplayPage({ serverUrl, inviteCode }: Props) {
   const session = useAuthSession()
   const [signInOpen, setSignInOpen] = useState(false)
   const [lookup, setLookup] = useState<Lookup>({ status: 'loading' })
   const base = `${serverUrl}/group-admin/${encodeURIComponent(inviteCode)}`
+  const [adminToken, setAdminToken] = useState(() => readAdminToken() || null)
+  const signedIn = adminToken !== null || session !== null
 
   // Who is asking decides everything: look the group up whenever the sign-in changes.
   useEffect(() => {
     setLookup({ status: 'loading' })
-    if (!session) return
+    if (!signedIn) return
     let cancelled = false
-    fetch(`${base}/recording/meta`, { headers: apiHeaders() })
+    fetch(`${base}/recording/meta`, { headers: replayHeaders(adminToken) })
       .then(async res => {
+        // A stale admin token: carry on as whoever is signed in.
+        if (res.status === 401 && adminToken) {
+          if (!cancelled) setAdminToken(null)
+          return
+        }
         const next: Lookup = res.ok ? { status: 'ok', info: await res.json() as ReplayInfo }
           : { status: res.status === 404 || res.status === 401 ? 'not-found' : 'error' }
         if (!cancelled) setLookup(next)
       })
       .catch(() => { if (!cancelled) setLookup({ status: 'error' }) })
     return () => { cancelled = true }
-  }, [base, session?.accessToken]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [base, adminToken, session?.accessToken]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (session && lookup.status === 'ok' && lookup.info.runStartTimestamp) {
-    return <Replay key={session.accessToken} serverUrl={serverUrl} inviteCode={inviteCode} name={lookup.info.name} />
+  if (signedIn && lookup.status === 'ok' && lookup.info.runStartTimestamp) {
+    return <Replay key={adminToken ?? session?.accessToken} serverUrl={serverUrl} inviteCode={inviteCode} name={lookup.info.name} adminToken={adminToken} />
   }
 
-  const message = !session ? 'Sign in as the group’s owner to watch its replay.'
+  const message = !signedIn ? 'Sign in as the group’s owner to watch its replay.'
     : lookup.status === 'loading' ? 'Loading…'
     : lookup.status === 'not-found' ? 'Not found. Only the group’s owner can watch its replay.'
     : lookup.status === 'error' ? 'Couldn’t load the replay. Reload the page to try again.'
@@ -63,18 +72,22 @@ export default function GroupReplayPage({ serverUrl, inviteCode }: Props) {
     <div style={page}>
       <h1 style={heading}>{lookup.status === 'ok' ? lookup.info.name : 'Group replay'}</h1>
       <p>{message}</p>
-      {!session && <button type="button" style={button} onClick={() => setSignInOpen(true)}>Sign in</button>}
+      {!signedIn && <button type="button" style={button} onClick={() => setSignInOpen(true)}>Sign in</button>}
       {signInOpen && <SignInPanel serverUrl={serverUrl} onClose={() => setSignInOpen(false)} />}
     </div>
   )
 }
 
-function Replay({ serverUrl, inviteCode, name }: Props & { name: string }) {
+function replayHeaders(adminToken: string | null): Record<string, string> {
+  return adminToken ? apiHeaders(adminToken, 'web-admin') : apiHeaders()
+}
+
+function Replay({ serverUrl, inviteCode, name, adminToken }: Props & { name: string; adminToken: string | null }) {
   const mapRef = useRef<MapLibreMap | null>(null)
   const recordingBase = `${serverUrl}/group-admin/${encodeURIComponent(inviteCode)}`
   const source = useMemo<TimelineSource>(
-    () => ({ recordingBase, liveUrl: null, headers: apiHeaders() }),
-    [recordingBase],
+    () => ({ recordingBase, liveUrl: null, headers: replayHeaders(adminToken) }),
+    [recordingBase, adminToken],
   )
   const timeline = useSessionTimeline(source)
 
