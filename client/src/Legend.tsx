@@ -10,6 +10,8 @@ interface Props {
   trailRunners?: Set<string>
   /** Shows a trail switch beside each runner when given. */
   onToggleTrail?: (name: string) => void
+  /** What the trail shows, in the switch's tooltip. */
+  trailHint?: string
   runnersWithGap?: Set<string>
   runnersSleeping?: Set<string>
   runnersWithGpsSignalLoss?: Set<string>
@@ -91,6 +93,7 @@ export default function Legend({
   onFitAll,
   trailRunners = new Set(),
   onToggleTrail,
+  trailHint = 'last 30 minutes',
   runnersWithGap = new Set(),
   runnersSleeping = new Set(),
   runnersWithGpsSignalLoss = new Set(),
@@ -205,7 +208,7 @@ export default function Legend({
                 onClick={() => onToggleTrail(name)}
                 aria-pressed={trailRunners.has(name)}
                 aria-label={`${trailRunners.has(name) ? 'Hide' : 'Show'} trail for ${name}`}
-                title={`${trailRunners.has(name) ? 'Hide' : 'Show'} trail (last 30 minutes)`}
+                title={`${trailRunners.has(name) ? 'Hide' : 'Show'} trail (${trailHint})`}
               >
                 <TrailIcon />
               </button>

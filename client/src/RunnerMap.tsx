@@ -38,7 +38,7 @@ interface Props {
   mapRef: RefObject<MapLibreMap | null>
   data: RunnerMapData
   /** Trail switches in the legend, one per runner; left out, the legend has none. */
-  trails?: { runners: Set<string>; toggle: (name: string) => void }
+  trails?: { runners: Set<string>; toggle: (name: string) => void; hint?: string }
   /** Overlays specific to one kind of map (account button, replay controls, toasts). */
   children?: ReactNode
   /** A runner to follow once they appear, by name or race number (a shared race link's `?follow=214`). */
@@ -152,6 +152,7 @@ export default function RunnerMap({ mapRef, data, trails, children, follow }: Pr
         onFitAll={fitAll}
         trailRunners={trails?.runners}
         onToggleTrail={trails?.toggle}
+        trailHint={trails?.hint}
         runnersWithGap={data.runnersWithGap}
         runnersSleeping={data.runnersSleeping}
         runnersWithGpsSignalLoss={data.runnersWithGpsSignalLoss}

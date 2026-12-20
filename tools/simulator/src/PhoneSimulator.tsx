@@ -346,7 +346,7 @@ export default function PhoneSimulator({
     setGroupBusy(true)
     setError(null)
     try {
-      const membership = await joinNearbyGroup(user, nearbyGroup.sessionId, here, displayName, nearbyGroup.needsCode ? nearbyCode.trim() : undefined)
+      const membership = await joinNearbyGroup(user, nearbyGroup.sessionId, here, displayName, nearbyGroup.needsCode ? nearbyCode.trim() : undefined, nearbyGroup.shownBy === 'number' ? (raceNumber.trim() || String(100 + id)) : undefined)
       setGroup({ sessionId: membership.sessionId, name: membership.sessionName })
       setNearbyGroups(null)
       setNearbyCode('')
@@ -852,7 +852,7 @@ export default function PhoneSimulator({
           {nearbyGroups.length === 0 && <span style={positionMuted}>No groups near here.</span>}
           {nearbyGroups.map(g => (
             <div key={g.sessionId} style={joinRow}>
-              <span style={positionText}>{g.title} · {g.eyebrow.replace('Happening near you · ', '')}{g.needsCode ? ' · code needed' : ''}</span>
+              <span style={positionText}>{g.title} · {g.eyebrow.replace('Happening near you · ', '')}{g.needsCode ? ' · code needed' : ''}{g.shownBy === 'number' ? ` · joins as #${raceNumber.trim() || 100 + id}` : ''}</span>
               {g.needsCode && (
                 <input
                   style={codeInput}
