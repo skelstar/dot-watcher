@@ -88,7 +88,7 @@ public class PaletteTests
     }
 
     [Fact]
-    public async Task APhone_GetsItsMinorVersionsPalette_ElseTheMostRecentAtOrBelowIt_NotTheFallback()
+    public async Task APhone_GetsTheTagMatchingItsVersion_ElseTheNextTagUp_ElseTheLatest_NotTheFallback()
     {
         using var factory = new DotWatcherApiFactory { Palette = Good() };
         using var client = factory.CreateClient();
@@ -100,13 +100,13 @@ public class PaletteTests
         await SendAdminAsync(client, HttpMethod.Put, "/admin/palettes/assignments/1.9", "test-token", new { paletteId = older.Id });
         await SendAdminAsync(client, HttpMethod.Put, "/admin/palettes/assignments/1.10", "test-token", new { paletteId = newest.Id });
 
-        Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.9.2 (20)")).Config?.Palette?.GoBg); // its minor version
-        Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.9.5 (25)")).Config?.Palette?.GoBg);
+        Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.9.0 (1)")).Config?.Palette?.GoBg); // the tag's own version: 1.9 is 1.9.0
+        Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken, "1.9.2 (20)")).Config?.Palette?.GoBg); // later than 1.9.0: the next tag up
+        Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken, "1.9.5 (25)")).Config?.Palette?.GoBg);
         Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken, "1.10.0 (30)")).Config?.Palette?.GoBg);
-        Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken, "1.11.3 (40)")).Config?.Palette?.GoBg); // most recent at or below, numeric order
+        Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken, "1.11.3 (40)")).Config?.Palette?.GoBg); // newer than every tag: the latest, numeric order
         Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken, "9.9.9 (1)")).Config?.Palette?.GoBg);
-        Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.9.0 (1)")).Config?.Palette?.GoBg);
-        Assert.Equal("#112233", (await GetMeAsync(client, alice.AccessToken, "1.2.0 (1)")).Config?.Palette?.GoBg); // older than all: fallback, never a newer palette
+        Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.2.0 (1)")).Config?.Palette?.GoBg); // older than all: the lowest tag, not the fallback
         Assert.Equal("#334455", (await GetMeAsync(client, alice.AccessToken)).Config?.Palette?.GoBg);
     }
 
@@ -144,7 +144,7 @@ public class PaletteTests
         await SendAdminAsync(client, HttpMethod.Put, "/admin/palettes/assignments/1.2", "test-token", new { paletteId = special.Id });
         Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.2.2 (20)")).Config?.Palette?.GoBg);
         Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "9.9.9 (1)")).Config?.Palette?.GoBg); // latest version, not fallback
-        Assert.Equal("#112233", (await GetMeAsync(client, alice.AccessToken, "1.1.0 (1)")).Config?.Palette?.GoBg); // older than 1.2: fallback, not the newer palette
+        Assert.Equal("#223344", (await GetMeAsync(client, alice.AccessToken, "1.1.0 (1)")).Config?.Palette?.GoBg); // older than 1.2: the next tag up, not the fallback
 
         var unassigned = await SendAdminAsync(client, HttpMethod.Delete, "/admin/palettes/assignments/1.2", "test-token");
         Assert.Equal(HttpStatusCode.NoContent, unassigned.StatusCode);
