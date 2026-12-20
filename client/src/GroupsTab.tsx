@@ -294,6 +294,10 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
 
   return (
     <div style={panel}>
+      {/* Same tab: the admin token lives in this tab's sessionStorage, and the replay page reads it. */}
+      <a href={`/group/replay/${encodeURIComponent(group.inviteCode)}`} style={{ color: '#3b82f6', fontWeight: 600, textDecoration: 'none' }}>
+        ▶ Replay
+      </a>
       <form onSubmit={save}>
       <div style={formGrid}>
         <label style={field}>

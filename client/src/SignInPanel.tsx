@@ -6,6 +6,8 @@ import { useAuthSession } from './useAuthSession.ts'
 interface Props {
   serverUrl: string
   onClose: () => void
+  /** Leaves out "Create an account", for pages where a new account would be no use. */
+  signInOnly?: boolean
 }
 
 type Mode = 'signIn' | 'register'
@@ -14,7 +16,7 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 // Opened from the small account icon in the map attribution. Never shown on its own: anonymous
 // viewing is unchanged, this is only for people who choose to sign in or create an account.
-export default function SignInPanel({ serverUrl, onClose }: Props) {
+export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
   const session = useAuthSession()
   const [mode, setMode] = useState<Mode>('signIn')
   const [username, setUsername] = useState('')
@@ -139,9 +141,11 @@ export default function SignInPanel({ serverUrl, onClose }: Props) {
             >
               {busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}
             </button>
-            <button style={linkButton} type="button" onClick={() => switchMode(isRegister ? 'signIn' : 'register')}>
-              {isRegister ? 'I already have an account' : 'Create an account'}
-            </button>
+            {!signInOnly && (
+              <button style={linkButton} type="button" onClick={() => switchMode(isRegister ? 'signIn' : 'register')}>
+                {isRegister ? 'I already have an account' : 'Create an account'}
+              </button>
+            )}
             <button style={linkButton} type="button" onClick={onClose}>Cancel</button>
           </form>
         )}
