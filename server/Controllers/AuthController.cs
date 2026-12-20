@@ -63,9 +63,13 @@ public class AuthController(
             Username: username,
             DisplayName: displayName,
             PasswordHash: PasswordHasher.Hash(request.Password),
-            // A username that is an email address is the account's email, counted as confirmed (see
-            // .ai/plans/password-reset.md). Any other username leaves the account without one, to be asked for later.
+            // A username that is an email address is the address on file, but not confirmed until its owner opens the
+            // link we send (see .ai/plans/password-reset.md). Any other username leaves the account without one.
             Email: EmailSettings.IsValidAddress(username) ? username : null);
+
+        // Not an address someone else has already confirmed, or their sign-in by email would stop working.
+        if (account.Email is not null && store.EmailConfirmedByAnother(account.Email, account.Id))
+            return Conflict(new { error = "Username is already registered." });
 
         if (!store.CreateUser(account))
             return Conflict(new { error = "Username is already registered." });
@@ -301,6 +305,9 @@ public class AuthController(
             return BadRequest(new { error = "Display name must be 1-80 characters." });
 
         var email = EmailSettings.IsValidAddress(username) ? username : null;
+        if (email is not null && store.EmailConfirmedByAnother(email, user.UserId))
+            return Conflict(new { error = "Username is already registered." });
+
         return store.UpgradeGuest(user.UserId, username, displayName, PasswordHasher.Hash(request.Password), email) switch
         {
             GuestUpgradeOutcome.Taken => Conflict(new { error = "Username is already registered." }),

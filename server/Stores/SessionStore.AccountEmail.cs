@@ -21,21 +21,14 @@ public partial class SessionStore
             CREATE UNIQUE INDEX IF NOT EXISTS idx_users_confirmed_email
                 ON users (lower(email)) WHERE email_confirmed_at IS NOT NULL;
 
-            -- A username that is already an email address is the account's email (everyone who has signed up since
-            -- email became the username), counted as confirmed. Guests and bots have no email. Safe to run on every
-            -- start: it only fills accounts that have none.
+            -- A username that is already an email address is the address on file (everyone who has signed up since
+            -- email became the username), but NOT confirmed: nobody has proved it's theirs, and a typo would send
+            -- someone else a reset link. They're asked to confirm it once. Guests and bots have no email. Safe to run on
+            -- every start: it only fills accounts that have none, and unconfirmed addresses can repeat.
             UPDATE users
-            SET email = lower(username), email_confirmed_at = created_at
+            SET email = lower(username)
             WHERE email IS NULL AND NOT is_guest AND NOT is_bot
-              AND username ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
-              AND NOT EXISTS (
-                  SELECT 1 FROM users other
-                  WHERE other.id <> users.id AND other.email_confirmed_at IS NOT NULL AND lower(other.email) = lower(users.username))
-              -- Two usernames that differ only in case would collide on the index (the server has always lowercased
-              -- them, so this is belt and braces): the earlier id gets it. A collision must never stop the server starting.
-              AND NOT EXISTS (
-                  SELECT 1 FROM users other
-                  WHERE other.id < users.id AND NOT other.is_guest AND NOT other.is_bot AND lower(other.username) = lower(users.username));
+              AND username ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$';
 
             CREATE TABLE IF NOT EXISTS account_links (
                 -- SHA-256 of the token in the emailed link. The token itself is never stored.

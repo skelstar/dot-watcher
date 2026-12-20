@@ -321,7 +321,7 @@ Authenticates a local app user and returns a user access token.
 
 Returns the caller's account (`userId`, `username`, `displayName`, `features`, `config`). Login and register return the same `user` object.
 
-`needsEmail` (left out when false) is true for a full account with no confirmed email address, so it can't reset its password; `email` is the address on file, confirmed or not (left out when none). A username that is an email address counts as the account's confirmed email. See `.ai/plans/password-reset.md`.
+`needsEmail` (left out when false) is true for a full account with no confirmed email address, so it can't reset its password; `email` is the address on file, confirmed or not (left out when none). A username that is an email address is the address on file but isn't confirmed until its owner opens the link (so `needsEmail` is true and `email` is set); `POST /me/email` with that address sends the link. See `.ai/plans/password-reset.md`.
 
 `config.palette` carries the start-screen colours (`version`, `goBg`, `goFg`, `goBar`, `altBg`, `altFg`, `accent`, `accentInk`, `screen`; optionally `goBorder`, `accentBorder`, `altBorder` and `smallBorder`, true or false, which say whether those tiles get an edge, left out to decide by contrast with the screen; each a `#rrggbb` string). It comes from the `Palette` section of `appsettings.json` and is omitted when that section is missing or invalid (a bad hex value or an unknown `Version` logs a warning at start-up and serves no palette). Clients treat a missing palette as "use the built-in colours". See `.ai/plans/remote-palette.md`.
 

@@ -51,7 +51,9 @@
 12. The confirmation email's link opens `/confirm-email#<token>`: "Email confirmed." Until then it can't be used
     for a reset, so a typo can't lock anyone out.
 13. Accounts whose username is already an email (everyone who signed up since email was required) get that email
-    copied in, counted as confirmed, and are never asked.
+    copied in as the address on file, **not confirmed**: a typo like `bob@gmial.com` would send Bob's reset link to a
+    stranger. They are asked once, with the address filled in: "Confirm your email", one tap sends the link. The same
+    goes for new sign-ups and for guests who make an account (decided 21 December).
 
 ## Server
 
@@ -119,7 +121,7 @@ There's no email code yet, so this comes first.
 
 ### 2. Accounts get emails (server)
 Written on branch `password-reset-accounts` (21 December), not yet compiled:
-- [x] The new columns and the copy from email usernames (on every start, only for accounts with no email).
+- [x] The new columns and the copy from email usernames, unconfirmed (on every start, only for accounts with no email).
 - [x] `account_links`, `POST /me/email`, `POST /auth/confirm-email`, `needsEmail` and `email` in the replies.
 - [x] Sign-in by email (a username always wins over another account's email).
 - [x] Tests (`AccountEmailTests.cs`): copy-in, duplicate email, confirm link used twice, expired link, replaced link, limits.
@@ -128,7 +130,9 @@ Changes from the plan while building it:
 - Only a **confirmed** address is unique, so someone typing another person's address can't block them from using it.
   `POST /me/email` is refused only when another account has it confirmed (`409`).
 - An account with a confirmed email can't swap it for another yet (`409`); that comes with "change email" on the account screen.
-- New accounts and guests who make an account with an email username get it confirmed straight away, as the copy-in does.
+- An email username is **not** counted as confirmed, at start-up, at register or when a guest makes an account: it is
+  filed as the address on file, and `needsEmail` stays true until its owner opens the link. Registering a username that
+  is another account's confirmed address is refused.
 - `POST /me/email` and its replies are left out of the request log, as `/auth` already is.
 
 ### 3. Reset (server)

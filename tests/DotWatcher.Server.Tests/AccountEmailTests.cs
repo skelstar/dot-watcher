@@ -16,24 +16,34 @@ public partial class AccountEmailTests
     private const string Password = "correct-horse-password";
 
     [Fact]
-    public async Task AnEmailUsername_IsTheAccountsConfirmedEmail_AndAPlainOneNeedsAnEmail()
+    public async Task AnEmailUsername_IsTheAddressOnFile_ButNotConfirmed_AndAPlainOneHasNone()
     {
         using var rig = new Rig();
 
+        // Nobody has proved the address is theirs (a typo would send someone else a reset link), so it needs confirming.
         var withEmail = await AuthTestHelpers.RegisterWithResponseAsync(rig.Client, "sean@example.com", "SK");
-        Assert.False(withEmail.User.NeedsEmail);
+        Assert.True(withEmail.User.NeedsEmail);
         Assert.Equal("sean@example.com", withEmail.User.Email);
+        Assert.Empty(rig.Mail.Sent); // nothing is sent until they ask
 
         var plain = await AuthTestHelpers.RegisterWithResponseAsync(rig.Client, "alice", "AL");
         Assert.True(plain.User.NeedsEmail);
         Assert.Null(plain.User.Email);
 
-        // GET /me and sign-in say the same, and the field is left out of the JSON when it's false.
+        // GET /me and sign-in say the same.
         var me = await rig.SendAsync(HttpMethod.Get, "/me", plain.AccessToken);
         Assert.True((await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("needsEmail").GetBoolean());
         var meWithEmail = await (await rig.SendAsync(HttpMethod.Get, "/me", withEmail.AccessToken)).Content.ReadFromJsonAsync<JsonElement>();
-        Assert.False(meWithEmail.TryGetProperty("needsEmail", out _));
+        Assert.True(meWithEmail.GetProperty("needsEmail").GetBoolean());
         Assert.Equal("sean@example.com", meWithEmail.GetProperty("email").GetString());
+
+        // One tap sends the link for the address already on file; opening it clears needsEmail, which is then left out.
+        var ask = await rig.SendAsync(HttpMethod.Post, "/me/email", withEmail.AccessToken, new { email = "sean@example.com" });
+        Assert.Equal(HttpStatusCode.OK, ask.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await rig.Client.PostAsJsonAsync("/auth/confirm-email", new { token = rig.LastToken() })).StatusCode);
+        var confirmed = await (await rig.SendAsync(HttpMethod.Get, "/me", withEmail.AccessToken)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(confirmed.TryGetProperty("needsEmail", out _));
+        Assert.Equal("sean@example.com", confirmed.GetProperty("email").GetString());
 
         var login = await rig.Client.PostAsJsonAsync("/auth/login", new { username = "alice", password = Password });
         Assert.True((await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("user").GetProperty("needsEmail").GetBoolean());
@@ -283,7 +293,7 @@ public partial class AccountEmailTests
     }
 
     [Fact]
-    public async Task AGuestWhoMakesAnAccountWithAnEmailUsername_HasThatEmailConfirmed()
+    public async Task AGuestWhoMakesAnAccountWithAnEmailUsername_HasThatEmailOnFile_ToConfirm()
     {
         using var rig = new Rig();
         var store = rig.Factory.Services.GetRequiredService<SessionStore>();
@@ -295,12 +305,12 @@ public partial class AccountEmailTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var auth = (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
-        Assert.False(auth.User.NeedsEmail);
+        Assert.True(auth.User.NeedsEmail);
         Assert.Equal("jt@example.com", auth.User.Email);
     }
 
     [Fact]
-    public void OnStart_AnEmailUsernameBecomesTheConfirmedEmail_ButNothingElseDoes()
+    public void OnStart_AnEmailUsernameBecomesTheAddressOnFile_Unconfirmed_ButNothingElseDoes()
     {
         using var factory = new DotWatcherApiFactory();
         var store = factory.Services.GetRequiredService<SessionStore>();
@@ -314,13 +324,13 @@ public partial class AccountEmailTests
 
         var (email, confirmed) = store.GetAccountEmail(oldEmail);
         Assert.Equal("old@example.com", email);
-        Assert.True(confirmed);
+        Assert.False(confirmed);
         Assert.Null(store.GetAccountEmail(plain).Email);
         Assert.Null(store.GetAccountEmail(guest.Id).Email);
     }
 
     [Fact]
-    public void OnStart_AnAddressAnotherAccountHasConfirmed_IsNotTakenByAUsername()
+    public void OnStart_AUsernameThatIsAnotherAccountsConfirmedAddress_DoesntStopTheServerOrTakeIt()
     {
         using var factory = new DotWatcherApiFactory();
         var store = factory.Services.GetRequiredService<SessionStore>();
@@ -333,7 +343,11 @@ public partial class AccountEmailTests
 
         store.Initialize(); // must not fail on the clash
 
-        Assert.Null(store.GetAccountEmail(squatter).Email);
+        // The username's own address is on file but unconfirmed, so it can't sign in or be sent a reset link; the
+        // account that confirmed it keeps it.
+        var (squatterEmail, squatterConfirmed) = store.GetAccountEmail(squatter);
+        Assert.Equal("taken@example.com", squatterEmail);
+        Assert.False(squatterConfirmed);
         var (heldEmail, held) = store.GetAccountEmail(holder);
         Assert.Equal("taken@example.com", heldEmail);
         Assert.True(held);

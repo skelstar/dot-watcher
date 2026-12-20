@@ -283,11 +283,10 @@ public partial class SessionStore
             UPDATE users
             SET username = @username, display_name = @displayName, password_hash = @passwordHash,
                 is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL,
-                email = @email, email_confirmed_at = @emailConfirmedAt
+                email = @email, email_confirmed_at = NULL
             WHERE id = @userId AND is_guest
             """;
         cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@emailConfirmedAt", email is null ? DBNull.Value : DateTimeOffset.UtcNow.ToString("O"));
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@displayName", displayName);
         cmd.Parameters.AddWithValue("@passwordHash", passwordHash);

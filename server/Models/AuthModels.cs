@@ -49,7 +49,8 @@ public record UserAccount(
     string PasswordHash,
     // A guest has no password and can't sign in with /auth/login (see .ai/plans/scan-and-run.md).
     bool IsGuest = false,
-    // An address to start the account with, counted as confirmed: set only when the username is itself an email.
+    // An address to start the account with, unconfirmed: set only when the username is itself an email. Whoever it's
+    // for has to open the link we send before it counts (see .ai/plans/password-reset.md).
     string? Email = null
 );
 

@@ -428,7 +428,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO users (id, username, display_name, password_hash, created_at, email, email_confirmed_at)
-            VALUES (@id, @username, @displayName, @passwordHash, @createdAt, @email, @emailConfirmedAt)
+            VALUES (@id, @username, @displayName, @passwordHash, @createdAt, @email, NULL)
             ON CONFLICT DO NOTHING
             """;
         var createdAt = DateTimeOffset.UtcNow.ToString("O");
@@ -438,7 +438,6 @@ public partial class SessionStore(string connectionString) : IDisposable
         cmd.Parameters.AddWithValue("@passwordHash", account.PasswordHash);
         cmd.Parameters.AddWithValue("@createdAt", createdAt);
         cmd.Parameters.AddWithValue("@email", (object?)account.Email ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@emailConfirmedAt", account.Email is null ? DBNull.Value : createdAt);
         return cmd.ExecuteNonQuery() == 1;
     }
 
