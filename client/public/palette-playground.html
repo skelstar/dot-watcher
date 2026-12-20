@@ -23,11 +23,10 @@
   h3 { margin: 0; font-size: 14px; }
   p.lede { color: var(--muted); max-width: 75ch; margin: 0 0 20px; }
   .layout { display: grid; grid-template-columns: minmax(300px, 1fr) 360px; gap: 28px; align-items: start; }
-  /* Coolors embedded beside the form (Show Coolors in the Colours toolbar): a column between the form and the phone. */
-  .layout.with-coolors { grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr) 360px; }
-  .coolors-pane { position: sticky; top: 16px; background: var(--card); border-radius: 10px; padding: 8px; }
+  /* Coolors embedded across the page, above the form (Show Coolors in the Colours toolbar). */
+  .coolors-pane { background: var(--card); border-radius: 10px; padding: 8px; margin-bottom: 16px; }
   .coolors-pane[hidden] { display: none; }
-  .coolors-pane iframe { display: block; width: 100%; height: 720px; border: 0; border-radius: 6px; }
+  .coolors-pane iframe { display: block; width: 100%; height: 560px; border: 0; border-radius: 6px; }
   .coolors-pane .hint { margin: 8px 6px 2px; }
   .panel { background: var(--card); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
   .panel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -253,14 +252,10 @@
     .ratio.mid { background: #5a4208; color: #fbeccb; }
     .ratio.low { background: #5c1d17; color: #f6d4d0; }
   }
-  /* Too narrow for three columns: Coolors drops below the form and the phone. */
-  @media (max-width: 1100px) {
-    .layout.with-coolors { grid-template-columns: minmax(300px, 1fr) 360px; }
-    .coolors-pane { grid-column: 1 / -1; order: 3; position: static; }
-  }
   /* Small screens (iPhone). Kept last so these override the base rules above. */
   @media (max-width: 820px) {
-    .layout, .layout.with-coolors { grid-template-columns: 1fr; gap: 16px; }
+    .layout { grid-template-columns: 1fr; gap: 16px; }
+    .coolors-pane iframe { height: 480px; }
     /* Phone first, so the preview sits at the top of the screen with the controls below it. */
     .sticky { order: -1; position: static; }
     main { padding-top: 12px; }
@@ -292,6 +287,10 @@
   <p class="lede">The phones' start-screen colours. Open or make a palette, change its colours, save it, then give it to a release.</p>
 
   <datalist id="contrast-ticks"><option value="3"></option><option value="4.5"></option></datalist>
+  <aside class="coolors-pane" id="coolors-pane" aria-label="Coolors" hidden>
+    <p class="hint">Generate here, then use Coolors' Export to copy the hex codes or the link, paste them into the box under Colours and press Import. The page can't be read from here, so nothing comes across on its own.</p>
+  </aside>
+
   <div class="layout">
     <div>
       <section class="panel" id="library" aria-labelledby="lib-h" hidden>
@@ -392,10 +391,6 @@
         </div>
       </details>
     </div>
-
-    <aside class="coolors-pane" id="coolors-pane" aria-label="Coolors" hidden>
-      <p class="hint">Generate here, then use Coolors' Export to copy the hex codes or the link, paste them into the box under Colours and press Import. The page can't be read from here, so nothing comes across on its own.</p>
-    </aside>
 
     <div class="sticky">
       <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1032,11 +1027,10 @@
     if (saved) { coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, ''); importColours(saved, false); }
   })();
 
-  // The Coolors site in a frame beside the form. Loaded the first time it is shown, opened on the current colours.
+  // The Coolors site in a frame across the page above the form. Loaded the first time it is shown, opened on the current colours.
   (function coolorsPane() {
     var btn = document.getElementById('coolors-toggle');
     var pane = document.getElementById('coolors-pane');
-    var layout = document.querySelector('.layout');
     var frame = null;
     function show(on) {
       if (on && !frame) {
@@ -1048,7 +1042,6 @@
         pane.insertBefore(frame, pane.firstChild);
       }
       pane.hidden = !on;
-      layout.classList.toggle('with-coolors', on);
       btn.textContent = on ? 'Hide Coolors' : 'Show Coolors';
       btn.setAttribute('aria-expanded', on ? 'true' : 'false');
       try { localStorage.setItem('dw-coolors-pane', on ? '1' : '0'); } catch (e) {}
