@@ -328,6 +328,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         InitializeNotifications(conn);
         InitializeGuests(conn);
         InitializeWatchCodes(conn);
+        InitializeEmail(conn);
     }
 
     // Idempotent - safe to call on every startup. Resolves (creating if missing) the permanent

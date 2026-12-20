@@ -1,6 +1,6 @@
 # Password reset: Plan
 
-*DotWatcher, 21 December 2026. Status: decided, nothing built.*
+*DotWatcher, 21 December 2026. Status: decided; step 1's code written (branch `password-reset-email-sender`).*
 
 **Goal:** someone who forgets their password can set a new one from an email link, without asking Sean.
 
@@ -104,15 +104,18 @@ There's no email code yet, so this comes first.
 ## Build steps
 
 ### 1. Email sending (server)
-- [ ] Sean: in a personal AWS account, verify skelstar.io in SES (one region, e.g. `ap-southeast-2`) and add its DKIM,
-      SPF and DMARC records to the DNS.
-- [ ] Sean: apply for production access. New SES accounts are in a "sandbox" that only sends to verified addresses.
+- [x] Sean: in a personal AWS account, verify skelstar.io in SES (one region, e.g. `ap-southeast-2`) and add its DKIM,
+      SPF and DMARC records to the DNS. Done 21 December in Sydney, through SES's Cloudflare button: DKIM CNAMEs,
+      `mail.skelstar.io` as the MAIL FROM domain (its own MX and SPF, so the root SPF for Cloudflare Email Routing is
+      untouched) and `_dmarc` at `p=none`.
+- [ ] Sean: apply for production access (requested 21 December, waiting). New SES accounts are in a "sandbox" that only sends to verified addresses.
       The form asks what the emails are: "Account email confirmations and password resets, only to people who signed
       up, a few dozen a month." Approval can take a day or more, so do this first.
-- [ ] Sean: make the send-only IAM user and add its key and region to the secret.
-- [ ] An `IEmailSender` with an SES version and a log-only version.
-- [ ] Log every failed send clearly, and show emails sent this month on the admin page.
-- [ ] An admin-only "send a test email" endpoint, to check delivery before anything depends on it.
+- [x] Sean: make the send-only IAM user (`dotwatcher-ses-sender`).
+- [ ] Sean: add its key and region to the secret, wired into the Deployment (see server/README.md, "Runtime secrets").
+- [x] An `IEmailSender` with an SES version and a log-only version (`server/Email/Email.cs`).
+- [x] Log every failed send clearly, and show emails sent this month on the admin page (the Email tab).
+- [x] An admin-only "send a test email" endpoint, to check delivery before anything depends on it.
 
 ### 2. Accounts get emails (server)
 - [ ] The new columns and the copy from email usernames.

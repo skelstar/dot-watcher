@@ -5,6 +5,7 @@ import ActivityTab from './ActivityTab.tsx'
 import GroupsTab from './GroupsTab.tsx'
 import BotsTab from './BotsTab.tsx'
 import CrewTab from './CrewTab.tsx'
+import EmailTab from './EmailTab.tsx'
 import { BEARER_TOKEN_KEY, readAdminToken } from './adminToken.ts'
 import { withFeature } from './featureGrants.ts'
 
@@ -95,7 +96,7 @@ const FEATURE_LABELS: Record<string, string> = {
 // Switches for everyone that are never granted per account, and start off (Scan and Run: a guest has no account yet).
 const SWITCH_ONLY = new Set(['guest-join'])
 
-type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'palette'
+type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'email' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'users', label: 'Users 👨🏻‍🦲' },
   { id: 'sessions', label: 'Sessions' },
@@ -104,6 +105,7 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'crew', label: 'Crew ' },
   { id: 'go', label: 'Go runs' },
   { id: 'activity', label: 'Activity' },
+  { id: 'email', label: 'Email' },
   { id: 'palette', label: 'Palette' },
 ]
 
@@ -1145,6 +1147,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       {tab === 'crew' && token && <CrewTab serverUrl={serverUrl} token={token} />}
 
       {tab === 'activity' && token && <ActivityTab serverUrl={serverUrl} token={token} />}
+
+      {tab === 'email' && token && <EmailTab serverUrl={serverUrl} token={token} />}
 
       {tab === 'palette' && (
         <>
