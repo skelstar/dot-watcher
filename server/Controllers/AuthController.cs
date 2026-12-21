@@ -52,7 +52,7 @@ public class AuthController(
         if (username is null)
             return BadRequest(new { error = "Username must be 3-64 characters." });
 
-        if (request.Password is null || request.Password.Length < 8)
+        if (request.Password is null || PasswordHasher.Clean(request.Password).Length < 8)
             return BadRequest(new { error = "Password must be at least 8 characters." });
 
         if (displayName.Length is < 1 or > 80)
@@ -62,7 +62,7 @@ public class AuthController(
             Id: Guid.NewGuid().ToString("N"),
             Username: username,
             DisplayName: displayName,
-            PasswordHash: PasswordHasher.Hash(request.Password),
+            PasswordHash: PasswordHasher.Hash(PasswordHasher.Clean(request.Password)),
             // A username that is an email address is the address on file, but not confirmed until its owner opens the
             // link we send (see .ai/plans/password-reset.md). Any other username leaves the account without one.
             Email: EmailSettings.IsValidAddress(username) ? username : null);
@@ -123,7 +123,7 @@ public class AuthController(
 
         // A guest has no password, so it can never sign in here; checked anyway rather than left to the empty hash.
         var account = store.GetUserByLogin(username);
-        if (account is null || account.IsGuest || !PasswordHasher.Verify(request.Password, account.PasswordHash))
+        if (account is null || account.IsGuest || !PasswordHasher.VerifyLenient(request.Password, account.PasswordHash))
         {
             attemptLimiter.RecordFailure(attemptKey);
             HttpContext.Items["Log:LoginResult"] = "failed";
@@ -298,7 +298,7 @@ public class AuthController(
         if (username.StartsWith("guest-", StringComparison.Ordinal))
             return BadRequest(new { error = "Choose another username." });
 
-        if (request.Password is null || request.Password.Length < 8)
+        if (request.Password is null || PasswordHasher.Clean(request.Password).Length < 8)
             return BadRequest(new { error = "Password must be at least 8 characters." });
 
         if (displayName.Length is < 1 or > 80)
@@ -308,7 +308,7 @@ public class AuthController(
         if (email is not null && store.EmailConfirmedByAnother(email, user.UserId))
             return Conflict(new { error = "Username is already registered." });
 
-        return store.UpgradeGuest(user.UserId, username, displayName, PasswordHasher.Hash(request.Password), email) switch
+        return store.UpgradeGuest(user.UserId, username, displayName, PasswordHasher.Hash(PasswordHasher.Clean(request.Password)), email) switch
         {
             GuestUpgradeOutcome.Taken => Conflict(new { error = "Username is already registered." }),
             GuestUpgradeOutcome.NotGuest => Conflict(new { error = "This account already has a sign-in.", reason = "not_guest" }),
@@ -476,7 +476,7 @@ public class AuthController(
     [ProducesResponseType(StatusCodes.Status410Gone)]
     public IActionResult CompletePasswordReset([FromBody] CompletePasswordResetRequest? request)
     {
-        if (request?.Password is null || request.Password.Length < 8)
+        if (request?.Password is null || PasswordHasher.Clean(request.Password).Length < 8)
             return BadRequest(new { error = "Password must be at least 8 characters." });
 
         var token = request.Token?.Trim();
@@ -485,7 +485,7 @@ public class AuthController(
 
         // Tokens are stamped with the real clock (UserTokenAuth), so the cut-off is too.
         var (outcome, account, returnTo, email) = store.CompletePasswordReset(
-            AccountLinks.Hash(token), PasswordHasher.Hash(request.Password), timeProvider.GetUtcNow(), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            AccountLinks.Hash(token), PasswordHasher.Hash(PasswordHasher.Clean(request.Password)), timeProvider.GetUtcNow(), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         if (outcome != PasswordResetOutcome.Reset || account is null)
             return StatusCode(StatusCodes.Status410Gone, new { error = "This link has expired. Ask for a new one.", reason = "link_expired" });
 
