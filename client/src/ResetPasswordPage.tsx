@@ -11,8 +11,26 @@ import { bodyText, errorText, fieldLabel, heading, hint, input, linkButton, prim
 
 const REDIRECT_AFTER_MS = 1500
 
+// The link's token comes out of the address bar as soon as it's read (so it isn't left in history or a bookmark), which
+// means a refresh would lose it and show "expired" for a link that still works. So it's also kept for this tab only,
+// and forgotten once the link is used up or dead.
+const TOKEN_KEY = 'dotwatcher-reset-token'
+
 function readToken(): string {
-  return window.location.hash.replace(/^#/, '').trim()
+  const fromAddress = window.location.hash.replace(/^#/, '').trim()
+  try {
+    if (fromAddress) {
+      sessionStorage.setItem(TOKEN_KEY, fromAddress)
+      return fromAddress
+    }
+    return sessionStorage.getItem(TOKEN_KEY) ?? ''
+  } catch {
+    return fromAddress
+  }
+}
+
+function forgetToken(): void {
+  try { sessionStorage.removeItem(TOKEN_KEY) } catch { /* nothing to do */ }
 }
 
 type Step =
@@ -49,8 +67,11 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
       if (result.ok) {
         setEmail(result.email)
         setStep({ kind: 'form' })
+      } else if (result.reason === 'expired') {
+        forgetToken()
+        setStep({ kind: 'expired' })
       } else {
-        setStep(result.reason === 'expired' ? { kind: 'expired' } : { kind: 'form' })
+        setStep({ kind: 'form' })
       }
     })()
     return () => { cancelled = true }
@@ -71,10 +92,12 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
     setError(null)
     const result = await completePasswordReset(serverUrl, token, password)
     if (result.ok) {
+      forgetToken()
       setPassword('')
       setAgain('')
       setStep({ kind: 'done', returnTo: safeReturnPath(result.returnTo) })
     } else if (result.reason === 'expired') {
+      forgetToken()
       setStep({ kind: 'expired' })
     } else {
       setError(result.error)
@@ -100,7 +123,7 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
           <>
             <h1 style={heading}>This link has expired</h1>
             <p style={bodyText}>Links work once, for an hour. Enter your email and we'll send a new one.</p>
-            <ForgotPasswordForm serverUrl={serverUrl} returnTo={null} onBack={() => window.location.assign('/')} backLabel="Go to DotWatcher" />
+            <ForgotPasswordForm serverUrl={serverUrl} returnTo={null} embedded onBack={() => window.location.assign('/')} backLabel="Go to DotWatcher" />
           </>
         ) : (
           <form style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} onSubmit={event => { void handleSubmit(event) }}>

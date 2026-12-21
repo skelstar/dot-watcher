@@ -12,11 +12,13 @@ interface Props {
   /** Shown under the form; leave out for none. */
   onBack?: () => void
   backLabel?: string
+  /** Inside a page that already has its own heading (the "link expired" page): leaves out this form's heading and intro. */
+  embedded?: boolean
 }
 
 // "Forgot your password?": one email field. The reply is always the same, whether or not that address has an account,
 // so nobody can use it to find out who is signed up (the server does the same).
-export default function ForgotPasswordForm({ serverUrl, initialEmail = '', returnTo, onBack, backLabel = 'Back to sign in' }: Props) {
+export default function ForgotPasswordForm({ serverUrl, initialEmail = '', returnTo, onBack, backLabel = 'Back to sign in', embedded = false }: Props) {
   const [email, setEmail] = useState(isEmailAddress(initialEmail) ? initialEmail.trim() : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,7 +40,7 @@ export default function ForgotPasswordForm({ serverUrl, initialEmail = '', retur
   if (sent) {
     return (
       <>
-        <h1 style={heading}>Check your email</h1>
+        {!embedded && <h1 style={heading}>Check your email</h1>}
         <p style={bodyText} role="status">
           If that email has an account, we've sent a link to it. It works for an hour.
         </p>
@@ -49,8 +51,8 @@ export default function ForgotPasswordForm({ serverUrl, initialEmail = '', retur
 
   return (
     <form style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} onSubmit={event => { void handleSubmit(event) }}>
-      <h1 style={heading}>Reset your password</h1>
-      <p style={bodyText}>Enter the email you use for DotWatcher and we'll send you a link.</p>
+      {!embedded && <h1 style={heading}>Reset your password</h1>}
+      {!embedded && <p style={bodyText}>Enter the email you use for DotWatcher and we'll send you a link.</p>}
 
       <label style={fieldLabel} htmlFor="dw-forgot-email">Email address</label>
       <input
