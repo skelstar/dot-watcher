@@ -122,6 +122,7 @@ import nz.skelstar.dotwatcher.ui.auth.inviteCodeFromPasted
 import nz.skelstar.dotwatcher.ui.groups.GroupTile
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
 import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.shownByChoice
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.network.SessionMembership
