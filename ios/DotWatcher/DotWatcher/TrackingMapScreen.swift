@@ -419,15 +419,24 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
 
     // MARK: Chrome
 
+    /// What the wordmark's dot takes its letters from. A guest shown by number has no initials of their own, so it
+    /// says "DW", not part of the number.
+    private var wordmarkName: String {
+        let shownByNumber = location.groupMemberships.contains {
+            $0.shownByChoice == .number && !($0.raceNumber ?? "").isEmpty
+        }
+        return location.isGuest && shownByNumber ? "DW" : location.runnerName
+    }
+
     private var chrome: some View {
         VStack {
             HStack(alignment: .top) {
                 // Nothing to count down until sharing starts: the session map is also the backdrop for
                 // the "share your location?" dialog.
                 if location.isTracking {
-                    MapTimerPill(location: location, runnerName: location.runnerName) { showExtend = true }
+                    MapTimerPill(location: location, runnerName: wordmarkName) { showExtend = true }
                 } else {
-                    MapWordmark(runnerName: location.runnerName)
+                    MapWordmark(runnerName: wordmarkName)
                 }
                 Spacer()
                 rail

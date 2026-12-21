@@ -158,6 +158,9 @@ fun CasualMapScreen(
     fun ownRaceNumber(): String? =
         groupsState?.joined.orEmpty().firstOrNull { it.shownByChoice == GroupShownBy.Number }?.raceNumber
 
+    // A guest shown by number has no initials of their own, so the wordmark's dot says "DW", not part of the number.
+    val wordmarkInitials = if (isGuest && ownRaceNumber() != null) "DW" else displayName.initials()
+
     suspend fun loadLive() {
         val live = runCatching { repository.casualLive() }.getOrNull()?.body() ?: return
         val everyone = live.positions.mapNotNull { it.firstOrNull() }
@@ -499,9 +502,9 @@ fun CasualMapScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (tracking != null) {
-                    WordmarkTimerPill(displayName.initials(), tracking) { showExtendSheet = true }
+                    WordmarkTimerPill(wordmarkInitials, tracking) { showExtendSheet = true }
                 } else {
-                    Wordmark(initials = displayName.initials())
+                    Wordmark(initials = wordmarkInitials)
                 }
                 if (onHome != null) {
                     GoMapGroupBar(
