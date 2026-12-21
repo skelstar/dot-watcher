@@ -294,10 +294,15 @@ function GroupEditor({ group, serverUrl, token, onChanged, onDeleted }: {
 
   return (
     <div style={panel}>
-      {/* Same tab: the admin token lives in this tab's sessionStorage, and the replay page reads it. */}
-      <a href={`/group/replay/${encodeURIComponent(group.inviteCode)}`} style={{ color: '#3b82f6', fontWeight: 600, textDecoration: 'none' }}>
+      {/* Same tab: the admin token lives in this tab's sessionStorage, and these pages read it. */}
+      <a href={`/group/replay/${encodeURIComponent(group.inviteCode)}`} style={pageLink}>
         ▶ Replay
       </a>
+      {group.status !== 'ended' && (
+        <a href={`/group/admin/${encodeURIComponent(group.inviteCode)}`} style={{ ...pageLink, marginLeft: '1rem' }}>
+          Group admin page
+        </a>
+      )}
       <form onSubmit={save}>
       <div style={formGrid}>
         <label style={field}>
@@ -575,6 +580,7 @@ const th: React.CSSProperties = {
 }
 const tr: React.CSSProperties = { borderBottom: '1px solid #f1f5f9' }
 const td: React.CSSProperties = { padding: '0.5rem 0.75rem', verticalAlign: 'middle' }
+const pageLink: React.CSSProperties = { color: '#3b82f6', fontWeight: 600, textDecoration: 'none' }
 const panel: React.CSSProperties = {
   padding: '1rem', background: '#f8fafc', borderTop: '1px solid #e2e8f0', borderBottom: '2px solid #e2e8f0',
 }

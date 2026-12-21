@@ -47,7 +47,9 @@ change or remove the name (the bib itself is fixed).
 - **Separate page, no extraction.** `OrganiserPage` only has a small map per row, not an overview map, so the new
   page has its own map and table and reuses `stateWords` from `entrants.ts`. `/organise/{id}` is untouched (the iOS
   Groups tab links to it, and admins reach it with the admin token). Fold the two together later if it earns it.
-- **No admin-token path on the new page.** Admins keep using `/organise`.
+- **The admin can use this page for any group** (changed 22 December 2026; it was organiser-only at first). Signed in on
+  `/admin` in the same tab, they see it and can change names and the route, as the organiser can. The Groups tab links
+  to it.
 
 ## Work
 

@@ -8,6 +8,7 @@ import Terrain3DToggle from './Terrain3DToggle.tsx'
 import { useTerrain3d, TERRAIN_MAX_PITCH } from './useTerrain3d.ts'
 import { MAP_STYLES, DEFAULT_MAP_STYLE_ID, LINZ_ATTRIBUTION, LEGAL_LINKS_ATTRIBUTION, type MapStyleId } from './map/mapStyle.ts'
 import SignInPanel from './SignInPanel.tsx'
+import { readAdminToken } from './adminToken.ts'
 import { lastSeenWords, mapName, type Entrant } from './entrants.ts'
 import { parseGpxCoordinates } from './gpx.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
@@ -40,9 +41,13 @@ const POLL_MS = 15_000
  * The organiser's page for one group, at /group/admin/{inviteCode} (.ai/plans/group-admin.md): sign in, then a map of
  * where runners are (labelled with their bib), a table of runners, and a GPX route. Nothing else: no registration, no
  * roster. Only the group's owner sees anything; everyone else, signed in or not, gets the same "can't see" page.
+ * An admin signed in on /admin in this tab can see and change any group here without signing in.
  */
 export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   const session = useAuthSession()
+  const [adminToken, setAdminToken] = useState(() => readAdminToken() || null)
+  // Every call goes as the admin when this tab is signed in as one, else as whoever is signed in.
+  const authHeaders = useCallback(() => adminToken ? apiHeaders(adminToken, 'web-admin') : apiHeaders(), [adminToken])
   const [group, setGroup] = useState<GroupInfo | null>(null)
   const [denied, setDenied] = useState(false)
   const [entrants, setEntrants] = useState<Entrant[] | null>(null)
@@ -72,35 +77,37 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     setGroup(null)
     setEntrants(null)
     setDenied(false)
-    if (!session) {
+    if (!session && !adminToken) {
       setDenied(true)
       return
     }
-    fetch(`${serverUrl}/group-admin/${encodeURIComponent(inviteCode)}`, { headers: apiHeaders() })
+    fetch(`${serverUrl}/group-admin/${encodeURIComponent(inviteCode)}`, { headers: authHeaders() })
       .then(async res => {
         if (cancelled) return
-        if (res.ok) setGroup(await res.json() as GroupInfo)
+        // A stale admin token: carry on as whoever is signed in.
+        if (res.status === 401 && adminToken) setAdminToken(null)
+        else if (res.ok) setGroup(await res.json() as GroupInfo)
         else setDenied(true)
       })
       .catch(() => { if (!cancelled) setError('No connection.') })
     return () => { cancelled = true }
-  }, [serverUrl, inviteCode, session?.accessToken]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [serverUrl, inviteCode, session?.accessToken, adminToken]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadEntrants = useCallback(async (sessionId: string) => {
-    const res = await fetch(`${serverUrl}/sessions/${sessionId}/entrants`, { headers: apiHeaders() })
+    const res = await fetch(`${serverUrl}/sessions/${sessionId}/entrants`, { headers: authHeaders() })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     setEntrants(await res.json() as Entrant[])
-  }, [serverUrl])
+  }, [serverUrl, authHeaders])
 
   const loadRoster = useCallback(async (sessionId: string) => {
-    const res = await fetch(`${serverUrl}/sessions/${sessionId}/roster`, { headers: apiHeaders() })
+    const res = await fetch(`${serverUrl}/sessions/${sessionId}/roster`, { headers: authHeaders() })
     if (res.ok) setRoster(await res.json() as RosterEntry[])
-  }, [serverUrl])
+  }, [serverUrl, authHeaders])
 
   const loadRoute = useCallback(async (sessionId: string) => {
-    const res = await fetch(`${serverUrl}/sessions/${sessionId}/route`, { headers: apiHeaders() })
+    const res = await fetch(`${serverUrl}/sessions/${sessionId}/route`, { headers: authHeaders() })
     setRoute(res.ok ? parseGpxCoordinates(await res.text()) : null)
-  }, [serverUrl])
+  }, [serverUrl, authHeaders])
 
   const sessionId = group?.sessionId
   useEffect(() => {
@@ -256,7 +263,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     if (!group) return 'Couldn\u2019t save that. Try again.'
     const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/roster/${encodeURIComponent(bib)}`, {
       method: 'PUT',
-      headers: { ...apiHeaders(), 'Content-Type': 'application/json' },
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, shortName: shortName || null }),
     }).catch(() => null)
     if (!res) return 'No connection. Try again.'
@@ -267,7 +274,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
 
   async function removeName(bib: string) {
     if (!group) return
-    const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/roster/${encodeURIComponent(bib)}`, { method: 'DELETE', headers: apiHeaders() }).catch(() => null)
+    const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/roster/${encodeURIComponent(bib)}`, { method: 'DELETE', headers: authHeaders() }).catch(() => null)
     if (res?.ok || res?.status === 404) await loadRoster(group.sessionId)
     else setError('Couldn\u2019t remove that name. Try again.')
   }
@@ -281,7 +288,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
       if (parseGpxCoordinates(gpx).length < 2) throw new Error('That file has no route in it.')
       const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/route`, {
         method: 'POST',
-        headers: { ...apiHeaders(), 'Content-Type': 'application/gpx+xml' },
+        headers: { ...authHeaders(), 'Content-Type': 'application/gpx+xml' },
         body: gpx,
       })
       if (!res.ok) throw new Error('Upload failed. Try again.')
@@ -295,7 +302,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
 
   async function removeRoute() {
     if (!group || !window.confirm('Remove the route?')) return
-    const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/route`, { method: 'DELETE', headers: apiHeaders() }).catch(() => null)
+    const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/route`, { method: 'DELETE', headers: authHeaders() }).catch(() => null)
     if (res?.ok) setRoute(null)
     else setError('Couldn’t remove the route. Try again.')
   }
@@ -305,7 +312,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
       <div style={scroller}>
       <main style={page}>
         <h1 style={title}>Group admin</h1>
-        {denied ? (
+        {denied && adminToken ? <p style={note}>No running group has this code.</p> : denied ? (
           <>
             <p style={note}>Only the group&rsquo;s organiser can see this page. Sign in with the organiser&rsquo;s account.</p>
             {session && <p style={note}>You&rsquo;re signed in as {session.user.displayName || session.user.username}, who doesn&rsquo;t organise this group.</p>}
@@ -325,6 +332,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
     <div style={scroller}>
       <main style={page}>
       <h1 style={title}>{group.name}</h1>
+      {adminToken && <p style={note}>You&rsquo;re here as the admin. Anything you change, you change for the organiser too.</p>}
       <p><a href={`/group/replay/${encodeURIComponent(inviteCode)}`}>Watch replay</a></p>
       {entrants && (
         <p style={summary}>
