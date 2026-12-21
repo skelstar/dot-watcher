@@ -27,7 +27,7 @@ enum GroupShownBy: String, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .initials: "Everyone is shown by their initials, as in any group."
-        case .number: "Everyone types the number they were given, like a bib, when they join. Crew still see initials."
+        case .number: "People who join type the number they were given, like a bib. You're shown by your initials, and crew still see initials."
         }
     }
 }
