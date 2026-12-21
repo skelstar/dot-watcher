@@ -271,6 +271,28 @@ public partial class SessionStore
     }
 
     /// <summary>
+    /// The address a reset link was sent to, when the link would still work: not used, not expired, not replaced, and its
+    /// account still a full account with that very address confirmed. Null otherwise. Changes nothing, so the page can
+    /// look before it asks for a password.
+    /// </summary>
+    public string? GetPasswordResetEmail(string tokenHash, DateTimeOffset now)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT l.email, l.expires_at
+            FROM account_links l
+            JOIN users u ON u.id = l.user_id
+            WHERE l.token_hash = @tokenHash AND l.purpose = @purpose AND l.used_at IS NULL
+              AND NOT u.is_guest AND NOT u.is_bot AND u.email_confirmed_at IS NOT NULL AND lower(u.email) = lower(l.email)
+            """;
+        cmd.Parameters.AddWithValue("@tokenHash", tokenHash);
+        cmd.Parameters.AddWithValue("@purpose", AccountLinks.ResetPassword);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read() && DateTimeOffset.Parse(reader.GetString(1)) > now ? reader.GetString(0) : null;
+    }
+
+    /// <summary>
     /// Uses a reset link: sets the new password, refuses every access token made before <paramref name="tokensValidAfter"/>
     /// (Unix seconds), and uses up the link and any other reset link the account has. Invalid covers a link that's
     /// unknown, used, expired, replaced, or for an account that no longer has that address confirmed (or is gone);

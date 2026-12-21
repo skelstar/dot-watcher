@@ -115,6 +115,54 @@ public class PasswordResetTests
     }
 
     [Fact]
+    public async Task CheckingALink_SaysWhetherItWorksAndForWhom_WithoutUsingItUp()
+    {
+        using var rig = new Rig();
+        await rig.ConfirmedAccountAsync("alice", "alice@example.com");
+        await rig.RequestResetAsync("alice@example.com");
+        await rig.MailAsync(2);
+        var link = rig.LinkToken("reset-password");
+
+        for (var i = 0; i < 2; i++)
+        {
+            var check = await rig.CheckAsync(link);
+            Assert.Equal(HttpStatusCode.OK, check.StatusCode);
+            Assert.Equal("alice@example.com", (await check.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("email").GetString());
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await rig.CompleteAsync(link, NewPassword)).StatusCode);
+        var after = await rig.CheckAsync(link);
+        Assert.Equal(HttpStatusCode.Gone, after.StatusCode);
+        Assert.Equal("link_expired", (await after.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task CheckingALink_IsGoneWhenItIsExpiredReplacedUnknownOrNotAResetLink()
+    {
+        using var rig = new Rig();
+        var token = await AuthTestHelpers.RegisterAsync(rig.Client, "alice", "AL");
+        await rig.SendAsync(HttpMethod.Post, "/me/email", token, new { email = "alice@example.com" });
+        var confirmLink = rig.LinkToken("confirm-email");
+        await rig.Client.PostAsJsonAsync("/auth/confirm-email", new { token = confirmLink });
+
+        await rig.RequestResetAsync("alice@example.com");
+        await rig.MailAsync(2);
+        var first = rig.LinkToken("reset-password");
+        await rig.RequestResetAsync("alice@example.com");
+        await rig.MailAsync(3);
+        var second = rig.LinkToken("reset-password");
+
+        Assert.Equal(HttpStatusCode.Gone, (await rig.CheckAsync(first)).StatusCode); // replaced
+        Assert.Equal(HttpStatusCode.Gone, (await rig.CheckAsync(confirmLink)).StatusCode); // not a reset link
+        Assert.Equal(HttpStatusCode.Gone, (await rig.CheckAsync("not-a-real-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await rig.CheckAsync("")).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await rig.Client.PostAsJsonAsync("/auth/password-reset/check", new { })).StatusCode);
+
+        rig.Clock.Advance(AccountLinks.ResetLifetime + TimeSpan.FromMinutes(1));
+        Assert.Equal(HttpStatusCode.Gone, (await rig.CheckAsync(second)).StatusCode); // expired
+    }
+
+    [Fact]
     public async Task ALink_ExpiresAfterAnHour()
     {
         using var rig = new Rig();
@@ -349,6 +397,9 @@ public class PasswordResetTests
 
         public Task<HttpResponseMessage> RequestResetAsync(string email, string? returnTo = null) =>
             Client.PostAsJsonAsync("/auth/password-reset", new { email, returnTo });
+
+        public Task<HttpResponseMessage> CheckAsync(string token) =>
+            Client.PostAsJsonAsync("/auth/password-reset/check", new { token });
 
         public Task<HttpResponseMessage> CompleteAsync(string token, string password) =>
             Client.PostAsJsonAsync("/auth/password-reset/complete", new { token, password });

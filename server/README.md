@@ -367,6 +367,18 @@ Uses the link from a confirmation email: the address becomes the account's confi
 
 ---
 
+### `POST /auth/password-reset/check`
+
+Looks at the link from a reset email without using it, so the page can say a link has expired before asking for a new password, and show (and a password manager save against) the address.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "..." }`
+
+**Responses:** `200` with `{ "email": "alice@example.com" }` when the link would still work, `410` with `reason` `link_expired` when it's unknown, used, expired or replaced.
+
+---
+
 ### `POST /auth/password-reset/complete`
 
 Uses the link from a reset email: sets the new password, signs every other phone and browser out (their access tokens stop working), clears any sign-in lockout for the account, emails "your password was changed" and signs this one in.

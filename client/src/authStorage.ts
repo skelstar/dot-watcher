@@ -5,6 +5,10 @@ export interface AuthUser {
   userId: string
   username: string
   displayName: string
+  // True for a full account without a confirmed email, so it can't reset its password (the server leaves it out
+  // when false). `email` is the address on file, confirmed or not. Both are kept in step by refreshAccount.
+  needsEmail?: boolean
+  email?: string
 }
 
 // Same shape as the server's AuthResponse (AuthModels.cs), so a login/register response is stored as is.
