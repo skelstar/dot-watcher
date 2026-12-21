@@ -3,6 +3,7 @@ import { refreshAccount, register, signIn, signOut } from './auth.ts'
 import { currentPagePath } from './accountRules.ts'
 import { markAsked, readLastAsked, shouldAskForEmail } from './emailPrompt.ts'
 import AddEmailForm from './AddEmailForm.tsx'
+import CopyPasswordButton from './CopyPasswordButton.tsx'
 import ForgotPasswordForm from './ForgotPasswordForm.tsx'
 import { ACCOUNT_BLUE, initialsText } from './AccountButton.tsx'
 import { useAuthSession } from './useAuthSession.ts'
@@ -131,7 +132,10 @@ export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
               <span style={{ ...hint, color: '#dc2626' }}>Enter a valid email address.</span>
             )}
 
-            <label style={fieldLabel} htmlFor="dw-account-password">Password</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <label style={fieldLabel} htmlFor="dw-account-password">Password</label>
+              {isRegister && <CopyPasswordButton value={password} />}
+            </div>
             <input
               id="dw-account-password"
               style={input}

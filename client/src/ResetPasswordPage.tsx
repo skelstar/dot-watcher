@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { checkPasswordResetLink, completePasswordReset } from './auth.ts'
 import { passwordProblem, safeReturnPath } from './accountRules.ts'
+import CopyPasswordButton from './CopyPasswordButton.tsx'
 import ForgotPasswordForm from './ForgotPasswordForm.tsx'
 import { page, card } from './cardPageStyles.ts'
 import { bodyText, errorText, fieldLabel, heading, hint, input, linkButton, primaryButton, primaryButtonDisabled } from './accountFormStyles.ts'
@@ -143,7 +144,10 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
               />
             )}
 
-            <label style={fieldLabel} htmlFor="dw-reset-password">New password</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <label style={fieldLabel} htmlFor="dw-reset-password">New password</label>
+              <CopyPasswordButton value={password} />
+            </div>
             <input
               id="dw-reset-password"
               style={input}

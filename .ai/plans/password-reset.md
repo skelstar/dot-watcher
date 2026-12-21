@@ -174,6 +174,8 @@ Changes from the plan while building it:
 - The page to return to isn't remembered in the browser: it goes to the server with the request, which keeps it with
   the link, so it works when the link is opened on another device.
 - The form styles moved out of `SignInPanel.tsx` into `accountFormStyles.ts` so the new forms look the same.
+- A "Copy" button beside the new password (on the reset page and on Create account), so a long password a password
+  manager made can be kept elsewhere too (`CopyPasswordButton.tsx`, `clipboard.ts`). Not on the phones yet.
 - After a link is used in one tab, `refreshAccount` (GET /me) lets other tabs of the same browser stop asking.
 
 Deploy the server before the web. Older phones keep working throughout: nothing they send changes.
