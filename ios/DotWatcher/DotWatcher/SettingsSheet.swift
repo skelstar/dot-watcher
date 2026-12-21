@@ -218,10 +218,10 @@ private struct DotSizePicker: View {
     let initials: String
     let raceNumber: String?
 
-    /// `RaceNumberTag`'s frame cut down to about what this number needs, so the drawing sits mid-tile.
-    private func tagCanvas(_ number: String) -> CGSize {
-        let side = 16 + (CGFloat(number.count) * 7.2 + 16) / 2.squareRoot()
-        return CGSize(width: side, height: side)
+    /// Tall enough for the Large tag, so a long number isn't cut off at the top; 72 is enough for the initials dot.
+    private var tileHeight: CGFloat {
+        guard let raceNumber else { return 72 }
+        return max(72, RaceNumberSwatch.side(raceNumber) * MapDotSize.large.tagScale + 8)
     }
 
     var body: some View {
@@ -233,15 +233,14 @@ private struct DotSizePicker: View {
                 } label: {
                     Group {
                         if let raceNumber {
-                            RaceNumberTag(number: raceNumber, color: RunnerColorPalette.currentUser,
-                                          canvas: tagCanvas(raceNumber))
+                            RaceNumberSwatch(number: raceNumber, color: RunnerColorPalette.currentUser)
                                 .scaleEffect(size.tagScale)
                         } else {
                             RunnerMapPin(name: initials.isEmpty ? "ME" : initials, size: size.pinSize, isHighlighted: true)
                         }
                     }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 72)
+                        .frame(height: tileHeight)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12)
