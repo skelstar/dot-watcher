@@ -388,6 +388,9 @@ struct AuthSheet: View {
                 try await location.signIn(username: username, password: password)
             case .register:
                 try await location.register(username: username, password: password, displayName: displayName)
+            case .forgotPassword:
+                // Its own screen (AccountEmail.swift) does the work; this form never submits it.
+                break
             }
             dismiss()
         } catch {
