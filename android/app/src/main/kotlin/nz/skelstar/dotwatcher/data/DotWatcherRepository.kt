@@ -10,6 +10,7 @@ import nz.skelstar.dotwatcher.network.AuthenticatedUser
 import nz.skelstar.dotwatcher.network.GuestJoinRequest
 import nz.skelstar.dotwatcher.network.GuestJoinResponse
 import nz.skelstar.dotwatcher.network.AlertOnJoinBody
+import nz.skelstar.dotwatcher.network.AllowGuestsBody
 import nz.skelstar.dotwatcher.network.AlertSeenRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
 import nz.skelstar.dotwatcher.network.TakeAlertsResponse
@@ -175,6 +176,12 @@ class DotWatcherRepository(
     suspend fun setAlertOnJoin(sessionId: String, enabled: Boolean): Response<AlertOnJoinBody> =
         api.setAlertOnJoin(sessionId, bearer(requireToken()), AlertOnJoinBody(enabled))
 
+    suspend fun getAllowGuests(sessionId: String): Response<AllowGuestsBody> =
+        api.getAllowGuests(sessionId, bearer(requireToken()))
+
+    suspend fun setAllowGuests(sessionId: String, enabled: Boolean): Response<AllowGuestsBody> =
+        api.setAllowGuests(sessionId, bearer(requireToken()), AllowGuestsBody(enabled))
+
     /** Whether the account has [feature] (e.g. "groups"), as the server last said. */
     fun hasFeature(feature: String): Boolean = feature in tokenStore.features
 
@@ -204,6 +211,7 @@ class DotWatcherRepository(
         maxLengthHours: Int? = null,
         rule: GroupRule = GroupRule.Everyone,
         shownBy: GroupShownBy = GroupShownBy.Initials,
+        allowGuests: Boolean = false,
     ): Response<SessionMembership> {
         val token = requireToken()
         val request = CreateSessionRequest(
@@ -219,6 +227,7 @@ class DotWatcherRepository(
             accuracy = nearby?.fix?.accuracyMetres,
             entryCode = entryCode?.takeIf { nearby != null },
             alertOnJoin = alertOnJoin.takeIf { it },
+            allowGuests = allowGuests.takeIf { it },
         )
         return api.createSession(bearer(token), request)
     }

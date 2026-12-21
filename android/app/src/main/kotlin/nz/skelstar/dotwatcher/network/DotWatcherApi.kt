@@ -141,11 +141,17 @@ data class CreateSessionRequest(
     val visibility: String? = null,
     /** How the group shows people ("number"; see GroupShownBy). Left out for Initials, today's behaviour. */
     val shownBy: String? = null,
+    /** "Let people without an account join": the invite code works for a guest too. Absent means off, so an older server still accepts it. */
+    val allowGuests: Boolean? = null,
 )
 
 /** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
 @Serializable
 data class AlertOnJoinBody(val enabled: Boolean)
+
+/** "Let people without an account join", as the organiser sees it. Also the body to change it. */
+@Serializable
+data class AllowGuestsBody(val enabled: Boolean)
 
 /** A notification the server decided this person should get (see .ai/plans/server-notifications.md). */
 @Serializable
@@ -972,6 +978,23 @@ interface DotWatcherApi {
         @Body request: AlertOnJoinBody,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AlertOnJoinBody>
+
+    /** Owner only: "Let people without an account join" for the group. 403 for a group shown by number, or one that isn't theirs. */
+    @GET("sessions/{sessionId}/allow-guests")
+    suspend fun getAllowGuests(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AllowGuestsBody>
+
+    /** Owner only: let people without an account join the group with its invite code, or stop it. */
+    @PUT("sessions/{sessionId}/allow-guests")
+    suspend fun setAllowGuests(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: AllowGuestsBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AllowGuestsBody>
 
     /** Owner only: the group's entry code (null when none). 404 without the "groups" feature. */
     @GET("sessions/{sessionId}/entry-code")

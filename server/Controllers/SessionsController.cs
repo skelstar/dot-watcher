@@ -136,7 +136,7 @@ public class SessionsController(
 
         var membership = store.CreateSessionForUser(
             user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true,
-            visibility, shownBy);
+            visibility, shownBy, allowGuests: request.AllowGuests == true);
         return Ok(membership);
     }
 
@@ -182,6 +182,40 @@ public class SessionsController(
 
         return store.SetAlertOnJoin(sessionId, user.UserId, enabled)
             ? Ok(new AlertOnJoinStatus(enabled))
+            : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>Owner only. Whether people without an account can join the group with its invite code (see .ai/plans/scan-and-run.md).</summary>
+    [HttpGet("/sessions/{sessionId}/allow-guests")]
+    [ProducesResponseType(typeof(AllowGuestsStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult GetAllowGuests(string sessionId)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        return store.GetAllowGuests(sessionId, user.UserId) is { } on
+            ? Ok(new AllowGuestsStatus(on))
+            : StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>Owner only. Lets people without an account join the group with its invite code, or stops it. Nobody already in is removed.</summary>
+    [HttpPut("/sessions/{sessionId}/allow-guests")]
+    [ProducesResponseType(typeof(AllowGuestsStatus), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public IActionResult SetAllowGuests(string sessionId, [FromBody] AllowGuestsRequest? request)
+    {
+        if (!userAuth.TryAuthenticate(Request, out var user))
+            return Unauthorized();
+
+        if (request?.Enabled is not bool enabled)
+            return BadRequest(new { error = "enabled is required." });
+
+        return store.SetAllowGuests(sessionId, user.UserId, enabled)
+            ? Ok(new AllowGuestsStatus(enabled))
             : StatusCode(StatusCodes.Status403Forbidden);
     }
 

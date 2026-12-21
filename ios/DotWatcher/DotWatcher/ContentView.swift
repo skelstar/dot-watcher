@@ -33,6 +33,8 @@ struct ContentView: View {
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
     @State private var noSessionAlertOnJoin = false
+    /// The Create sheet's "Let people without an account join" (off by default).
+    @State private var noSessionAllowGuests = false
     @State private var noSessionRule = GroupRule.everyone
     @State private var noSessionShownBy = GroupShownBy.initials
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
@@ -166,6 +168,7 @@ struct ContentView: View {
                     maxLengthHours: $noSessionCreateLengthHours,
                     nearby: $noSessionNearbyDraft,
                     alertOnJoin: $noSessionAlertOnJoin,
+                    allowGuests: $noSessionAllowGuests,
                     rule: $noSessionRule,
                     shownBy: $noSessionShownBy,
                     nearbyAvailable: events.isAvailable,
@@ -950,9 +953,11 @@ struct ContentView: View {
                 entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
                 alertOnJoin: noSessionAlertOnJoin,
                 rule: noSessionRule,
-                shownBy: noSessionShownBy)
+                shownBy: noSessionShownBy,
+                allowGuests: noSessionAllowGuests)
             noSessionCreateName = ""
             noSessionAlertOnJoin = false
+            noSessionAllowGuests = false
             noSessionRule = .everyone
             noSessionShownBy = .initials
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours

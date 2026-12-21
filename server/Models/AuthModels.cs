@@ -125,7 +125,9 @@ public record CreateSessionRequest(
     // Who sees whom in the group (see .ai/plans/group-rules.md): "everyone" (when left out), "anon" or "organiser".
     string? Visibility = null,
     // How the group shows people (see .ai/plans/scan-and-run.md): "initials" (when left out) or "number". Fixed once made.
-    string? ShownBy = null
+    string? ShownBy = null,
+    // "Let people without an account join with the invite code": off when left out. The organiser can change it later.
+    bool? AllowGuests = null
 );
 
 /// <summary>The organiser changes the group's rule. It can only get stricter (see <see cref="GroupVisibility.Strictness"/>).</summary>
