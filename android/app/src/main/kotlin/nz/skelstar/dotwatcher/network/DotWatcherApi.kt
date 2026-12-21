@@ -65,6 +65,32 @@ data class AuthenticatedUser(
     val alerts: Int? = null,
     /** A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Absent for others. */
     val isGuest: Boolean = false,
+    /** A full account without a confirmed email, so it can't reset its password (.ai/plans/password-reset.md). The
+     *  server leaves it out when false. */
+    val needsEmail: Boolean = false,
+    /** The address on file, confirmed or not (so the app can say "Confirm" rather than "Add"); null when none. */
+    val email: String? = null,
+)
+
+/** `POST /auth/password-reset`: "Forgot your password?". [returnTo] is a page on the web app to come back to; the apps
+ *  send none. */
+@Serializable
+data class PasswordResetRequest(
+    val email: String,
+    val returnTo: String? = null,
+)
+
+/** `POST /me/email`: an address to add to the account; the server emails a link that confirms it. */
+@Serializable
+data class AddEmailRequest(
+    val email: String,
+)
+
+/** [confirmed] is true when the address was already confirmed, so nothing was sent. */
+@Serializable
+data class AddEmailResponse(
+    val email: String,
+    val confirmed: Boolean = false,
 )
 
 /** `POST /auth/guest`: join a race without an account. [requestId] stays the same for retries of one join, so a
@@ -582,6 +608,22 @@ interface DotWatcherApi {
         @Body request: RegisterRequest,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthResponse>
+
+    /** "Forgot your password?" (.ai/plans/password-reset.md): the server emails a reset link to a confirmed address and
+     *  always answers 202 with no body, whether or not an account has it. */
+    @POST("auth/password-reset")
+    suspend fun requestPasswordReset(
+        @Body request: PasswordResetRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** Adds an email address to the caller's account and has the server send the link that confirms it. */
+    @POST("me/email")
+    suspend fun addEmail(
+        @Header("Authorization") bearerToken: String,
+        @Body request: AddEmailRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AddEmailResponse>
 
     /** The caller's account, including the server's `config` (the palette). */
     @GET("me")
