@@ -92,6 +92,38 @@ public partial class SessionStore
         return new GuestJoinTarget(sessionId, open, reader.GetBoolean(4));
     }
 
+    /// <summary>
+    /// The organiser's "Let people without an account join" for a group; null when it isn't theirs. A group shown by
+    /// number is a race, set up by an admin, so its owner can't change this and it reads as not theirs too.
+    /// </summary>
+    public bool? GetAllowGuests(string sessionId, string userId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT allow_guests FROM app_sessions WHERE id = @id AND owner_user_id = @userId AND shown_by <> @number";
+        cmd.Parameters.AddWithValue("@id", sessionId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
+        return cmd.ExecuteScalar() is bool on ? on : null;
+    }
+
+    /// <summary>
+    /// Lets people without an account join the organiser's group with its invite code, or stops it. Nobody already in
+    /// leaves; only joins from now on change. False when it isn't theirs. The invite code keeps both joining and
+    /// watching: unlike a race, no separate watch code is made.
+    /// </summary>
+    public bool SetAllowGuests(string sessionId, string userId, bool enabled)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE app_sessions SET allow_guests = @on WHERE id = @id AND owner_user_id = @userId AND shown_by <> @number";
+        cmd.Parameters.AddWithValue("@on", enabled);
+        cmd.Parameters.AddWithValue("@id", sessionId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
+        return cmd.ExecuteNonQuery() > 0;
+    }
+
     /// <summary>The guest made by an earlier Join tap with this request id, if there was one.</summary>
     public UserAccount? GetGuestByRequestId(string requestId)
     {

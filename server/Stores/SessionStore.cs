@@ -699,7 +699,7 @@ public partial class SessionStore(string connectionString) : IDisposable
     public SessionMembership CreateSessionForUser(
         string userId, string displayName, string? requestedName = null, int? maxLengthHours = null,
         NearbySettings? nearby = null, string? entryCode = null, bool alertOnJoin = false,
-        string visibility = GroupVisibility.Everyone, string shownBy = GroupShownBy.Initials)
+        string visibility = GroupVisibility.Everyone, string shownBy = GroupShownBy.Initials, bool allowGuests = false)
     {
         // Every group name is 1-30 characters and keeps its case, nearby or not (older phones send capitals).
         // It isn't the invite code, which is always generated below.
@@ -714,11 +714,12 @@ public partial class SessionStore(string connectionString) : IDisposable
         sessionCmd.CommandText = """
             INSERT INTO app_sessions (id, session_name, invite_code, owner_user_id, created_at, max_length_hours,
                                       nearby, nearby_radius_m, anchor_lat, anchor_lon, anchor_accuracy_m, entry_code, alert_on_join,
-                                      visibility, shown_by)
+                                      visibility, shown_by, allow_guests)
             VALUES (@sessionId, @sessionName, @inviteCode, @ownerUserId, @createdAt, @maxLengthHours,
                     @nearby, @radius, @anchorLat, @anchorLon, @anchorAccuracy, @entryCode, @alertOnJoin,
-                    @visibility, @shownBy)
+                    @visibility, @shownBy, @allowGuests)
             """;
+        sessionCmd.Parameters.AddWithValue("@allowGuests", allowGuests);
         sessionCmd.Parameters.AddWithValue("@visibility", visibility);
         sessionCmd.Parameters.AddWithValue("@shownBy", shownBy);
         sessionCmd.Parameters.AddWithValue("@entryCode", NpgsqlTypes.NpgsqlDbType.Text, (object?)entryCode ?? DBNull.Value);

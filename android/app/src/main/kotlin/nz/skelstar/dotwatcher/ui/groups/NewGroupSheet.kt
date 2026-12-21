@@ -113,6 +113,7 @@ fun NewGroupSheet(
     var lengthHours by remember { mutableStateOf(DEFAULT_GROUP_LENGTH_HOURS) }
     var nearby by remember { mutableStateOf(NearbyDraft()) }
     var alertOnJoin by remember { mutableStateOf(false) }
+    var allowGuests by remember { mutableStateOf(false) }
     var rule by remember { mutableStateOf(GroupRule.Everyone) }
     var shownBy by remember { mutableStateOf(GroupShownBy.Initials) }
 
@@ -139,6 +140,7 @@ fun NewGroupSheet(
         alertOnJoin = alertOnJoin,
         rule = rule,
         shownBy = shownBy,
+        allowGuests = allowGuests,
     )
     fun create(action: suspend () -> CreateGroupOutcome) {
         scope.launch {
@@ -185,6 +187,7 @@ fun NewGroupSheet(
                         }
                         GroupRulePicker(rule = rule, onRuleChange = { rule = it })
                         ShownByPicker(shownBy = shownBy, onChange = { shownBy = it })
+                        GuestsField(allowGuests, onChange = { allowGuests = it })
                         AlertField(alertOnJoin, trimmedName, onChange = { alertOnJoin = it })
                     }
                     Footer(
@@ -337,6 +340,37 @@ private fun endText(now: ZonedDateTime, lengthHours: Int): String {
     val end = now.plusHours(lengthHours.toLong())
     val pattern = if (lengthHours < 24) "EEE h:mm a" else "EEE d MMM, h:mm a"
     return end.format(DateTimeFormatter.ofPattern(pattern)).replace("AM", "am").replace("PM", "pm")
+}
+
+@Composable
+private fun GuestsField(allowGuests: Boolean, onChange: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = allowGuests, role = Role.Switch, onValueChange = onChange),
+        ) {
+            Text(
+                "Let people without an account join",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.size(12.dp))
+            // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
+            Switch(checked = allowGuests, onCheckedChange = null)
+        }
+        Text(
+            if (allowGuests) {
+                "Anyone with the invite code can join, with just their initials. They only see this group."
+            } else {
+                "Off: joining the group needs an account."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

@@ -247,6 +247,11 @@ struct AlertOnJoinBody: Decodable {
     let enabled: Bool
 }
 
+/// "Let people without an account join", as the server returns it to the organiser.
+struct AllowGuestsBody: Decodable {
+    let enabled: Bool
+}
+
 /// A group's entry code, as the server returns it to the organiser.
 struct EntryCodeBody: Decodable {
     let entryCode: String?
@@ -843,7 +848,7 @@ final class LocationManager {
     func createSession(
         name: String, displayName: String?, maxLengthHours: Int, nearby: NearbyJoinSettings? = nil,
         entryCode: String? = nil, alertOnJoin: Bool = false, rule: GroupRule = .everyone,
-        shownBy: GroupShownBy = .initials
+        shownBy: GroupShownBy = .initials, allowGuests: Bool = false
     ) async throws -> SessionMembership {
         let requestedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let dispName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -853,6 +858,8 @@ final class LocationManager {
             "maxLengthHours": maxLengthHours,
         ]
         if alertOnJoin { body["alertOnJoin"] = true }
+        // Left out when off, so an older server (which doesn't know guests can be let in) still accepts it.
+        if allowGuests { body["allowGuests"] = true }
         // Left out for Everyone, so an older server (which doesn't know rules) still accepts it.
         if rule != .everyone { body["visibility"] = rule.rawValue }
         // Likewise left out for Initials, today's behaviour.
@@ -1126,6 +1133,19 @@ final class LocationManager {
     func setAlertOnJoin(sessionId code: String, enabled: Bool) async throws -> Bool {
         let body: AlertOnJoinBody = try await send(
             path: "/sessions/\(code)/alert-on-join", method: "PUT", body: ["enabled": enabled])
+        return body.enabled
+    }
+
+    /// The organiser's "Let people without an account join" for their group.
+    func allowGuests(sessionId code: String) async throws -> Bool {
+        let body: AllowGuestsBody = try await send(path: "/sessions/\(code)/allow-guests")
+        return body.enabled
+    }
+
+    /// Lets people without an account join the organiser's group with its invite code, or stops it. Returns the setting now.
+    func setAllowGuests(sessionId code: String, enabled: Bool) async throws -> Bool {
+        let body: AllowGuestsBody = try await send(
+            path: "/sessions/\(code)/allow-guests", method: "PUT", body: ["enabled": enabled])
         return body.enabled
     }
 
