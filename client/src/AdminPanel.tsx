@@ -5,6 +5,7 @@ import ActivityTab from './ActivityTab.tsx'
 import GroupsTab from './GroupsTab.tsx'
 import BotsTab from './BotsTab.tsx'
 import CrewTab from './CrewTab.tsx'
+import EmailTab from './EmailTab.tsx'
 import { BEARER_TOKEN_KEY, readAdminToken } from './adminToken.ts'
 import { withFeature } from './featureGrants.ts'
 
@@ -18,6 +19,8 @@ interface AdminUser {
   // Last authenticated request or sign-in; null if not seen since the server started tracking it
   // (and absent from an older server).
   lastSeenAt?: string | null
+  // Whether the account has a confirmed email address, so it can reset its password (absent from an older server).
+  emailConfirmed?: boolean
 }
 
 type UserSortKey = 'username' | 'displayName' | 'createdAt' | 'lastSeenAt'
@@ -95,7 +98,7 @@ const FEATURE_LABELS: Record<string, string> = {
 // Switches for everyone that are never granted per account, and start off (Scan and Run: a guest has no account yet).
 const SWITCH_ONLY = new Set(['guest-join'])
 
-type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'palette'
+type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'email' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'users', label: 'Users 👨🏻‍🦲' },
   { id: 'sessions', label: 'Sessions' },
@@ -104,6 +107,7 @@ const TABS: { id: AdminTab; label: string }[] = [
   { id: 'crew', label: 'Crew ' },
   { id: 'go', label: 'Go runs' },
   { id: 'activity', label: 'Activity' },
+  { id: 'email', label: 'Email' },
   { id: 'palette', label: 'Palette' },
 ]
 
@@ -792,6 +796,7 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                   </th>
                 )
               })}
+              <th style={th} title="Has a confirmed email address, so can reset their password">Email</th>
               {featureSwitches.length > 0 && <th style={th}>Features</th>}
             </tr>
           </thead>
@@ -814,6 +819,9 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
                   {user.lastSeenAt ? formatDate(user.lastSeenAt) : '—'}
                 </td>
                 <td style={td} title={formatDate(user.createdAt)}>{timeAgo(user.createdAt)}</td>
+                <td style={td} title={user.emailConfirmed ? 'Confirmed email' : 'No confirmed email'}>
+                  {user.emailConfirmed ? '✓' : '—'}
+                </td>
                 {featureSwitches.length > 0 && (
                   <td style={td}>
                     {/* The system accounts get no grants: their features come from the server itself. */}
@@ -1145,6 +1153,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       {tab === 'crew' && token && <CrewTab serverUrl={serverUrl} token={token} />}
 
       {tab === 'activity' && token && <ActivityTab serverUrl={serverUrl} token={token} />}
+
+      {tab === 'email' && token && <EmailTab serverUrl={serverUrl} token={token} />}
 
       {tab === 'palette' && (
         <>

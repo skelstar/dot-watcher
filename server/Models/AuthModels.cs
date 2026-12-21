@@ -19,8 +19,33 @@ public record AuthenticatedUser(
     bool IsGuest = false,
     // A bot-dot (see .ai/plans/bot-dot-army.md): a guest made by the bot service. Never sent to a client.
     [property: System.Text.Json.Serialization.JsonIgnore]
-    bool IsBot = false
+    bool IsBot = false,
+    // True when this is a full account without a confirmed email, so it can't reset its password (see
+    // .ai/plans/password-reset.md). Sent only when true; sign-in, register and GET /me. Older clients ignore it.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool NeedsEmail = false,
+    // The address on file, confirmed or not (so the app can say "confirm" rather than "add"). Left out when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Email = null
 );
+
+/// <summary>POST /me/email: the address to add to the account. A confirmation link is sent to it.</summary>
+public record AddEmailRequest(string? Email = null);
+
+/// <summary>POST /auth/confirm-email: the token from the link in the confirmation email.</summary>
+public record ConfirmEmailRequest(string? Token = null);
+
+/// <summary>
+/// POST /auth/password-reset: the confirmed email address to send a reset link to. <c>ReturnTo</c> is the page on
+/// our own site (a path starting with one /) to go back to after the new password is saved; anything else is ignored.
+/// </summary>
+public record PasswordResetRequest(string? Email = null, string? ReturnTo = null);
+
+/// <summary>POST /auth/password-reset/check: the token from the link in the reset email.</summary>
+public record CheckPasswordResetRequest(string? Token = null);
+
+/// <summary>POST /auth/password-reset/complete: the token from the link in the reset email, and the new password.</summary>
+public record CompletePasswordResetRequest(string? Token = null, string? Password = null);
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
 public record SetFeaturesRequest(IReadOnlyList<string>? Features);
@@ -35,7 +60,10 @@ public record UserAccount(
     string DisplayName,
     string PasswordHash,
     // A guest has no password and can't sign in with /auth/login (see .ai/plans/scan-and-run.md).
-    bool IsGuest = false
+    bool IsGuest = false,
+    // An address to start the account with, unconfirmed: set only when the username is itself an email. Whoever it's
+    // for has to open the link we send before it counts (see .ai/plans/password-reset.md).
+    string? Email = null
 );
 
 /// <summary>
@@ -287,7 +315,9 @@ public record AdminUserSummary(
     string CreatedAt,
     IReadOnlyList<string> Features,
     // Last authenticated request or sign-in (to within a few minutes); null if not seen since this was tracked.
-    string? LastSeenAt = null
+    string? LastSeenAt = null,
+    // Whether the account has a confirmed email address, so it can reset its password. The address itself isn't sent.
+    bool EmailConfirmed = false
 );
 
 public record AdminSessionSummary(

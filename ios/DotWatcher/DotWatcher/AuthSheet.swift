@@ -13,6 +13,7 @@ struct AuthSheet: View {
     var linkCode: String? = nil
     @State private var handledLinkCode: String?
     @State private var showMakeAccount = false
+    @State private var showAddEmail = false
 
     @State private var nicknameDraft = ""
     @State private var isSavingNickname = false
@@ -41,6 +42,8 @@ struct AuthSheet: View {
     enum AuthMode: Hashable {
         case signIn
         case register
+        /// "Forgot your password?", pushed on top of the Sign in form.
+        case forgotPassword
     }
 
     var body: some View {
@@ -53,7 +56,11 @@ struct AuthSheet: View {
                 }
             }
             .navigationDestination(for: AuthMode.self) { mode in
-                credentialsForm(mode)
+                if mode == .forgotPassword {
+                    ForgotPasswordView(location: location, initialEmail: username)
+                } else {
+                    credentialsForm(mode)
+                }
             }
             .task(id: linkCode) {
                 guard let code = linkCode, code != handledLinkCode, !location.isAuthenticated else { return }
@@ -77,6 +84,9 @@ struct AuthSheet: View {
             }
             .sheet(isPresented: $showMakeAccount) {
                 MakeAccountSheet(location: location)
+            }
+            .sheet(isPresented: $showAddEmail) {
+                AddEmailSheet(location: location)
             }
             .sheet(item: $guestCandidate) { candidate in
                 NearbyJoinSheet(
@@ -117,6 +127,18 @@ struct AuthSheet: View {
                     LabeledContent("User", value: location.currentUser?.username ?? "")
                     LabeledContent("Initials") {
                         CodeBoxField(text: $location.runnerName, length: 2, lettersOnly: true)
+                    }
+                    if let email = location.currentUser?.email, location.currentUser?.needsEmail != true {
+                        LabeledContent("Email", value: email)
+                    }
+                }
+                if location.currentUser?.needsEmail == true {
+                    Section {
+                        Button(location.currentUser?.email != nil ? "Confirm your email" : "Add your email") {
+                            showAddEmail = true
+                        }
+                    } footer: {
+                        Text("So you can reset your password if you forget it.")
                     }
                 }
                 crewSection
@@ -260,6 +282,12 @@ struct AuthSheet: View {
                 }
                 SecureField(mode == .register ? "Password (8 or more characters)" : "Password", text: $password)
                     .textContentType(mode == .register ? .newPassword : .password)
+                if mode == .signIn {
+                    Button("Forgot your password?") {
+                        authPath.append(.forgotPassword)
+                    }
+                    .font(.app(.footnote))
+                }
             }
 
             if let error {

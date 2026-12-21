@@ -59,6 +59,8 @@ fun AccountSheet(
     onEditNickname: () -> Unit = {},
     /** A guest: opens "Make an account" (.ai/plans/scan-and-run.md, step 6). */
     onMakeAccount: () -> Unit = {},
+    /** A full account without a confirmed email: opens "Add your email" or "Confirm your email". */
+    onAddEmail: () -> Unit = {},
 ) {
     var nicknameDraft by remember(nickname) { mutableStateOf(nickname.orEmpty()) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -106,6 +108,25 @@ fun AccountSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+
+                if (account.needsEmail) {
+                    Column {
+                        Text(
+                            text = "So you can reset your password if you forget it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = onAddEmail) {
+                            Text(if (account.email != null) "Confirm your email" else "Add your email")
+                        }
+                    }
+                } else if (account.email != null) {
+                    Text(
+                        text = account.email,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 OutlinedTextField(

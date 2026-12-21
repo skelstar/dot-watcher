@@ -1,7 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { register, signIn, signOut } from './auth.ts'
+import { refreshAccount, register, signIn, signOut } from './auth.ts'
+import { currentPagePath } from './accountRules.ts'
+import { markAsked, readLastAsked, shouldAskForEmail } from './emailPrompt.ts'
+import AddEmailForm from './AddEmailForm.tsx'
+import CopyPasswordButton from './CopyPasswordButton.tsx'
+import ForgotPasswordForm from './ForgotPasswordForm.tsx'
 import { ACCOUNT_BLUE, initialsText } from './AccountButton.tsx'
 import { useAuthSession } from './useAuthSession.ts'
+import { bodyText, errorText, fieldLabel, heading, hint, input, linkButton, muted, primaryButton, primaryButtonDisabled, secondaryButton } from './accountFormStyles.ts'
 
 interface Props {
   serverUrl: string
@@ -10,7 +16,7 @@ interface Props {
   signInOnly?: boolean
 }
 
-type Mode = 'signIn' | 'register'
+type Mode = 'signIn' | 'register' | 'forgot'
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
@@ -24,6 +30,14 @@ export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
   const [initials, setInitials] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // "Add your email" / "Confirm your email", after signing in without a confirmed one (see .ai/plans/password-reset.md).
+  const [askForEmail, setAskForEmail] = useState(false)
+
+  // A link opened in another tab or browser can change this account's email behind our back; look again on opening.
+  const signedInAs = session?.user.userId
+  useEffect(() => {
+    if (signedInAs) void refreshAccount(serverUrl)
+  }, [signedInAs, serverUrl])
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -44,7 +58,14 @@ export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
     setBusy(false)
     if (result.ok) {
       setPassword('')
-      onClose()
+      // Asked at most once a day, so "Not now" isn't nagged.
+      const now = Date.now()
+      if (shouldAskForEmail(result.session.user, readLastAsked(), now)) {
+        markAsked(now)
+        setAskForEmail(true)
+      } else {
+        onClose()
+      }
     } else {
       setError(result.error)
     }
@@ -62,17 +83,31 @@ export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
   return (
     <div style={overlay} onClick={onClose}>
       <div style={card} role="dialog" aria-modal="true" aria-label="Account" onClick={event => event.stopPropagation()}>
-        {session ? (
+        {askForEmail && session ? (
+          <AddEmailForm serverUrl={serverUrl} user={session.user} onDone={onClose} />
+        ) : session ? (
           <>
             <h1 style={heading}>Signed in</h1>
             <p style={bodyText}>
               {session.user.displayName} <span style={muted}>({session.user.username})</span>
             </p>
+            {session.user.needsEmail && (
+              <button style={primaryButton} type="button" onClick={() => setAskForEmail(true)}>
+                {session.user.email ? 'Confirm your email' : 'Add your email'}
+              </button>
+            )}
             <button style={secondaryButton} type="button" onClick={() => { void signOut(serverUrl); onClose() }}>
               Sign out
             </button>
             <button style={linkButton} type="button" onClick={onClose}>Close</button>
           </>
+        ) : mode === 'forgot' ? (
+          <ForgotPasswordForm
+            serverUrl={serverUrl}
+            initialEmail={username}
+            returnTo={currentPagePath(window.location)}
+            onBack={() => switchMode('signIn')}
+          />
         ) : (
           <form style={form} onSubmit={event => { void handleSubmit(event) }}>
             <h1 style={heading}>{isRegister ? 'Create account' : 'Sign in'}</h1>
@@ -97,7 +132,10 @@ export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
               <span style={{ ...hint, color: '#dc2626' }}>Enter a valid email address.</span>
             )}
 
-            <label style={fieldLabel} htmlFor="dw-account-password">Password</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <label style={fieldLabel} htmlFor="dw-account-password">Password</label>
+              {isRegister && <CopyPasswordButton value={password} />}
+            </div>
             <input
               id="dw-account-password"
               style={input}
@@ -107,6 +145,11 @@ export default function SignInPanel({ serverUrl, onClose, signInOnly }: Props) {
               autoComplete={isRegister ? 'new-password' : 'current-password'}
             />
             {isRegister && <span style={hint}>At least 8 characters.</span>}
+            {!isRegister && (
+              <button style={{ ...linkButton, alignSelf: 'flex-start', padding: 0 }} type="button" onClick={() => switchMode('forgot')}>
+                Forgot your password?
+              </button>
+            )}
 
             {isRegister && (
               <>
@@ -189,38 +232,6 @@ const form: React.CSSProperties = {
   gap: '0.5rem',
 }
 
-const heading: React.CSSProperties = {
-  fontSize: '1.15rem',
-  fontWeight: 700,
-  textAlign: 'center',
-  margin: 0,
-}
-
-const bodyText: React.CSSProperties = {
-  margin: 0,
-  fontSize: '0.9rem',
-  color: '#57606a',
-  textAlign: 'center',
-}
-
-const muted: React.CSSProperties = {
-  color: '#8b949e',
-}
-
-const fieldLabel: React.CSSProperties = {
-  fontSize: '0.8rem',
-  fontWeight: 600,
-  color: '#57606a',
-}
-
-const input: React.CSSProperties = {
-  fontSize: '1rem',
-  padding: '0.6rem',
-  borderRadius: 6,
-  border: '1px solid #d0d7de',
-  outline: 'none',
-}
-
 const initialsRow: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -246,48 +257,3 @@ const initialsPreview: React.CSSProperties = {
   boxShadow: '0 0 0 2px rgba(0,0,0,0.1)',
 }
 
-const hint: React.CSSProperties = {
-  fontSize: '0.75rem',
-  color: '#8b949e',
-}
-
-const errorText: React.CSSProperties = {
-  margin: 0,
-  fontSize: '0.85rem',
-  color: '#dc2626',
-}
-
-const primaryButton: React.CSSProperties = {
-  fontSize: '1rem',
-  padding: '0.65rem',
-  marginTop: '0.25rem',
-  borderRadius: 6,
-  border: 'none',
-  background: '#1f6feb',
-  color: '#fff',
-  cursor: 'pointer',
-  fontWeight: 600,
-}
-
-// Inline styles can't use :disabled, so the form picks this when the submit button is not usable.
-const primaryButtonDisabled: React.CSSProperties = {
-  background: '#d0d7de',
-  color: '#8b949e',
-  cursor: 'not-allowed',
-}
-
-const secondaryButton: React.CSSProperties = {
-  ...primaryButton,
-  background: '#eaeef2',
-  color: '#24292f',
-}
-
-const linkButton: React.CSSProperties = {
-  fontSize: '0.85rem',
-  padding: '0.25rem',
-  border: 'none',
-  background: 'none',
-  color: '#57606a',
-  cursor: 'pointer',
-  textDecoration: 'underline',
-}

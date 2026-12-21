@@ -23,6 +23,8 @@ import CrewLinkPage from './CrewLinkPage.tsx'
 import WatchPage from './WatchPage.tsx'
 import SessionMapPage from './SessionMapPage.tsx'
 import OrganiserPage from './OrganiserPage.tsx'
+import ResetPasswordPage from './ResetPasswordPage.tsx'
+import ConfirmEmailPage from './ConfirmEmailPage.tsx'
 
 setWorkerUrl(maplibreWorkerUrl)
 
@@ -47,18 +49,24 @@ interface RouteState {
   groupAdminCode: string | null
   // /group/replay/{inviteCode}: the owner's replay of their group.
   groupReplayCode: string | null
+  // /reset-password#token and /confirm-email#token: the links in the password reset and email confirmation emails
+  // (.ai/plans/password-reset.md). The token is after the #, so it never reaches the server's logs.
+  isResetPassword: boolean
+  isConfirmEmail: boolean
 }
 
 // The only routes the app generates: '/' (landing), '/code/{code}', '/join/{code}' and '/crew/{code}' (shared
 // via the iOS ShareLink; iOS claims /join as a universal link, so the web only shows a fallback;
 // /crew/{code} is a crew-add link, which likewise only shows a fallback page with the code),
-// plus /admin (and /admin/go/{runId}, a Go run replay opened from it), the legal pages and /support (the App Store Support URL), /delete-account (linked from
+// plus /reset-password and /confirm-email (the links in the account emails), /admin (and /admin/go/{runId}, a Go run replay opened from it), the legal pages and /support (the App Store Support URL), /delete-account (linked from
 // the Play Store listing's Data Safety section) and /route-upload/{sessionId} (opened by the iOS app with an upload token in the URL
 // fragment). Watching is invite-code only — anything else falls back to the landing page.
 function parseUrl(): RouteState {
   const parts = window.location.pathname.replace(/^\//, '').split('/')
   const norm = (s: string) => s.toUpperCase() || null
-  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null, groupAdminCode: null, groupReplayCode: null }
+  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null, groupAdminCode: null, groupReplayCode: null, isResetPassword: false, isConfirmEmail: false }
+  if (parts[0] === 'reset-password') return { ...base, isResetPassword: true }
+  if (parts[0] === 'confirm-email') return { ...base, isConfirmEmail: true }
   if (parts[0] === 'group' && parts[1] === 'admin' && parts[2]) return { ...base, groupAdminCode: norm(parts[2]) }
   if (parts[0] === 'group' && parts[1] === 'replay' && parts[2]) return { ...base, groupReplayCode: norm(parts[2]) }
   if (parts[0] === 'admin' && parts[1] === 'go' && parts[2]) return { ...base, adminGoRunId: parts[2] }
@@ -77,7 +85,7 @@ function parseUrl(): RouteState {
 }
 
 export default function App() {
-  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId, groupAdminCode, groupReplayCode } = parseUrl()
+  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId, groupAdminCode, groupReplayCode, isResetPassword, isConfirmEmail } = parseUrl()
 
   // Unknown paths (e.g. /log) fall back to the landing page below; rewrite the address bar to '/' so
   // they don't sit on a URL that means nothing.
@@ -86,6 +94,14 @@ export default function App() {
       window.history.replaceState(null, '', `/${window.location.search}${window.location.hash}`)
     }
   }, [isLanding])
+
+  if (isResetPassword) {
+    return <ResetPasswordPage serverUrl={SERVER_URL} />
+  }
+
+  if (isConfirmEmail) {
+    return <ConfirmEmailPage serverUrl={SERVER_URL} />
+  }
 
   if (adminGoRunId) {
     return <AdminRunReplayPage serverUrl={SERVER_URL} runId={adminGoRunId} />

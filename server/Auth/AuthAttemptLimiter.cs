@@ -88,6 +88,20 @@ public sealed class AuthAttemptLimiter
     public void RecordSuccess(string key) =>
         _attempts.TryRemove(key, out _);
 
+    /// <summary>
+    /// Forgets the failed attempts and any lockout for a sign-in name (a username or an email), whatever address they
+    /// came from. A password reset does this, so the person who just proved they own the account isn't told to wait.
+    /// </summary>
+    public void ClearForUser(string username)
+    {
+        var suffix = ":" + username;
+        foreach (var key in _attempts.Keys)
+        {
+            if (key.EndsWith(suffix, StringComparison.Ordinal))
+                _attempts.TryRemove(key, out _);
+        }
+    }
+
     public static string KeyFor(HttpContext context, string username)
     {
         var remoteIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";

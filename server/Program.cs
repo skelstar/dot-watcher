@@ -46,6 +46,12 @@ builder.Services.AddHttpClient<BotServiceClient>((sp, client) =>
         client.BaseAddress = url;
     client.Timeout = TimeSpan.FromSeconds(15);
 });
+// Email (see .ai/plans/password-reset.md): Amazon SES when the secret has the AWS key, otherwise the log.
+builder.Services.AddSingleton<IEmailSender>(sp => EmailSettings.HasSesKey(sp.GetRequiredService<IConfiguration>())
+    ? new SesEmailSender(sp.GetRequiredService<IConfiguration>())
+    : ActivatorUtilities.CreateInstance<LogEmailSender>(sp));
+builder.Services.AddSingleton<Mailer>();
+builder.Services.AddSingleton<EmailLimiter>();
 builder.Services.AddSingleton<BotServiceAuth>();
 builder.Services.AddSingleton<CrewFinder>();
 builder.Services.AddSingleton<FeatureFlags>();
@@ -139,6 +145,7 @@ app.Use(async (ctx, next) =>
     // logged, as session invite codes are; it is dead once used or after 24 hours.)
     // Watch-link responses carry a live position, and creating one returns the secret itself.
     var captureBody = !path.StartsWith("/auth") && !path.EndsWith("/recording") && !path.StartsWith("/me/crew/codes")
+        && !path.StartsWith("/me/email")
         && !isWatchLink && !path.StartsWith("/casual/watch-link");
     var originalBody = ctx.Response.Body;
     MemoryStream? capture = null;

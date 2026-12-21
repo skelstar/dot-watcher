@@ -47,15 +47,18 @@ public partial class SessionStore
         return cmd.ExecuteScalar() is bool isGuest ? isGuest : null;
     }
 
-    /// <summary>Whether the account is a guest, and whether it is a bot-dot; null when there's no such account.</summary>
-    public (bool IsGuest, bool IsBot)? GetGuestAndBot(string userId)
+    /// <summary>
+    /// Whether the account is a guest, whether it is a bot-dot, and the time (Unix seconds) before which its access
+    /// tokens are refused, which a password reset sets. Null when there's no such account.
+    /// </summary>
+    public (bool IsGuest, bool IsBot, long TokensValidAfter)? GetGuestAndBot(string userId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT is_guest, is_bot FROM users WHERE id = @userId";
+        cmd.CommandText = "SELECT is_guest, is_bot, tokens_valid_after FROM users WHERE id = @userId";
         cmd.Parameters.AddWithValue("@userId", userId);
         using var reader = cmd.ExecuteReader();
-        return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1)) : null;
+        return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1), reader.GetInt64(2)) : null;
     }
 
     /// <summary>
@@ -275,16 +278,18 @@ public partial class SessionStore
     /// same, so their group and what they sent stay theirs, and it's no longer deleted. Taken is a username someone
     /// already has; NotGuest is an account that isn't a guest.
     /// </summary>
-    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash)
+    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash, string? email = null)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE users
             SET username = @username, display_name = @displayName, password_hash = @passwordHash,
-                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL
+                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL,
+                email = @email, email_confirmed_at = NULL
             WHERE id = @userId AND is_guest
             """;
+        cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@displayName", displayName);
         cmd.Parameters.AddWithValue("@passwordHash", passwordHash);

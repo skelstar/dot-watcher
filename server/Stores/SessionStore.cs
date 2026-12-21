@@ -328,6 +328,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         InitializeNotifications(conn);
         InitializeGuests(conn);
         InitializeWatchCodes(conn);
+        InitializeEmail(conn);
+        InitializeAccountEmail(conn);
     }
 
     // Idempotent - safe to call on every startup. Resolves (creating if missing) the permanent
@@ -425,15 +427,17 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO users (id, username, display_name, password_hash, created_at)
-            VALUES (@id, @username, @displayName, @passwordHash, @createdAt)
+            INSERT INTO users (id, username, display_name, password_hash, created_at, email, email_confirmed_at)
+            VALUES (@id, @username, @displayName, @passwordHash, @createdAt, @email, NULL)
             ON CONFLICT DO NOTHING
             """;
+        var createdAt = DateTimeOffset.UtcNow.ToString("O");
         cmd.Parameters.AddWithValue("@id", account.Id);
         cmd.Parameters.AddWithValue("@username", account.Username);
         cmd.Parameters.AddWithValue("@displayName", account.DisplayName);
         cmd.Parameters.AddWithValue("@passwordHash", account.PasswordHash);
-        cmd.Parameters.AddWithValue("@createdAt", DateTimeOffset.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("@createdAt", createdAt);
+        cmd.Parameters.AddWithValue("@email", (object?)account.Email ?? DBNull.Value);
         return cmd.ExecuteNonQuery() == 1;
     }
 
@@ -458,7 +462,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT id, username, display_name, created_at, features, last_seen_at
+            SELECT id, username, display_name, created_at, features, last_seen_at, email_confirmed_at IS NOT NULL
             FROM users
             WHERE NOT is_bot
             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC
@@ -469,7 +473,8 @@ public partial class SessionStore(string connectionString) : IDisposable
             users.Add(new AdminUserSummary(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 ParseFeatures(reader.GetString(4)),
-                reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.GetBoolean(6)));
         return users;
     }
 

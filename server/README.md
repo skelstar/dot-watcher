@@ -311,6 +311,8 @@ Authenticates a local app user and returns a user access token.
 }
 ```
 
+`username` can also be a confirmed email address (up to 254 characters). A username always wins over another account's email.
+
 **Responses:** `200` with `{ "accessToken": "...", "expiresAt": "...", "user": { ... } }`, `401` for invalid credentials, `429` with `Retry-After` after repeated failed login attempts.
 
 ---
@@ -319,11 +321,73 @@ Authenticates a local app user and returns a user access token.
 
 Returns the caller's account (`userId`, `username`, `displayName`, `features`, `config`). Login and register return the same `user` object.
 
+`needsEmail` (left out when false) is true for a full account with no confirmed email address, so it can't reset its password; `email` is the address on file, confirmed or not (left out when none). A username that is an email address is the address on file but isn't confirmed until its owner opens the link (so `needsEmail` is true and `email` is set); `POST /me/email` with that address sends the link. See `.ai/plans/password-reset.md`.
+
 `config.palette` carries the start-screen colours (`version`, `goBg`, `goFg`, `goBar`, `altBg`, `altFg`, `accent`, `accentInk`, `screen`; optionally `goBorder`, `accentBorder`, `altBorder` and `smallBorder`, true or false, which say whether those tiles get an edge, left out to decide by contrast with the screen; each a `#rrggbb` string). It comes from the `Palette` section of `appsettings.json` and is omitted when that section is missing or invalid (a bad hex value or an unknown `Version` logs a warning at start-up and serves no palette). Clients treat a missing palette as "use the built-in colours". See `.ai/plans/remote-palette.md`.
 
 **Auth:** User access token required.
 
 **Responses:** `200` with the user, `401` for a missing or invalid token.
+
+---
+
+### `POST /me/email`
+
+Adds an email address to the account and sends a link to confirm it. Until it's confirmed it can't sign in or be sent a reset link. Links work once, for 24 hours; asking again cancels the earlier one. Up to 3 an hour per account.
+
+**Auth:** User access token required (a guest or bot gets `409`).
+
+**Request body:** `{ "email": "alice@example.com" }`
+
+**Responses:** `200` with `{ "email": "...", "confirmed": false }` (`true`, with nothing sent, when it's the address already confirmed), `400` for an invalid address, `401`, `409` with `reason` `email_taken` (another account has confirmed it), `email_already_set` (the account has a different confirmed one) or `guest`, `429` with `Retry-After`, `502` when the email couldn't be sent.
+
+---
+
+### `POST /auth/confirm-email`
+
+Uses the link from a confirmation email: the address becomes the account's confirmed one. The link is `<web>/confirm-email#<token>`; the web page posts the token here.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "..." }`
+
+**Responses:** `200` with `{ "confirmed": true, "email": "..." }`, `409` with `reason` `email_taken` (another account confirmed it first), `410` with `reason` `link_expired` for a link that's unknown, used, expired or replaced.
+
+---
+
+### `POST /auth/password-reset`
+
+"I forgot my password": emails a reset link (`<web>/reset-password#<token>`, works once, for 1 hour) to an address a full account has confirmed. The reply is always the same empty `202`, whether or not an account has that address, and the email goes out after the reply, so neither the answer nor how long it took says who's signed up. Asking again cancels the earlier link. At most 3 emails per address per hour and 100 across the server per hour; only real sends count, and a refused ask looks the same.
+
+**Auth:** None.
+
+**Request body:** `{ "email": "alice@example.com", "returnTo": "/code/ABC123" }`. `returnTo` is optional: a path on our own site (one leading `/`) to go back to after the new password is saved; anything else is dropped.
+
+**Responses:** `202` with no body, `400` for something that isn't an email address.
+
+---
+
+### `POST /auth/password-reset/check`
+
+Looks at the link from a reset email without using it, so the page can say a link has expired before asking for a new password, and show (and a password manager save against) the address.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "..." }`
+
+**Responses:** `200` with `{ "email": "alice@example.com" }` when the link would still work, `410` with `reason` `link_expired` when it's unknown, used, expired or replaced.
+
+---
+
+### `POST /auth/password-reset/complete`
+
+Uses the link from a reset email: sets the new password, signs every other phone and browser out (their access tokens stop working), clears any sign-in lockout for the account, emails "your password was changed" and signs this one in.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "...", "password": "at-least-8-characters" }`
+
+**Responses:** `200` with `{ "accessToken": "...", "expiresAt": "...", "user": { ... }, "returnTo": "/code/ABC123" }` (`returnTo` null when none), `400` for a password under 8 characters (the link isn't used up), `410` with `reason` `link_expired` for a link that's unknown, used, expired or replaced.
 
 ---
 
@@ -739,6 +803,20 @@ kubectl create secret generic dot-watcher-server-secrets \
 BearerToken=your-secret-token
 JwtSigningKey=your-long-random-jwt-signing-key
 ```
+
+**Email.** The server sends email (password reset links, see [`.ai/plans/password-reset.md`](../.ai/plans/password-reset.md))
+through Amazon SES when the secret also has the send-only IAM user's key:
+
+```
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_REGION=ap-southeast-2
+```
+
+Optional: `Email__From` (default `DotWatcher <no-reply@skelstar.io>`), `Email__ReplyTo` and `Email__LinkBaseUrl` (the web app's address, default `https://dot-watcher.skelstar.io`, used for links in emails). With no key, email is
+written to the log in Development and fails everywhere else, so a missing key shows as failed sends on the admin
+page's Email tab, which also has a "Send test" button. Like `ConnectionString`, each key must be wired into the
+Deployment's pod spec as a `secretKeyRef` env var, unless the Deployment uses `envFrom` for the whole secret.
 
 ---
 
