@@ -462,7 +462,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT id, username, display_name, created_at, features, last_seen_at
+            SELECT id, username, display_name, created_at, features, last_seen_at, email_confirmed_at IS NOT NULL
             FROM users
             WHERE NOT is_bot
             ORDER BY last_seen_at DESC NULLS LAST, created_at DESC
@@ -473,7 +473,8 @@ public partial class SessionStore(string connectionString) : IDisposable
             users.Add(new AdminUserSummary(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 ParseFeatures(reader.GetString(4)),
-                reader.IsDBNull(5) ? null : reader.GetString(5)));
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.GetBoolean(6)));
         return users;
     }
 

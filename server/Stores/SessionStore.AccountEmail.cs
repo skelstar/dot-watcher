@@ -43,6 +43,14 @@ public partial class SessionStore
                 used_at    TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_account_links_user ON account_links(user_id, purpose);
+
+            -- Reset links: the page on our own site to go back to after the new password is saved (a path, checked
+            -- before it's stored), kept here rather than in the link so a link can't be made to point anywhere else.
+            ALTER TABLE account_links ADD COLUMN IF NOT EXISTS return_to TEXT;
+
+            -- A password reset signs every other device out: access tokens made before this time (Unix seconds) are
+            -- refused. Zero for an account that has never reset.
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS tokens_valid_after BIGINT NOT NULL DEFAULT 0;
             """;
         cmd.ExecuteNonQuery();
     }
@@ -78,6 +86,23 @@ public partial class SessionStore
             WHERE email_confirmed_at IS NOT NULL AND lower(email) = lower(@email)
             """;
         cmd.Parameters.AddWithValue("@email", login);
+        using var reader = cmd.ExecuteReader();
+        return reader.Read()
+            ? new UserAccount(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4))
+            : null;
+    }
+
+    /// <summary>The full account (never a guest or bot) that has this address confirmed, for a reset link. Null when none.</summary>
+    public UserAccount? GetUserByConfirmedEmail(string email)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, username, display_name, password_hash, is_guest
+            FROM users
+            WHERE email_confirmed_at IS NOT NULL AND lower(email) = lower(@email) AND NOT is_guest AND NOT is_bot
+            """;
+        cmd.Parameters.AddWithValue("@email", email);
         using var reader = cmd.ExecuteReader();
         return reader.Read()
             ? new UserAccount(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetBoolean(4))
@@ -216,6 +241,109 @@ public partial class SessionStore
         tx.Commit();
         return (EmailConfirmOutcome.Confirmed, email);
     }
+
+    /// <summary>
+    /// Makes a password reset link for the account. Any earlier reset link for it stops working. <paramref name="returnTo"/>
+    /// must already be checked (<see cref="AccountLinks.SafeReturnTo"/>).
+    /// </summary>
+    public void StartPasswordReset(string userId, string email, string? returnTo, string tokenHash, DateTimeOffset now, DateTimeOffset expiresAt)
+    {
+        using var conn = Connect();
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            DELETE FROM account_links WHERE user_id = @userId AND purpose = @purpose;
+            DELETE FROM account_links WHERE expires_at < @cutoff;
+            INSERT INTO account_links (token_hash, user_id, purpose, email, return_to, created_at, expires_at)
+            VALUES (@tokenHash, @userId, @purpose, @email, @returnTo, @now, @expiresAt);
+            """;
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@purpose", AccountLinks.ResetPassword);
+        cmd.Parameters.AddWithValue("@cutoff", ToIso(now - AccountLinkRetention));
+        cmd.Parameters.AddWithValue("@tokenHash", tokenHash);
+        cmd.Parameters.AddWithValue("@email", email);
+        cmd.Parameters.AddWithValue("@returnTo", (object?)returnTo ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@now", ToIso(now));
+        cmd.Parameters.AddWithValue("@expiresAt", ToIso(expiresAt));
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// Uses a reset link: sets the new password, refuses every access token made before <paramref name="tokensValidAfter"/>
+    /// (Unix seconds), and uses up the link and any other reset link the account has. Invalid covers a link that's
+    /// unknown, used, expired, replaced, or for an account that no longer has that address confirmed (or is gone);
+    /// they look the same to the caller.
+    /// </summary>
+    public (PasswordResetOutcome Outcome, UserAccount? Account, string? ReturnTo, string? Email) CompletePasswordReset(
+        string tokenHash, string passwordHash, DateTimeOffset now, long tokensValidAfter)
+    {
+        using var conn = Connect();
+        using var tx = conn.BeginTransaction();
+
+        string userId, email;
+        string? returnTo;
+        using (var find = conn.CreateCommand())
+        {
+            find.Transaction = tx;
+            find.CommandText = """
+                SELECT user_id, email, return_to, expires_at, used_at FROM account_links
+                WHERE token_hash = @tokenHash AND purpose = @purpose
+                FOR UPDATE
+                """;
+            find.Parameters.AddWithValue("@tokenHash", tokenHash);
+            find.Parameters.AddWithValue("@purpose", AccountLinks.ResetPassword);
+            using var reader = find.ExecuteReader();
+            if (!reader.Read() || !reader.IsDBNull(4) || DateTimeOffset.Parse(reader.GetString(3)) <= now)
+                return (PasswordResetOutcome.Invalid, null, null, null);
+
+            userId = reader.GetString(0);
+            email = reader.GetString(1);
+            returnTo = reader.IsDBNull(2) ? null : reader.GetString(2);
+        }
+
+        UserAccount account;
+        using (var current = conn.CreateCommand())
+        {
+            current.Transaction = tx;
+            // Still a full account with this very address confirmed.
+            current.CommandText = """
+                SELECT id, username, display_name FROM users
+                WHERE id = @userId AND NOT is_guest AND NOT is_bot
+                  AND email_confirmed_at IS NOT NULL AND lower(email) = lower(@email)
+                """;
+            current.Parameters.AddWithValue("@userId", userId);
+            current.Parameters.AddWithValue("@email", email);
+            using var reader = current.ExecuteReader();
+            if (!reader.Read())
+                return (PasswordResetOutcome.Invalid, null, null, null);
+            account = new UserAccount(reader.GetString(0), reader.GetString(1), reader.GetString(2), passwordHash);
+        }
+
+        using (var reset = conn.CreateCommand())
+        {
+            reset.Transaction = tx;
+            reset.CommandText = """
+                UPDATE users SET password_hash = @passwordHash, tokens_valid_after = GREATEST(tokens_valid_after, @validAfter)
+                WHERE id = @userId;
+                UPDATE account_links SET used_at = @now WHERE token_hash = @tokenHash;
+                DELETE FROM account_links WHERE user_id = @userId AND purpose = @purpose AND token_hash <> @tokenHash;
+                """;
+            reset.Parameters.AddWithValue("@passwordHash", passwordHash);
+            reset.Parameters.AddWithValue("@validAfter", tokensValidAfter);
+            reset.Parameters.AddWithValue("@userId", userId);
+            reset.Parameters.AddWithValue("@now", ToIso(now));
+            reset.Parameters.AddWithValue("@tokenHash", tokenHash);
+            reset.Parameters.AddWithValue("@purpose", AccountLinks.ResetPassword);
+            reset.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+        return (PasswordResetOutcome.Reset, account, returnTo, email);
+    }
 }
 
 public enum EmailConfirmOutcome { Confirmed, Invalid, Taken }
+
+public enum PasswordResetOutcome { Reset, Invalid }

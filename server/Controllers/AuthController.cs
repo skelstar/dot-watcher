@@ -412,6 +412,75 @@ public class AuthController(
         };
     }
 
+    /// <summary>
+    /// "I forgot my password" (see .ai/plans/password-reset.md): emails a reset link to a confirmed address. Always the
+    /// same empty 202, whether or not an account has that address, so it can't be used to find out who's signed up. The
+    /// email goes out after the reply, so how long it takes doesn't give the answer away either. Sends are limited per
+    /// address and across the server; a refused request looks the same too.
+    /// </summary>
+    [HttpPost("/auth/password-reset")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public IActionResult RequestPasswordReset([FromBody] PasswordResetRequest? request)
+    {
+        var email = request?.Email?.Trim().ToLowerInvariant();
+        if (!EmailSettings.IsValidAddress(email))
+            return BadRequest(new { error = "Enter your email address." });
+
+        // Only a real send counts against a limit, so asking about addresses that have no account costs nothing and
+        // can't be used to use up someone else's allowance.
+        var account = store.GetUserByConfirmedEmail(email!);
+        var hour = TimeSpan.FromHours(1);
+        if (account is null
+            || !emailLimiter.TryAcquire($"reset:{email}", AccountLinks.ResetPerAddressPerHour, hour, out _)
+            || !emailLimiter.TryAcquire("reset:all", AccountLinks.ResetPerServerPerHour, hour, out _))
+            return Accepted();
+
+        var now = timeProvider.GetUtcNow();
+        var token = AccountLinks.NewToken();
+        store.StartPasswordReset(account.Id, email!, AccountLinks.SafeReturnTo(request!.ReturnTo), AccountLinks.Hash(token), now, now + AccountLinks.ResetLifetime);
+
+        var message = EmailTemplates.ResetPassword(email!, AccountLinks.ResetPasswordUrl(configuration, token));
+        Response.OnCompleted(() => mailer.SendAsync(message, CancellationToken.None));
+        return Accepted();
+    }
+
+    /// <summary>
+    /// Uses the link from a reset email: sets the new password, signs every other device out, clears the sign-in lockout
+    /// and signs this one in, with the page to go back to. Needs no sign-in. An unknown, used, expired or replaced link
+    /// all answer the same (410), and a password that's too short (400) doesn't use the link up.
+    /// </summary>
+    [HttpPost("/auth/password-reset/complete")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public IActionResult CompletePasswordReset([FromBody] CompletePasswordResetRequest? request)
+    {
+        if (request?.Password is null || request.Password.Length < 8)
+            return BadRequest(new { error = "Password must be at least 8 characters." });
+
+        var token = request.Token?.Trim();
+        if (string.IsNullOrEmpty(token) || token.Length > 200)
+            return StatusCode(StatusCodes.Status410Gone, new { error = "This link has expired. Ask for a new one.", reason = "link_expired" });
+
+        // Tokens are stamped with the real clock (UserTokenAuth), so the cut-off is too.
+        var (outcome, account, returnTo, email) = store.CompletePasswordReset(
+            AccountLinks.Hash(token), PasswordHasher.Hash(request.Password), timeProvider.GetUtcNow(), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        if (outcome != PasswordResetOutcome.Reset || account is null)
+            return StatusCode(StatusCodes.Status410Gone, new { error = "This link has expired. Ask for a new one.", reason = "link_expired" });
+
+        // They've just proved the account is theirs, so don't make them wait out a lockout from earlier failures.
+        attemptLimiter.ClearForUser(account.Username);
+        attemptLimiter.ClearForUser(email!);
+
+        var message = EmailTemplates.PasswordChanged(email!);
+        Response.OnCompleted(() => mailer.SendAsync(message, CancellationToken.None));
+
+        HttpContext.Items["Log:Runner"] = account.DisplayName;
+        var auth = ToResponse(account);
+        return Ok(new { auth.AccessToken, auth.ExpiresAt, auth.User, ReturnTo = returnTo });
+    }
+
     /// <summary>Revokes the caller's current access token.</summary>
     [HttpPost("/auth/logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

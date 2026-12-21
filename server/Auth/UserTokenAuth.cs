@@ -150,7 +150,12 @@ public sealed class UserTokenAuth
         // later becomes a full account.
         if (_store.GetGuestAndBot(payload.Sub) is not { } kind)
             return false;
-        var (isGuest, isBot) = kind;
+        var (isGuest, isBot, tokensValidAfter) = kind;
+
+        // A password reset signs every other device out: tokens made before it are refused (see
+        // .ai/plans/password-reset.md). Whole seconds, so a token made in the same second as the reset still works.
+        if (payload.Iat < tokensValidAfter)
+            return false;
 
         _store.TouchUserLastSeen(payload.Sub, now);
 
