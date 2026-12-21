@@ -111,6 +111,7 @@ const LANES = {
   create:{name:'Create a group',color:'#B35A00'},
   crew:{name:'Crew',color:'#A855F7'},
   acct:{name:'Account',color:'#D0282F'},
+  guest:{name:'Guest (no account)',color:'#0E7490'},
   misc:{name:'Settings, help, news',color:'#4A5568'},
   hub:{name:'Start',color:'#1F3350'}
 };
@@ -234,6 +235,37 @@ S.blocked = ph(`<div class="body"><div class="navbar"><span>‹ Account</span></
   <div class="row"><span>Pat</span><b style="color:var(--blue)">Unblock</b></div><div class="sub">You stop seeing each other. Unblock anyone here.</div></div>`);
 S.delete = ph(`<div class="body" style="background:#c9c5b8;padding:0"><div class="alert" style="margin-top:60px"><b style="font-size:9px">Delete your account?</b><p>This deletes your account, memberships, groups you created and stored location rows. This can't be undone.</p><div class="a" style="color:var(--red)">Delete account</div><div class="a" style="color:#555">Cancel</div></div></div>`);
 
+
+/* guest screens */
+const gtile=(bg,t,sp,h,fc)=>`<div class="tile" style="background:${bg};${fc?'color:'+fc+';':''}grid-column:span ${sp};height:${h}px">${t}</div>`;
+S.gjoin = ph(`<div class="grab"></div><div class="body"><h4>Ridge Run 50k</h4><div class="sub">Organiser: Sam · Ends Sat 6 pm</div>
+  <div class="row" style="background:#fff7d6;border-color:var(--yedge)"><div><b>Who sees who</b><small>Only people in this race see you</small></div></div>
+  <div class="row"><div>👤 No account<small>Your details are deleted 30 days after the group ends, unless you make an account.</small></div></div>
+  <div class="field">Your race number <b>214</b><br><span style="font-size:7px">or 2 initials, if the group uses initials</span></div>
+  <div style="flex:1"></div><div class="btn go">Join and Go now</div><div class="btn">Join</div><div class="btn txt">I have an account</div></div>`);
+S.gstart = ph(`<div class="body"><div class="grid">${gtile('var(--navy)','DotWatcher',4,24)}
+  ${gtile('var(--green)','Go',2,56,'#06330f')}${gtile('#c47b00','Ridge Run 50k<br>ends Sat 6 pm',2,56)}
+  ${gtile('var(--sand)','Join',2,34,'var(--navy)')}${gtile('#7a8794','Acct',1,34)}${gtile('#7a8794','Help',1,34)}
+  ${gtile('#7a8794','Settings',2,28)}</div>
+  <div class="sub" style="text-align:center;margin-top:4px">No Crew, Create or Runs near you tiles. Those need an account.</div></div>`);
+S.gbefore = ph(`<div class="grab"></div><div class="body"><h4>Before you go</h4>
+  <div class="row"><div>Only your race sees you<small>Ridge Run 50k, by your number</small></div></div>
+  <div class="sub">Share for</div><div class="chips"><span>2 h</span><span class="on">6 h</span><span>12 h</span><span>24 h</span></div>
+  <div class="sub">Sharing always stops on its own. Tap the red Stop to end it sooner.</div><div style="flex:1"></div><div class="btn go">Hold to Go</div></div>`);
+S.gmap = ph(`<div class="map">${route}${dot(60,150,'me','214')}${dot(100,125,'grp','087')}${dot(125,175,'grp','330')}</div>
+  <div class="float timer">⏱ 5:42 left</div><div class="float rail"><i>🔗</i><i>↗</i></div>
+  <div class="float bot"><div class="chip">Heard 12 s ago</div><div class="stop">Hold to stop</div></div>`);
+S.gshare = ph(`<div class="map">${route}</div><div class="sheet" style="top:90px"><div class="grab"></div><h4>Share the race</h4>
+  <div class="sub">Family and friends follow the whole race on a web map. No app, no account.</div>
+  <div class="btn or">Share link</div><div class="btn line">Open in browser</div><div class="btn line">Copy link</div></div>`);
+S.gaccount = ph(`<div class="grab"></div><div class="body"><h4>Account</h4><div class="sub">NO ACCOUNT</div>
+  <div class="row"><span>Shown as</span><b>214</b></div><div class="btn or">Make an account</div>
+  <div class="sub">You joined without an account. Your details and where you went are deleted 30 days after your group ends, unless you make an account.</div>
+  <div class="row"><div>Blocked users</div><span>›</span></div><div style="flex:1"></div><div class="btn line" style="color:var(--red)">Delete my data</div></div>`);
+S.gended = ph(`<div class="grab"></div><div class="body"><h4>Ridge Run 50k has ended</h4><div class="sub">Thanks for joining. An account adds:</div>
+  <div class="row">Your crew</div><div class="row">Crew alerts</div><div class="row">Your own groups</div><div class="row">Other groups nearby, or with a code</div>
+  <div style="flex:1"></div><div class="btn or">Make an account</div><div class="btn line">Join another group</div><div class="btn txt" style="color:var(--red)">Delete my data now</div></div>`);
+
 S.settings = ph(`<div class="body"><h4>Settings</h4><div class="row">Dot size<b>Medium</b></div><div class="row">Pin size<b>Medium</b></div><div class="row">Start screen tiles<span>Edit ›</span></div><div class="row">Notifications<span>›</span></div></div>`,{cls:'sm'});
 S.help = ph(`<div class="body"><h4>Help</h4><div class="sub">What does DotWatcher do? Going out, runs near you, groups, blocking, crew, battery, privacy and terms.</div><div class="row">Privacy · Terms<span>›</span></div></div>`,{cls:'sm'});
 S.news = ph(`<div class="body"><h4>What's new</h4><div class="sub">Release notes, and rearranging the start screen's tiles.</div></div>`,{cls:'sm'});
@@ -286,6 +318,20 @@ const nodes = [
  ['settings',2,12,'sm','misc','Settings','',S.settings],
  ['help',2,12.55,'sm','misc','Help','',S.help],
  ['news',2,13.1,'sm','misc','What\'s new','',S.news],
+
+ // guest
+ ['gentry',2,14.42,'pill','entry','Poster QR, invite link, or “Join with a code” on Sign in'],
+ ['gjoin',3,14,'phone','guest','Guest join sheet','Number or initials. No email, no password. A hidden guest account is made on Join.',S.gjoin],
+ ['ghave',4,13.42,'pill','end','↩ I have an account: Sign in screen'],
+ ['gstart',4,14,'phone','guest','Guest start screen','Cut down: Go, their group, Join, Account, Help, Settings.',S.gstart],
+ ['gbefore',5,14,'phone','guest','Before you go','Only their race sees them.',S.gbefore],
+ ['gmap',6,14,'phone','guest','Guest Go map','Race number tags. No crew, no grey dots, no switches.',S.gmap],
+ ['gshare',6,15,'phone','guest','Share the race','The race\'s watch link, for family.',S.gshare],
+ ['gended',7,14,'phone','guest','Group has ended','Shown to guests when the group ends.',S.gended],
+ ['gaccount',4,15,'phone','guest','Guest Account','Shows “No account” and when data is deleted.',S.gaccount],
+ ['gmake',5,15.42,'pill','end','↩ Make an account: keeps the group and where you went'],
+ ['gmake2',8,13.65,'pill','end','↩ Make an account: keeps the group and where you went'],
+ ['gdelete',8,14.35,'pill','end','↩ Data deleted: now or 30 days after the group ends'],
 ];
 
 /* ---------- edges: [from, to, label, lane] ---------- */
@@ -329,6 +375,17 @@ const edges = [
  ['start','settings','Settings','misc'],
  ['start','help','Help','misc'],
  ['start','news','What\'s new','misc'],
+ ['gentry','gjoin','scan or enter code','guest'],
+ ['gjoin','gstart','Join','guest'],
+ ['gjoin','ghave','I have an account','guest'],
+ ['gstart','gbefore','hold Go','guest'],
+ ['gbefore','gmap','hold Go','guest'],
+ ['gmap','gshare','share button','guest'],
+ ['gmap','gended','group ends','guest'],
+ ['gstart','gaccount','Account','guest'],
+ ['gaccount','gmake','Make an account','guest'],
+ ['gended','gdelete','Delete my data now','guest'],
+ ['gended','gmake2','Make an account','guest'],
 ];
 
 /* ---------- render ---------- */
@@ -355,7 +412,7 @@ nodes.forEach(([id,col,row,kind,lane,title,note,html,opt])=>{
 nodes.forEach(([id,,,kind])=>{ if(kind!=='pill') el[id].anchor=el[id].box.querySelector('.ph'); });
 
 // lane labels and bands
-const laneRows={go:[0,3.9],join:[4,6.9],create:[7,7.9],crew:[8,9.9],acct:[10,11.9],misc:[12,13.9]};
+const laneRows={go:[0,3.9],join:[4,6.9],create:[7,7.9],crew:[8,9.9],acct:[10,11.9],misc:[12,13.9],guest:[14,15.9]};
 Object.entries(laneRows).forEach(([k,[a,b]])=>{
   const band=document.createElement('div'); band.className='lane-band'; band.style.top=(a*ROW-4)+'px'; canvas.appendChild(band);
   const l=document.createElement('div'); l.className='lane-label'; l.textContent=LANES[k].name; l.style.background=LANES[k].color;
@@ -400,7 +457,7 @@ function draw(){
   });
 }
 const total=document.createElement('div');
-canvas.style.width=(colx(6)+W+260)+'px'; canvas.style.height=(14.1*ROW)+'px';
+canvas.style.width=(colx(8)+300)+'px'; canvas.style.height=(16*ROW)+'px';
 document.getElementById('legend').innerHTML=Object.entries(LANES).filter(([k])=>k!=='hub')
   .map(([k,v])=>`<span><i style="border-color:${v.color}"></i>${v.name}</span>`).join('')+
   '<span class="hold"><i style="border-color:#555"></i>dashed = press and hold</span>';
