@@ -9,6 +9,21 @@ public static class PasswordHasher
     private const int Iterations = 100_000;
     private const string Algorithm = "pbkdf2-sha256";
 
+    /// <summary>
+    /// A new password without the spaces a keyboard's word suggestion or a paste leaves at either end, which no one
+    /// means to be part of it and which can't be seen. Used wherever a password is set. A password that is only spaces
+    /// stays as it is (and is a poor one, but not the server's to refuse here).
+    /// </summary>
+    public static string Clean(string password) =>
+        password.Trim() is { Length: > 0 } trimmed ? trimmed : password;
+
+    /// <summary>
+    /// Signing in: the password as typed, else without spaces at either end. The first covers an account whose password
+    /// was set with a trailing space before <see cref="Clean"/> existed; the second covers everyone else typing one by mistake.
+    /// </summary>
+    public static bool VerifyLenient(string password, string storedHash) =>
+        Verify(password, storedHash) || (Clean(password) is var cleaned && cleaned != password && Verify(cleaned, storedHash));
+
     public static string Hash(string password)
     {
         var salt = RandomNumberGenerator.GetBytes(SaltBytes);
