@@ -27,7 +27,7 @@ struct SettingsSheet: View {
                 Section("Appearance") {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Dot size")
-                        DotSizePicker(selection: $location.mapDotSize, initials: location.runnerName)
+                        DotSizePicker(selection: $location.mapDotSize, initials: location.runnerName, raceNumber: raceNumber)
                     }
                     .padding(.vertical, 4)
                     // Only for accounts that see pins.
@@ -71,6 +71,12 @@ struct SettingsSheet: View {
                 Task { notificationStatus = await SatelliteAlerts.shared.authorizationStatus() }
             }
         }
+    }
+
+    /// This person's number in a group shown by number they're in: their own dot is then a tag, as on the map.
+    private var raceNumber: String? {
+        let number = location.groupMemberships.first { $0.shownByChoice == .number }?.raceNumber
+        return number?.isEmpty == false ? number : nil
     }
 
     private var notificationsSection: some View {
@@ -205,11 +211,18 @@ enum LegalLinks {
     static let disclaimer = "Location data can be delayed, inaccurate, or unavailable."
 }
 
-/// The Dot size choice as three tiles, each showing the user's own dot at that size; the chosen
+/// The Dot size choice as three tiles, each showing the user's own dot (or race-number tag) at that size; the chosen
 /// tile is outlined. No text on the tiles: the dots are the labels (VoiceOver still reads the names).
 private struct DotSizePicker: View {
     @Binding var selection: MapDotSize
     let initials: String
+    let raceNumber: String?
+
+    /// `RaceNumberTag`'s frame cut down to about what this number needs, so the drawing sits mid-tile.
+    private func tagCanvas(_ number: String) -> CGSize {
+        let side = 16 + (CGFloat(number.count) * 7.2 + 16) / 2.squareRoot()
+        return CGSize(width: side, height: side)
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -218,7 +231,15 @@ private struct DotSizePicker: View {
                 Button {
                     selection = size
                 } label: {
-                    RunnerMapPin(name: initials.isEmpty ? "ME" : initials, size: size.pinSize, isHighlighted: true)
+                    Group {
+                        if let raceNumber {
+                            RaceNumberTag(number: raceNumber, color: RunnerColorPalette.currentUser,
+                                          canvas: tagCanvas(raceNumber))
+                                .scaleEffect(size.tagScale)
+                        } else {
+                            RunnerMapPin(name: initials.isEmpty ? "ME" : initials, size: size.pinSize, isHighlighted: true)
+                        }
+                    }
                         .frame(maxWidth: .infinity)
                         .frame(height: 72)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))

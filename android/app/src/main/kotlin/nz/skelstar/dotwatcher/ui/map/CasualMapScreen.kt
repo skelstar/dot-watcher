@@ -305,6 +305,7 @@ fun CasualMapScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = displayName.initials(),
+            raceNumber = ownRaceNumber(),
             isGuest = isGuest,
             onMakeAccount = {
                 showSettings = false

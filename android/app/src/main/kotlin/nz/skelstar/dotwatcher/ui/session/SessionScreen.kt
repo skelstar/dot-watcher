@@ -121,6 +121,7 @@ import nz.skelstar.dotwatcher.ui.groups.GuestGroupEndedSheet
 import nz.skelstar.dotwatcher.ui.auth.inviteCodeFromPasted
 import nz.skelstar.dotwatcher.ui.groups.GroupTile
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
+import nz.skelstar.dotwatcher.groups.GroupShownBy
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.network.SessionMembership
@@ -603,6 +604,7 @@ fun SessionScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = initialsFor(account.displayName),
+            raceNumber = groupsState.joined.firstOrNull { it.shownByChoice == GroupShownBy.Number }?.raceNumber,
             isGuest = account.isGuest,
             onMakeAccount = {
                 showSettings = false

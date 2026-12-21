@@ -50,6 +50,8 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
     /** The person's own initials, shown on the Dot size choices. */
     initials: String,
+    /** Their number in a group shown by number: the Dot size choices then show their tag instead. */
+    raceNumber: String? = null,
     /** Puts the start screen into edit mode. Only from the start screen, for testers; null hides the row. */
     onEditTiles: (() -> Unit)? = null,
     /** Whether this account sees message pins (the "map-pins" feature), and so gets their size. */
@@ -80,7 +82,7 @@ fun SettingsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text("Dot size", style = MaterialTheme.typography.bodyLarge)
-            DotSizePicker(initials)
+            DotSizePicker(initials, raceNumber)
             if (showPinSize) {
                 Text("Pin size", style = MaterialTheme.typography.bodyLarge)
                 PinSizePicker()

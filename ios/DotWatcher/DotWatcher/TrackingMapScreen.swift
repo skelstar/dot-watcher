@@ -235,18 +235,22 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             ? ceil(location.nextPostAt(from: date).timeIntervalSince(date)) / location.interval
             : nil
         // Race-number tags of runners close together on screen are grouped (`RaceTagLayout`).
+        let tagScale = location.mapDotSize.tagScale
         let tagOffsets: [String: CGVector] = metersPerPoint.map { scale in
             let numbered = Dictionary(
                 pins.filter { !($0.raceNumber ?? "").isEmpty }.map { ($0.id, $0.coordinate) },
                 uniquingKeysWith: { first, _ in first })
-            return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale))
+            return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale * Double(tagScale)))
         } ?? [:]
         let people = pins.map { pin in
             let age = pin.timestamp.map { date.timeIntervalSince($0) }
             let isTagged = !(pin.raceNumber ?? "").isEmpty
             return LinzMapMarker(
                 id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1,
-                size: isTagged ? RaceNumberMapPin.markerSize : LinzMapMarker.defaultSize
+                size: isTagged
+                    ? CGSize(width: RaceNumberMapPin.markerSize.width * tagScale,
+                             height: RaceNumberMapPin.markerSize.height * tagScale)
+                    : LinzMapMarker.defaultSize
             ) {
                 if let number = pin.raceNumber, !number.isEmpty {
                     RaceNumberMapPin(
@@ -254,6 +258,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                         color: pin.isSelf ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.id),
                         tagOffset: tagOffsets[pin.id] ?? RaceTagLayout.alone,
                         isStale: age.map { $0 > MapPinAge.staleAfter } ?? false)
+                    // The whole marker about its middle, which is the dot.
+                    .scaleEffect(tagScale)
                 } else {
                     RunnerMapPin(
                         name: pin.id,
