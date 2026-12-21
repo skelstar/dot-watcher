@@ -275,16 +275,18 @@ public partial class SessionStore
     /// same, so their group and what they sent stay theirs, and it's no longer deleted. Taken is a username someone
     /// already has; NotGuest is an account that isn't a guest.
     /// </summary>
-    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash)
+    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash, string? email = null)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE users
             SET username = @username, display_name = @displayName, password_hash = @passwordHash,
-                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL
+                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL,
+                email = @email, email_confirmed_at = NULL
             WHERE id = @userId AND is_guest
             """;
+        cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@displayName", displayName);
         cmd.Parameters.AddWithValue("@passwordHash", passwordHash);
