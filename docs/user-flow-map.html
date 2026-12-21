@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DotWatcher: user flow map</title>
+<style>
+  :root{
+    --navy:#1F3350; --sand:#F2EFE4; --cream:#F6F1E4; --orange:#F28C28; --ink:#1F2A3D;
+    --green:#34C759; --red:#D0282F; --yellow:#FACC15; --yedge:#CA8A04; --grey:#9EA3A8; --blue:#2563EB; --topo:#A6D583;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#DCE3EC;color:var(--ink);font-family:system-ui,"Red Hat Text",Segoe UI,sans-serif}
+  header{padding:28px 40px 12px;max-width:1100px}
+  h1{margin:0 0 6px;font-size:28px;color:var(--navy)}
+  header p{margin:4px 0;color:#4A5568;font-size:14px;line-height:1.45}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 40px 18px;font-size:12px;color:#4A5568;align-items:center}
+  .legend i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+  .legend .hold i{border-top-style:dashed}
+  .scroller{overflow:auto;padding:0 0 60px}
+  #canvas{position:relative;transform-origin:0 0}
+  svg#wires{position:absolute;left:0;top:0;pointer-events:none;z-index:1}
+  .lane-label{position:absolute;left:0;font:700 12px/1 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#fff;
+    padding:7px 12px;border-radius:0 8px 8px 0;z-index:2}
+  .lane-band{position:absolute;left:0;right:0;border-top:1px dashed rgba(31,51,80,.18);z-index:0}
+  .node{position:absolute;z-index:3}
+  .node .cap{height:64px;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:6px}
+  .node .cap b{font-size:13px;color:var(--navy);line-height:1.2}
+  .node .cap span{font-size:11px;color:#5b6472;line-height:1.25;margin-top:2px}
+  .pill{position:absolute;z-index:3;height:30px;display:flex;align-items:center;padding:0 12px;border-radius:15px;font-size:11px;font-weight:600;
+    background:var(--navy);color:#fff;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .pill.entry{background:var(--orange);color:#1F2A3D}
+  .pill.end{background:#fff;color:var(--navy);border:1.5px solid var(--navy)}
+  .elabel{position:absolute;z-index:4;transform:translate(-50%,-50%);background:#DCE3EC;font-size:10.5px;font-weight:700;color:#1F2A3D;
+    padding:1px 6px;border-radius:9px;white-space:nowrap;border:1px solid rgba(0,0,0,.12)}
+
+  /* phone mock-ups */
+  .ph{position:relative;width:170px;height:300px;border-radius:22px;border:5px solid #11151c;background:var(--cream);overflow:hidden;
+    font-size:8.5px;line-height:1.25;box-shadow:0 6px 16px rgba(0,0,0,.25);display:flex;flex-direction:column}
+  .ph.big{width:200px;height:440px;font-size:9.5px}
+  .ph.sm{height:150px}
+  .ph .sb{height:12px;flex:none;display:flex;justify-content:space-between;padding:3px 10px 0;font-size:6.5px;font-weight:700;color:#111}
+  .ph .sb.l{color:#fff}
+  .ph .body{flex:1;padding:6px 9px 8px;display:flex;flex-direction:column;gap:5px;min-height:0;position:relative}
+  .ph .grab{width:30px;height:3px;border-radius:2px;background:#bbb;margin:2px auto 0;flex:none}
+  .ph h4{margin:2px 0 1px;font-size:11px;color:var(--navy)}
+  .ph .sub{color:#667;font-size:7.5px}
+  .ph .btn{padding:6px 4px;border-radius:9px;text-align:center;font-weight:700;color:#fff;background:var(--navy);font-size:8.5px}
+  .ph .btn.go{background:var(--green);color:#06330f}
+  .ph .btn.or{background:var(--orange);color:#1F2A3D}
+  .ph .btn.red{background:var(--red)}
+  .ph .btn.line{background:#fff;color:var(--navy);border:1px solid #cfc9b5}
+  .ph .btn.txt{background:none;color:var(--blue);padding:3px}
+  .ph .row{background:#fff;border-radius:8px;padding:5px 7px;display:flex;justify-content:space-between;align-items:center;gap:4px;border:1px solid #e6e0cc}
+  .ph .row small{color:#778;font-size:7px;display:block}
+  .ph .tog{width:18px;height:10px;border-radius:6px;background:#ccc;position:relative;flex:none}
+  .ph .tog.on{background:var(--green)}
+  .ph .tog::after{content:"";position:absolute;top:1px;left:1px;width:8px;height:8px;border-radius:50%;background:#fff}
+  .ph .tog.on::after{left:9px}
+  .ph .field{background:#fff;border:1px solid #cfc9b5;border-radius:7px;padding:5px 7px;color:#778}
+  .ph .field b{color:#111;letter-spacing:.15em;font-size:10px}
+  .ph .chips{display:flex;gap:3px}
+  .ph .chips span{flex:1;text-align:center;padding:4px 0;border-radius:7px;background:#fff;border:1px solid #cfc9b5;font-weight:700}
+  .ph .chips span.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .ph .tile{border-radius:9px;padding:6px;font-weight:700;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;font-size:8.5px}
+  .ph .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .ph .av{display:inline-flex;width:15px;height:15px;border-radius:50%;background:var(--orange);color:#111;font-size:6.5px;font-weight:800;align-items:center;justify-content:center;flex:none}
+  .ph .map{position:absolute;inset:0;background:#E3ECD2}
+  .ph .map svg{position:absolute;inset:0;width:100%;height:100%}
+  .ph .dot{position:absolute;width:13px;height:13px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:5.5px;font-weight:800;color:#111;transform:translate(-50%,-50%)}
+  .ph .dot.me{background:var(--blue);color:#fff}
+  .ph .dot.crew{background:var(--orange)}
+  .ph .dot.grey{background:var(--grey)}
+  .ph .dot.grp{background:#fff;border-color:var(--yedge);border-width:2.5px}
+  .ph .float{position:absolute;z-index:2}
+  .ph .timer{left:50%;top:18px;transform:translateX(-50%);background:rgba(255,255,255,.92);border-radius:12px;padding:3px 9px;font-weight:700;font-size:9px}
+  .ph .rail{right:6px;top:44px;display:flex;flex-direction:column;gap:5px}
+  .ph .rail i{width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:9px}
+  .ph .bot{left:8px;right:8px;bottom:8px;display:flex;gap:5px;align-items:center}
+  .ph .bot .chip{background:rgba(255,255,255,.95);border-radius:10px;padding:4px 7px;font-weight:700;flex:none}
+  .ph .bot .stop{flex:1;background:var(--red);color:#fff;border-radius:11px;text-align:center;padding:7px 2px;font-weight:700}
+  .ph .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--cream);border-radius:14px 14px 0 0;padding:6px 9px 9px;display:flex;flex-direction:column;gap:5px;z-index:3;box-shadow:0 -2px 8px rgba(0,0,0,.2)}
+  .ph .alert{background:rgba(250,250,250,.97);border-radius:12px;padding:9px 8px 0;text-align:center;margin:30px 12px 0;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+  .ph .alert p{margin:3px 0 7px;font-size:7.5px;color:#444}
+  .ph .alert .a{border-top:1px solid #ddd;padding:6px 0;color:var(--blue);font-weight:600}
+  .ph .code{display:flex;gap:3px;justify-content:center}
+  .ph .code span{width:16px;height:20px;border:1px solid #cfc9b5;background:#fff;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:10px}
+  .ph .web{background:#fff;height:100%}
+  .ph .url{background:#eee;border-radius:8px;margin:4px 7px;padding:3px 7px;font-size:7px;color:#555}
+  .ph .qr{width:56px;height:56px;margin:4px auto;background:
+     conic-gradient(#111 25%,#fff 0 50%,#111 0 75%,#fff 0) 0 0/14px 14px;border:3px solid #111;border-radius:3px}
+  .ph .navbar{display:flex;justify-content:space-between;align-items:center;color:var(--blue);font-weight:600;font-size:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>DotWatcher: where a person can go</h1>
+  <p>Every path through the iPhone app, drawn with simple stand-ins for the real screens. Start at the orange <b>Open the app</b> pill, follow the arrows right. Each row is one journey, and every journey begins at the start screen. Android follows the same flow.</p>
+  <p>Arrow labels say what the person does. <b>Hold</b> means a press-and-hold (Go and Stop are holds on purpose, so a pocket can't start or stop sharing). The white pills with an outline are where a journey ends.</p>
+</header>
+<div class="legend" id="legend"></div>
+<div class="scroller"><div id="canvas"><svg id="wires"></svg></div></div>
+
+<script>
+/* ---------- layout constants ---------- */
+const ROW=400, LBL=64, PH=300, W=170, COLP=270;
+const colx = c => c<=1 ? 40 + c*COLP : 40 + c*COLP + 120;   // extra room after the hub for fan-out arrows
+const LANES = {
+  go:{name:'Go',color:'#2E9E5B'},
+  join:{name:'Join a group',color:'#2563EB'},
+  create:{name:'Create a group',color:'#B35A00'},
+  crew:{name:'Crew',color:'#A855F7'},
+  acct:{name:'Account',color:'#D0282F'},
+  misc:{name:'Settings, help, news',color:'#4A5568'},
+  hub:{name:'Start',color:'#1F3350'}
+};
+
+/* ---------- mock-up building blocks ---------- */
+const sb = (l)=>`<div class="sb${l?' l':''}"><span>9:41</span><span>● ▮</span></div>`;
+const ph = (body,o={})=>`<div class="ph ${o.cls||''}">${sb(o.dark)}${body}</div>`;
+const page = (inner,sheet)=>`<div class="body">${inner}</div>`;
+const route = `<svg viewBox="0 0 170 300"><path d="M-10 230 C40 200 60 160 90 150 S130 90 190 60" fill="none" stroke="#c2410c" stroke-width="3" opacity=".55"/>
+  <path d="M-10 120 C30 100 70 110 90 70 S150 40 190 20" fill="none" stroke="#fff" stroke-width="5" opacity=".7"/></svg>`;
+const dot=(x,y,c,t='')=>`<div class="dot ${c}" style="left:${x}px;top:${y}px">${t}</div>`;
+const tiles = `<div class="grid">
+  <div class="tile" style="background:var(--navy);grid-column:span 4;height:30px">DotWatcher</div>
+  <div class="tile" style="background:var(--green);color:#06330f;grid-column:span 2;grid-row:span 2;height:70px;font-size:15px">Go</div>
+  <div class="tile" style="background:#6b4fa3;grid-column:span 2;height:33px">Crew</div>
+  <div class="tile" style="background:#c47b00;grid-column:span 2;height:33px">Group</div>
+  <div class="tile" style="background:var(--blue);grid-column:span 4;height:32px">Runs near you</div>
+  <div class="tile" style="background:#7a8794;height:30px">News</div><div class="tile" style="background:#7a8794;height:30px">Help</div>
+  <div class="tile" style="background:#7a8794;height:30px">Acct</div><div class="tile" style="background:#7a8794;height:30px">Set.</div>
+  <div class="tile" style="background:var(--sand);color:var(--navy);border:2px solid var(--navy);grid-column:span 2;height:52px;font-size:12px">Join</div>
+  <div class="tile" style="background:var(--orange);color:#1F2A3D;grid-column:span 2;height:52px;font-size:12px">Create</div></div>`;
+
+const S = {};  // screen html
+S.start = ph(`<div class="body">${tiles}<div class="sub" style="text-align:center;margin-top:4px">Tiles can be moved in Settings.<br>Group tile shows only once you're in a group.</div></div>`,{cls:'big'});
+S.perm = ph(`<div class="body" style="background:#c9c5b8;padding:0"><div class="alert"><b style="font-size:9px">Allow “DotWatcher” to use your location?</b><p>Your position is shared only with the people you choose, while you're tracking.</p><div class="a">Allow While Using App</div><div class="a">Allow Once</div><div class="a" style="color:#555">Don't Allow</div></div></div>`);
+S.before = ph(`<div class="grab"></div><div class="body"><h4>Before you go</h4>
+  <div class="row"><div>Who can see me<small>Crew, people nearby</small></div><span>›</span></div>
+  <div class="sub">Share for</div><div class="chips"><span>2 h</span><span class="on">6 h</span><span>12 h</span><span>24 h</span></div>
+  <div class="sub">Sharing always stops on its own. This picks how soon. Tap the red Stop to end it sooner.</div>
+  <div style="flex:1"></div><div class="btn go">Hold to Go</div></div>`);
+S.gomap = ph(`<div class="map">${route}${dot(60,150,'me','ME')}${dot(95,128,'crew','MI')}${dot(120,170,'crew','TA')}${dot(40,90,'grey')}${dot(135,95,'grey')}</div>
+  <div class="float timer">⏱ 5:42 left</div>
+  <div class="float rail"><i>👁</i><i>🔗</i><i>↗</i><i>⚙</i></div>
+  <div class="float bot"><div class="chip">2 crew</div><div class="stop">Hold to stop</div></div>`,{dark:0});
+S.who = ph(`<div class="map">${route}</div><div class="sheet" style="top:70px"><div class="grab"></div><h4>Who can see me</h4>
+  <div class="row"><div>My crew<small>By name, anywhere</small></div><div class="tog on"></div></div>
+  <div class="row"><div>Show me to people nearby<small>Within 5 km, a dot with no name</small></div><div class="tog"></div></div>
+  <div class="row"><div>Hide my start area<small>Nearby people can't see where you set off</small></div><div class="tog on"></div></div></div>`);
+S.share = ph(`<div class="map">${route}</div><div class="sheet" style="top:90px"><div class="grab"></div><h4>Share your run</h4>
+  <div class="sub">Send this link to someone who isn't in the app. They watch your position on a web map. No app and no account.</div>
+  <div class="field"><b style="letter-spacing:0;font-size:7px">dot-watcher…/w/k3f9</b></div>
+  <div class="btn or">Share link</div><div class="btn line">Open in browser</div><div class="btn line">Copy link</div><div class="btn txt">Turn off links</div></div>`);
+S.groups = ph(`<div class="map">${route}</div><div class="sheet" style="top:60px"><div class="grab"></div><h4>Your groups</h4>
+  <div class="row"><div><b>Ridge Run 50k</b><small>Ends Sat 6 pm · 5 h left</small></div><span>›</span></div>
+  <div class="row"><div><b>Tuesday club</b><small>Ends Tue 9 pm</small></div><span>›</span></div>
+  <div class="btn line" style="color:var(--red)">Leave group</div><div class="btn txt">Done</div></div>`);
+S.block = ph(`<div class="map">${route}${dot(80,120,'crew','MI')}</div><div class="sheet"><div class="grab"></div><h4>Mia</h4>
+  <div class="sub">Touch and hold a dot, or a name in the list.</div>
+  <div class="btn line" style="color:var(--red)">Block</div><div class="btn line">Report (opens an email)</div><div class="btn txt">Cancel</div></div>`);
+
+S.entercode = ph(`<div class="grab"></div><div class="body"><h4>Join</h4><div class="sub">Enter the invite code someone gave you.</div>
+  <div class="code"><span>K</span><span>7</span><span>Q</span><span>2</span><span>M</span><span></span></div>
+  <div class="sub" style="text-align:center">Nobody sees you until you press Go.</div><div style="flex:1"></div><div class="btn">Check code</div></div>`);
+S.ask = ph(`<div class="body"><h4>Runs near you</h4><div class="sub">Groups whose organiser lets people nearby join, if you're close to the start.</div>
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;font-size:30px">📍</div>
+  <div class="btn">Find runs near you</div><div class="sub" style="text-align:center">DotWatcher asks for your location first.</div></div>`);
+S.nearby = ph(`<div class="body"><h4>Runs near you</h4>
+  <div class="row"><div><b>Ridge Run 50k</b><small>120 m away · Everyone sees names</small></div><span>›</span></div>
+  <div class="row"><div><b>Park Social</b><small>300 m away · Entry code</small></div><span>›</span></div>
+  <div class="sub" style="text-align:center">Pull down to refresh.</div></div>`);
+S.joinsheet = ph(`<div class="grab"></div><div class="body"><h4>Ridge Run 50k</h4><div class="sub">Organiser: Sam · Ends Sat 6 pm</div>
+  <div class="row" style="background:#fff7d6;border-color:var(--yedge)"><div><b>Who sees who</b><small>Everyone in the group sees you by name</small></div></div>
+  <div class="field">Your initials <b>SK</b><br><span style="font-size:7px">or your number, if the group uses numbers</span></div>
+  <div class="field">Entry code <b>••••</b></div>
+  <div style="flex:1"></div><div class="btn go">Join and Go now</div><div class="btn">Join</div></div>`);
+S.groupmap = ph(`<div class="map">${route}${dot(55,150,'me','SK')}${dot(100,125,'grp','AB')}${dot(125,175,'grp','CD')}${dot(80,200,'grp','EF')}</div>
+  <div class="float timer">⏱ Ridge Run · 5:42</div><div class="float rail"><i>👁</i><i>🔗</i><i>↗</i></div>
+  <div class="float bot"><div class="chip">12 here</div><div class="stop">Hold to stop</div></div>`);
+S.ended = ph(`<div class="grab"></div><div class="body"><h4>Ridge Run 50k has ended</h4><div class="sub">Thanks for joining. An account adds:</div>
+  <div class="row">✓ Keep your group and where you went</div><div class="row">✓ Crew and groups after this one</div>
+  <div style="flex:1"></div><div class="btn or">Make an account</div><div class="btn line">Join another group</div></div>`);
+S.web = ph(`<div class="web"><div class="url">🔒 dot-watcher.skelstar.io/join</div><div class="body"><h4>Ridge Run 50k</h4><div class="sub">Join this group from the app.</div>
+  <div class="btn or">Open in the app</div><div class="btn line">Get the app</div><div class="sub" style="text-align:center">New install? Come back and tap <b>Paste</b> in the app. No second scan.</div></div></div>`);
+
+S.newgroup = ph(`<div class="grab"></div><div class="body"><h4>New group</h4>
+  <div class="field">Name <b style="letter-spacing:0">Ridge Run 50k</b></div>
+  <div class="row"><div>Ends after<small>3 hours to 10 days</small></div><b>2 days</b></div>
+  <div class="row"><div>Let people nearby join<small>Range, optional entry code</small></div><div class="tog on"></div></div>
+  <div class="row"><div>Let people without an account join</div><div class="tog on"></div></div>
+  <div class="row"><div>Who sees who<small>Everyone · No names · Organiser only</small></div><span>›</span></div>
+  <div class="row"><div>Notify me when someone joins</div><div class="tog"></div></div>
+  <div style="flex:1"></div><div class="btn or">Create group</div></div>`);
+S.created = ph(`<div class="body"><h4>Group created</h4><div class="sub">Invite code</div>
+  <div class="code"><span>K</span><span>7</span><span>Q</span><span>2</span><span>M</span><span>9</span></div>
+  <div class="btn or">Share invite</div><div style="flex:1"></div><div class="sub" style="text-align:center">Nobody sees you until you press Go.</div><div class="btn line">Done</div></div>`);
+S.orgmap = ph(`<div class="map">${route}<div style="position:absolute;left:30px;top:90px;width:100px;height:100px;border-radius:50%;background:rgba(250,204,21,.35);border:2px solid var(--yedge)"></div>${dot(80,140,'me','SK')}${dot(60,120,'grp','AB')}</div>
+  <div class="float timer">⏱ Ridge Run · 47:58</div><div class="float rail"><i>📍</i><i>🔗</i><i>↗</i></div>
+  <div class="float bot"><div class="chip">3 here</div><div class="stop">Hold to stop</div></div>`);
+S.orgsheet = ph(`<div class="map">${route}</div><div class="sheet" style="top:60px"><div class="grab"></div><h4>Nearby join</h4>
+  <div class="sub">People within 50 m of your join location can find this group and join.</div>
+  <div class="row">Move join location here<span>›</span></div><div class="row">Range<b>50 m</b></div><div class="row">Entry code<b>4 to 8 characters</b></div>
+  <div class="row">Stop showing nearby</div><div class="btn line" style="color:var(--red)">End group for everyone</div></div>`);
+
+S.crew = ph(`<div class="grab"></div><div class="body"><h4>Your crew</h4><div class="sub">People you have chosen. They see you in their crew too, and you can remove each other at any time.</div>
+  <div class="sub">In your crew · 2</div>
+  <div class="row"><span><span class="av">MI</span> Mia</span><span>›</span></div><div class="row"><span><span class="av" style="background:#9be">TA</span> Tane</span><span>›</span></div>
+  <div class="row"><div>Find new crew<small>People within 50 m</small></div><div class="tog"></div></div>
+  <div style="flex:1"></div><div class="btn or">Add someone</div></div>`);
+S.add = ph(`<div class="grab"></div><div class="body"><h4>Add someone</h4><div class="sub">Ask them to send you their crew code, or point your camera at their QR code.</div>
+  <div class="field">Enter their crew code<br><b>7FQ-2KD</b></div><div class="btn">Add</div><div class="btn line">Show my code</div><div class="qr"></div>
+  <div class="sub" style="text-align:center">A code works once and lasts 24 hours.</div></div>`);
+S.confirm = ph(`<div class="body" style="background:#c9c5b8;padding:0"><div class="alert" style="margin-top:60px"><b style="font-size:9px">Add Mia to your crew?</b><p>They'll see you in their crew too. You can each remove the other at any time.</p><div class="a">Add</div><div class="a" style="color:#555">Cancel</div></div></div>`);
+S.find = ph(`<div class="grab"></div><div class="body"><h4>Find new crew</h4><div class="sub">On for 1:42 · Let people right next to you add you</div>
+  <div class="sub">Looking for people within 50 m</div>
+  <div class="row"><span><span class="av" style="background:#8d8">JO</span> Jo</span><b style="color:var(--blue)">Accept</b></div>
+  <div class="sub">Only people who also have this on. They see your name too, nothing else. Turns off after 2 minutes.</div></div>`);
+
+S.auth = ph(`<div class="grab"></div><div class="body"><h4>Sign in</h4>
+  <div class="field">Email</div><div class="field">Password</div><div class="btn">Sign in</div><div class="btn txt">Forgot password?</div>
+  <div class="sub" style="text-align:center">— or —</div><div class="btn line">Create account</div>
+  <div class="sub" style="text-align:center">New account: email, username, your 2-letter initials.</div>
+  <div style="flex:1"></div><div class="sub" style="text-align:center">Got a poster? Scan its code with your Camera app.</div></div>`);
+S.forgot = ph(`<div class="grab"></div><div class="body"><h4>Reset your password</h4><div class="sub">We'll email you a link.</div>
+  <div class="field">Email</div><div class="btn">Send link</div><div class="sub">The link opens a web page where you choose a new password, then sign in again.</div></div>`);
+S.account = ph(`<div class="grab"></div><div class="body"><h4>Account</h4>
+  <div class="row"><div>Mia K.<small>mia@example.com · initials MK</small></div></div>
+  <div class="row"><div>Crew<small>Name your crew sees</small></div><span>›</span></div>
+  <div class="row"><div>Blocked users</div><span>›</span></div>
+  <div class="btn line">Sign out</div><div style="flex:1"></div><div class="btn line" style="color:var(--red)">Delete account</div></div>`);
+S.blocked = ph(`<div class="body"><div class="navbar"><span>‹ Account</span></div><h4>Blocked users</h4>
+  <div class="row"><span>Pat</span><b style="color:var(--blue)">Unblock</b></div><div class="sub">You stop seeing each other. Unblock anyone here.</div></div>`);
+S.delete = ph(`<div class="body" style="background:#c9c5b8;padding:0"><div class="alert" style="margin-top:60px"><b style="font-size:9px">Delete your account?</b><p>This deletes your account, memberships, groups you created and stored location rows. This can't be undone.</p><div class="a" style="color:var(--red)">Delete account</div><div class="a" style="color:#555">Cancel</div></div></div>`);
+
+S.settings = ph(`<div class="body"><h4>Settings</h4><div class="row">Dot size<b>Medium</b></div><div class="row">Pin size<b>Medium</b></div><div class="row">Start screen tiles<span>Edit ›</span></div><div class="row">Notifications<span>›</span></div></div>`,{cls:'sm'});
+S.help = ph(`<div class="body"><h4>Help</h4><div class="sub">What does DotWatcher do? Going out, runs near you, groups, blocking, crew, battery, privacy and terms.</div><div class="row">Privacy · Terms<span>›</span></div></div>`,{cls:'sm'});
+S.news = ph(`<div class="body"><h4>What's new</h4><div class="sub">Release notes, and rearranging the start screen's tiles.</div></div>`,{cls:'sm'});
+
+/* ---------- nodes: [id, col, row, kind, lane, title, note, html] ---------- */
+const nodes = [
+ // hub
+ ['open',0,6.3,'pill','entry','Open the app'],
+ ['start',1,5.75,'phone','hub','Start screen','A grid of tiles. Signed out or signed in, the same tiles.',S.start,{big:1}],
+ // go
+ ['perm',2,1.42,'phone','go','Location permission','First time only. The phone asks.',S.perm],
+ ['before',3,1.42,'phone','go','Before you go','Check who can see you, pick how long to share.',S.before],
+ ['gomap',4,1.42,'phone','go','Go map','Live dots on the map. Tracking carries on if you lock the phone.',S.gomap],
+ ['groupsheet',5,0,'phone','go','Your groups','Tap the group chip. Leave a group here.',S.groups],
+ ['who',5,1,'phone','go','Who can see me','The eye button. Change it while tracking.',S.who],
+ ['share',5,2,'phone','go','Share your run','Link to a web map for family. No app, no account.',S.share],
+ ['block',5,3,'phone','go','Block or report','Touch and hold a dot or name.',S.block],
+ ['stopped',6,1.42,'pill','end','↩ Sharing stops: back on the Start screen'],
+ // join
+ ['entercode',2,4,'phone','join','Join with a code','The Join tile. Sign in not needed.',S.entercode],
+ ['ask',2,5,'phone','join','Runs near you: location','Asks for your location first.',S.ask],
+ ['nearby',3,5,'phone','join','Runs near you: list','Only groups close to you whose organiser allowed it.',S.nearby],
+ ['qr',2,6,'pill','entry','Scan a poster QR or tap an invite link'],
+ ['web',3,6,'phone','join','Web page','Opens the app if installed. New install: get it, then Paste.',S.web],
+ ['joinsheet',4,4.5,'phone','join','Join sheet','Same sheet for everyone: who sees who, initials or number, entry code.',S.joinsheet],
+ ['groupmap',5,4,'phone','join','Group map','Dots by the group\'s rule. Yellow edge = no-names group.',S.groupmap],
+ ['joined',5,5.1,'pill','end','↩ Joined. Group tile on Start. Press Go later.'],
+ ['ended',6,4,'phone','join','Group has ended','Shown to people without an account.',S.ended],
+ // create
+ ['newgroup',2,7,'phone','create','New group','Name, length, nearby joining, guests, who sees who.',S.newgroup],
+ ['created',3,7,'phone','create','Group created','Share the invite code.',S.created],
+ ['orgmap',4,7,'phone','create','Organiser\'s map','Yellow area is where people can join from.',S.orgmap],
+ ['orgsheet',5,7,'phone','create','Nearby join controls','Hold the join-location button.',S.orgsheet],
+ ['groupend',6,7,'pill','end','↩ Group ends: back on the Start screen'],
+ // crew
+ ['crew',2,8.5,'phone','crew','Your crew','The Crew tile.',S.crew],
+ ['add',3,8,'phone','crew','Add someone','Type a code, or open a QR code with the camera.',S.add],
+ ['confirm',4,8,'phone','crew','Confirm','Mutual: you are in their crew too.',S.confirm],
+ ['crewdone',5,8.42,'pill','end','↩ In your crew. You see each other.'],
+ ['find',3,9,'phone','crew','Find new crew','Stand within 50 m. Both turn it on.',S.find],
+ ['crewwait',5,9.42,'pill','end','↩ Crew once they accept you too'],
+ // account
+ ['auth',2,10,'phone','acct','Sign in or create account','The Account tile, when signed out.',S.auth],
+ ['forgot',3,11,'phone','acct','Reset password','Email a link.',S.forgot],
+ ['account',3,10,'phone','acct','Account','The Account tile, when signed in.',S.account],
+ ['blocked',4,10,'phone','acct','Blocked users','',S.blocked],
+ ['delete',4,11,'phone','acct','Delete account','Confirm to delete.',S.delete],
+ ['signedin',5,11.42,'pill','end','↩ Signed in or out: back on the Start screen'],
+ // misc
+ ['settings',2,12,'sm','misc','Settings','',S.settings],
+ ['help',2,12.55,'sm','misc','Help','',S.help],
+ ['news',2,13.1,'sm','misc','What\'s new','',S.news],
+];
+
+/* ---------- edges: [from, to, label, lane] ---------- */
+const edges = [
+ ['open','start','',''],
+ ['start','perm','hold Go','go'],
+ ['perm','before','Allow','go'],
+ ['before','gomap','hold Go','go'],
+ ['gomap','groupsheet','group chip','go'],
+ ['gomap','who','eye button','go'],
+ ['gomap','share','share button','go'],
+ ['gomap','block','hold a dot','go'],
+ ['gomap','stopped','hold Stop','go'],
+ ['start','entercode','Join','join'],
+ ['start','ask','Find runs near you','join'],
+ ['ask','nearby','Allow location','join'],
+ ['nearby','joinsheet','tap a run','join'],
+ ['entercode','joinsheet','Check code','join'],
+ ['qr','web','scan','join'],
+ ['web','joinsheet','Open in the app','join'],
+ ['joinsheet','groupmap','Join and Go now','join'],
+ ['joinsheet','joined','Join','join'],
+ ['groupmap','ended','group ends','join'],
+ ['start','newgroup','Create','create'],
+ ['newgroup','created','Create group','create'],
+ ['created','orgmap','hold Go','create'],
+ ['orgmap','orgsheet','hold join button','create'],
+ ['orgsheet','groupend','End group','create'],
+ ['start','crew','Crew','crew'],
+ ['crew','add','Add someone','crew'],
+ ['add','confirm','Add','crew'],
+ ['confirm','crewdone','Add','crew'],
+ ['crew','find','Find new crew','crew'],
+ ['find','crewwait','Accept','crew'],
+ ['start','auth','Account (signed out)','acct'],
+ ['auth','account','Sign in','acct'],
+ ['auth','forgot','Forgot password?','acct'],
+ ['account','blocked','Blocked users','acct'],
+ ['account','delete','Delete account','acct'],
+ ['delete','signedin','Delete','acct'],
+ ['start','settings','Settings','misc'],
+ ['start','help','Help','misc'],
+ ['start','news','What\'s new','misc'],
+];
+
+/* ---------- render ---------- */
+const canvas=document.getElementById('canvas'), svg=document.getElementById('wires');
+const NS='http://www.w3.org/2000/svg';
+const el={};
+let maxX=0,maxY=0;
+nodes.forEach(([id,col,row,kind,lane,title,note,html,opt])=>{
+  const d=document.createElement('div');
+  const x=colx(col), y=row*ROW;
+  if(kind==='pill'){
+    d.className='pill '+lane; d.textContent=title;
+    d.style.left=x+'px'; d.style.top=(y+LBL+PH/2-15)+'px';
+    if(lane==='entry'||lane==='end'){} d.dataset.pill=1;
+    el[id]={box:d,anchor:d};
+  } else {
+    d.className='node'; d.style.left=x+'px'; d.style.top=y+'px';
+    d.innerHTML=`<div class="cap"><b>${title}</b>${note?`<span>${note}</span>`:''}</div>${html}`;
+    d.style.width=(opt&&opt.big?200:W)+'px';
+    el[id]={box:d,anchor:null};
+  }
+  canvas.appendChild(d);
+});
+nodes.forEach(([id,,,kind])=>{ if(kind!=='pill') el[id].anchor=el[id].box.querySelector('.ph'); });
+
+// lane labels and bands
+const laneRows={go:[0,3.9],join:[4,6.9],create:[7,7.9],crew:[8,9.9],acct:[10,11.9],misc:[12,13.9]};
+Object.entries(laneRows).forEach(([k,[a,b]])=>{
+  const band=document.createElement('div'); band.className='lane-band'; band.style.top=(a*ROW-4)+'px'; canvas.appendChild(band);
+  const l=document.createElement('div'); l.className='lane-label'; l.textContent=LANES[k].name; l.style.background=LANES[k].color;
+  l.style.top=(a*ROW+6)+'px'; canvas.appendChild(l);
+});
+
+function pos(n){ // anchor rectangle relative to canvas
+  const c=canvas.getBoundingClientRect(), r=n.anchor.getBoundingClientRect();
+  return {l:r.left-c.left,t:r.top-c.top,w:r.width,h:r.height};
+}
+function draw(){
+  svg.innerHTML=''; document.querySelectorAll('.elabel').forEach(e=>e.remove());
+  const w=canvas.scrollWidth, h=canvas.scrollHeight;
+  svg.setAttribute('width',w); svg.setAttribute('height',h);
+  // arrowheads, one per colour
+  const defs=document.createElementNS(NS,'defs');
+  Object.entries(LANES).forEach(([k,v])=>{
+    defs.innerHTML+=`<marker id="m-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${v.color}"/></marker>`;
+  });
+  defs.innerHTML+=`<marker id="m-" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#E07800"/></marker>`;
+  svg.appendChild(defs);
+  // spread start-screen exits along its right edge
+  const fromStart=edges.filter(e=>e[0]==='start');
+  fromStart.sort((a,b)=>pos(el[a[1]]).t-pos(el[b[1]]).t);
+  edges.forEach(([a,b,label,lane])=>{
+    const A=pos(el[a]), B=pos(el[b]);
+    let ax=A.l+A.w, ay=A.t+A.h/2, bx=B.l, by=B.t+B.h/2;
+    if(a==='start'){ const i=fromStart.findIndex(e=>e[1]===b); ay=A.t+30+(A.h-60)*(i+.5)/fromStart.length; }
+    const dx=Math.max(40,(bx-ax)/2);
+    const d=`M${ax} ${ay} C${ax+dx} ${ay} ${bx-dx} ${by} ${bx} ${by}`;
+    const p=document.createElementNS(NS,'path');
+    const col=(LANES[lane]||{color:'#E07800'}).color;
+    p.setAttribute('d',d); p.setAttribute('fill','none'); p.setAttribute('stroke',col); p.setAttribute('stroke-width','2.4');
+    if(/^hold/i.test(label)) p.setAttribute('stroke-dasharray','7 5');
+    p.setAttribute('marker-end',`url(#m-${lane})`);
+    svg.appendChild(p);
+    if(label){
+      const t=.5, mx=(ax+3*(ax+dx)+3*(bx-dx)+bx)/8, my=(ay+3*ay+3*by+by)/8;
+      const lb=document.createElement('div'); lb.className='elabel'; lb.textContent=label; lb.style.left=mx+'px'; lb.style.top=my+'px';
+      lb.style.color=col; canvas.appendChild(lb);
+    }
+  });
+}
+const total=document.createElement('div');
+canvas.style.width=(colx(6)+W+260)+'px'; canvas.style.height=(14.1*ROW)+'px';
+document.getElementById('legend').innerHTML=Object.entries(LANES).filter(([k])=>k!=='hub')
+  .map(([k,v])=>`<span><i style="border-color:${v.color}"></i>${v.name}</span>`).join('')+
+  '<span class="hold"><i style="border-color:#555"></i>dashed = press and hold</span>';
+window.addEventListener('load',()=>{draw(); setTimeout(draw,300)});
+window.addEventListener('resize',draw);
+</script>
+</body>
+</html>
