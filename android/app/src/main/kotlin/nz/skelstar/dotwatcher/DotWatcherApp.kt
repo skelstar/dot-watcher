@@ -85,6 +85,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onLookUpRace = viewModel::lookUpRaceAsGuest,
                     onJoinAsGuest = viewModel::joinAsGuest,
                     linkCode = pendingJoinCode,
+                    onForgotPassword = viewModel::requestPasswordReset,
                 )
 
                 Destination.Restoring -> Box(
@@ -118,6 +119,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     account = account,
                     onDeleteAccount = viewModel::deleteAccount,
                     onMakeAccount = viewModel::makeAccount,
+                    onAddEmail = viewModel::addEmail,
                     onSaveInitials = viewModel::setInitials,
                     blocks = viewModel.blocks,
                     appearance = appearance,

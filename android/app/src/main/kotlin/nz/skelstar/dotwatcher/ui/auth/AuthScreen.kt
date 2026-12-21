@@ -86,8 +86,12 @@ fun AuthScreen(
     /** A `/join/` link that arrived while signed out (.ai/plans/scan-and-run.md, step 5): looked up as if typed. It
      *  stays pending for the start screen, for after signing in when the group needs an account. */
     linkCode: String? = null,
+    /** "Forgot your password?" (.ai/plans/password-reset.md): asks the server to email a reset link; the callback gets
+     *  null once it's been asked, else words for what went wrong. */
+    onForgotPassword: (email: String, onDone: (String?) -> Unit) -> Unit = { _, onDone -> onDone(null) },
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
+    var showForgotPassword by remember { mutableStateOf(false) }
     var showRaceCode by remember { mutableStateOf(false) }
     var raceCandidate by remember { mutableStateOf<InviteLookup.Found?>(null) }
     var guestJoinAttempted by remember { mutableStateOf(false) }
@@ -233,6 +237,14 @@ fun AuthScreen(
                 placeholder = "Password",
                 visualTransformation = PasswordVisualTransformation(),
             )
+            if (!isRegisterMode) {
+                TextButton(
+                    onClick = { showForgotPassword = true },
+                    modifier = Modifier.padding(start = 4.dp),
+                ) {
+                    Text("Forgot your password?", style = MaterialTheme.typography.bodySmall)
+                }
+            }
 
             if (isRegisterMode) {
                 GroupDivider()
@@ -289,6 +301,14 @@ fun AuthScreen(
                 },
             )
         }
+    }
+
+    if (showForgotPassword) {
+        ForgotPasswordDialog(
+            initialEmail = username,
+            onSubmit = onForgotPassword,
+            onDismiss = { showForgotPassword = false },
+        )
     }
 
     if (showRaceCode && onLookUpRace != null) {

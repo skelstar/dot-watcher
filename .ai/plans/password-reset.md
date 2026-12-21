@@ -178,12 +178,28 @@ Changes from the plan while building it:
 
 Deploy the server before the web. Older phones keep working throughout: nothing they send changes.
 
-### 5. Phones (later, separate plan step)
-- [ ] "Forgot your password?" on the iPhone and Android sign-in screens, using the same endpoint.
-- [ ] The "Add your email" step.
-- [ ] Open reset links in the app: universal links / app links for `/reset-password`. The link format above already
-      works for this (see `ios-universal-invite-links.md`). Until then the link opens the web page, and the phone
-      signs in with the new password.
+### 5. Phones
+Written on branch `password-reset-phones` (21 December), stacked on `password-reset-web`. Nothing is compiled or run
+here (no Xcode, no Android SDK on this machine): CI builds Android on a pull request, and iOS is built by hand with
+`gh workflow run ios-preview.yml --ref password-reset-phones -f screenshots=false`.
+- [x] "Forgot your password?" on the iPhone (`AccountEmail.swift`, pushed from the Sign in form in `AuthSheet.swift`)
+      and on Android (`ForgotPasswordDialog.kt`, under the password on the sign-in screen), using the same endpoint.
+- [x] The "Add your email" / "Confirm your email" step (`AddEmailSheet` on iOS, `AddEmailDialog.kt` on Android): asked
+      at most once a day when the app comes to the front (iOS also right after signing in), and always available from
+      the Account sheet, which also shows the confirmed address.
+- [x] The account now carries `needsEmail` and `email` (saved on the phone, and refreshed from `GET /me` each time
+      the app comes to the front, so a link opened in the browser stops the asking).
+- [x] Android unit tests: the once-a-day rule and the wire format. iOS has no test target yet.
+- [ ] **Open reset links in the app** (universal links on iOS, app links on Android for `/reset-password` and
+      `/confirm-email`). Not done: it needs the `apple-app-site-association` and `assetlinks.json` files on the web
+      host and the app builds that claim the paths (see `ios-universal-invite-links.md`). Until then the link opens
+      the web page in the browser, the new password is chosen there, and the phone signs in with it. That works, with
+      one extra step.
+
+Changes from the plan while building it:
+- The phones send no `returnTo`: the web page goes to its start page afterwards, which is what a phone user wants.
+- "At next sign-in" can't mean much on a phone, because people stay signed in for a year. So it's asked when the app
+  next comes to the front (and after a sign-in), at most once a day.
 
 ## Open questions
 1. ~~Which email provider?~~ Amazon SES (21 December).
@@ -201,6 +217,7 @@ For picking this up on another machine. Everything is in git; nothing here is on
 | 2: email on accounts | `password-reset-accounts` | #613 | Open, CI green |
 | 3: the reset itself | `password-reset-link` | none yet | Pushed after step 2; suite passes locally |
 | 4: the web pages | `password-reset-web` | none yet | Pushed after step 3; client tests pass and it builds |
+| 5: the phones | `password-reset-phones` | none yet | Pushed after step 4; not compiled anywhere yet, CI will |
 | SES settings for the server | `dot-watcher-ses-email` in **Tatooine-Configuration** | none yet (open it in the browser: `gh` here can't see that repo) | Pushed, not merged |
 
 Done on the AWS side: SES in Sydney verified for skelstar.io (DKIM, `mail.skelstar.io` MAIL FROM, DMARC `p=none` in
@@ -224,7 +241,8 @@ manager.
    SES (that proves production access), and look at the Users tab's Email column.
 5. Release step 4 with the rest (the web has to go out after the server). "Forgot password" only works for people who
    have confirmed an email, so the first people to do that are the ones asked at next sign-in.
-6. Then step 5: the iPhone and Android sign-in screens, and opening these links in the app.
+6. Check step 5 compiles (Android: its pull request; iOS: the preview workflow), then try it on a phone. Then open
+   the links in the app (universal links and app links), which is the one part of step 5 not built.
 
 Local testing: `docker compose up -d`, then `dotnet run` in `server/` (email goes to the server log without a key; the
 link is in it). If a server is already running, `dotnet test --artifacts-path <elsewhere>` avoids the locked exe.

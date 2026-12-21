@@ -38,7 +38,10 @@ import nz.skelstar.dotwatcher.location.Fix
 import nz.skelstar.dotwatcher.nearby.NearbyCreate
 import nz.skelstar.dotwatcher.network.LocationPostResponse
 import nz.skelstar.dotwatcher.network.LocationUpdate
+import nz.skelstar.dotwatcher.network.AddEmailRequest
+import nz.skelstar.dotwatcher.network.AddEmailResponse
 import nz.skelstar.dotwatcher.network.LoginRequest
+import nz.skelstar.dotwatcher.network.PasswordResetRequest
 import nz.skelstar.dotwatcher.network.ProfileResponse
 import nz.skelstar.dotwatcher.network.RegisterRequest
 import nz.skelstar.dotwatcher.network.RunnerPosition
@@ -65,6 +68,12 @@ class DotWatcherRepository(
     /** Who is signed in, for the account sheet. */
     val username: String? get() = tokenStore.username
     val displayName: String? get() = tokenStore.displayName
+
+    /** A full account without a confirmed email, so it can't reset its password (.ai/plans/password-reset.md). */
+    val needsEmail: Boolean get() = tokenStore.needsEmail
+
+    /** The address on file, confirmed or not; null when none. */
+    val email: String? get() = tokenStore.email
 
     /** Changes the initials this phone sends when creating or joining a session, as iOS does: it is not
      *  an account change, so the server's own copy (crew and casual dots) is untouched, and the next
@@ -114,8 +123,25 @@ class DotWatcherRepository(
         tokenStore.displayName = user.displayName
         tokenStore.username = user.username
         tokenStore.isGuest = user.isGuest
+        tokenStore.needsEmail = user.needsEmail
+        tokenStore.email = user.email
         user.features?.let { tokenStore.features = it }
         paletteStore?.save(user.config)
+    }
+
+    /** "Forgot your password?": asks the server to email a reset link. It answers 202 whether or not an account has the
+     *  address, so a success here only means "asked". */
+    suspend fun requestPasswordReset(email: String): Response<Unit> = api.requestPasswordReset(PasswordResetRequest(email))
+
+    /** Adds an email address to the account and has the server send the link that confirms it. What's on file is saved
+     *  at once, so the account sheet says "Confirm" rather than "Add" until the link has been used. */
+    suspend fun addEmail(email: String): Response<AddEmailResponse> {
+        val response = api.addEmail(bearer(requireToken()), AddEmailRequest(email))
+        response.body()?.let { reply ->
+            tokenStore.email = reply.email
+            tokenStore.needsEmail = !reply.confirmed
+        }
+        return response
     }
 
     /** Fetches the account and saves its palette (for the next launch) and its features. A failed request
@@ -125,6 +151,11 @@ class DotWatcherRepository(
         response.body()?.let { user ->
             paletteStore?.save(user.config)
             user.features?.let { tokenStore.features = it }
+            // A link opened in the browser changes this behind the app's back.
+            if (user.userId == tokenStore.userId) {
+                tokenStore.needsEmail = user.needsEmail
+                tokenStore.email = user.email
+            }
             ServerAlerts.handle(this, user.alerts)
         }
     }

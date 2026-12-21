@@ -21,6 +21,8 @@ struct ContentView: View {
     @State private var showUpdateRequired: Bool = false
     @State private var showShareConsent: Bool = false
     @State private var showCreateSession: Bool = false
+    /// "Add your email" (.ai/plans/password-reset.md): asked of a full account with no confirmed email, once a day.
+    @State private var showAddEmail: Bool = false
     /// The New group sheet's name (one name, nearby or not).
     @State private var noSessionCreateName = ""
     /// Set when the New group sheet created a group, so closing it carries on (back to the Go map if out on Go).
@@ -121,6 +123,19 @@ struct ContentView: View {
             .sheet(isPresented: $showHelp) {
                 HelpView()
                     .preferredColorScheme(location.appearanceMode.colorScheme)
+            }
+            .sheet(isPresented: $showAddEmail) {
+                AddEmailSheet(location: location)
+                    .preferredColorScheme(location.appearanceMode.colorScheme)
+            }
+            .onChange(of: showAuth) { _, shown in
+                // The sign-in sheet has gone: ask for an email now, once it's out of the way (a sheet presented while
+                // another is leaving is dropped).
+                guard !shown else { return }
+                Task {
+                    try? await Task.sleep(for: .seconds(0.6))
+                    askForEmailIfNeeded()
+                }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsSheet(
@@ -404,7 +419,17 @@ struct ContentView: View {
         Task { @MainActor in
             await location.refreshPalette()
             withAnimation(.easeInOut(duration: 0.6)) { PaletteStore.apply() }
+            askForEmailIfNeeded()
         }
+    }
+
+    /// Opens "Add your email" for a full account without a confirmed one, at most once a day, and only when no other
+    /// sheet is up.
+    private func askForEmailIfNeeded() {
+        guard !showAuth, !showSettings, !showNameEntry, !showCreateSession, !showJoinSheet, !showHelp, !showAddEmail,
+              EmailPrompt.shouldAsk(user: location.currentUser, lastAsked: EmailPrompt.lastAsked) else { return }
+        EmailPrompt.markAsked()
+        showAddEmail = true
     }
 
     // MARK: - Header

@@ -19,8 +19,37 @@ struct AppUser: Codable {
     /// A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Saved, so the app
     /// still knows after a restart. Nil (an ordinary account) from older servers and for everyone else.
     let isGuest: Bool?
+    /// True for a full account without a confirmed email, so it can't reset its password (.ai/plans/password-reset.md).
+    /// Saved, so the app knows after a restart; kept in step with the server by `refreshPalette`. Nil from older servers.
+    let needsEmail: Bool?
+    /// The address on file, confirmed or not (so the app can say "Confirm" rather than "Add"). Saved. Nil when none.
+    let email: String?
 
-    private enum CodingKeys: String, CodingKey { case userId, username, displayName, config, features, alerts, isGuest }
+    private enum CodingKeys: String, CodingKey {
+        case userId, username, displayName, config, features, alerts, isGuest, needsEmail, email
+    }
+
+    private init(
+        userId: String, username: String, displayName: String, config: UserConfig?, features: [String]?, alerts: Int?,
+        isGuest: Bool?, needsEmail: Bool?, email: String?
+    ) {
+        self.userId = userId
+        self.username = username
+        self.displayName = displayName
+        self.config = config
+        self.features = features
+        self.alerts = alerts
+        self.isGuest = isGuest
+        self.needsEmail = needsEmail
+        self.email = email
+    }
+
+    /// The same account with what the server now says about its email.
+    func withEmail(needsEmail: Bool?, email: String?) -> AppUser {
+        AppUser(
+            userId: userId, username: username, displayName: displayName, config: config, features: features,
+            alerts: alerts, isGuest: isGuest, needsEmail: needsEmail, email: email)
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -31,6 +60,8 @@ struct AppUser: Codable {
         features = try? c.decodeIfPresent([String].self, forKey: .features)
         alerts = try? c.decodeIfPresent(Int.self, forKey: .alerts)
         isGuest = try? c.decodeIfPresent(Bool.self, forKey: .isGuest)
+        needsEmail = try? c.decodeIfPresent(Bool.self, forKey: .needsEmail)
+        email = try? c.decodeIfPresent(String.self, forKey: .email)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -39,6 +70,8 @@ struct AppUser: Codable {
         try c.encode(username, forKey: .username)
         try c.encode(displayName, forKey: .displayName)
         try c.encodeIfPresent(isGuest, forKey: .isGuest)
+        try c.encodeIfPresent(needsEmail, forKey: .needsEmail)
+        try c.encodeIfPresent(email, forKey: .email)
     }
 }
 
@@ -95,6 +128,12 @@ enum MapDotSize: String, CaseIterable, Identifiable {
 struct AuthSession: Codable {
     let accessToken: String
     let user: AppUser
+}
+
+/// `POST /me/email`'s reply: the address, and whether it was already confirmed (then nothing was sent).
+struct AddEmailReply: Decodable {
+    let email: String
+    let confirmed: Bool
 }
 
 /// `POST /auth/guest`'s reply: a guest account's sign-in and the group it joined.
@@ -615,6 +654,30 @@ final class LocationManager {
         PaletteStore.save(user.config)
         if let features = user.features { self.features = features }
         ServerAlerts.shared.handle(count: user.alerts, location: self)
+        applyEmailState(from: user)
+    }
+
+    /// Keeps what the account says about its email in step with the server: a link opened on another device or in the
+    /// browser changes it behind the app's back. Saved only when it changed.
+    private func applyEmailState(from user: AppUser) {
+        guard let current = currentUser, current.userId == user.userId,
+              current.needsEmail != user.needsEmail || current.email != user.email else { return }
+        let updated = current.withEmail(needsEmail: user.needsEmail, email: user.email)
+        currentUser = updated
+        if let data = try? JSONEncoder().encode(updated) {
+            UserDefaults.standard.set(data, forKey: "currentUser")
+        }
+    }
+
+    /// "Forgot your password?" (.ai/plans/password-reset.md): the server emails a reset link to a confirmed address and
+    /// always answers the same way, whether or not an account has it. Throws only when it couldn't be asked.
+    func requestPasswordReset(email: String) async throws {
+        try await sendDiscardingReply(path: "/auth/password-reset", method: "POST", body: ["email": email], authorized: false)
+    }
+
+    /// Adds an email address to the signed-in account and has the server send the link that confirms it.
+    func addEmail(_ email: String) async throws -> AddEmailReply {
+        try await send(path: "/me/email", method: "POST", body: ["email": email])
     }
 
     func register(username: String, password: String, displayName: String) async throws {
@@ -1692,6 +1755,49 @@ final class LocationManager {
             } catch {
                 print("[net] \(url.path) reply couldn't be read: \(error)")
                 throw DotWatcherAPIError.badResponse(statusCode, "The server sent a reply the app couldn't read. Try updating the app.")
+            }
+        } catch let error as DotWatcherAPIError {
+            throw error
+        } catch {
+            throw Self.networkError(for: error, url: url)
+        }
+    }
+
+    /// A call whose reply has no body to read (`POST /auth/password-reset` answers 202 with none). Throws the server's
+    /// own words for a refusal, as `send` does.
+    func sendDiscardingReply(
+        path: String,
+        method: String = "POST",
+        body: [String: Any]? = nil,
+        authorized: Bool = true
+    ) async throws {
+        let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
+        guard let url = URL(string: serverBaseURL.absoluteString + normalizedPath) else {
+            throw DotWatcherAPIError.network()
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue(UIDevice.current.name, forHTTPHeaderField: "X-Device-Name")
+        request.setValue(Self.deviceId, forHTTPHeaderField: "X-Device-Id")
+        request.setValue(String(apiVersion), forHTTPHeaderField: "X-Api-Version")
+        request.setValue("ios", forHTTPHeaderField: "X-Client-Id")
+        request.setValue(Self.appVersion, forHTTPHeaderField: "X-App-Version")
+        if authorized {
+            guard let accessToken else { throw DotWatcherAPIError.missingToken }
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200..<300).contains(statusCode) else {
+                if statusCode == 426 { updateRequired = true }
+                let message = try? JSONDecoder().decode(ServerErrorBody.self, from: data)
+                throw DotWatcherAPIError.badResponse(statusCode, message?.error)
             }
         } catch let error as DotWatcherAPIError {
             throw error

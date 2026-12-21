@@ -138,9 +138,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         AppliedSignColors.palette = paletteStore.current()
         if (!tokenStore.isSignedIn) return
         viewModelScope.launch {
+            val emailBefore = repository.needsEmail to repository.email
             runCatching { repository.refreshPalette() }
             // Unchanged (or the request failed) sets an equal value, which redraws nothing.
             AppliedSignColors.palette = paletteStore.current()
+            // A link opened in the browser can confirm the email behind the app's back; show it as it now is.
+            if (emailBefore != (repository.needsEmail to repository.email)) _accountVersion.value += 1
         }
     }
 
@@ -834,9 +837,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Who is signed in, for the account sheet. [username] is null for a sign-in that predates it
      *  being stored. */
     val account: AccountInfo
-        get() = AccountInfo(repository.username, repository.displayName.orEmpty(), isGuest = repository.isGuest)
+        get() = AccountInfo(
+            repository.username, repository.displayName.orEmpty(), isGuest = repository.isGuest,
+            needsEmail = repository.needsEmail, email = repository.email,
+        )
 
     fun setInitials(initials: String) = repository.setDisplayName(initials)
+
+    /**
+     * "Forgot your password?" (.ai/plans/password-reset.md): the server emails a reset link to a confirmed address and
+     * answers the same whether or not an account has it. [onDone] gets null once it's been asked, else words for what
+     * went wrong. The link opens the web page, where the new password is chosen.
+     */
+    fun requestPasswordReset(email: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { repository.requestPasswordReset(email.trim()) }
+            val response = result.getOrElse {
+                onDone(it.networkMessage())
+                return@launch
+            }
+            onDone(if (response.isSuccessful) null else response.errorMessageOrStatus())
+        }
+    }
+
+    /**
+     * Adds an email address to the account and has the server send the link that confirms it. [onDone] gets null on
+     * success, else words for what went wrong.
+     */
+    fun addEmail(email: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { repository.addEmail(email.trim()) }
+            val response = result.getOrElse {
+                onDone(it.networkMessage())
+                return@launch
+            }
+            if (response.isSuccessful) {
+                _accountVersion.value += 1
+                onDone(null)
+            } else {
+                onDone(response.errorMessageOrStatus())
+            }
+        }
+    }
 
     /** Changes when the account itself changes without a new screen (a guest making a full account), so screens that
      *  show [account] read it again. */
@@ -911,4 +953,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 /** The signed-in account as shown in the account sheet. */
 /** Who is signed in. [isGuest]: a guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). */
-data class AccountInfo(val username: String?, val displayName: String, val isGuest: Boolean = false)
+data class AccountInfo(
+    val username: String?,
+    val displayName: String,
+    val isGuest: Boolean = false,
+    /** A full account without a confirmed email, so it can't reset its password (.ai/plans/password-reset.md). */
+    val needsEmail: Boolean = false,
+    /** The address on file, confirmed or not; null when none. */
+    val email: String? = null,
+)
