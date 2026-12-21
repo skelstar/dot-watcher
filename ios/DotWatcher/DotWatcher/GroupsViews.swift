@@ -329,6 +329,10 @@ struct OrganiserGroupForm: View {
                 Section {
                     if isNearby { nearbyRows }
                     inviteCodeRow
+                    // A group shown by number is a race, set up by an admin: guests are already in or out of it.
+                    if group.shownByChoice != .number {
+                        AllowGuestsToggle(location: location, sessionId: group.sessionId)
+                    }
                     if let message {
                         Text(message)
                             .font(.app(.subheadline, weight: .semibold))
@@ -984,6 +988,35 @@ struct AlertOnJoinToggle: View {
         enabled = on
         if on { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
         if let saved = try? await location.setAlertOnJoin(sessionId: sessionId, enabled: on) {
+            enabled = saved
+        } else {
+            enabled = !on
+        }
+    }
+}
+
+/// The organiser's "Let people without an account join" for their group: a switch that reads and sets the server's
+/// setting, like `AlertOnJoinToggle`. Nobody already in is removed by turning it off; only joins from now on change.
+struct AllowGuestsToggle: View {
+    var location: LocationManager
+    let sessionId: String
+    @State private var enabled: Bool?
+    @State private var isBusy = false
+
+    var body: some View {
+        Toggle("Let people without an account join", isOn: Binding(
+            get: { enabled ?? false },
+            set: { on in Task { await change(to: on) } }))
+            .font(.subheadline.weight(.semibold))
+            .disabled(isBusy || enabled == nil)
+            .task(id: sessionId) { enabled = try? await location.allowGuests(sessionId: sessionId) }
+    }
+
+    private func change(to on: Bool) async {
+        isBusy = true
+        defer { isBusy = false }
+        enabled = on
+        if let saved = try? await location.setAllowGuests(sessionId: sessionId, enabled: on) {
             enabled = saved
         } else {
             enabled = !on

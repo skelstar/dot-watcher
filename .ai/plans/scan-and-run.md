@@ -414,3 +414,17 @@ Steps 1 and 2 are the smallest useful version.
   told apart.
 - Existing accounts and older app versions work as before.
 - A guest can delete their account and data.
+
+## Organisers can let guests in (22 December 2026)
+
+Until now only an admin could mark a group as taking guests (`allow_guests`), so only races took them. An organiser can now do it
+for an ordinary group:
+
+- **New group sheet** (iOS and Android): "Let people without an account join", off by default. Sent as `allowGuests` on
+  `POST /sessions`.
+- **Organiser's group form** (iOS) and group sheet and card (Android): the same switch, read and set with
+  `GET/PUT /sessions/{id}/allow-guests` (owner only). Turning it off removes nobody; only joins from now on change.
+- **No watch code is made** for these groups: the invite code still joins and watches, as in any group. A race (shown by
+  number) keeps its admin-set watch code, and its owner can't change this switch, so the switch isn't shown for one.
+- Joining is unchanged: `POST /auth/guest` with the invite code, behind the guest-join feature switch. A guest types
+  initials and sees only their group.

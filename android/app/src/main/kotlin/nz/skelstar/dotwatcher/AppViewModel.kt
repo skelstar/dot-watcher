@@ -20,6 +20,9 @@ import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.groups.GroupAreaActions
 import nz.skelstar.dotwatcher.groups.AlertOnJoinActions
+import nz.skelstar.dotwatcher.groups.AllowGuestsActions
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.shownByChoice
 import nz.skelstar.dotwatcher.nearby.EntryCodeActions
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.crew.CrewPrefs
@@ -337,6 +340,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun changeAlertOnJoin(sessionId: String, enabled: Boolean): Boolean? =
         runCatching { repository.setAlertOnJoin(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
 
+    /** The organiser's "Let people without an account join" for their group; null when it couldn't be read. */
+    private suspend fun loadAllowGuests(sessionId: String): Boolean? =
+        runCatching { repository.getAllowGuests(sessionId) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
+    /** Lets people without an account join, or stops it. The setting now, or null when the server refused. */
+    private suspend fun changeAllowGuests(sessionId: String, enabled: Boolean): Boolean? =
+        runCatching { repository.setAllowGuests(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
     /** The organiser sets, changes or (null) clears their group's entry code. Returns words for the person. */
     suspend fun changeEntryCode(sessionId: String, code: String?): String {
         val result = runCatching { repository.setEntryCode(sessionId, code) }
@@ -472,6 +483,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 maxLengthHours = draft.lengthHours,
                 rule = draft.rule,
                 shownBy = draft.shownBy,
+                allowGuests = draft.allowGuests,
             )
         }.getOrElse { return CreateGroupOutcome.Failed(it.networkMessage()) }
 
@@ -660,6 +672,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             load = { loadAlertOnJoin(group.sessionId) },
             change = { enabled -> changeAlertOnJoin(group.sessionId, enabled) },
         ),
+        // A group shown by number is a race, set up by an admin: guests are already in or out of it.
+        allowGuests = if (group.shownByChoice != GroupShownBy.Number) {
+            AllowGuestsActions(
+                load = { loadAllowGuests(group.sessionId) },
+                change = { enabled -> changeAllowGuests(group.sessionId, enabled) },
+            )
+        } else {
+            null
+        },
         setJoinLocationAt = if (group.nearby == true) {
             { latitude, longitude -> setGroupJoinLocation(group.sessionId, latitude, longitude) }
         } else {

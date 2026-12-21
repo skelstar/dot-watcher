@@ -26,6 +26,8 @@ data class NewGroupDraft(
     val rule: GroupRule,
     /** "People are shown by" (.ai/plans/scan-and-run.md). Fixed once the group is made. */
     val shownBy: GroupShownBy = GroupShownBy.Initials,
+    /** "Let people without an account join": the invite code works for a guest too. */
+    val allowGuests: Boolean = false,
 )
 
 /** What pressing Create group came to. */

@@ -438,6 +438,18 @@ private fun OrganiserGroupSheet(
                 )
             }
 
+            organiser.allowGuests?.let { actions ->
+                SectionTitle("Without an account")
+                SectionCard {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        OrganiserSwitchRow(
+                            group.sessionId, label = "Let people without an account join",
+                            load = actions.load, change = actions.change,
+                        )
+                    }
+                }
+            }
+
             organiser.alertOnJoin?.let { actions ->
                 SectionTitle("Notifications")
                 SectionCard {
@@ -663,6 +675,12 @@ fun GroupInCard(
                     TextButton(onClick = { confirmEnd = true }, enabled = !busy) {
                         Text("End group", color = MaterialTheme.colorScheme.error)
                     }
+                }
+                organiser.allowGuests?.let { actions ->
+                    OrganiserSwitchRow(
+                        group.sessionId, label = "Let people without an account join",
+                        load = actions.load, change = actions.change,
+                    )
                 }
                 organiser.alertOnJoin?.let { AlertOnJoinRow(group.sessionId, it) }
                 if (showCode) entryCodeActions?.let { EntryCodeSection(it, onChanged = { code -> entryCode = code }) }
@@ -904,11 +922,21 @@ private fun AlertOnJoinRow(
     sessionId: String,
     actions: AlertOnJoinActions,
     label: String = "Get a notification when someone joins (in app)",
+) = OrganiserSwitchRow(sessionId, label, actions.load, actions.change)
+
+/** A switch for one of the organiser's group settings: reads the server's setting and sets it. Greyed out until it has
+ *  loaded, and on a server without it. */
+@Composable
+private fun OrganiserSwitchRow(
+    sessionId: String,
+    label: String,
+    load: suspend () -> Boolean?,
+    change: suspend (Boolean) -> Boolean?,
 ) {
     var enabled by remember(sessionId) { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(sessionId) { enabled = actions.load() }
+    LaunchedEffect(sessionId) { enabled = load() }
     // Greyed out until it has loaded (and if it can't load), so the row never sits empty. As iOS.
     val on = enabled ?: false
     val usable = !busy && enabled != null
@@ -923,7 +951,7 @@ private fun AlertOnJoinRow(
                     enabled = wanted
                     busy = true
                     scope.launch {
-                        enabled = actions.change(wanted) ?: !wanted
+                        enabled = change(wanted) ?: !wanted
                         busy = false
                     }
                 },
