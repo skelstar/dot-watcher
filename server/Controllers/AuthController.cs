@@ -446,6 +446,26 @@ public class AuthController(
     }
 
     /// <summary>
+    /// Looks at the link from a reset email without using it: whether it would still work, and the address it was sent
+    /// to, so the page can say so before asking for a password and a password manager can save the new one against the
+    /// right account. The token is the proof; whoever holds it was sent that address in the email.
+    /// </summary>
+    [HttpPost("/auth/password-reset/check")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public IActionResult CheckPasswordReset([FromBody] CheckPasswordResetRequest? request)
+    {
+        var token = request?.Token?.Trim();
+        var email = string.IsNullOrEmpty(token) || token.Length > 200
+            ? null
+            : store.GetPasswordResetEmail(AccountLinks.Hash(token), timeProvider.GetUtcNow());
+
+        return email is null
+            ? StatusCode(StatusCodes.Status410Gone, new { error = "This link has expired. Ask for a new one.", reason = "link_expired" })
+            : Ok(new { email });
+    }
+
+    /// <summary>
     /// Uses the link from a reset email: sets the new password, signs every other device out, clears the sign-in lockout
     /// and signs this one in, with the page to go back to. Needs no sign-in. An unknown, used, expired or replaced link
     /// all answer the same (410), and a password that's too short (400) doesn't use the link up.

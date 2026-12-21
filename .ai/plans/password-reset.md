@@ -167,8 +167,10 @@ and it builds; not yet looked at in a browser:
       signed-in account now carries `needsEmail` and `email`.
 
 Changes from the plan while building it:
-- No hidden `username` field on the new-password page, so a password manager can't pair the new password with the
-  account by itself: the link's token doesn't say whose account it is, and the page is only told after saving.
+- The new-password page first asks the server about the link (`POST /auth/password-reset/check`, which uses nothing
+  up). A used or expired link says so at once, instead of after a password has been typed, and the reply carries the
+  address, which the page shows ("For alice@example.com") and puts in a hidden `username` field so a password manager
+  saves the new password against the right account. (First built without this; found while trying it by hand.)
 - The page to return to isn't remembered in the browser: it goes to the server with the request, which keeps it with
   the link, so it works when the link is opened on another device.
 - The form styles moved out of `SignInPanel.tsx` into `accountFormStyles.ts` so the new forms look the same.

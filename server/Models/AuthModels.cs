@@ -41,6 +41,9 @@ public record ConfirmEmailRequest(string? Token = null);
 /// </summary>
 public record PasswordResetRequest(string? Email = null, string? ReturnTo = null);
 
+/// <summary>POST /auth/password-reset/check: the token from the link in the reset email.</summary>
+public record CheckPasswordResetRequest(string? Token = null);
+
 /// <summary>POST /auth/password-reset/complete: the token from the link in the reset email, and the new password.</summary>
 public record CompletePasswordResetRequest(string? Token = null, string? Password = null);
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { completePasswordReset } from './auth.ts'
+import { checkPasswordResetLink, completePasswordReset } from './auth.ts'
 import { passwordProblem, safeReturnPath } from './accountRules.ts'
 import ForgotPasswordForm from './ForgotPasswordForm.tsx'
 import { page, card } from './cardPageStyles.ts'
@@ -16,6 +16,7 @@ function readToken(): string {
 }
 
 type Step =
+  | { kind: 'checking' }
   | { kind: 'form' }
   | { kind: 'saving' }
   | { kind: 'done'; returnTo: string }
@@ -27,13 +28,33 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
   const [again, setAgain] = useState('')
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [step, setStep] = useState<Step>(() => (token ? { kind: 'form' } : { kind: 'expired' }))
+  // The address the link was sent to, once the server has looked at it. Null when it couldn't say (offline).
+  const [email, setEmail] = useState<string | null>(null)
+  const [step, setStep] = useState<Step>(() => (token ? { kind: 'checking' } : { kind: 'expired' }))
 
   useEffect(() => {
     if (window.location.hash) {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
     }
   }, [])
+
+  // Look at the link first, so a used or expired one says so now rather than after a password has been typed. If the
+  // server can't be reached, show the form anyway: saving will say what went wrong.
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void (async () => {
+      const result = await checkPasswordResetLink(serverUrl, token)
+      if (cancelled) return
+      if (result.ok) {
+        setEmail(result.email)
+        setStep({ kind: 'form' })
+      } else {
+        setStep(result.reason === 'expired' ? { kind: 'expired' } : { kind: 'form' })
+      }
+    })()
+    return () => { cancelled = true }
+  }, [serverUrl, token])
 
   useEffect(() => {
     if (step.kind !== 'done') return
@@ -67,7 +88,9 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
   return (
     <main style={page}>
       <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: '0.65rem', textAlign: 'left' }}>
-        {step.kind === 'done' ? (
+        {step.kind === 'checking' ? (
+          <h1 style={heading}>Checking your link…</h1>
+        ) : step.kind === 'done' ? (
           <>
             <h1 style={heading}>Password changed</h1>
             <p style={bodyText} role="status">You're signed in.</p>
@@ -82,6 +105,20 @@ export default function ResetPasswordPage({ serverUrl }: { serverUrl: string }) 
         ) : (
           <form style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }} onSubmit={event => { void handleSubmit(event) }}>
             <h1 style={heading}>Choose a new password</h1>
+            {email && <p style={bodyText}>For {email}</p>}
+            {/* Out of sight but present, so a password manager saves the new password against this address. */}
+            {email && (
+              <input
+                type="email"
+                name="username"
+                autoComplete="username"
+                value={email}
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+              />
+            )}
 
             <label style={fieldLabel} htmlFor="dw-reset-password">New password</label>
             <input

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { beforeEach } from 'node:test'
-import { addEmail, completePasswordReset, confirmEmail, refreshAccount, requestPasswordReset } from './auth.ts'
+import { addEmail, checkPasswordResetLink, completePasswordReset, confirmEmail, refreshAccount, requestPasswordReset } from './auth.ts'
 import { AUTH_STORAGE_KEY, readSession, subscribe, writeSession, type AuthSession, type KeyValueStore } from './authStorage.ts'
 
 // auth.ts reads the default store from globalThis.localStorage, so tests install a fake one there.
@@ -169,4 +169,23 @@ test('refreshAccount leaves the session alone when signed out, refused, offline 
   await refreshAccount(SERVER, failingFetch)
   await refreshAccount(SERVER, fakeFetch(() => json(200, { userId: 'someone-else', username: 'x', displayName: 'XX' })).fetchImpl)
   assert.equal(readSession()?.user.needsEmail, true)
+})
+
+test('checkPasswordResetLink gives the address for a live link, posts the token and uses no sign-in', async () => {
+  writeSession(session())
+  const { fetchImpl, calls } = fakeFetch(() => json(200, { email: 'sam@example.com' }))
+
+  assert.deepEqual(await checkPasswordResetLink(SERVER, 'the-token', fetchImpl), { ok: true, email: 'sam@example.com' })
+  assert.equal(calls[0].url, `${SERVER}/auth/password-reset/check`)
+  assert.deepEqual(JSON.parse(String(calls[0].init.body)), { token: 'the-token' })
+  assert.equal(header(calls[0], 'Authorization'), undefined)
+})
+
+test('checkPasswordResetLink tells a dead link from a server it could not reach', async () => {
+  const expired = await checkPasswordResetLink(SERVER, 't', fakeFetch(() => json(410, { reason: 'link_expired' })).fetchImpl)
+  assert.equal(expired.ok === false && expired.reason, 'expired')
+  const offline = await checkPasswordResetLink(SERVER, 't', failingFetch)
+  assert.equal(offline.ok === false && offline.reason, 'failed')
+  const odd = await checkPasswordResetLink(SERVER, 't', fakeFetch(() => json(200, {})).fetchImpl)
+  assert.equal(odd.ok === false && odd.reason, 'failed')
 })

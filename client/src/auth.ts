@@ -136,6 +136,33 @@ export async function requestPasswordReset(
   return { ok: false, error: GENERIC_ERROR }
 }
 
+export type ResetLinkCheck =
+  | { ok: true; email: string }
+  | { ok: false; reason: 'expired' | 'failed'; error: string }
+
+// Looks at a reset link without using it, so the page can say "expired" before it asks for a new password, and knows
+// whose account it is for (a password manager saves the new password against that address).
+export async function checkPasswordResetLink(
+  serverUrl: string,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ResetLinkCheck> {
+  let response: Response
+  try {
+    response = await fetchImpl(`${serverUrl}/auth/password-reset/check`, {
+      method: 'POST',
+      headers: { ...apiHeaders(null), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    })
+  } catch {
+    return { ok: false, reason: 'failed', error: NETWORK_ERROR }
+  }
+  if (response.status === 410) return { ok: false, reason: 'expired', error: 'This link has expired, or has already been used.' }
+  const data = await readJson(response)
+  if (!response.ok || typeof data.email !== 'string') return { ok: false, reason: 'failed', error: GENERIC_ERROR }
+  return { ok: true, email: data.email }
+}
+
 export type PasswordResetResult =
   | { ok: true; session: AuthSession; returnTo: string | null }
   | { ok: false; reason: 'expired' | 'rejected' | 'failed'; error: string }
