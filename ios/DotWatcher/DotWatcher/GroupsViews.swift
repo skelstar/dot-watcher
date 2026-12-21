@@ -620,6 +620,11 @@ struct GroupInCard: View {
             guard group.nearby == true else { return }
             entryCode = try? await location.entryCode(sessionId: group.sessionId)
         }
+        // A group shown by number is a race, set up by an admin: guests are already in or out of it.
+        if group.shownByChoice != .number {
+            AllowGuestsToggle(location: location, sessionId: group.sessionId)
+                .padding(.top, 6)
+        }
         AlertOnJoinToggle(location: location, sessionId: group.sessionId)
             .padding(.top, 6)
         if showCode {
