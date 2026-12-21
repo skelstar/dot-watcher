@@ -572,7 +572,7 @@ struct GroupInCard: View {
                 ? "People near your join location see it on their start screen. You don't need to be out."
                 : "Only people with the invite code can join."
         }
-        guard isOut else { return "Not out yet. Nobody in the group can see you until you press Go." }
+        guard isOut else { return "Not tracking yet. Nobody in the group can see you until you press Go." }
         let owner = group.ownerDisplayName ?? "the organiser"
         return switch group.rule {
         case .everyone: "You're out, so everyone in the group can see you by name."

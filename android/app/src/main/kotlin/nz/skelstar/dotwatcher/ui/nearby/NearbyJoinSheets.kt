@@ -138,14 +138,14 @@ fun NearbyJoinSheet(
                 Icons.Default.Group,
                 if (asksForNumber) {
                     "Everyone in this group sees you by your number on their map, wherever they are, while you're " +
-                        "out. Your crew still see your initials."
+                        "tracking." + if (asGuest) "" else " Your crew still see your initials."
                 } else {
                     "Everyone in this group sees you by name on their map, wherever they are, while you're tracking."
                 },
             )
             InfoRow(
                 Icons.Default.Flag,
-                "Not out yet? Join now and the group waits. Nobody sees you until you press Go.",
+                "Not tracking yet? Join now and the group waits. Nobody sees you until you press Go.",
             )
             InfoRow(Icons.Default.Schedule, "Until the group ends. You can leave any time.")
             if (asGuest) {

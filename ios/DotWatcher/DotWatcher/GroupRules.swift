@@ -66,29 +66,32 @@ enum GroupRule: String, CaseIterable, Identifiable {
     }
 
     /// The join sheet's line: what joining means for the person joining. `organiser` is the organiser's name.
-    func joinLine(organiser: String?, until: String?) -> String {
+    /// A guest has no crew, so theirs doesn't mention one.
+    func joinLine(organiser: String?, until: String?, isGuest: Bool = false) -> String {
         let who = organiser ?? "The organiser"
         switch self {
         case .everyone:
             return "Everyone in this group sees you by name on their map, wherever they are, while you're tracking."
         case .anon:
-            return "Everyone in this group sees your dot, but not who you are. \(who) and your crew see who you are."
+            return "Everyone in this group sees your dot, but not who you are. " + (isGuest ? "\(who) sees who you are." : "\(who) and your crew see who you are.")
         case .organiser:
             let end = until.map { ", until \($0)" } ?? ", until it ends"
-            return "Nobody else in this group can see you, not even your crew. Only \(who) can\(end)."
+            let others = isGuest ? "" : ", not even your crew"
+            return "Nobody else in this group can see you\(others). Only \(who) can\(end)."
         }
     }
 
     /// For a member, in their group card and "Who can see me": who sees them while they're out. `until` is a phrase
     /// such as "until it ends".
-    func memberLine(organiser: String?, until: String) -> String {
+    func memberLine(organiser: String?, until: String, isGuest: Bool = false) -> String {
         switch self {
         case .everyone:
             return "Everyone in it sees you by name \(until)."
         case .anon:
-            return "Everyone in it sees your dot but not your name \(until). \(organiser ?? "The organiser") and your crew see who you are."
+            return "Everyone in it sees your dot but not your name \(until). \(organiser ?? "The organiser") " + (isGuest ? "sees who you are." : "and your crew see who you are.")
         case .organiser:
-            return "Only \(organiser ?? "the organiser") sees you \(until). Nobody else does: not the group, your crew or anyone nearby."
+            let others = isGuest ? "not even the group" : "not the group, your crew or anyone nearby"
+            return "Only \(organiser ?? "the organiser") sees you \(until). Nobody else does: \(others)."
         }
     }
 

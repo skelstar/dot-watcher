@@ -621,7 +621,7 @@ fun GroupInCard(
                         "People near your join location see it on their start screen. You don't need to be out."
                     organiser != null -> "Only people with the invite code can join."
                     isOut -> "You're out, so everyone in the group can see you by name."
-                    else -> "Not out yet. Nobody in the group can see you until you press Go."
+                    else -> "Not tracking yet. Nobody in the group can see you until you press Go."
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
