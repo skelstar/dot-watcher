@@ -13,6 +13,7 @@ struct SettingsSheet: View {
 
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var testNotificationSentAt: Date?
+    @State private var showMakeAccount = false
 
     private static let testNotificationDelay: TimeInterval = 5
 
@@ -61,6 +62,9 @@ struct SettingsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showMakeAccount) {
+                MakeAccountSheet(location: location)
+            }
             .task { notificationStatus = await SatelliteAlerts.shared.authorizationStatus() }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
@@ -74,8 +78,15 @@ struct SettingsSheet: View {
             Toggle("Satellite alerts", isOn: $location.satelliteAlertsEnabled)
             Toggle("Play sound", isOn: $location.satelliteAlertSound)
                 .disabled(!location.satelliteAlertsEnabled)
-            Toggle("Crew alerts", isOn: $location.crewOutAlertsEnabled)
-            Toggle("Groups near you", isOn: $location.groupsNearbyAlertsEnabled)
+            // Guests have no crew and aren't told about groups nearby. They see both switches, off and disabled, as a
+            // reason to make an account.
+            Toggle("Crew alerts", isOn: location.isGuest ? .constant(false) : $location.crewOutAlertsEnabled)
+                .disabled(location.isGuest)
+            Toggle("Groups near you", isOn: location.isGuest ? .constant(false) : $location.groupsNearbyAlertsEnabled)
+                .disabled(location.isGuest)
+            if location.isGuest {
+                Button("Make an account") { showMakeAccount = true }
+            }
             if notificationStatus == .denied {
                 Button("Allow notifications in Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -84,10 +95,24 @@ struct SettingsSheet: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text(notificationStatus == .denied
-                 ? "Notifications are turned off for DotWatcher in iOS Settings, so these alerts can't be shown."
-                 : "Satellite alerts tell you when your phone switches to satellite while you're tracking. Crew alerts tell you when someone in your crew starts tracking while you're out. Groups near you tells you when you're out and reach a group you can join.")
+            Text(notificationsFooter)
         }
+    }
+
+    private var notificationsFooter: String {
+        let guest = "Make an account to turn on Crew alerts and Groups near you. You'll hear when someone in your crew starts tracking, and when you reach a group you can join."
+        if notificationStatus == .denied {
+            let denied = "Notifications are turned off for DotWatcher in iOS Settings, so these alerts can't be shown."
+            return location.isGuest ? denied + "\n\n" + guest : denied
+        }
+        let satellite = "Satellite alerts tell you when your phone switches to satellite while you're tracking."
+        // A blank line between alerts, so each reads on its own.
+        if location.isGuest { return [satellite, guest].joined(separator: "\n\n") }
+        return [
+            satellite,
+            "While you're tracking, Crew alerts tell you when someone in your crew starts tracking too.",
+            "Groups near you tells you when you reach a group you can join while you're tracking.",
+        ].joined(separator: "\n\n")
     }
 
     /// Debug builds always show the Developer section; Release/TestFlight builds only once the

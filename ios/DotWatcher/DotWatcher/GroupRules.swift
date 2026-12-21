@@ -51,7 +51,7 @@ enum GroupRule: String, CaseIterable, Identifiable {
     /// The New group sheet's "who sees you" line, said to the organiser.
     var organiserSeesLine: String {
         switch self {
-        case .everyone, .anon: "Everyone in the group sees your name and location while you're out on Go."
+        case .everyone, .anon: "Everyone in the group sees your name and location while you're tracking on Go."
         case .organiser: "Nobody in the group sees you. You see everyone in it until it ends."
         }
     }
@@ -70,7 +70,7 @@ enum GroupRule: String, CaseIterable, Identifiable {
         let who = organiser ?? "The organiser"
         switch self {
         case .everyone:
-            return "Everyone in this group sees you by name on their map, wherever they are, while you're out."
+            return "Everyone in this group sees you by name on their map, wherever they are, while you're tracking."
         case .anon:
             return "Everyone in this group sees your dot, but not who you are. \(who) and your crew see who you are."
         case .organiser:

@@ -436,7 +436,7 @@ struct NearbyJoinSheet: View {
 
     private var ruleLine: String {
         if asksForNumber && event.rule == .everyone {
-            return "Everyone in this group sees you by your number on their map, wherever they are, while you're out. Your crew still see your initials."
+            return "Everyone in this group sees you by your number on their map, wherever they are, while you're tracking. Your crew still see your initials."
         }
         return event.rule.joinLine(organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt)
     }

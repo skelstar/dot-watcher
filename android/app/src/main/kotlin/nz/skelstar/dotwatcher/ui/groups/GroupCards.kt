@@ -894,7 +894,7 @@ fun GroupsOnMapSheet(
         ) {
             Text(text = "Your groups", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Everyone in these groups sees you by name while you're out.",
+                text = "Everyone in these groups sees you by name while you're tracking.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (groups.isEmpty()) {

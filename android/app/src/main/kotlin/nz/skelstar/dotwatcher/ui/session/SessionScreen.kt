@@ -603,6 +603,11 @@ fun SessionScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = initialsFor(account.displayName),
+            isGuest = account.isGuest,
+            onMakeAccount = {
+                showSettings = false
+                showMakeAccount = true
+            },
             onEditTiles = if (isTileTester) {
                 {
                     showSettings = false

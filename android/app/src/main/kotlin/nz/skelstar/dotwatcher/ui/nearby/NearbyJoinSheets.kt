@@ -140,7 +140,7 @@ fun NearbyJoinSheet(
                     "Everyone in this group sees you by your number on their map, wherever they are, while you're " +
                         "out. Your crew still see your initials."
                 } else {
-                    "Everyone in this group sees you by name on their map, wherever they are, while you're out."
+                    "Everyone in this group sees you by name on their map, wherever they are, while you're tracking."
                 },
             )
             InfoRow(

@@ -59,6 +59,7 @@ import nz.skelstar.dotwatcher.ui.casual.WatchLinkState
 import nz.skelstar.dotwatcher.ui.casual.WhoCanSeeMeSheet
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
+import nz.skelstar.dotwatcher.ui.session.MakeAccountDialog
 import nz.skelstar.dotwatcher.ui.session.SettingsSheet
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
@@ -88,6 +89,8 @@ fun CasualMapScreen(
     /** A guest (joined a race without an account, .ai/plans/scan-and-run.md): the server sends only their race's dots;
      *  the rail has just the race's share button and the chip says when their last position was sent. */
     isGuest: Boolean = false,
+    /** A guest makes a full account, from Settings; the callback gets null on success. */
+    onMakeAccount: (email: String, password: String, initials: String, onDone: (String?) -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
@@ -108,6 +111,7 @@ fun CasualMapScreen(
     var showShare by remember { mutableStateOf(false) }
     var showRaceShare by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showMakeAccount by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
     var showGroups by remember { mutableStateOf(false) }
@@ -301,7 +305,16 @@ fun CasualMapScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = displayName.initials(),
+            isGuest = isGuest,
+            onMakeAccount = {
+                showSettings = false
+                showMakeAccount = true
+            },
         )
+    }
+
+    if (showMakeAccount) {
+        MakeAccountDialog(onSubmit = onMakeAccount, onDismiss = { showMakeAccount = false })
     }
 
     tracking?.takeIf { showExtendSheet }?.let { running ->

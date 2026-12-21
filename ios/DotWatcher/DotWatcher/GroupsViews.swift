@@ -923,8 +923,8 @@ struct GroupsOnMapSheet: View {
                 Text("Your groups")
                     .font(.title2.bold())
                 Text(GroupRule.strictest(location.groupMemberships) == .everyone
-                     ? "Everyone in these groups sees you by name while you're out."
-                     : "Each group's rule says who sees you while you're out.")
+                     ? "Everyone in these groups sees you by name while you're tracking."
+                     : "Each group's rule says who sees you while you're tracking.")
                     .foregroundStyle(.secondary)
                 if location.groupMemberships.isEmpty {
                     Text("You're not in any groups now.")

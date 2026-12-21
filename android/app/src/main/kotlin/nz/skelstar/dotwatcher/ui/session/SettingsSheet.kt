@@ -54,6 +54,10 @@ fun SettingsSheet(
     onEditTiles: (() -> Unit)? = null,
     /** Whether this account sees message pins (the "map-pins" feature), and so gets their size. */
     showPinSize: Boolean = false,
+    /** A guest account, whose notification switches are disabled. */
+    isGuest: Boolean = false,
+    /** A guest: opens "Make an account". */
+    onMakeAccount: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -96,51 +100,37 @@ fun SettingsSheet(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = crewAlerts,
-                        role = Role.Switch,
-                        onValueChange = {
-                            crewAlerts = it
-                            CrewAlertSettings.setEnabled(context, it)
-                        },
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Crew alerts", style = MaterialTheme.typography.bodyLarge)
-                // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
-                Switch(checked = crewAlerts, onCheckedChange = null)
-            }
-            Text(
-                "Tells you when someone in your crew starts tracking while you're out.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // Guests have no crew and aren't told about groups nearby. They see both switches, off and disabled, as a
+            // reason to make an account.
+            NotificationSwitch(
+                label = "Crew alerts",
+                description = "While you're tracking, tells you when someone in your crew starts tracking too.".takeUnless { isGuest },
+                checked = crewAlerts && !isGuest,
+                enabled = !isGuest,
+                onCheckedChange = {
+                    crewAlerts = it
+                    CrewAlertSettings.setEnabled(context, it)
+                },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = groupsNearby,
-                        role = Role.Switch,
-                        onValueChange = {
-                            groupsNearby = it
-                            GroupsNearbySettings.setEnabled(context, it)
-                        },
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Groups near you", style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = groupsNearby, onCheckedChange = null)
-            }
-            Text(
-                "Tells you when you're out and reach a group you can join.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            NotificationSwitch(
+                label = "Groups near you",
+                description = "Tells you when you reach a group you can join while you're tracking.".takeUnless { isGuest },
+                checked = groupsNearby && !isGuest,
+                enabled = !isGuest,
+                onCheckedChange = {
+                    groupsNearby = it
+                    GroupsNearbySettings.setEnabled(context, it)
+                },
             )
+            if (isGuest) {
+                Text(
+                    "Make an account to turn on Crew alerts and Groups near you. You'll hear when someone in your crew " +
+                        "starts tracking, and when you reach a group you can join.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onMakeAccount) { Text("Make an account") }
+            }
 
             Text(
                 "About",
@@ -169,5 +159,34 @@ fun SettingsSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** A switch row, with what it does underneath. */
+@Composable
+private fun NotificationSwitch(
+    label: String,
+    description: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
+        )
+        // The row is the toggle, so the switch itself takes no clicks (one target for TalkBack).
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+    description?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
