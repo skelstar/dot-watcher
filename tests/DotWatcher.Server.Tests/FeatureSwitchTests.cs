@@ -9,7 +9,7 @@ namespace DotWatcher.Server.Tests;
 public class FeatureSwitchTests
 {
     [Fact]
-    public async Task EveryFeature_IsOnByDefault_ExceptGuestJoin()
+    public async Task EveryFeature_IsOnByDefault_ExceptGuestJoinAndSso()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
@@ -17,10 +17,12 @@ public class FeatureSwitchTests
         var switches = (await (await SendAsync(client, HttpMethod.Get, "/admin/features", "test-token"))
             .Content.ReadFromJsonAsync<List<FeatureSwitch>>())!;
 
-        Assert.Equal(new[] { "tile-edit", "map-pins", "see-bots", "guest-join" }, switches.Select(s => s.Feature));
-        Assert.All(switches.Where(s => s.Feature != Features.GuestJoin), s => Assert.True(s.Enabled));
+        Assert.Equal(new[] { "tile-edit", "map-pins", "see-bots", "guest-join", "sso" }, switches.Select(s => s.Feature));
+        Assert.All(switches.Where(s => !Features.OffUntilSwitchedOn.Contains(s.Feature)), s => Assert.True(s.Enabled));
         // Joining without an account stays off until an admin switches it on (see .ai/plans/scan-and-run.md).
         Assert.False(switches.Single(s => s.Feature == Features.GuestJoin).Enabled);
+        // So does signing in with Apple and Google (see .ai/plans/sso-sign-in.md).
+        Assert.False(switches.Single(s => s.Feature == Features.Sso).Enabled);
     }
 
     [Fact]

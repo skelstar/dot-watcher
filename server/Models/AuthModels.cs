@@ -26,8 +26,25 @@ public record AuthenticatedUser(
     bool NeedsEmail = false,
     // The address on file, confirmed or not (so the app can say "confirm" rather than "add"). Left out when none.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Email = null
+    string? Email = null,
+    // The providers they can sign in with ("apple", "google"; see .ai/plans/sso-sign-in.md). Sign-in, register and
+    // GET /me. Left out when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? Identities = null
 );
+
+/// <summary>
+/// Signing in with Apple or Google, or adding one to an account. <c>IdToken</c> comes from the provider.
+/// <c>DisplayName</c> (initials) is needed only when an account is made. <c>AuthorizationCode</c> is Apple's one-use
+/// code, sent every time. <c>SignInOnly</c> never makes an account (POST /auth/apple and /auth/google).
+/// </summary>
+public record SsoRequest(string? IdToken = null, string? DisplayName = null, string? AuthorizationCode = null, bool SignInOnly = false);
+
+/// <summary>GET /auth/providers: which sign-in buttons to show.</summary>
+public record SsoProvidersResponse(IReadOnlyList<string> Providers);
+
+/// <summary>POST /me/identities/{provider}: every provider now linked to the account.</summary>
+public record IdentitiesResponse(IReadOnlyList<string> Identities);
 
 /// <summary>POST /me/email: the address to add to the account. A confirmation link is sent to it.</summary>
 public record AddEmailRequest(string? Email = null);
