@@ -1,10 +1,10 @@
 # Sign in with Google and Apple
 
-*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: step 1 written on `sso-server`, not yet built by CI.*
+*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: step 1 merged (#631); step 2 written on `sso-iphone`, not yet compiled.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
-| 1 | Server: linked identities, sign-in, link and unlink, guest upgrade, deletion | `sso-server` | |
+| 1 | Server: linked identities, sign-in, link and unlink, guest upgrade, deletion | `sso-server` | #631 |
 | 2 | iPhone: Apple and Google buttons, account sheet | `sso-iphone` | |
 | 3 | Web: sign-in buttons, and account deletion without a password | `sso-web` | |
 | 4 | Android: Google button, account sheet | `sso-android` | |
@@ -150,8 +150,11 @@ to sign in (no password and no other identity).
 - **Apple:** `SignInWithAppleButton` (AuthenticationServices), scopes `.email`. Needs the *Sign in with Apple*
   capability on the App ID and in the entitlements file. Sends `identityToken` and `authorizationCode` to
   `/auth/apple`.
-- **Google:** the `GoogleSignIn` Swift package (a new dependency), with an iOS OAuth client id and the reversed client
-  id as a URL scheme in Info.plist. Sends the ID token to `/auth/google`.
+- **Google:** the system's web sign-in sheet (OAuth code flow with PKCE), not the `GoogleSignIn` package this plan first
+  had: no new dependency and no URL scheme to register. The iOS OAuth client id goes in `GOOGLE_IOS_CLIENT_ID`
+  (`DotWatcher.xcconfig`); without it the Google button is hidden. Sends the ID token to `/auth/google`.
+- **Switch:** `GET /auth/providers` is empty while `sso` is off in `/admin`, so no buttons, rows or card show. An
+  account that already has Apple or Google can still remove it.
 - **Where:** on the welcome screen in `AuthSheet.swift`, below Sign in and Create, on both forms, and in
   `MakeAccountSheet` for guests. Use each provider's own button style; both have brand rules.
 - **Initials step:** when the server says `needs_initials`, push the existing `CodeBoxField` for initials, then call
@@ -302,15 +305,18 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 
 ### 2. iPhone
 
-- [ ] Sign in with Apple capability and entitlement
-- [ ] `GoogleSignIn` package, client id, URL scheme
-- [ ] Buttons on the welcome screen, both forms and the guest's "Make an account"
-- [ ] Initials step, with "Already have an account?" and the existing-account choice
-- [ ] "Sign in with one tap next time" card
-- [ ] Delete-account wording
-- [ ] `LocationManager` sign-in methods
-- [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
-- [ ] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
+- [x] Sign in with Apple capability and entitlement
+- [x] Google sign-in (web sheet, no package), client id setting
+- [x] Buttons on the welcome screen, both forms and the guest's "Make an account"
+- [x] Initials step, with "Already have an account?" and the existing-account choice
+- [x] "Sign in with one tap next time" card
+- [x] Delete-account wording
+- [x] `LocationManager` sign-in methods
+- [x] Account sheet: Link and Unlink rows, and what it shows for an SSO account
+- [x] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
+- [ ] Compile check (iOS preview workflow)
+- [ ] Turn on *Sign in with Apple* for the App ID, and put the Google iOS client id in `DotWatcher.xcconfig`
+- [ ] Try real Apple and Google sign-ins on a phone
 
 ### 3. Web
 
