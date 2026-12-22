@@ -1,6 +1,6 @@
 # Sign in with Google and Apple
 
-*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: step 1 merged (#631); step 2 written on `sso-iphone`, not yet compiled.*
+*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: step 1 merged (#631); step 2 on `sso-iphone`, compiles, no PR yet. Sean's setup steps are under "Setup still to do".*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
@@ -250,6 +250,44 @@ New server settings (environment, like the other secrets; nothing in the repo):
 Client ids are one setting each, with commas between them. When a client id is not configured, the endpoint replies 404, so a server without the settings behaves as it does
 today. This also lets the server ship before the apps.
 
+## Setup still to do
+
+For Sean, in this order. Apple can go live without Google: its button stays hidden until step 2 is done.
+
+- [x] Apple: *Sign in with Apple* key made; the `.p8` file and Key ID are in the password manager (23 December)
+- [ ] Apple: check the App ID page shows *Sign in with Apple* ticked after saving, before the next TestFlight build with
+      this code
+- [ ] Apple: register `skelstar.io` and `mail.skelstar.io` under Services, *Sign in with Apple for Email Communication*
+
+1. - [ ] **At home, on Tatooine** (SSH times out from work): put the Apple key in the server's secret. Never recreate the
+     secret from `server/.env`, which would drop `ConnectionString`. Copy the file over first, from PowerShell on the PC:
+   ```powershell
+   scp "$HOME\Downloads\AuthKey_XXXXXXXXXX.p8" <user>@<tatooine-host>:~/
+   ```
+   Then on Tatooine:
+   ```bash
+   kubectl patch secret dot-watcher-server-secrets -n dot-watcher-server --type merge \
+     -p "{\"data\":{\"Auth__Apple__PrivateKey\":\"$(base64 -w0 ~/AuthKey_XXXXXXXXXX.p8)\"}}"
+   kubectl describe secret dot-watcher-server-secrets -n dot-watcher-server   # lists it, a few hundred bytes, not 0
+   rm ~/AuthKey_XXXXXXXXXX.p8
+   ```
+   Delete the copy in Downloads too. The password manager's copy is the one to keep.
+2. - [ ] Google Cloud: consent screen (External, published) and an iOS client for `io.skelstar.DotWatcher`. The client
+     id goes in `GOOGLE_IOS_CLIENT_ID` in `ios/DotWatcher/Config/DotWatcher.xcconfig`, on `sso-iphone`.
+3. - [ ] Tatooine-Configuration: add the settings below to the server, as the email ones were. Do this after 1, since
+     the pod can't start if it refers to a secret key that isn't there.
+
+   | Setting | Value |
+   |---|---|
+   | `Auth__Apple__ClientIds` | `io.skelstar.DotWatcher` |
+   | `Auth__Apple__TeamId` | `8A9JZATC8G` |
+   | `Auth__Apple__KeyId` | the Key ID, from the password manager |
+   | `Auth__Apple__PrivateKey` | `secretKeyRef` to `dot-watcher-server-secrets` |
+   | `Auth__Google__ClientIds` | the iOS client id from 2 |
+4. - [ ] Release `staging` to `main` and deploy in Kraken, so #631 is live.
+5. - [ ] Put a TestFlight build on a phone, turn on `sso` in `/admin`, and try real Apple and Google sign-ins before the
+     App Store release. The switch is on for everyone at once.
+
 ## Work outside the code
 
 - Apple Developer: add *Sign in with Apple* to the App ID, make the key, and (for web) the Services ID.
@@ -314,7 +352,8 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 - [x] `LocationManager` sign-in methods
 - [x] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 - [x] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
-- [ ] Compile check (iOS preview workflow)
+- [x] Compile check (iOS preview workflow, 23 December)
+- [ ] Preview screenshots (`welcomeSso`, `addSso`)
 - [ ] Turn on *Sign in with Apple* for the App ID, and put the Google iOS client id in `DotWatcher.xcconfig`
 - [ ] Try real Apple and Google sign-ins on a phone
 
