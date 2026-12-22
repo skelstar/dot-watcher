@@ -1,13 +1,13 @@
 # Sign in with Google and Apple
 
-*DotWatcher plan, 20 December 2026. Status: not started.*
+*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: not started.*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
-| 1 | Server: linked identities and `POST /auth/apple`, `POST /auth/google` | `sso-server` | |
-| 2 | iPhone: Sign in with Apple and Google buttons | `sso-iphone` | |
-| 3 | Link a provider to a signed-in account, and delete cleanly | `sso-link` | |
-| 4 | Web: sign-in buttons (if the web client has sign-in) | `sso-web` | |
+| 1 | Server: linked identities, sign-in, link and unlink, guest upgrade, deletion | `sso-server` | |
+| 2 | iPhone: Apple and Google buttons, account sheet | `sso-iphone` | |
+| 3 | Web: sign-in buttons, and account deletion without a password | `sso-web` | |
+| 4 | Android: Google button, account sheet | `sso-android` | |
 
 **Goal:** someone can create an account, or sign in, with one tap using their Apple or Google account. No email or
 password to make up. Existing email-and-password accounts keep working, and can link a provider later.
@@ -17,21 +17,28 @@ the iOS preview workflow by hand.
 
 ## Scope
 
-- **In:** Apple and Google, on iPhone (and web if it has sign-in).
+- **In:** Apple and Google on iPhone and web. Google on Android.
 - **Out:** Strava. A new Strava API app is limited to 10 connected athletes until Strava raises it, so it isn't worth
   building for yet. It also gives no email, so it can't be matched to an existing account. The identity table below
   is provider-agnostic, so Strava can be added later as a third `provider` value with its own OAuth code exchange.
-- **Out:** Android (see "Open questions").
+- **Out:** Apple on Android. It's a web flow there. Someone who joined with Apple on an iPhone gets into Android by
+  setting a password with "Forgot your password?", which works because their email is confirmed.
 - **Why Apple too:** App Store guideline 4.8 requires Sign in with Apple when an app offers a third-party login such
   as Google. So the two ship together, or Google doesn't ship on iPhone.
 
 ## How it works today
 
-- `AuthController` has `/auth/register`, `/auth/login`, `/auth/guest` and `/me/account`. Each ends in
-  `ToResponse(account)`, which issues our own bearer token through `UserTokenAuth`.
-- `UserAccount` is `Id`, `Username` (an email), `DisplayName` (2-letter initials), `PasswordHash`, `IsGuest`.
-- The `users` table has `username UNIQUE NOT NULL` and `password_hash NOT NULL`.
-- Guests have an empty hash and are refused by `/auth/login`.
+- `AuthController` has `/auth/register`, `/auth/login`, `/auth/guest`, `/me/account`, `/me/email`,
+  `/auth/confirm-email` and `/auth/password-reset`. Sign-ins end in `ToResponse(account)`, which issues our own
+  bearer token through `UserTokenAuth`.
+- `users.username` is `UNIQUE NOT NULL`. New sign-ups use their email address as the username; older accounts may
+  have any name. `password_hash` is `NOT NULL`, and guests have an empty one.
+- `users.email` is the address on file and `users.email_confirmed_at` is set once its owner opens the emailed link
+  (`.ai/plans/password-reset.md`). Only one account can hold a given **confirmed** address. Unconfirmed ones can
+  repeat, and nothing proves they belong to whoever typed them.
+- Signing in takes a username or a confirmed email, and a username match wins.
+- The iPhone, Android and web apps all have sign-in screens. The web also has a public delete-account page
+  (`DeleteAccountPage.tsx`) that signs in with a username and password.
 
 The new endpoints only have to prove who the person is, find or make the account, and return the same `AuthResponse`.
 Tokens, `/me`, crew, groups and the rest don't change.
@@ -46,101 +53,142 @@ New table, made the same way as the others in `SessionStore`:
 CREATE TABLE IF NOT EXISTS user_identities (
     provider          TEXT NOT NULL,      -- 'apple' | 'google'
     provider_user_id  TEXT NOT NULL,      -- the token's `sub`
-    user_id           TEXT NOT NULL,
+    user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     email             TEXT,               -- as the provider gave it, for support; not used to sign in
+    refresh_token     TEXT,               -- Apple only, so it can be revoked on deletion
     created_at        TEXT NOT NULL,
     PRIMARY KEY (provider, provider_user_id)
 );
 CREATE INDEX IF NOT EXISTS ix_user_identities_user ON user_identities(user_id);
 ```
 
-Deleting an account deletes its identity rows (`DeleteUserAccount`).
+### Accounts made by SSO
 
-### Accounts with no password
-
-An account made by SSO has an empty `PasswordHash`, as a guest does. `/auth/login` must refuse it with the same 401
-as a wrong password (no hint that it's an SSO account). Today it only checks `IsGuest`; add a check that the hash is
-empty, so an empty hash can never verify.
-
-`Username` stays the account's email, since it's the existing unique login identifier. Apple can hand over a private
-relay address (`...@privaterelay.appleid.com`); that's fine, it's still unique and still reaches them.
+- **Username:** generated by the server (`sso-<id>`), as guests get `guest-` names. The email can't be the username:
+  an older, unconfirmed account may already hold it, and the insert would fail. `/auth/register` and `/me/account`
+  refuse `sso-` names, as they refuse `guest-`.
+- **Email:** the provider's verified address goes in `users.email` with `email_confirmed_at` set, so these accounts
+  aren't asked to confirm it and can be sent a reset link. With no verified address, both stay empty and the usual
+  "Add your email" prompt applies.
+- **Password:** none (empty `PasswordHash`). `/auth/login` must refuse it with the same 401 as a wrong password.
+  Today it only checks `IsGuest`; add a check that the hash is empty, so an empty hash can never verify.
+- **Setting one later:** "Forgot your password?" works as it is. Because a username match wins at sign-in, an older
+  account whose username is that address would shadow this one, so when the password doesn't match the username's
+  account, `/auth/login` also tries the account that has the address confirmed.
 
 ### `POST /auth/apple` and `POST /auth/google`
 
-Request: `{ "idToken": "...", "displayName": "AB" }`. Initials are only needed when the call may create an account.
-The server:
+Request: `{ "idToken": "...", "displayName": "AB", "authorizationCode": "..." }`. Initials are only needed when the
+call may create an account; the code is Apple only. The server:
 
 1. **Verifies the ID token.** Signature against the provider's published keys (Apple: `appleid.apple.com/auth/keys`,
    Google: `www.googleapis.com/oauth2/v3/certs`), cached and refreshed on a miss. Checks `iss`, `exp`, and `aud`
-   against our client id (config), so a token minted for another app is refused. Use `System.IdentityModel.Tokens.Jwt`
-   with the provider's OpenID configuration; don't hand-roll JWT checks.
+   against our client ids (config), so a token minted for another app is refused. Use
+   `System.IdentityModel.Tokens.Jwt` with the provider's OpenID configuration; don't hand-roll JWT checks.
 2. **Finds the account** by `(provider, sub)`. If found, signs in: returns `AuthResponse`.
-3. **Otherwise matches an existing account by email**, but only when the provider says the email is verified
-   (`email_verified` is true; Apple's is always verified). A match adds an identity row and signs in. This stops a
-   person who made an email account and then taps Google ending up with two accounts.
+3. **Otherwise links by email, only when both sides have proved the address:**
+   - ours: an account (not a guest or bot) has it with `email_confirmed_at` set. Never match on `username` or an
+     unconfirmed `email`. Otherwise someone could register with your address, wait for you to tap Google, and share
+     your account.
+   - theirs: the provider is authoritative for it. Apple with `email_verified` true. Google only for an
+     `@gmail.com` address, or `email_verified` true with an `hd` (Workspace) claim; for other addresses Google's
+     `email_verified` doesn't show who owns the inbox today.
 4. **Otherwise creates the account**, if initials were sent. If not, replies `409 { reason: "needs_initials" }` with
-   nothing created, and the phone shows the initials step and calls again. Initials follow the same rule as
-   `/auth/register` (2 letters). Nothing is written until they're known, so a person who backs out leaves nothing.
-5. Rate limits with the existing `AuthAttemptLimiter`, keyed by IP, so the endpoints can't be used to hammer the key
-   fetch or guess at accounts.
+   nothing created, and the client shows the initials step and calls again. Initials follow the same rule as
+   `/auth/register`. If the provider's address is confirmed on an account that step 3 wouldn't link (Google not
+   authoritative), the new account is made without it.
+5. Rate limits with the existing `AuthAttemptLimiter`, keyed by IP.
 
-Apple only sends the person's name and email on the *first* authorisation, and only to the app, not in the token's
-later issues. The phone passes nothing but the ID token; the server takes the email from the token's claims (Apple
-includes `email` in the ID token on every sign-in when the scope was requested). The name is never needed because
-initials are asked for.
+**People with an unconfirmed email account** (everyone who signed up and never opened the link) aren't linked
+automatically. So that they don't end up with a second, empty account without knowing, the `needs_initials` reply
+adds `existingAccount: true` when an unconfirmed full account has the address, and the client offers "Sign in with
+your password to add Google" next to "Make a new account". Only someone who has proved the address to the provider
+sees this.
+
+Apple only sends the person's name on the first authorisation, and it isn't needed because initials are asked for.
+The server takes the email from the token's claims.
 
 ### A guest signing in
 
-`POST /me/account` today turns a guest into a full account with an email and password. Add the same for a provider,
-`POST /me/account/apple` and `/me/account/google`, which attach an identity to the *guest's* existing account (same
-id, so their group and what they sent stay theirs) instead of creating a new one. If that identity already belongs to
-another account, refuse with 409 rather than merge two accounts.
+`POST /me/account/apple` and `/me/account/google` attach an identity to the **guest's** existing account (same id, so
+their group and what they sent stay theirs), doing what `UpgradeGuest` does today. The verified address is saved as
+confirmed unless another account already has it confirmed. If the identity already belongs to another account, refuse
+with 409 rather than merge two accounts.
 
 ### Linking from the account sheet
 
-A signed-in (non-guest) person can add Apple or Google from the account sheet, so a person who signed up with email
-can move to one-tap later and doesn't end up with two accounts. `POST /me/identities/{provider}` with an ID token;
-409 if that identity is already on another account. `DELETE /me/identities/{provider}` unlinks, refused if it is the
-only way to sign in (no password and no other identity), so nobody locks themselves out.
+`POST /me/identities/{provider}` with an ID token, for a signed-in non-guest; 409 if that identity is already on
+another account. If the provider's verified address is the one on file and isn't confirmed, confirm it: they have now
+proved both the password and the address. `DELETE /me/identities/{provider}` unlinks, refused if it is the only way
+to sign in (no password and no other identity).
+
+### Deleting an account
+
+- Identity rows go with the account (cascade).
+- **Apple tokens must be revoked** ([TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)).
+  At sign-in or linking, the server exchanges the `authorizationCode` for a refresh token and keeps it; deleting the
+  account or unlinking Apple calls Apple's revoke endpoint. A failed exchange or revoke is logged and doesn't block
+  sign-in or deletion.
+- **In the apps** deletion needs no password, so nothing else changes.
+- **On the web** the delete page only takes a password, so it gets the Apple and Google buttons (step 3). It signs in
+  through the same endpoints and must never create an account: add `signInOnly: true` to the request, answered with
+  404 when there's no account. Until then, the page's "email us" line covers these people.
 
 ## iPhone
 
 - **Apple:** `SignInWithAppleButton` (AuthenticationServices), scopes `.email`. Needs the *Sign in with Apple*
-  capability on the App ID and in the entitlements file. Sends `identityToken` to `/auth/apple`.
+  capability on the App ID and in the entitlements file. Sends `identityToken` and `authorizationCode` to
+  `/auth/apple`.
 - **Google:** the `GoogleSignIn` Swift package (a new dependency), with an iOS OAuth client id and the reversed client
   id as a URL scheme in Info.plist. Sends the ID token to `/auth/google`.
-- **Where:** on the welcome screen in `AuthSheet.swift`, below Sign in and Create, and on both forms. Use each
-  provider's own button style; both have brand rules (Apple's is strict about wording and the logo).
+- **Where:** on the welcome screen in `AuthSheet.swift`, below Sign in and Create, on both forms, and in
+  `MakeAccountSheet` for guests. Use each provider's own button style; both have brand rules.
 - **Initials step:** when the server says `needs_initials`, push the existing `CodeBoxField` for initials, then call
-  again with them. No email or password fields.
-- **Account sheet:** shows "Signed in with Apple / Google", and Link / Unlink rows (step 3). A person with no password
-  shouldn't see "change password" style options; today there are none, so nothing to hide yet.
+  again with them. With `existingAccount`, offer the password sign-in first, then link.
+- **Account sheet:** Link and Unlink rows. The "User" row shows `currentUser.username`; for an SSO account show
+  "Signed in with Apple / Google" and the email instead of the generated name.
 - **Sign-in state:** `LocationManager` already has `signIn` and `register`; add `signInWithApple` and
   `signInWithGoogle` that store the returned token the same way.
-- **Apple credential revoked:** if someone revokes the app in Apple ID settings, Apple posts a revocation
-  notification. Out of scope for now beyond handling a 401 normally; revisit if it matters.
+- **Apple credential revoked:** if someone revokes the app in Apple ID settings, handle the 401 as normal. Apple's
+  server-to-server notifications are out of scope for now.
+
+## Web
+
+- Google Identity Services and Sign in with Apple JS on `SignInPanel.tsx` and `DeleteAccountPage.tsx`, sending ID
+  tokens to the same endpoints. Needs a web client id and, for Apple, a Services ID and return URL.
+- Anywhere a username is shown to people, or in the admin users list, shows the email for an `sso-` account.
+
+## Android
+
+- Credential Manager's Sign in with Google. It's given the **web** client id as the server client id, and that is the
+  token's `aud`, so the server needs no Android id in `Auth__Google__ClientIds`.
+- Google Cloud also needs an Android OAuth client (package name and signing SHA-1) for each signing key in use,
+  including Play's app signing key.
+- Same initials step and account sheet rows as iPhone (`AuthScreen.kt`, `AccountSheet.kt`, which shows
+  `account.username`).
 
 ## Config and secrets
 
 New server settings (environment, like the other secrets; nothing in the repo):
 
-- `Auth__Apple__ClientIds`: the app's bundle id (the `aud` for native sign-in). A list, so the TestFlight and App
-  Store builds, if they differ, both work.
-- `Auth__Google__ClientIds`: the iOS OAuth client id (plus the web one if step 4 happens).
-
-No client *secrets* are needed. Both flows send an ID token the phone obtained, and the server only verifies it
-against public keys. That is the main reason these two are simpler than Strava.
+- `Auth__Apple__ClientIds`: the app's bundle id (the `aud` for native sign-in), plus the web Services ID.
+- `Auth__Google__ClientIds`: the iOS client id and the web client id.
+- `Auth__Apple__TeamId`, `Auth__Apple__KeyId`, `Auth__Apple__PrivateKey`: a Sign in with Apple key (`.p8`). Needed
+  only to exchange and revoke Apple tokens. The private key is the one new secret; Google needs none.
 
 When a client id is not configured, the endpoint replies 404, so a server without the settings behaves as it does
-today. This also lets the server ship before the phone.
+today. This also lets the server ship before the apps.
 
 ## Work outside the code
 
-- Apple Developer: add *Sign in with Apple* to the app's App ID.
-- Google Cloud: a project, the OAuth consent screen (publish it, or Google limits it to test users), and an iOS OAuth
-  client for the bundle id.
-- App Store: privacy answers (email address and user id collected for account creation) and the privacy policy page
-  mention sign-in providers. Review notes should say how to test.
+- Apple Developer: add *Sign in with Apple* to the App ID, make the key, and (for web) the Services ID.
+- Apple Developer: **register the domain and address our email is sent from** (Sign in with Apple for Email
+  Communication), with SPF/DKIM set up in SES. Without this, reset emails to `@privaterelay.appleid.com` addresses
+  don't arrive ([Apple's help page](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service)).
+- Google Cloud: a project, the OAuth consent screen (published, or only test users can sign in), and the iOS, web and
+  Android clients.
+- App Store and Play: privacy answers (email address and user id collected for account creation) and the privacy
+  policy page mention sign-in providers. Review notes should say how to test.
 - Terms and privacy links on the welcome screen stay as they are.
 
 ## Feature switch
@@ -152,18 +200,21 @@ when they sign in, so a per-user feature can't gate these endpoints; the switch 
 
 ## Tests (run by CI)
 
-Server tests in `tests/DotWatcher.Server.Tests`, using the existing `DotWatcherApiFactory`. Replace the key fetch with
-a test key set the factory supplies, so tests sign their own tokens:
+Server tests in `tests/DotWatcher.Server.Tests`, using the existing `DotWatcherApiFactory`. Replace the key fetch and
+Apple's token endpoints with test versions the factory supplies, so tests sign their own tokens:
 
-- A valid token creates an account and returns a working bearer token.
+- A valid token creates an account with a confirmed email and returns a working bearer token.
 - A second sign-in with the same `sub` returns the same account.
 - A bad signature, wrong `aud`, wrong `iss` and an expired token are each refused.
-- A verified email matching an email account links to it; an unverified one does not.
-- No initials on a new identity gives 409 `needs_initials` and creates nothing.
-- `/auth/login` refuses an SSO account with its empty hash, however the password is sent.
+- A confirmed email on an account links to it. An unconfirmed `email` or a `username` with that address does not, and
+  the reply says `existingAccount`.
+- A Google address that isn't `@gmail.com` and has no `hd` does not link.
+- Creating an SSO account works when another account's username is the same address.
+- No initials on a new identity gives 409 `needs_initials` and creates nothing; `signInOnly` creates nothing.
+- `/auth/login` refuses an SSO account with its empty hash, and accepts it by email once a reset has set a password.
 - A guest upgrading by provider keeps its id and group membership.
 - Linking an identity already on another account is refused; unlinking the last sign-in method is refused.
-- Deleting the account removes its identity rows.
+- Deleting the account removes its identity rows and revokes the Apple token, and still deletes if revoking fails.
 
 ## Steps
 
@@ -171,10 +222,12 @@ a test key set the factory supplies, so tests sign their own tokens:
 
 - [ ] `user_identities` table and store methods (find by identity, add, list, remove)
 - [ ] ID-token verifier for Apple and Google, with cached keys
-- [ ] `POST /auth/apple`, `POST /auth/google`
-- [ ] Empty-hash refusal in `/auth/login`
+- [ ] `POST /auth/apple`, `POST /auth/google` (linking rules, `existingAccount`, `signInOnly`)
+- [ ] SSO accounts: generated username, confirmed email, reserved `sso-` prefix
+- [ ] `/auth/login`: empty-hash refusal, and the confirmed-email fallback
 - [ ] Guest upgrade by provider
-- [ ] Delete identities with the account
+- [ ] `POST` and `DELETE /me/identities/{provider}`, and the identities listed on `/me`
+- [ ] Apple code exchange, and revoke on deletion and unlink
 - [ ] Config settings and the 404-when-unconfigured behaviour
 - [ ] Tests above
 
@@ -182,32 +235,33 @@ a test key set the factory supplies, so tests sign their own tokens:
 
 - [ ] Sign in with Apple capability and entitlement
 - [ ] `GoogleSignIn` package, client id, URL scheme
-- [ ] Buttons on the welcome screen and both forms
-- [ ] Initials step
+- [ ] Buttons on the welcome screen, both forms and the guest's "Make an account"
+- [ ] Initials step, with the existing-account choice
 - [ ] `LocationManager` sign-in methods
+- [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 - [ ] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
 
-### 3. Link and unlink
+### 3. Web
 
-- [ ] `POST` and `DELETE /me/identities/{provider}`
-- [ ] Account sheet rows
-- [ ] Guest "Make an account" offers Apple and Google as well as email
+- [ ] Buttons on the sign-in panel
+- [ ] Buttons on the delete-account page
+- [ ] Email shown in place of `sso-` usernames
+- [ ] Privacy policy
 
-### 4. Web
+### 4. Android
 
-- [ ] Only if the web client has its own sign-in form today. Uses Google Identity Services and Sign in with Apple JS,
-  each sending an ID token to the same endpoints. Needs a web client id and, for Apple, a Services ID and return URL.
+Ship step 3 first, so Play's "delete account URL" works for these accounts.
+
+- [ ] Credential Manager Google sign-in
+- [ ] Initials step, with the existing-account choice
+- [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 
 ## Open questions
 
-- **Android:** `android-app.md` exists. Google Sign-In is native there (Credential Manager) and sends the same ID
-  token, so the server needs no change, only an Android OAuth client id added to `Auth__Google__ClientIds`. Apple on
-  Android is a web flow and probably not worth it. Do this as a later step if the Android app is in use.
 - **Showing the buttons:** the welcome screen is shown before sign-in, so `/me` can't say whether `sso` is on. Either
-  a small unauthenticated config endpoint (the guest-join switch may already have one to copy), or the buttons ship
-  only in a TestFlight build first and the switch just guards the endpoints. Decide at step 1.
+  a small unauthenticated config endpoint, or the buttons ship only in a TestFlight build first and the switch just
+  guards the endpoints. Decide at step 1.
 - **Email changes:** if someone changes their Google email, the identity (keyed on `sub`) still finds them. The
-  account's `Username` is not updated automatically. Leave it, unless it causes support trouble.
-- **Same Apple private-relay email on two devices:** not an issue, since Apple's `sub` is stable per app.
+  account's email is not updated automatically. Leave it, unless it causes support trouble.
 - **Strava later:** needs a provider-specific code exchange on the server (it has no ID token) and a client secret.
   Nothing here blocks it.
