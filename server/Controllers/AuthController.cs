@@ -13,6 +13,8 @@ public class AuthController(
     BotServiceAuth botAuth,
     Mailer mailer,
     EmailLimiter emailLimiter,
+    SignInReply reply,
+    IAppleTokens apple,
     IConfiguration configuration,
     TimeProvider timeProvider) : ControllerBase
 {
@@ -33,6 +35,7 @@ public class AuthController(
             Alerts = store.WaitingAlertCount(user.UserId, timeProvider.GetUtcNow()),
             NeedsEmail = !user.IsGuest && !user.IsBot && !emailConfirmed,
             Email = email,
+            Identities = reply.Identities(user.UserId),
         });
     }
 
@@ -51,6 +54,9 @@ public class AuthController(
 
         if (username is null)
             return BadRequest(new { error = "Username must be 3-64 characters." });
+
+        if (IsReservedUsername(username))
+            return BadRequest(new { error = "Choose another username." });
 
         if (request.Password is null || PasswordHasher.Clean(request.Password).Length < 8)
             return BadRequest(new { error = "Password must be at least 8 characters." });
@@ -121,9 +127,16 @@ public class AuthController(
             return StatusCode(StatusCodes.Status429TooManyRequests, new { error = "Too many failed login attempts." });
         }
 
-        // A guest has no password, so it can never sign in here; checked anyway rather than left to the empty hash.
         var account = store.GetUserByLogin(username);
-        if (account is null || account.IsGuest || !PasswordHasher.VerifyLenient(request.Password, account.PasswordHash))
+        if (!PasswordOpens(account, request.Password))
+        {
+            // The username's own account comes first, but it may only have been given this address: whoever confirmed it
+            // (say, by signing in with Google) signs in with it too, using their own password.
+            var byEmail = EmailSettings.IsValidAddress(username) ? store.GetUserByConfirmedEmail(username) : null;
+            account = byEmail?.Id != account?.Id && PasswordOpens(byEmail, request.Password) ? byEmail : null;
+        }
+
+        if (account is null)
         {
             attemptLimiter.RecordFailure(attemptKey);
             HttpContext.Items["Log:LoginResult"] = "failed";
@@ -294,8 +307,7 @@ public class AuthController(
         if (username is null)
             return BadRequest(new { error = "Username must be 3-64 characters." });
 
-        // "guest-" names are the server's own for guest accounts.
-        if (username.StartsWith("guest-", StringComparison.Ordinal))
+        if (IsReservedUsername(username))
             return BadRequest(new { error = "Choose another username." });
 
         if (request.Password is null || PasswordHasher.Clean(request.Password).Length < 8)
@@ -516,26 +528,34 @@ public class AuthController(
     [HttpDelete("/me")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public IActionResult DeleteAccount()
+    public async Task<IActionResult> DeleteAccount()
     {
         if (!tokenAuth.TryAuthenticate(Request, out var user, out var token))
             return Unauthorized();
 
-        store.DeleteUserAccount(user.UserId);
+        var grants = store.GetAppleGrants(user.UserId);
+        var deleted = store.DeleteUserAccount(user.UserId);
         store.RevokeUserToken(token.TokenId, token.AcceptedUntil);
+        if (deleted)
+        {
+            foreach (var grant in grants)
+                await apple.RevokeAsync(grant);
+        }
         return NoContent();
     }
 
-    private AuthResponse ToResponse(UserAccount account)
-    {
-        var token = tokenAuth.CreateToken(account);
-        var (email, emailConfirmed) = store.GetAccountEmail(account.Id);
-        return new AuthResponse(
-            token.Value,
-            token.ExpiresAt,
-            new AuthenticatedUser(account.Id, account.Username, account.DisplayName, features.ForUser(account.Id), new UserConfig(palette.For(Request.Headers["X-App-Version"])),
-                IsGuest: account.IsGuest, NeedsEmail: !account.IsGuest && !emailConfirmed, Email: email));
-    }
+    /// <summary>
+    /// Whether this password signs in to this account. Never for a guest, or for an account made with Apple or Google:
+    /// neither has a password. Checked here rather than left to the empty hash.
+    /// </summary>
+    private static bool PasswordOpens(UserAccount? account, string password) =>
+        account is { IsGuest: false, PasswordHash.Length: > 0 } && PasswordHasher.VerifyLenient(password, account.PasswordHash);
+
+    /// <summary>The names the server makes up itself, for guests and for accounts made with Apple or Google.</summary>
+    private static bool IsReservedUsername(string username) =>
+        username.StartsWith("guest-", StringComparison.Ordinal) || username.StartsWith(SessionStore.SsoUsernamePrefix, StringComparison.Ordinal);
+
+    private AuthResponse ToResponse(UserAccount account) => reply.For(account, Request);
 
     /// <summary>What's typed to sign in: a username (3-64) or an email address (up to 254), trimmed and in lower case.</summary>
     private static string? NormalizeLogin(string? value)

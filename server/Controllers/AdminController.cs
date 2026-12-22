@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DotWatcher.Server.Controllers;
 
 [ApiController]
-public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFlags features, PaletteProvider palette) : ControllerBase
+public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFlags features, PaletteProvider palette, IAppleTokens apple) : ControllerBase
 {
     /// <summary>Admin/ops: lists all registered user accounts.</summary>
     [HttpGet("/admin/users")]
@@ -216,12 +216,18 @@ public class AdminController(SessionStore store, BearerTokenAuth auth, FeatureFl
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public IActionResult DeleteUser(string userId)
+    public async Task<IActionResult> DeleteUser(string userId)
     {
         if (!auth.IsAuthorized(Request))
             return Unauthorized();
 
-        return store.DeleteUserAccount(userId) ? NoContent() : NotFound();
+        var grants = store.GetAppleGrants(userId);
+        if (!store.DeleteUserAccount(userId))
+            return NotFound();
+
+        foreach (var grant in grants)
+            await apple.RevokeAsync(grant);
+        return NoContent();
     }
 
     /// <summary>Admin/ops: lists all sessions, including ones without a saved recording.</summary>

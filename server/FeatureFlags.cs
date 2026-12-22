@@ -25,6 +25,10 @@ public static class Features
     // (a guest has none yet); an admin switches it on for everyone. Switching it off stops new guests, not current ones.
     public const string GuestJoin = "guest-join";
 
+    // Sign in with Apple and Google (see .ai/plans/sso-sign-in.md). For everyone or no one: whoever is signing in isn't
+    // known yet, so it can't be granted per account. Switching it off also stops people who already use it signing in.
+    public const string Sso = "sso";
+
     // Bot-dots (see .ai/plans/bot-dot-army.md): the account sees bots as nearby dots. Per account,
     // so test bots are never shown to anyone as a real person.
     public const string SeeBots = "see-bots";
@@ -39,7 +43,7 @@ public static class Features
     public static readonly IReadOnlyList<string> All = [TileEdit, MapPins, SeeBots];
 
     /// <summary>Global switches that stay off until an admin switches them on (PUT /admin/features/{feature}).</summary>
-    public static readonly IReadOnlyList<string> OffUntilSwitchedOn = [GuestJoin];
+    public static readonly IReadOnlyList<string> OffUntilSwitchedOn = [GuestJoin, Sso];
 }
 
 /// <summary>
