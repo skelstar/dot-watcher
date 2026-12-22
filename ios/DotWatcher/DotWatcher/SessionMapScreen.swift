@@ -134,6 +134,7 @@ struct SessionMapScreen: View {
     /// The session's one route, shared by everyone in it and changed by its organiser.
     private var routeActions: RouteActions {
         RouteActions(
+            audience: "Everyone in the group sees this route.",
             hasRoute: location.hasRoute,
             isUploading: isUploadingRoute,
             removeMessage: "This removes the route for everyone in the session.",

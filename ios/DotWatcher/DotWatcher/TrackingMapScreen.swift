@@ -26,6 +26,8 @@ struct MapPin: Identifiable {
 /// Adding, replacing and removing a route from the map's Route button. Each action throws to show
 /// its message in the shell's error alert.
 struct RouteActions {
+    /// Shown before the file picker opens: who will see the route.
+    let audience: String
     let hasRoute: Bool
     let isUploading: Bool
     /// The body of the "Remove route?" confirmation: who loses the route.
@@ -128,6 +130,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showExtend = false
     @State private var showSettings = false
     @State private var showRoutePicker = false
+    @State private var showRouteAudience = false
     @State private var showRemoveRoute = false
     @State private var routeError: String?
     @State private var pendingPin: PendingMessagePin?
@@ -160,6 +163,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             showExtend: $showExtend,
             showSettings: $showSettings,
             showRoutePicker: $showRoutePicker,
+            showRouteAudience: $showRouteAudience,
+            routeAudience: route?.audience ?? "",
             showRemoveRoute: $showRemoveRoute,
             routeError: $routeError,
             removeRouteMessage: route?.removeMessage ?? "",
@@ -484,7 +489,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     private func routeMenu(_ route: RouteActions) -> some View {
         Menu {
             Button {
-                showRoutePicker = true
+                showRouteAudience = true
             } label: {
                 Label(
                     route.hasRoute ? "Replace route (GPX)…" : "Add route (GPX)…",
@@ -556,6 +561,8 @@ private struct TrackingMapSheets: ViewModifier {
     @Binding var showExtend: Bool
     @Binding var showSettings: Bool
     @Binding var showRoutePicker: Bool
+    @Binding var showRouteAudience: Bool
+    let routeAudience: String
     @Binding var showRemoveRoute: Bool
     @Binding var routeError: String?
     let removeRouteMessage: String
@@ -588,6 +595,12 @@ private struct TrackingMapSheets: ViewModifier {
                 if !isAuthenticated { showSettings = false }
             }
             .fileImporter(isPresented: $showRoutePicker, allowedContentTypes: Self.gpxTypes, onCompletion: onPickedRoute)
+            .alert("Add a route", isPresented: $showRouteAudience) {
+                Button("Choose file") { showRoutePicker = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(routeAudience)
+            }
             .alert("Remove route?", isPresented: $showRemoveRoute) {
                 Button("Remove", role: .destructive, action: onRemoveRoute)
                 Button("Cancel", role: .cancel) {}

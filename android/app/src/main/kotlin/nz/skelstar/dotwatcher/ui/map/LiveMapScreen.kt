@@ -280,6 +280,7 @@ fun LiveMapScreen(
     }
     val routeActions = RouteActions(
         hasRoute = route.isDrawable(),
+        audience = "Everyone in the group sees this route.",
         removeMessage = "This removes the route for everyone in the session.",
         upload = { gpx ->
             val result = runCatching { repository.uploadSessionRoute(membership.sessionId, gpx) }

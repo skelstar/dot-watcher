@@ -40,6 +40,8 @@ import java.io.ByteArrayOutputStream
  */
 class RouteActions(
     val hasRoute: Boolean,
+    /** Shown before the file picker opens: who will see the route. */
+    val audience: String,
     /** Shown in the "Remove route?" confirmation: who loses the route. */
     val removeMessage: String,
     val upload: suspend (gpx: ByteArray) -> String?,
@@ -58,6 +60,7 @@ internal fun RouteRailButton(actions: RouteActions, onRouteAdded: (List<RoutePoi
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var confirmAdd by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -103,7 +106,7 @@ internal fun RouteRailButton(actions: RouteActions, onRouteAdded: (List<RoutePoi
                 text = { Text(if (actions.hasRoute) "Replace route (GPX)…" else "Add route (GPX)…") },
                 onClick = {
                     menuOpen = false
-                    picker.launch(arrayOf("*/*"))
+                    confirmAdd = true
                 },
             )
             if (actions.hasRoute) {
@@ -116,6 +119,21 @@ internal fun RouteRailButton(actions: RouteActions, onRouteAdded: (List<RoutePoi
                 )
             }
         }
+    }
+
+    if (confirmAdd) {
+        AlertDialog(
+            onDismissRequest = { confirmAdd = false },
+            title = { Text("Add a route") },
+            text = { Text(actions.audience) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmAdd = false
+                    picker.launch(arrayOf("*/*"))
+                }) { Text("Choose file") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAdd = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmRemove) {

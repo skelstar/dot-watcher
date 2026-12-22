@@ -25,6 +25,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.groups.rule
+import nz.skelstar.dotwatcher.groups.GroupRule
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.groups.GroupShownBy
 import nz.skelstar.dotwatcher.groups.shownByChoice
@@ -231,6 +233,11 @@ fun CasualMapScreen(
     // This person's own route, shown to their crew and to anyone with their watch link.
     val routeActions = RouteActions(
         hasRoute = hasOwnRoute,
+        audience = routeAudience(
+            isGuest = isGuest,
+            groups = groupsState?.joined.orEmpty(),
+            crewSeesMe = crewState.members.isNotEmpty() && casualState.visibleToCrew,
+        ),
         removeMessage = if (isGuest) {
             "This removes your route."
         } else {
@@ -597,4 +604,13 @@ fun CasualMapScreen(
             )
         }
     }
+}
+
+/** Who will see a route added on the Go map, said before the file is chosen. A group gets it only from its
+ *  organiser. */
+private fun routeAudience(isGuest: Boolean, groups: List<SessionMembership>, crewSeesMe: Boolean): String {
+    if (groups.any { it.isOwner && it.rule != GroupRule.Organiser }) return "Everyone in the group sees this route."
+    // An Organiser only group hides its members from their crew too.
+    val hidden = groups.any { !it.isOwner && it.rule == GroupRule.Organiser }
+    return if (!isGuest && crewSeesMe && !hidden) "You and your crew see this route." else "Only you see this route."
 }

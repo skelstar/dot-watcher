@@ -984,10 +984,25 @@ struct CasualMapScreen: View {
         .modifier(GoMapGroups(location: location, casual: casual, showGroups: $showGroups, now: $now))
     }
 
+    /// Who will see a route added here, said before the file is chosen. A group gets it only from its organiser.
+    private var routeAudience: String {
+        let groups = location.groupMemberships
+        if groups.contains(where: { $0.isOwner == true && $0.rule != .organiser }) {
+            return "Everyone in the group sees this route."
+        }
+        // An Organiser only group hides its members from their crew too.
+        let hidden = groups.contains { $0.isOwner != true && $0.rule == .organiser }
+        if !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew && !hidden {
+            return "You and your crew see this route."
+        }
+        return "Only you see this route."
+    }
+
     /// This person's own route, shown to their crew and to anyone with their watch link. The store
     /// reports failures in `routeError`; they're handed to the shell's alert instead.
     private var routeActions: RouteActions {
         RouteActions(
+            audience: routeAudience,
             hasRoute: casual.hasOwnRoute,
             isUploading: casual.isUploadingRoute,
             removeMessage: location.isGuest
