@@ -256,7 +256,7 @@ For Sean, in this order. Apple can go live without Google: its button stays hidd
 
 - [x] Apple: *Sign in with Apple* key made; the `.p8` file and Key ID are in the password manager (23 December)
 - [x] Apple: *Sign in with Apple* is on for the App ID (checked 23 December)
-- [ ] Apple: register `skelstar.io` and `mail.skelstar.io` under Services, *Sign in with Apple for Email Communication*
+- [x] Apple: register `skelstar.io` and `mail.skelstar.io` under Services, *Sign in with Apple for Email Communication*
 
 1. - [ ] **At home, on Tatooine** (SSH times out from work): put the Apple key in the server's secret. Never recreate the
      secret from `server/.env`, which would drop `ConnectionString`. Copy the file over first, from PowerShell on the PC:
@@ -273,14 +273,15 @@ For Sean, in this order. Apple can go live without Google: its button stays hidd
    Delete the copy in Downloads too. The password manager's copy is the one to keep.
 2. - [x] Google Cloud: consent screen (External, published) and an iOS client for `io.skelstar.DotWatcher`. The client
      id goes in `GOOGLE_IOS_CLIENT_ID` in `ios/DotWatcher/Config/DotWatcher.xcconfig`, on `sso-iphone`.
-3. - [ ] Tatooine-Configuration: add the settings below to the server, as the email ones were. Do this after 1, since
-     the pod can't start if it refers to a secret key that isn't there.
+3. - [ ] Tatooine-Configuration: merge the branch `dot-watcher-sso`, which adds the settings below. Do 1 first: the server
+     starts without the key, but only reads it when it starts, so a key added later needs a restart
+     (`kubectl rollout restart deployment/dot-watcher-server -n dot-watcher-server`).
 
    | Setting | Value |
    |---|---|
    | `Auth__Apple__ClientIds` | `io.skelstar.DotWatcher` |
    | `Auth__Apple__TeamId` | `8A9JZATC8G` |
-   | `Auth__Apple__KeyId` | the Key ID, from the password manager |
+   | `Auth__Apple__KeyId` | `VNYFCZVZ84` |
    | `Auth__Apple__PrivateKey` | `secretKeyRef` to `dot-watcher-server-secrets` |
    | `Auth__Google__ClientIds` | `221576559281-l95r0k4cnbhhe91f2kcdfrftlsb95iuf.apps.googleusercontent.com` |
 4. - [ ] Check the screenshots, merge #632, then release `staging` to `main` and deploy in Kraken, so #631 is live.
