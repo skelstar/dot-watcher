@@ -25,6 +25,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.groups.rule
+import nz.skelstar.dotwatcher.groups.GroupRule
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.groups.GroupShownBy
 import nz.skelstar.dotwatcher.groups.shownByChoice
@@ -59,6 +61,7 @@ import nz.skelstar.dotwatcher.ui.casual.WatchLinkState
 import nz.skelstar.dotwatcher.ui.casual.WhoCanSeeMeSheet
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
+import nz.skelstar.dotwatcher.ui.session.MakeAccountDialog
 import nz.skelstar.dotwatcher.ui.session.SettingsSheet
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
@@ -88,6 +91,8 @@ fun CasualMapScreen(
     /** A guest (joined a race without an account, .ai/plans/scan-and-run.md): the server sends only their race's dots;
      *  the rail has just the race's share button and the chip says when their last position was sent. */
     isGuest: Boolean = false,
+    /** A guest makes a full account, from Settings; the callback gets null on success. */
+    onMakeAccount: (email: String, password: String, initials: String, onDone: (String?) -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
@@ -108,6 +113,7 @@ fun CasualMapScreen(
     var showShare by remember { mutableStateOf(false) }
     var showRaceShare by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showMakeAccount by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
     var showGroups by remember { mutableStateOf(false) }
@@ -153,6 +159,9 @@ fun CasualMapScreen(
     /** This person's number in a group shown by number they're in, for their own dot's tag; null otherwise. */
     fun ownRaceNumber(): String? =
         groupsState?.joined.orEmpty().firstOrNull { it.shownByChoice == GroupShownBy.Number }?.raceNumber
+
+    // A guest shown by number has no initials of their own, so the wordmark's dot says "DW", not part of the number.
+    val wordmarkInitials = if (isGuest && ownRaceNumber() != null) "DW" else displayName.initials()
 
     suspend fun loadLive() {
         val live = runCatching { repository.casualLive() }.getOrNull()?.body() ?: return
@@ -231,7 +240,16 @@ fun CasualMapScreen(
     // This person's own route, shown to their crew and to anyone with their watch link.
     val routeActions = RouteActions(
         hasRoute = hasOwnRoute,
-        removeMessage = "This removes your route for you, your crew and anyone watching your link.",
+        audience = routeAudience(
+            isGuest = isGuest,
+            groups = groupsState?.joined.orEmpty(),
+            crewSeesMe = crewState.members.isNotEmpty() && casualState.visibleToCrew,
+        ),
+        removeMessage = if (isGuest) {
+            "This removes your route."
+        } else {
+            "This removes your route for you, your crew and anyone watching your link."
+        },
         upload = { gpx ->
             val result = runCatching { repository.setCasualRoute(gpx) }
             val response = result.getOrNull()
@@ -301,7 +319,17 @@ fun CasualMapScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = displayName.initials(),
+            raceNumber = ownRaceNumber(),
+            isGuest = isGuest,
+            onMakeAccount = {
+                showSettings = false
+                showMakeAccount = true
+            },
         )
+    }
+
+    if (showMakeAccount) {
+        MakeAccountDialog(onSubmit = onMakeAccount, onDismiss = { showMakeAccount = false })
     }
 
     tracking?.takeIf { showExtendSheet }?.let { running ->
@@ -485,9 +513,9 @@ fun CasualMapScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (tracking != null) {
-                    WordmarkTimerPill(displayName.initials(), tracking) { showExtendSheet = true }
+                    WordmarkTimerPill(wordmarkInitials, tracking) { showExtendSheet = true }
                 } else {
-                    Wordmark(initials = displayName.initials())
+                    Wordmark(initials = wordmarkInitials)
                 }
                 if (onHome != null) {
                     GoMapGroupBar(
@@ -593,4 +621,13 @@ fun CasualMapScreen(
             )
         }
     }
+}
+
+/** Who will see a route added on the Go map, said before the file is chosen. A group gets it only from its
+ *  organiser. */
+private fun routeAudience(isGuest: Boolean, groups: List<SessionMembership>, crewSeesMe: Boolean): String {
+    if (groups.any { it.isOwner && it.rule != GroupRule.Organiser }) return "Everyone in the group sees this route."
+    // An Organiser only group hides its members from their crew too.
+    val hidden = groups.any { !it.isOwner && it.rule == GroupRule.Organiser }
+    return if (!isGuest && crewSeesMe && !hidden) "You and your crew see this route." else "Only you see this route."
 }

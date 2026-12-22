@@ -22,7 +22,7 @@ enum class GroupShownBy(val serverValue: String) {
     val note: String
         get() = when (this) {
             Initials -> "Everyone is shown by their initials, as in any group."
-            Number -> "Everyone types the number they were given, like a bib, when they join. Crew still see initials. " +
+            Number -> "People who join type the number they were given, like a bib. You're shown by your initials, and crew still see initials. " +
                 "This can't be changed once the group is made."
         }
 

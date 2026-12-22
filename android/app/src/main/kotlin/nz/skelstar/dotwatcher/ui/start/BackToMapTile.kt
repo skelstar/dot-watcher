@@ -61,7 +61,7 @@ fun BackToMapTile(isSmall: Boolean, onClick: () -> Unit) {
             .background(colors.accent)
             .signEdge(colors.edgeFor(SignEdgeKind.Accent))
             .signClickable(colors.accentInk, onClick = onClick)
-            .semantics { contentDescription = "You're out. Back to the map. Tracking carries on while you're here" },
+            .semantics { contentDescription = "You're tracking. Back to the map. Tracking carries on while you're here" },
     ) {
         Box(Modifier.fillMaxWidth().height(BarHeight).background(colors.accentInk))
         if (isSmall) {

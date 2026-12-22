@@ -160,6 +160,7 @@ fun DotWatcherApp(hasBackgroundLocationPermission: Boolean) {
                     onHome = viewModel::showStartScreen,
                     organiserActions = viewModel::organiserActions,
                     isGuest = account.isGuest,
+                    onMakeAccount = viewModel::makeAccount,
                 )
 
                 // One branch for both, so the map is not rebuilt when the runner answers the share sheet.

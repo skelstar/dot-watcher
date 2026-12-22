@@ -116,6 +116,9 @@ enum MapDotSize: String, CaseIterable, Identifiable {
     }
 
     /// The `RunnerMapPin` size. Small is the size dots were before this setting existed.
+    /// How much a race-number tag is scaled by: 1 at Medium.
+    var tagScale: CGFloat { pinSize / MapDotSize.medium.pinSize }
+
     var pinSize: CGFloat {
         switch self {
         case .small: return 36

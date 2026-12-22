@@ -45,7 +45,8 @@ struct SessionMapScreen: View {
             pins: pins,
             routes: [location.routeCoordinates],
             joinRange: joinRange,
-            route: routeActions,
+            // Everyone sees the group's route; only its organiser adds, replaces or removes it.
+            route: location.activeMembership?.isOwner == true ? routeActions : nil,
             messagePins: messagePinActions,
             onStop: { location.stop() },
             railTop: { inviteShare },
@@ -130,9 +131,10 @@ struct SessionMapScreen: View {
         return LinzJoinRange(center: center, radiusMeters: Double(status.radiusMeters))
     }
 
-    /// The session's one route, shared by everyone in it.
+    /// The session's one route, shared by everyone in it and changed by its organiser.
     private var routeActions: RouteActions {
         RouteActions(
+            audience: "Everyone in the group sees this route.",
             hasRoute: location.hasRoute,
             isUploading: isUploadingRoute,
             removeMessage: "This removes the route for everyone in the session.",

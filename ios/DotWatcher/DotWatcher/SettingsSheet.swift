@@ -13,6 +13,7 @@ struct SettingsSheet: View {
 
     @State private var notificationStatus: UNAuthorizationStatus = .notDetermined
     @State private var testNotificationSentAt: Date?
+    @State private var showMakeAccount = false
 
     private static let testNotificationDelay: TimeInterval = 5
 
@@ -26,7 +27,7 @@ struct SettingsSheet: View {
                 Section("Appearance") {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Dot size")
-                        DotSizePicker(selection: $location.mapDotSize, initials: location.runnerName)
+                        DotSizePicker(selection: $location.mapDotSize, initials: location.runnerName, raceNumber: raceNumber)
                     }
                     .padding(.vertical, 4)
                     // Only for accounts that see pins.
@@ -61,6 +62,9 @@ struct SettingsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showMakeAccount) {
+                MakeAccountSheet(location: location)
+            }
             .task { notificationStatus = await SatelliteAlerts.shared.authorizationStatus() }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
@@ -69,13 +73,26 @@ struct SettingsSheet: View {
         }
     }
 
+    /// This person's number in a group shown by number they're in: their own dot is then a tag, as on the map.
+    private var raceNumber: String? {
+        let number = location.groupMemberships.first { $0.shownByChoice == .number }?.raceNumber
+        return number?.isEmpty == false ? number : nil
+    }
+
     private var notificationsSection: some View {
         Section {
             Toggle("Satellite alerts", isOn: $location.satelliteAlertsEnabled)
             Toggle("Play sound", isOn: $location.satelliteAlertSound)
                 .disabled(!location.satelliteAlertsEnabled)
-            Toggle("Crew alerts", isOn: $location.crewOutAlertsEnabled)
-            Toggle("Groups near you", isOn: $location.groupsNearbyAlertsEnabled)
+            // Guests have no crew and aren't told about groups nearby. They see both switches, off and disabled, as a
+            // reason to make an account.
+            Toggle("Crew alerts", isOn: location.isGuest ? .constant(false) : $location.crewOutAlertsEnabled)
+                .disabled(location.isGuest)
+            Toggle("Groups near you", isOn: location.isGuest ? .constant(false) : $location.groupsNearbyAlertsEnabled)
+                .disabled(location.isGuest)
+            if location.isGuest {
+                Button("Make an account") { showMakeAccount = true }
+            }
             if notificationStatus == .denied {
                 Button("Allow notifications in Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -84,10 +101,24 @@ struct SettingsSheet: View {
         } header: {
             Text("Notifications")
         } footer: {
-            Text(notificationStatus == .denied
-                 ? "Notifications are turned off for DotWatcher in iOS Settings, so these alerts can't be shown."
-                 : "Satellite alerts tell you when your phone switches to satellite while you're tracking. Crew alerts tell you when someone in your crew starts tracking while you're out. Groups near you tells you when you're out and reach a group you can join.")
+            Text(notificationsFooter)
         }
+    }
+
+    private var notificationsFooter: String {
+        let guest = "Make an account to turn on Crew alerts and Groups near you. You'll hear when someone in your crew starts tracking, and when you reach a group you can join."
+        if notificationStatus == .denied {
+            let denied = "Notifications are turned off for DotWatcher in iOS Settings, so these alerts can't be shown."
+            return location.isGuest ? denied + "\n\n" + guest : denied
+        }
+        let satellite = "Satellite alerts tell you when your phone switches to satellite while you're tracking."
+        // A blank line between alerts, so each reads on its own.
+        if location.isGuest { return [satellite, guest].joined(separator: "\n\n") }
+        return [
+            satellite,
+            "While you're tracking, Crew alerts tell you when someone in your crew starts tracking too.",
+            "Groups near you tells you when you reach a group you can join while you're tracking.",
+        ].joined(separator: "\n\n")
     }
 
     /// Debug builds always show the Developer section; Release/TestFlight builds only once the
@@ -180,11 +211,18 @@ enum LegalLinks {
     static let disclaimer = "Location data can be delayed, inaccurate, or unavailable."
 }
 
-/// The Dot size choice as three tiles, each showing the user's own dot at that size; the chosen
+/// The Dot size choice as three tiles, each showing the user's own dot (or race-number tag) at that size; the chosen
 /// tile is outlined. No text on the tiles: the dots are the labels (VoiceOver still reads the names).
 private struct DotSizePicker: View {
     @Binding var selection: MapDotSize
     let initials: String
+    let raceNumber: String?
+
+    /// Tall enough for the Large tag, so a long number isn't cut off at the top; 72 is enough for the initials dot.
+    private var tileHeight: CGFloat {
+        guard let raceNumber else { return 72 }
+        return max(72, RaceNumberSwatch.side(raceNumber) * MapDotSize.large.tagScale + 8)
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -193,9 +231,16 @@ private struct DotSizePicker: View {
                 Button {
                     selection = size
                 } label: {
-                    RunnerMapPin(name: initials.isEmpty ? "ME" : initials, size: size.pinSize, isHighlighted: true)
+                    Group {
+                        if let raceNumber {
+                            RaceNumberSwatch(number: raceNumber, color: RunnerColorPalette.currentUser)
+                                .scaleEffect(size.tagScale)
+                        } else {
+                            RunnerMapPin(name: initials.isEmpty ? "ME" : initials, size: size.pinSize, isHighlighted: true)
+                        }
+                    }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 72)
+                        .frame(height: tileHeight)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12)

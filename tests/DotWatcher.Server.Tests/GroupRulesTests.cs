@@ -31,6 +31,18 @@ public class GroupRulesTests
         Assert.Equal(expected, CasualVisibility.LookInGroup(rule, viewerIsOrganiser, otherIsOrganiser));
 
     [Fact]
+    public void ARouteIsShared_OnlyByAGroupsOrganiser()
+    {
+        Assert.False(CasualVisibility.CombineTies([new GroupTie("Bob", GroupLook.Named)])!.SharesRoute);
+
+        // Named by the newest group, organiser of an older one: the route still shows.
+        var tie = CasualVisibility.CombineTies(
+            [new GroupTie("Bobby", GroupLook.Named), new GroupTie("Bob", GroupLook.Named, SharesRoute: true)])!;
+        Assert.Equal("Bobby", tie.Label);
+        Assert.True(tie.SharesRoute);
+    }
+
+    [Fact]
     public void CombineTies_OrganiserOnlyWins_OverAnOpenerGroup() =>
         Assert.Equal(GroupLook.Hidden, CasualVisibility.CombineTies(
             [new GroupTie("Bobby", GroupLook.Named), new GroupTie("B", GroupLook.Hidden)])!.Look);

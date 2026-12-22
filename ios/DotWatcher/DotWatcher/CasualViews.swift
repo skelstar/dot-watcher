@@ -591,7 +591,7 @@ struct GroupSeesYouLine: View {
     }
 
     /// Who in the group sees this person, under its rule, until it ends.
-    static func seesYou(_ group: SessionMembership, now: Date) -> String {
+    static func seesYou(_ group: SessionMembership, now: Date, isGuest: Bool = false) -> String {
         let until = groupEndWords(endsAtISO: group.endsAt, now: now).map { "until it ends, \($0)" } ?? "until it ends"
         // The organiser: members see them by name, except under Organiser only, where nobody in it does.
         if group.isOwner == true {
@@ -599,7 +599,7 @@ struct GroupSeesYouLine: View {
                 ? "Nobody in it sees you \(until). You see everyone in it."
                 : "Everyone in it sees you by name \(until)."
         }
-        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until)
+        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until, isGuest: isGuest)
     }
 }
 
@@ -667,7 +667,7 @@ struct WhoSeesYouSummary: View {
             } else {
                 line("Everyone in \(group.sessionName) sees you as") { selfMark(group) }
             }
-            Text(GroupSeesYouLine.seesYou(group, now: now))
+            Text(GroupSeesYouLine.seesYou(group, now: now, isGuest: isGuest))
                 .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -984,13 +984,30 @@ struct CasualMapScreen: View {
         .modifier(GoMapGroups(location: location, casual: casual, showGroups: $showGroups, now: $now))
     }
 
+    /// Who will see a route added here, said before the file is chosen. A group gets it only from its organiser.
+    private var routeAudience: String {
+        let groups = location.groupMemberships
+        if groups.contains(where: { $0.isOwner == true && $0.rule != .organiser }) {
+            return "Everyone in the group sees this route."
+        }
+        // An Organiser only group hides its members from their crew too.
+        let hidden = groups.contains { $0.isOwner != true && $0.rule == .organiser }
+        if !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew && !hidden {
+            return "You and your crew see this route."
+        }
+        return "Only you see this route."
+    }
+
     /// This person's own route, shown to their crew and to anyone with their watch link. The store
     /// reports failures in `routeError`; they're handed to the shell's alert instead.
     private var routeActions: RouteActions {
         RouteActions(
+            audience: routeAudience,
             hasRoute: casual.hasOwnRoute,
             isUploading: casual.isUploadingRoute,
-            removeMessage: "This removes your route for you, your crew and anyone watching your link.",
+            removeMessage: location.isGuest
+                ? "This removes your route."
+                : "This removes your route for you, your crew and anyone watching your link.",
             upload: { data in
                 guard await casual.setRoute(gpx: data) else { throw takeRouteError() }
             },

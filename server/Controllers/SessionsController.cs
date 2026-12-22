@@ -298,8 +298,9 @@ public class SessionsController(
     }
 
     /// <summary>
-    /// Owner only (see .ai/plans/group-admin.md): the group behind an invite code, for the group-admin web page. Not
-    /// signed in gets 401. Anyone but the organiser, or an unknown code, gets 404, so codes can't be probed.
+    /// Owner or admin (see .ai/plans/group-admin.md): the group behind an invite code, for the group-admin web page.
+    /// Not signed in gets 401. Anyone but the organiser or the admin, or an unknown code, gets 404, so codes can't be
+    /// probed.
     /// </summary>
     [HttpGet("/group-admin/{inviteCode}")]
     [ProducesResponseType(typeof(GroupAdminInfo), StatusCodes.Status200OK)]
@@ -307,10 +308,10 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetGroupAdmin(string inviteCode)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
+        if (!TryAuthorizeOwnerOrAdmin(out var ownerId))
             return Unauthorized();
 
-        return store.GetGroupAdminInfo(inviteCode.Trim().ToUpperInvariant(), user.UserId) is { } info ? Ok(info) : NotFound();
+        return store.GetGroupAdminInfo(inviteCode.Trim().ToUpperInvariant(), ownerId) is { } info ? Ok(info) : NotFound();
     }
 
     /// <summary>
@@ -324,7 +325,7 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetGroupReplayMeta(string inviteCode)
     {
-        if (!TryAuthorizeReplay(out var ownerId))
+        if (!TryAuthorizeOwnerOrAdmin(out var ownerId))
             return Unauthorized();
 
         return store.GetGroupReplayInfo(inviteCode.Trim().ToUpperInvariant(), ownerId) is { } info ? Ok(info) : NotFound();
@@ -339,7 +340,7 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetGroupReplay(string inviteCode, DateTimeOffset? since, DateTimeOffset? until)
     {
-        if (!TryAuthorizeReplay(out var ownerId))
+        if (!TryAuthorizeOwnerOrAdmin(out var ownerId))
             return Unauthorized();
 
         if (store.GetGroupReplayAsNdjson(inviteCode.Trim().ToUpperInvariant(), ownerId, since, until) is not { } replay)
@@ -350,8 +351,8 @@ public class SessionsController(
         return Content(replay.Ndjson, "application/x-ndjson");
     }
 
-    // Who may watch a group's replay: the admin (ownerId null, meaning any group), or a signed-in user as its owner.
-    private bool TryAuthorizeReplay(out string? ownerId)
+    // Who may open a group's web pages: the admin (ownerId null, meaning any group), or a signed-in user as its owner.
+    private bool TryAuthorizeOwnerOrAdmin(out string? ownerId)
     {
         ownerId = null;
         if (auth.IsAuthorized(Request))
@@ -362,6 +363,16 @@ public class SessionsController(
 
         ownerId = user.UserId;
         return true;
+    }
+
+    // The organiser's calls for one group, which the admin may also make for any group. Null to carry on; anyone else
+    // gets 404, so group ids can't be probed.
+    private IActionResult? RefuseUnlessOwnerOrAdmin(string sessionId)
+    {
+        if (!TryAuthorizeOwnerOrAdmin(out var ownerId))
+            return Unauthorized();
+
+        return ownerId is null || store.IsGroupOwner(sessionId, ownerId) ? null : NotFound();
     }
 
     /// <summary>
@@ -375,10 +386,10 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetEntrants(string sessionId)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
-            return Unauthorized();
+        if (RefuseUnlessOwnerOrAdmin(sessionId) is { } refused)
+            return refused;
 
-        if (!store.IsGroupOwner(sessionId, user.UserId) || store.GetEntrants(sessionId, timeProvider.GetUtcNow()) is not { } entrants)
+        if (store.GetEntrants(sessionId, timeProvider.GetUtcNow()) is not { } entrants)
             return NotFound();
 
         return Ok(entrants);
@@ -394,10 +405,10 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRoster(string sessionId)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
-            return Unauthorized();
+        if (RefuseUnlessOwnerOrAdmin(sessionId) is { } refused)
+            return refused;
 
-        if (!store.IsGroupOwner(sessionId, user.UserId) || store.GetRoster(sessionId) is not { } roster)
+        if (store.GetRoster(sessionId) is not { } roster)
             return NotFound();
 
         return Ok(roster);
@@ -411,10 +422,10 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult SetRosterEntry(string sessionId, string number, [FromBody] RosterEntryRequest body)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
-            return Unauthorized();
+        if (RefuseUnlessOwnerOrAdmin(sessionId) is { } refused)
+            return refused;
 
-        if (!store.IsGroupOwner(sessionId, user.UserId) || store.GetRoster(sessionId) is null)
+        if (store.GetRoster(sessionId) is null)
             return NotFound();
 
         if (RaceNumber.Normalize(number) is not { } raceNumber)
@@ -440,10 +451,10 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult DeleteRosterEntry(string sessionId, string number)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
-            return Unauthorized();
+        if (RefuseUnlessOwnerOrAdmin(sessionId) is { } refused)
+            return refused;
 
-        if (!store.IsGroupOwner(sessionId, user.UserId) || RaceNumber.Normalize(number) is not { } raceNumber)
+        if (RaceNumber.Normalize(number) is not { } raceNumber)
             return NotFound();
 
         return store.DeleteRosterEntry(sessionId, raceNumber) ? NoContent() : NotFound();
@@ -1108,7 +1119,7 @@ public class SessionsController(
         return NoContent();
     }
 
-    /// <summary>Issues a short-lived token that lets the web route-upload page add a route to this session. Any session member.</summary>
+    /// <summary>Issues a short-lived token that lets the web route-upload page add a route to this session. Organiser only.</summary>
     [HttpPost("/sessions/{sessionId}/route-upload-token")]
     [ProducesResponseType(typeof(IssuedRouteUploadToken), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1122,14 +1133,14 @@ public class SessionsController(
         if (string.IsNullOrWhiteSpace(sessionId))
             return BadRequest(new { error = "Invalid session ID." });
 
-        if (!store.CanReadSession(sessionId, user.UserId))
-            return StatusCode(StatusCodes.Status403Forbidden);
+        if (!store.IsGroupOwner(sessionId, user.UserId))
+            return RouteChangeRefused();
 
         return Ok(routeUploadAuth.CreateToken(sessionId));
     }
 
     /// <summary>
-    /// The session's GPX route (application/gpx+xml) for a member of it, by session id. The group-admin page uses this:
+    /// The session's GPX route (application/gpx+xml) for a member of it, or the admin, by session id. The group-admin page uses this:
     /// the by-invite-code download refuses a join code once the group has a watch code.
     /// </summary>
     [HttpGet("/sessions/{sessionId}/route")]
@@ -1138,17 +1149,24 @@ public class SessionsController(
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetRoute(string sessionId)
     {
-        if (!userAuth.TryAuthenticate(Request, out var user))
-            return Unauthorized();
+        if (!auth.IsAuthorized(Request))
+        {
+            if (!userAuth.TryAuthenticate(Request, out var user))
+                return Unauthorized();
 
-        if (!store.CanReadSession(sessionId, user.UserId))
-            return NotFound();
+            if (!store.CanReadSession(sessionId, user.UserId))
+                return NotFound();
+        }
 
         var gpx = store.GetRoute(sessionId);
         return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
     }
 
-    /// <summary>Replaces a session's GPX route with an uploaded body (raw XML text). Accepts the admin bearer token, a session member's user token, or a route-upload token for this session.</summary>
+    // Everyone in a group sees its route, so only its organiser may change it.
+    private ObjectResult RouteChangeRefused() =>
+        StatusCode(StatusCodes.Status403Forbidden, new { error = "Only the organiser can change the group's route." });
+
+    /// <summary>Replaces a session's GPX route with an uploaded body (raw XML text). Accepts the admin bearer token, the organiser's user token, or a route-upload token for this session.</summary>
     [HttpPost("/sessions/{sessionId}/route")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1168,8 +1186,8 @@ public class SessionsController(
             if (string.IsNullOrWhiteSpace(sessionId))
                 return BadRequest(new { error = "Invalid session ID." });
 
-            if (!store.CanReadSession(sessionId, user.UserId))
-                return StatusCode(StatusCodes.Status403Forbidden);
+            if (!store.IsGroupOwner(sessionId, user.UserId))
+                return RouteChangeRefused();
         }
         else if (string.IsNullOrWhiteSpace(sessionId))
         {
@@ -1192,7 +1210,7 @@ public class SessionsController(
         return Ok(new { sessionId = sessionId });
     }
 
-    /// <summary>Deletes a session's saved GPX route. Accepts either the admin bearer token or a session member's user token.</summary>
+    /// <summary>Deletes a session's saved GPX route. Accepts either the admin bearer token or the organiser's user token.</summary>
     [HttpDelete("/sessions/{sessionId}/route")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1209,8 +1227,8 @@ public class SessionsController(
             if (string.IsNullOrWhiteSpace(sessionId))
                 return BadRequest(new { error = "Invalid session ID." });
 
-            if (!store.CanReadSession(sessionId, user.UserId))
-                return StatusCode(StatusCodes.Status403Forbidden);
+            if (!store.IsGroupOwner(sessionId, user.UserId))
+                return RouteChangeRefused();
         }
         else if (string.IsNullOrWhiteSpace(sessionId))
         {
