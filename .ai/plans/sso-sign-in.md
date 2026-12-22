@@ -8,6 +8,7 @@
 | 2 | iPhone: Apple and Google buttons, account sheet | `sso-iphone` | |
 | 3 | Web: sign-in buttons, and account deletion without a password | `sso-web` | |
 | 4 | Android: Google button, account sheet | `sso-android` | |
+| 5 | Optional: move a sign-in from a spare account, bringing its crew | `sso-move` | |
 
 **Goal:** someone can create an account, or sign in, with one tap using their Apple or Google account. No email or
 password to make up. Existing email-and-password accounts keep working, and can link a provider later.
@@ -105,8 +106,8 @@ when the server can't match them at all: no email on file, a mistyped one, a dif
 Apple's "Hide My Email". So:
 
 - **Always ask before creating.** The initials step, on every client, also offers "Already have an account?" (words
-  below, in "Helping people who already have an account"). They sign in with their password, and the client then links the provider with
-  `POST /me/identities/{provider}`, asking the provider again if the token has expired.
+  below, in "Helping people who already have an account"). They sign in with their password, and the client then
+  links the provider with `POST /me/identities/{provider}`, asking the provider again if the token has expired.
 - **Say so when we can tell.** The `needs_initials` reply adds `existingAccount: true` when any full account has the
   address, confirmed or not, and the client leads with the password sign-in, with "Make a new account" second. Only
   someone who has proved the address to the provider sees this.
@@ -201,6 +202,34 @@ people with no email on file or who use "Hide My Email".
 **Deleting the wrong account** is the one mistake that can't be undone, and someone tidying up a spare could make it.
 Every delete-account screen (iPhone, Android, web) adds: "This also removes you from past replays, and deletes any
 groups you organise."
+
+## Moving a sign-in from a spare account (optional, step 5)
+
+Linking never affects crew: links belong to the account id, which doesn't change. A second account made by accident
+starts with no crew, and as step 1 stands its owner is stuck: signed in to the old account, "Add Google" gets a 409
+because Google already belongs to the new one. This step offers to move it:
+
+> **This Google account is on another DotWatcher account**
+> Move it here? Crew you added there will come across. The other account, its groups and its tracking history will be
+> deleted.
+> [Move it here] [Cancel]
+
+They have proved both accounts are theirs: they're signed in to one, and the provider's token opens the other.
+
+- **Offered only when the other account is a spare:** it has no password and no other identity, and doesn't organise a
+  group that's still going. Then the 409 from `POST /me/identities/{provider}` adds `canMove: true`. Otherwise it's
+  the plain refusal.
+- **Confirming** sends the same request with `move: true` and a valid ID token. The server checks the rules again,
+  and in one transaction:
+  1. moves the identity row, with its Apple refresh token. This comes before the delete, or the row goes with the
+     account. The Apple token isn't revoked, since it's still in use
+  2. copies crew links, skipping ones they already have and a link between the two accounts, and stopping at
+     `MaxCrewSize`
+  3. deletes the spare as `DeleteUserAccount` does, which also signs it out
+  4. confirms the provider's verified address on the kept account, if it's the one on file or there is none
+- Groups and tracking history aren't merged. Someone in a current group on the spare rejoins with the invite code.
+- **Until this is built,** fix cases by hand: add the crew links to the old account in the admin tools, have them
+  delete the new account, then link from the old one.
 
 ## Config and secrets
 
@@ -298,6 +327,16 @@ Ship step 3 first, so Play's "delete account URL" works for these accounts.
 - [ ] "Sign in with one tap next time" card
 - [ ] Delete-account wording
 - [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
+
+### 5. Move a sign-in (optional)
+
+Can wait until after the first release, while there are few enough users to fix by hand.
+
+- [ ] `canMove` on the 409, and `move: true`
+- [ ] Move, copy crew and delete in one transaction
+- [ ] The dialog on iPhone, web and Android
+- [ ] Tests: crew comes across without duplicates or a self-link; the identity signs in to the kept account; the Apple
+  token isn't revoked; refused when the other account has a password, another identity or a current group it organises
 
 ## Open questions
 
