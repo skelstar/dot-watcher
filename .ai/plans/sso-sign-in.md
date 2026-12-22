@@ -1,11 +1,11 @@
 # Sign in with Google and Apple
 
-*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: step 1 merged (#631); step 2 on `sso-iphone`, compiles, no PR yet. Sean's setup steps are under "Setup still to do".*
+*DotWatcher plan, 20 December 2026, updated 23 December for email accounts and password reset. Status: step 1 merged (#631); step 2 open as #632, compiles. Sean's setup steps are under "Setup still to do".*
 
 | Step | What | Branch | PR |
 |---|---|---|---|
 | 1 | Server: linked identities, sign-in, link and unlink, guest upgrade, deletion | `sso-server` | #631 |
-| 2 | iPhone: Apple and Google buttons, account sheet | `sso-iphone` | |
+| 2 | iPhone: Apple and Google buttons, account sheet | `sso-iphone` | #632 |
 | 3 | Web: sign-in buttons, and account deletion without a password | `sso-web` | |
 | 4 | Android: Google button, account sheet | `sso-android` | |
 | 5 | Optional: move a sign-in from a spare account, bringing its crew | `sso-move` | |
@@ -255,8 +255,7 @@ today. This also lets the server ship before the apps.
 For Sean, in this order. Apple can go live without Google: its button stays hidden until step 2 is done.
 
 - [x] Apple: *Sign in with Apple* key made; the `.p8` file and Key ID are in the password manager (23 December)
-- [ ] Apple: check the App ID page shows *Sign in with Apple* ticked after saving, before the next TestFlight build with
-      this code
+- [x] Apple: *Sign in with Apple* is on for the App ID (checked 23 December)
 - [ ] Apple: register `skelstar.io` and `mail.skelstar.io` under Services, *Sign in with Apple for Email Communication*
 
 1. - [ ] **At home, on Tatooine** (SSH times out from work): put the Apple key in the server's secret. Never recreate the
@@ -284,8 +283,9 @@ For Sean, in this order. Apple can go live without Google: its button stays hidd
    | `Auth__Apple__KeyId` | the Key ID, from the password manager |
    | `Auth__Apple__PrivateKey` | `secretKeyRef` to `dot-watcher-server-secrets` |
    | `Auth__Google__ClientIds` | `221576559281-l95r0k4cnbhhe91f2kcdfrftlsb95iuf.apps.googleusercontent.com` |
-4. - [ ] Release `staging` to `main` and deploy in Kraken, so #631 is live.
-5. - [ ] Put a TestFlight build on a phone, turn on `sso` in `/admin`, and try real Apple and Google sign-ins before the
+4. - [ ] Check the screenshots, merge #632, then release `staging` to `main` and deploy in Kraken, so #631 is live.
+5. - [ ] Update the App Store privacy answers and the privacy policy: we get an email address from Apple and Google.
+6. - [ ] Put a TestFlight build on a phone, turn on `sso` in `/admin`, and try real Apple and Google sign-ins before the
      App Store release. The switch is on for everyone at once.
 
 ## Work outside the code
@@ -354,7 +354,7 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 - [x] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
 - [x] Compile check (iOS preview workflow, 23 December)
 - [ ] Preview screenshots (`welcomeSso`, `addSso`)
-- [ ] Turn on *Sign in with Apple* for the App ID, and put the Google iOS client id in `DotWatcher.xcconfig`
+- [x] Turn on *Sign in with Apple* for the App ID, and put the Google iOS client id in `DotWatcher.xcconfig`
 - [ ] Try real Apple and Google sign-ins on a phone
 
 ### 3. Web
