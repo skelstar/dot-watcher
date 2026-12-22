@@ -6,7 +6,7 @@ DotWatcher shares your live location while you're tracking, with the people you 
 
 The start screen is made of tiles: **Go**, your crew, your groups, runs near you, **Join**, **Create**, **Account**, **Settings**, **Help** and **What's new**. Tap a tile to open it.
 
-**Sign in** — tap **Account** to sign in or create your DotWatcher account.
+**Sign in** — tap **Account** to sign in or create your DotWatcher account. If you see **Continue with Apple** or **Continue with Google**, you can use those instead of a password. Already have an account? Sign in with your password first, then add Apple or Google in **Account**, so you keep your groups and crew.
 
 ## Going out
 

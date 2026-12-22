@@ -24,14 +24,16 @@ struct AppUser: Codable {
     let needsEmail: Bool?
     /// The address on file, confirmed or not (so the app can say "Confirm" rather than "Add"). Saved. Nil when none.
     let email: String?
+    /// The providers they can sign in with ("apple", "google"; .ai/plans/sso-sign-in.md). Saved. Nil when none.
+    let identities: [String]?
 
     private enum CodingKeys: String, CodingKey {
-        case userId, username, displayName, config, features, alerts, isGuest, needsEmail, email
+        case userId, username, displayName, config, features, alerts, isGuest, needsEmail, email, identities
     }
 
     private init(
         userId: String, username: String, displayName: String, config: UserConfig?, features: [String]?, alerts: Int?,
-        isGuest: Bool?, needsEmail: Bool?, email: String?
+        isGuest: Bool?, needsEmail: Bool?, email: String?, identities: [String]?
     ) {
         self.userId = userId
         self.username = username
@@ -42,13 +44,14 @@ struct AppUser: Codable {
         self.isGuest = isGuest
         self.needsEmail = needsEmail
         self.email = email
+        self.identities = identities
     }
 
-    /// The same account with what the server now says about its email.
-    func withEmail(needsEmail: Bool?, email: String?) -> AppUser {
+    /// The same account with what the server now says about its email and how it signs in.
+    func withSignIn(needsEmail: Bool?, email: String?, identities: [String]?) -> AppUser {
         AppUser(
             userId: userId, username: username, displayName: displayName, config: config, features: features,
-            alerts: alerts, isGuest: isGuest, needsEmail: needsEmail, email: email)
+            alerts: alerts, isGuest: isGuest, needsEmail: needsEmail, email: email, identities: identities)
     }
 
     init(from decoder: Decoder) throws {
@@ -62,6 +65,7 @@ struct AppUser: Codable {
         isGuest = try? c.decodeIfPresent(Bool.self, forKey: .isGuest)
         needsEmail = try? c.decodeIfPresent(Bool.self, forKey: .needsEmail)
         email = try? c.decodeIfPresent(String.self, forKey: .email)
+        identities = try? c.decodeIfPresent([String].self, forKey: .identities)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -72,6 +76,7 @@ struct AppUser: Codable {
         try c.encodeIfPresent(isGuest, forKey: .isGuest)
         try c.encodeIfPresent(needsEmail, forKey: .needsEmail)
         try c.encodeIfPresent(email, forKey: .email)
+        try c.encodeIfPresent(identities, forKey: .identities)
     }
 }
 
@@ -264,6 +269,10 @@ private struct ServerErrorBody: Decodable {
     let error: String
     /// Only on the 409 for "you already have an active session": that session's id.
     let sessionId: String?
+    /// Why, for the refusals the app acts on (e.g. "needs_initials").
+    let reason: String?
+    /// With "needs_initials": an account already has this person's address.
+    let existingAccount: Bool?
 }
 
 enum DotWatcherAPIError: LocalizedError {
@@ -272,6 +281,8 @@ enum DotWatcherAPIError: LocalizedError {
     /// Creating a session was refused because the person already has one running (409). Ending that
     /// session, `sessionId`, lets them create another.
     case activeSessionExists(sessionId: String, message: String?)
+    /// Signing in with Apple or Google made nothing yet: this person is new, so ask for their initials (409).
+    case needsInitials(existingAccount: Bool)
     /// The request never got a usable answer from the server (unlike `badResponse`, where the server answered
     /// with an error). `detail` says in words what went wrong; nil gives the generic message.
     case network(String? = nil)
@@ -284,6 +295,8 @@ enum DotWatcherAPIError: LocalizedError {
             return message ?? "Something went wrong. Please try again."
         case .activeSessionExists(_, let message):
             return message ?? "You already have an active session. End it to create another."
+        case .needsInitials:
+            return "Choose your initials."
         case .network(let detail):
             return detail ?? "Network error."
         }
@@ -304,6 +317,8 @@ final class LocationManager {
     private(set) var lastSent: Date?
     private(set) var isTracking = false
     private(set) var currentUser: AppUser?
+    /// The sign-in buttons to show (.ai/plans/sso-sign-in.md). Empty while the server's "sso" switch is off.
+    private(set) var ssoProviders: [SsoProvider] = []
     private(set) var memberships: [SessionMembership] = []
     /// What the account can use (e.g. "tile-edit"), as the server last said at sign-in or `GET /me`. Kept across
     /// launches so the start screen is right before the first refresh.
@@ -665,12 +680,16 @@ final class LocationManager {
         applyEmailState(from: user)
     }
 
-    /// Keeps what the account says about its email in step with the server: a link opened on another device or in the
-    /// browser changes it behind the app's back. Saved only when it changed.
+    /// Keeps what the account says about its email and sign-ins in step with the server: a link opened on another
+    /// device or in the browser changes it behind the app's back. Saved only when it changed.
     private func applyEmailState(from user: AppUser) {
         guard let current = currentUser, current.userId == user.userId,
-              current.needsEmail != user.needsEmail || current.email != user.email else { return }
-        let updated = current.withEmail(needsEmail: user.needsEmail, email: user.email)
+              current.needsEmail != user.needsEmail || current.email != user.email
+                || current.identities != user.identities else { return }
+        keep(current.withSignIn(needsEmail: user.needsEmail, email: user.email, identities: user.identities))
+    }
+
+    private func keep(_ updated: AppUser) {
         currentUser = updated
         if let data = try? JSONEncoder().encode(updated) {
             UserDefaults.standard.set(data, forKey: "currentUser")
@@ -707,6 +726,71 @@ final class LocationManager {
         guestLastGroup = nil
         guestGroupHasEnded = false
         await signedIn(accessToken: session.accessToken, user: session.user)
+    }
+
+    // MARK: Apple and Google (.ai/plans/sso-sign-in.md)
+
+    /// The providers on this account.
+    var ssoIdentities: [SsoProvider] { SsoProvider.known(currentUser?.identities) }
+
+    /// Asks the server which sign-in buttons to show. A server that refuses (an older one has no such address) shows
+    /// none; with no answer at all, what it last said stands.
+    func loadSsoProviders() async {
+        #if DEBUG
+        if DemoMode.scene != nil { return }
+        #endif
+        do {
+            let reply: SsoProvidersReply = try await send(path: "/auth/providers", authorized: false)
+            ssoProviders = SsoProvider.known(reply.providers).filter(\.isSetUp)
+        } catch DotWatcherAPIError.badResponse {
+            ssoProviders = []
+        } catch {}
+    }
+
+    /// Signs in with Apple or Google. Someone new gets `needsInitials` with nothing made; call again with them.
+    func signIn(with credential: SsoCredential, displayName: String? = nil) async throws -> SsoSignInResult {
+        do {
+            try await authenticate(
+                path: "/auth/\(credential.provider.rawValue)", body: credential.body(displayName: displayName))
+            return .signedIn
+        } catch DotWatcherAPIError.needsInitials(let existingAccount) {
+            return .needsInitials(existingAccount: existingAccount)
+        } catch DotWatcherAPIError.badResponse(401, _) {
+            // A bare 401. The usual reason is waiting too long on the initials step.
+            throw DotWatcherAPIError.badResponse(
+                401, "That \(credential.provider.name) sign-in didn't work or has expired. Go back and try again.")
+        }
+    }
+
+    /// `makeAccount(username:password:displayName:)` with Apple or Google in place of an email and password.
+    func makeAccount(with credential: SsoCredential, displayName: String) async throws {
+        let session: AuthSession = try await send(
+            path: "/me/account/\(credential.provider.rawValue)", method: "POST",
+            body: credential.body(displayName: displayName))
+        guestLastGroup = nil
+        guestGroupHasEnded = false
+        await signedIn(accessToken: session.accessToken, user: session.user)
+    }
+
+    /// Adds Apple or Google to the signed-in account.
+    func linkSso(_ credential: SsoCredential) async throws {
+        let reply: SsoIdentitiesReply = try await send(
+            path: "/me/identities/\(credential.provider.rawValue)", method: "POST", body: credential.body())
+        keepIdentities(reply.identities)
+        // The provider may have confirmed their email too.
+        await refreshPalette()
+    }
+
+    /// Removes it again. The server refuses, in its own words, when it's the only way in.
+    func unlinkSso(_ provider: SsoProvider) async throws {
+        try await sendAuthorizedData(path: "/me/identities/\(provider.rawValue)", method: "DELETE")
+        keepIdentities((currentUser?.identities ?? []).filter { $0 != provider.rawValue })
+    }
+
+    private func keepIdentities(_ identities: [String]) {
+        guard let current = currentUser else { return }
+        keep(current.withSignIn(
+            needsEmail: current.needsEmail, email: current.email, identities: identities.isEmpty ? nil : identities))
     }
 
     func signOut(status nextStatus: String = "Signed out") async {
@@ -1771,6 +1855,9 @@ final class LocationManager {
                 if statusCode == 409, let activeId = message?.sessionId {
                     throw DotWatcherAPIError.activeSessionExists(sessionId: activeId, message: message?.error)
                 }
+                if statusCode == 409, message?.reason == "needs_initials" {
+                    throw DotWatcherAPIError.needsInitials(existingAccount: message?.existingAccount == true)
+                }
                 throw DotWatcherAPIError.badResponse(statusCode, message?.error)
             }
             do {
@@ -2154,6 +2241,11 @@ extension LocationManager {
         self.features = features
         isDemoSignedIn = true
         isDemoGuest = guest
+    }
+
+    /// Demo mode: the Apple and Google buttons, as with the server's switch on.
+    func applyDemoSso() {
+        ssoProviders = SsoProvider.allCases
     }
 }
 #endif

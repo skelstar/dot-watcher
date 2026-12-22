@@ -6,4 +6,8 @@
 
 LINZ_API_KEY =
 
+// Google sign-in's iOS client id (….apps.googleusercontent.com), from Google Cloud. Not a secret, so it lives here.
+// Empty: no Google button.
+GOOGLE_IOS_CLIENT_ID =
+
 #include? "Secrets.xcconfig"
