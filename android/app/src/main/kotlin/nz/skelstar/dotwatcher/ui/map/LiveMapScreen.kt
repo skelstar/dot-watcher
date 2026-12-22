@@ -461,11 +461,14 @@ fun LiveMapScreen(
                     mapCentre?.let { (latitude, longitude) -> pendingPin = PendingPin(latitude, longitude) }
                 }
             }
-            RouteRailButton(routeActions) {
-                // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
-                followedRunner = null
-                fitAll = false
-                routeFocusTick++
+            // Everyone sees the group's route; only its organiser adds, replaces or removes it.
+            if (membership.isOwner) {
+                RouteRailButton(routeActions) {
+                    // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
+                    followedRunner = null
+                    fitAll = false
+                    routeFocusTick++
+                }
             }
             if (nearbyOrganiser != null) {
                 RailButton(RailIcon.Pin, "Nearby join") { showNearby = true }

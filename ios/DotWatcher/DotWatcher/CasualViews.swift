@@ -990,7 +990,9 @@ struct CasualMapScreen: View {
         RouteActions(
             hasRoute: casual.hasOwnRoute,
             isUploading: casual.isUploadingRoute,
-            removeMessage: "This removes your route for you, your crew and anyone watching your link.",
+            removeMessage: location.isGuest
+                ? "This removes your route."
+                : "This removes your route for you, your crew and anyone watching your link.",
             upload: { data in
                 guard await casual.setRoute(gpx: data) else { throw takeRouteError() }
             },

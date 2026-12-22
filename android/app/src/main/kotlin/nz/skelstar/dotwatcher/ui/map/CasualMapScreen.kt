@@ -231,7 +231,11 @@ fun CasualMapScreen(
     // This person's own route, shown to their crew and to anyone with their watch link.
     val routeActions = RouteActions(
         hasRoute = hasOwnRoute,
-        removeMessage = "This removes your route for you, your crew and anyone watching your link.",
+        removeMessage = if (isGuest) {
+            "This removes your route."
+        } else {
+            "This removes your route for you, your crew and anyone watching your link."
+        },
         upload = { gpx ->
             val result = runCatching { repository.setCasualRoute(gpx) }
             val response = result.getOrNull()
