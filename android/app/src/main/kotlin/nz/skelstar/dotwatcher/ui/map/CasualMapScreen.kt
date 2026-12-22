@@ -59,6 +59,7 @@ import nz.skelstar.dotwatcher.ui.casual.WatchLinkState
 import nz.skelstar.dotwatcher.ui.casual.WhoCanSeeMeSheet
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
+import nz.skelstar.dotwatcher.ui.session.MakeAccountDialog
 import nz.skelstar.dotwatcher.ui.session.SettingsSheet
 import nz.skelstar.dotwatcher.ui.theme.AppearanceMode
 
@@ -88,6 +89,8 @@ fun CasualMapScreen(
     /** A guest (joined a race without an account, .ai/plans/scan-and-run.md): the server sends only their race's dots;
      *  the rail has just the race's share button and the chip says when their last position was sent. */
     isGuest: Boolean = false,
+    /** A guest makes a full account, from Settings; the callback gets null on success. */
+    onMakeAccount: (email: String, password: String, initials: String, onDone: (String?) -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     var positions by remember { mutableStateOf<List<RunnerPosition>>(emptyList()) }
@@ -108,6 +111,7 @@ fun CasualMapScreen(
     var showShare by remember { mutableStateOf(false) }
     var showRaceShare by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showMakeAccount by remember { mutableStateOf(false) }
     var crewStage by remember { mutableStateOf(CrewStage.None) }
     val crewState by crew.state.collectAsState()
     var showGroups by remember { mutableStateOf(false) }
@@ -153,6 +157,9 @@ fun CasualMapScreen(
     /** This person's number in a group shown by number they're in, for their own dot's tag; null otherwise. */
     fun ownRaceNumber(): String? =
         groupsState?.joined.orEmpty().firstOrNull { it.shownByChoice == GroupShownBy.Number }?.raceNumber
+
+    // A guest shown by number has no initials of their own, so the wordmark's dot says "DW", not part of the number.
+    val wordmarkInitials = if (isGuest && ownRaceNumber() != null) "DW" else displayName.initials()
 
     suspend fun loadLive() {
         val live = runCatching { repository.casualLive() }.getOrNull()?.body() ?: return
@@ -301,7 +308,17 @@ fun CasualMapScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = displayName.initials(),
+            raceNumber = ownRaceNumber(),
+            isGuest = isGuest,
+            onMakeAccount = {
+                showSettings = false
+                showMakeAccount = true
+            },
         )
+    }
+
+    if (showMakeAccount) {
+        MakeAccountDialog(onSubmit = onMakeAccount, onDismiss = { showMakeAccount = false })
     }
 
     tracking?.takeIf { showExtendSheet }?.let { running ->
@@ -485,9 +502,9 @@ fun CasualMapScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (tracking != null) {
-                    WordmarkTimerPill(displayName.initials(), tracking) { showExtendSheet = true }
+                    WordmarkTimerPill(wordmarkInitials, tracking) { showExtendSheet = true }
                 } else {
-                    Wordmark(initials = displayName.initials())
+                    Wordmark(initials = wordmarkInitials)
                 }
                 if (onHome != null) {
                     GoMapGroupBar(

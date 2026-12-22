@@ -37,6 +37,9 @@ internal enum class MapDotSize(val label: String, circleDp: Float) {
     Large("Large", 40.5f);
 
     val scale: Float = circleDp / BASE_CIRCLE_DP
+
+    /** How much a race-number tag is scaled by: 1 at Medium. */
+    val tagScale: Float get() = scale / Medium.scale
 }
 
 /** The chosen dot size: kept on this phone, never sent to the server. Compose state, so a map behind the Settings
@@ -61,9 +64,10 @@ internal object MapDotSizeSetting {
 internal fun mapPrefs(context: Context) =
     context.applicationContext.getSharedPreferences("dotwatcher_map", Context.MODE_PRIVATE)
 
-/** The Dot size choice as three tiles, each showing the person's own dot at that size. */
+/** The Dot size choice as three tiles, each showing the person's own dot at that size, or their race-number tag
+ *  when [raceNumber] is given. */
 @Composable
-internal fun DotSizePicker(initials: String) {
+internal fun DotSizePicker(initials: String, raceNumber: String? = null) {
     val context = LocalContext.current
     val density = context.resources.displayMetrics.density
     val spec = PinSpec(
@@ -77,7 +81,22 @@ internal fun DotSizePicker(initials: String) {
         sizes = MapDotSize.entries,
         selected = MapDotSizeSetting.get(context),
         label = { it.label },
-        image = { size -> remember(size, spec.label, density) { pinBitmap(spec, density * size.scale) } },
+        image = { size ->
+            remember(size, spec.label, raceNumber, density) {
+                if (raceNumber.isNullOrBlank()) {
+                    pinBitmap(spec, density * size.scale)
+                } else {
+                    val tag = RaceTagSpec(
+                        number = raceNumber,
+                        colorIndex = RunnerColorPalette.CURRENT_USER_INDEX,
+                        offsetX = wholeDp(RaceTagLayout.ALONE.x),
+                        offsetY = wholeDp(RaceTagLayout.ALONE.y),
+                        stale = false,
+                    )
+                    raceTagBitmap(tag, density * size.tagScale).bitmap
+                }
+            }
+        },
         onSelect = { MapDotSizeSetting.set(context, it) },
     )
 }

@@ -591,7 +591,7 @@ struct GroupSeesYouLine: View {
     }
 
     /// Who in the group sees this person, under its rule, until it ends.
-    static func seesYou(_ group: SessionMembership, now: Date) -> String {
+    static func seesYou(_ group: SessionMembership, now: Date, isGuest: Bool = false) -> String {
         let until = groupEndWords(endsAtISO: group.endsAt, now: now).map { "until it ends, \($0)" } ?? "until it ends"
         // The organiser: members see them by name, except under Organiser only, where nobody in it does.
         if group.isOwner == true {
@@ -599,7 +599,7 @@ struct GroupSeesYouLine: View {
                 ? "Nobody in it sees you \(until). You see everyone in it."
                 : "Everyone in it sees you by name \(until)."
         }
-        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until)
+        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until, isGuest: isGuest)
     }
 }
 
@@ -667,7 +667,7 @@ struct WhoSeesYouSummary: View {
             } else {
                 line("Everyone in \(group.sessionName) sees you as") { selfMark(group) }
             }
-            Text(GroupSeesYouLine.seesYou(group, now: now))
+            Text(GroupSeesYouLine.seesYou(group, now: now, isGuest: isGuest))
                 .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

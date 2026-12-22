@@ -448,7 +448,7 @@ fun MapScreen(
                 // Runners in a group shown by number are drawn as race-number tags on their own layer, not pins.
                 val (tagged, plain) = positions.partition { !it.raceNumber.isNullOrBlank() }
                 val specs = allSpecs.filterKeys { name -> plain.any { it.runnerName == name } }
-                updateRaceTags(currentStyle, mapRef[0], tagged, allSpecs, currentUserName, density, raceTagImages)
+                updateRaceTags(currentStyle, mapRef[0], tagged, allSpecs, currentUserName, density, dotSize.tagScale, raceTagImages)
                 // Dot images are drawn as they are first needed, at the chosen size.
                 val dotDensity = density * dotSize.scale
                 specs.values.distinctBy { it.key }.forEach { spec ->
@@ -659,6 +659,7 @@ private fun updateRaceTags(
     specs: Map<String, PinSpec>,
     currentUserName: String,
     density: Float,
+    scale: Float,
     images: MutableMap<String, RaceTagBitmap>,
 ) {
     val source = style.getSourceAs<GeoJsonSource>(RACE_TAGS_SOURCE_ID) ?: return
@@ -666,7 +667,7 @@ private fun updateRaceTags(
         RaceTagLayout.offsets(
             tagged.associate { position ->
                 val point = m.projection.toScreenLocation(LatLng(position.latitude, position.longitude))
-                position.runnerName to ScreenPoint(point.x / density, point.y / density)
+                position.runnerName to ScreenPoint(point.x / (density * scale), point.y / (density * scale))
             }
         )
     }.orEmpty()
@@ -680,17 +681,18 @@ private fun updateRaceTags(
             offsetX = wholeDp(offset.x),
             offsetY = wholeDp(offset.y),
             stale = specs[position.runnerName]?.state?.let { it != PinState.Live } ?: false,
+            scale = scale,
         )
         val drawn = images.getOrPut(spec.key) {
-            raceTagBitmap(spec, density).also { style.addImage(spec.key, it.bitmap) }
+            raceTagBitmap(spec, density * scale).also { style.addImage(spec.key, it.bitmap) }
         }
         used += spec.key
         Feature.fromGeometry(Point.fromLngLat(position.longitude, position.latitude)).apply {
             addStringProperty(RUNNER_NAME_PROPERTY, position.runnerName)
             addStringProperty(ICON_PROPERTY, spec.key)
             addProperty(OFFSET_PROPERTY, JsonArray().apply {
-                add(drawn.leftDp)
-                add(drawn.topDp)
+                add(drawn.leftDp * scale)
+                add(drawn.topDp * scale)
             })
         }
     }

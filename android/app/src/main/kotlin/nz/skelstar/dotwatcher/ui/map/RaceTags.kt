@@ -90,8 +90,10 @@ data class RaceTagSpec(
     val offsetX: Int,
     val offsetY: Int,
     val stale: Boolean,
+    /** The chosen dot size's [MapDotSize.tagScale]; the offsets are in dp before it. */
+    val scale: Float = 1f,
 ) {
-    val key: String get() = "tag|$number|$colorIndex|$offsetX|$offsetY|$stale"
+    val key: String get() = "tag|$number|$colorIndex|$offsetX|$offsetY|$stale|$scale"
 
     val grouped: Boolean
         get() = hypot(offsetX.toFloat(), offsetY.toFloat()) > RaceTagLayout.DOT_RADIUS + RaceTagLayout.GAP + 1
