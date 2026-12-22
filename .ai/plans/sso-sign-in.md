@@ -272,7 +272,7 @@ For Sean, in this order. Apple can go live without Google: its button stays hidd
    rm ~/AuthKey_XXXXXXXXXX.p8
    ```
    Delete the copy in Downloads too. The password manager's copy is the one to keep.
-2. - [ ] Google Cloud: consent screen (External, published) and an iOS client for `io.skelstar.DotWatcher`. The client
+2. - [x] Google Cloud: consent screen (External, published) and an iOS client for `io.skelstar.DotWatcher`. The client
      id goes in `GOOGLE_IOS_CLIENT_ID` in `ios/DotWatcher/Config/DotWatcher.xcconfig`, on `sso-iphone`.
 3. - [ ] Tatooine-Configuration: add the settings below to the server, as the email ones were. Do this after 1, since
      the pod can't start if it refers to a secret key that isn't there.
@@ -283,7 +283,7 @@ For Sean, in this order. Apple can go live without Google: its button stays hidd
    | `Auth__Apple__TeamId` | `8A9JZATC8G` |
    | `Auth__Apple__KeyId` | the Key ID, from the password manager |
    | `Auth__Apple__PrivateKey` | `secretKeyRef` to `dot-watcher-server-secrets` |
-   | `Auth__Google__ClientIds` | the iOS client id from 2 |
+   | `Auth__Google__ClientIds` | `221576559281-l95r0k4cnbhhe91f2kcdfrftlsb95iuf.apps.googleusercontent.com` |
 4. - [ ] Release `staging` to `main` and deploy in Kraken, so #631 is live.
 5. - [ ] Put a TestFlight build on a phone, turn on `sso` in `/admin`, and try real Apple and Google sign-ins before the
      App Store release. The switch is on for everyone at once.
