@@ -1119,7 +1119,7 @@ public class SessionsController(
         return NoContent();
     }
 
-    /// <summary>Issues a short-lived token that lets the web route-upload page add a route to this session. Any session member.</summary>
+    /// <summary>Issues a short-lived token that lets the web route-upload page add a route to this session. Organiser only.</summary>
     [HttpPost("/sessions/{sessionId}/route-upload-token")]
     [ProducesResponseType(typeof(IssuedRouteUploadToken), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1133,8 +1133,8 @@ public class SessionsController(
         if (string.IsNullOrWhiteSpace(sessionId))
             return BadRequest(new { error = "Invalid session ID." });
 
-        if (!store.CanReadSession(sessionId, user.UserId))
-            return StatusCode(StatusCodes.Status403Forbidden);
+        if (!store.IsGroupOwner(sessionId, user.UserId))
+            return RouteChangeRefused();
 
         return Ok(routeUploadAuth.CreateToken(sessionId));
     }
@@ -1162,7 +1162,11 @@ public class SessionsController(
         return gpx is null ? NotFound() : Content(gpx, "application/gpx+xml");
     }
 
-    /// <summary>Replaces a session's GPX route with an uploaded body (raw XML text). Accepts the admin bearer token, a session member's user token, or a route-upload token for this session.</summary>
+    // Everyone in a group sees its route, so only its organiser may change it.
+    private ObjectResult RouteChangeRefused() =>
+        StatusCode(StatusCodes.Status403Forbidden, new { error = "Only the organiser can change the group's route." });
+
+    /// <summary>Replaces a session's GPX route with an uploaded body (raw XML text). Accepts the admin bearer token, the organiser's user token, or a route-upload token for this session.</summary>
     [HttpPost("/sessions/{sessionId}/route")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1182,8 +1186,8 @@ public class SessionsController(
             if (string.IsNullOrWhiteSpace(sessionId))
                 return BadRequest(new { error = "Invalid session ID." });
 
-            if (!store.CanReadSession(sessionId, user.UserId))
-                return StatusCode(StatusCodes.Status403Forbidden);
+            if (!store.IsGroupOwner(sessionId, user.UserId))
+                return RouteChangeRefused();
         }
         else if (string.IsNullOrWhiteSpace(sessionId))
         {
@@ -1206,7 +1210,7 @@ public class SessionsController(
         return Ok(new { sessionId = sessionId });
     }
 
-    /// <summary>Deletes a session's saved GPX route. Accepts either the admin bearer token or a session member's user token.</summary>
+    /// <summary>Deletes a session's saved GPX route. Accepts either the admin bearer token or the organiser's user token.</summary>
     [HttpDelete("/sessions/{sessionId}/route")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1223,8 +1227,8 @@ public class SessionsController(
             if (string.IsNullOrWhiteSpace(sessionId))
                 return BadRequest(new { error = "Invalid session ID." });
 
-            if (!store.CanReadSession(sessionId, user.UserId))
-                return StatusCode(StatusCodes.Status403Forbidden);
+            if (!store.IsGroupOwner(sessionId, user.UserId))
+                return RouteChangeRefused();
         }
         else if (string.IsNullOrWhiteSpace(sessionId))
         {

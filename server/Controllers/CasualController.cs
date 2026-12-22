@@ -119,8 +119,8 @@ public class CasualController(
 
     /// <summary>
     /// Sets the GPX route for the caller's current run (raw XML in the body), replacing any they have.
-    /// The caller, their crew and anyone with a watch link then see it on the map. It is deleted when
-    /// the run ends. 409 when the caller isn't out; 400 for an invalid or oversized body.
+    /// The caller, their crew and anyone with a watch link then see it on the map, and so does their group when they
+    /// organise it. It is deleted when the run ends. 409 when the caller isn't out; 400 for an invalid or oversized body.
     /// </summary>
     [HttpPost("/casual/route")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

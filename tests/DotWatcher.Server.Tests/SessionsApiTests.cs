@@ -1166,7 +1166,7 @@ public class SessionsApiTests
     }
 
     [Fact]
-    public async Task CreateRouteUploadToken_AsNonOwnerMember_ReturnsToken()
+    public async Task CreateRouteUploadToken_AsNonOwnerMember_ReturnsForbidden()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
@@ -1178,11 +1178,11 @@ public class SessionsApiTests
         var response = await SendWithUserTokenAsync(
             client, HttpMethod.Post, $"/sessions/{session.SessionId}/route-upload-token", memberToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
-    public async Task DeleteRoute_AsMember_RemovesRoute()
+    public async Task DeleteRoute_AsMember_ReturnsForbidden_AndAsOwner_RemovesRoute()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
@@ -1198,6 +1198,10 @@ public class SessionsApiTests
 
         var delete = await SendWithUserTokenAsync(
             client, HttpMethod.Delete, $"/sessions/{session.SessionId}/route", memberToken);
+        Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+
+        delete = await SendWithUserTokenAsync(
+            client, HttpMethod.Delete, $"/sessions/{session.SessionId}/route", ownerToken);
 
         Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
         var route = await client.GetAsync($"/session-invites/{session.InviteCode}/route");

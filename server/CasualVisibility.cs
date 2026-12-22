@@ -83,12 +83,13 @@ public static class CasualVisibility
         var pins = new List<MapMessagePin>();
 
         // Routes and message pins are offered only for people who appear by name (the viewer and visible
-        // crew), never for anonymous nearby dots. Only the viewer can delete pins, and only their own.
-        void AddRoute(CasualLiveEntry entry, string label)
+        // crew), never for anonymous nearby dots. Only the viewer can delete pins, and only their own. Through a group
+        // alone, only its organiser's route is shared (see GroupTie.SharesRoute).
+        void AddRoute(CasualLiveEntry entry, string label, bool withRoute = true)
         {
             if (entry.RunId is not { } runId)
                 return;
-            if (routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
+            if (withRoute && routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
                 routes.Add(new CasualRouteRef(label, runId, uploadedAt));
             if (pinsByRun is not null && pinsByRun.TryGetValue(runId, out var runPins))
             {
@@ -146,7 +147,7 @@ public static class CasualVisibility
                     RaceNumber = tie.RaceNumber,
                     DisplayName = tie.RaceNumber ?? entry.Position.RunnerName,
                 }]);
-                AddRoute(entry, tie.Label);
+                AddRoute(entry, tie.Label, withRoute: tie.SharesRoute);
                 continue;
             }
 
@@ -203,6 +204,7 @@ public static class CasualVisibility
     public static GroupTie? CombineTies(IEnumerable<GroupTie> newestFirst)
     {
         GroupTie? named = null, noName = null;
+        var sharesRoute = false;
         foreach (var tie in newestFirst)
         {
             switch (tie.Look)
@@ -211,6 +213,7 @@ public static class CasualVisibility
                     return tie;
                 case GroupLook.Named:
                     named ??= tie;
+                    sharesRoute |= tie.SharesRoute;
                     break;
                 default:
                     noName ??= tie;
@@ -218,7 +221,8 @@ public static class CasualVisibility
             }
         }
 
-        return named ?? noName;
+        // The newest group names them; their route shows if they organise any group that does.
+        return named is null ? noName : named with { SharesRoute = sharesRoute };
     }
 
     /// <summary>The stored position, labelled for this viewer. RunnerName at rest is the account's initials.</summary>
@@ -245,8 +249,10 @@ public enum GroupLook
 /// <summary>
 /// A shared group's effect on one person, for one viewer: the name they use in that group, and how they look.
 /// <paramref name="RaceNumber"/> is set when the group shows people by number (the label is then that number).
+/// <paramref name="SharesRoute"/>: they organise the group, so the viewer gets their route. A member's route isn't
+/// shown to the group.
 /// </summary>
-public record GroupTie(string Label, GroupLook Look, string? RaceNumber = null);
+public record GroupTie(string Label, GroupLook Look, string? RaceNumber = null, bool SharesRoute = false);
 
 public static class GeoMath
 {

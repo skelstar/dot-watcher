@@ -70,7 +70,8 @@ public partial class SessionStore
             var look = CasualVisibility.LookInGroup(rule, viewerIsOrganiser: ownerId == viewerId, otherIsOrganiser: ownerId == otherId);
             if (!shared.TryGetValue(otherId, out var ties))
                 shared[otherId] = ties = [];
-            ties.Add(new GroupTie(reader.GetString(1), look, reader.IsDBNull(6) ? null : reader.GetString(6)));
+            ties.Add(new GroupTie(
+                reader.GetString(1), look, reader.IsDBNull(6) ? null : reader.GetString(6), SharesRoute: ownerId == otherId));
         }
 
         return shared.ToDictionary(pair => pair.Key, pair => CasualVisibility.CombineTies(pair.Value)!);
