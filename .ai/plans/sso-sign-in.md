@@ -104,8 +104,8 @@ This happens when their email was never confirmed, when Google can't vouch for t
 when the server can't match them at all: no email on file, a mistyped one, a different address at Apple or Google, or
 Apple's "Hide My Email". So:
 
-- **Always ask before creating.** The initials step, on every client, also offers "Already use DotWatcher? Sign in to
-  link". They sign in with their password, and the client then links the provider with
+- **Always ask before creating.** The initials step, on every client, also offers "Already have an account?" (words
+  below, in "Helping people who already have an account"). They sign in with their password, and the client then links the provider with
   `POST /me/identities/{provider}`, asking the provider again if the token has expired.
 - **Say so when we can tell.** The `needs_initials` reply adds `existingAccount: true` when any full account has the
   address, confirmed or not, and the client leads with the password sign-in, with "Make a new account" second. Only
@@ -150,7 +150,7 @@ to sign in (no password and no other identity).
 - **Where:** on the welcome screen in `AuthSheet.swift`, below Sign in and Create, on both forms, and in
   `MakeAccountSheet` for guests. Use each provider's own button style; both have brand rules.
 - **Initials step:** when the server says `needs_initials`, push the existing `CodeBoxField` for initials, then call
-  again with them. Below it, "Already use DotWatcher? Sign in to link". With `existingAccount`, show the password
+  again with them. Below it, "Already have an account?". With `existingAccount`, show the password
   sign-in first and "Make a new account" second.
 - **Account sheet:** Link and Unlink rows. The "User" row shows `currentUser.username`; for an SSO account show
   "Signed in with Apple / Google" and the email instead of the generated name.
@@ -163,7 +163,7 @@ to sign in (no password and no other identity).
 
 - Google Identity Services and Sign in with Apple JS on `SignInPanel.tsx` and `DeleteAccountPage.tsx`, sending ID
   tokens to the same endpoints. Needs a web client id and, for Apple, a Services ID and return URL.
-- The same initials step as iPhone, including "Already use DotWatcher? Sign in to link".
+- The same initials step as iPhone, including "Already have an account?".
 - Anywhere a username is shown to people, or in the admin users list, shows the email for an `sso-` account.
 
 ## Android
@@ -174,6 +174,33 @@ to sign in (no password and no other identity).
   including Play's app signing key.
 - Same initials step and account sheet rows as iPhone (`AuthScreen.kt`, `AccountSheet.kt`, which shows
   `account.username`).
+
+## Helping people who already have an account
+
+A second account by accident is a nuisance, not a disaster: the old one is untouched, past replays still show them,
+and signing in to it gets everything back. Organisers lose the most, since only the old account can manage their
+groups and watch the replays. So two small things, and nothing more:
+
+**A card for signed-in people.** Linking while signed in needs no email match, so it works for everyone, including
+people with no email on file or who use "Hide My Email".
+
+> **Sign in with one tap next time**
+> Add Apple or Google to this account now, and you'll keep your groups and crew.
+> [Add Apple] [Add Google] [Not now]
+
+- Shown when `sso` is on, the account isn't a guest, and `/me` lists no identities. Android offers Google only.
+- "Not now" hides it for 30 days, then it asks once more and never again. The account sheet rows are always there.
+- Never at the same time as "Add your email". This one goes first, as linking can confirm the email too.
+- Ships in the same release as the sign-in buttons.
+
+**Clear words on the initials step**, on every client:
+
+> **New to DotWatcher?** Choose your initials.
+> **Already have an account?** Sign in with your password first, or you'll start again with no groups or crew.
+
+**Deleting the wrong account** is the one mistake that can't be undone, and someone tidying up a spare could make it.
+Every delete-account screen (iPhone, Android, web) adds: "This also removes you from past replays, and deletes any
+groups you organise."
 
 ## Config and secrets
 
@@ -245,7 +272,9 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 - [ ] Sign in with Apple capability and entitlement
 - [ ] `GoogleSignIn` package, client id, URL scheme
 - [ ] Buttons on the welcome screen, both forms and the guest's "Make an account"
-- [ ] Initials step, with "Sign in to link" and the existing-account choice
+- [ ] Initials step, with "Already have an account?" and the existing-account choice
+- [ ] "Sign in with one tap next time" card
+- [ ] Delete-account wording
 - [ ] `LocationManager` sign-in methods
 - [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 - [ ] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
@@ -253,7 +282,9 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 ### 3. Web
 
 - [ ] Buttons on the sign-in panel
-- [ ] Initials step, with "Sign in to link" and the existing-account choice
+- [ ] Initials step, with "Already have an account?" and the existing-account choice
+- [ ] "Sign in with one tap next time" card
+- [ ] Delete-account wording
 - [ ] Buttons on the delete-account page
 - [ ] Email shown in place of `sso-` usernames
 - [ ] Privacy policy
@@ -263,7 +294,9 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 Ship step 3 first, so Play's "delete account URL" works for these accounts.
 
 - [ ] Credential Manager Google sign-in
-- [ ] Initials step, with "Sign in to link" and the existing-account choice
+- [ ] Initials step, with "Already have an account?" and the existing-account choice
+- [ ] "Sign in with one tap next time" card
+- [ ] Delete-account wording
 - [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 
 ## Open questions
