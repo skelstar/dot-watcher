@@ -99,11 +99,17 @@ call may create an account; the code is Apple only. The server:
    authoritative), the new account is made without it.
 5. Rate limits with the existing `AuthAttemptLimiter`, keyed by IP.
 
-**People with an unconfirmed email account** (everyone who signed up and never opened the link) aren't linked
-automatically. So that they don't end up with a second, empty account without knowing, the `needs_initials` reply
-adds `existingAccount: true` when an unconfirmed full account has the address, and the client offers "Sign in with
-your password to add Google" next to "Make a new account". Only someone who has proved the address to the provider
-sees this.
+**People who already have an account but aren't linked** mustn't end up with a second, empty one without knowing.
+This happens when their email was never confirmed, when Google can't vouch for the address (Outlook, Yahoo), and
+when the server can't match them at all: no email on file, a mistyped one, a different address at Apple or Google, or
+Apple's "Hide My Email". So:
+
+- **Always ask before creating.** The initials step, on every client, also offers "Already use DotWatcher? Sign in to
+  link". They sign in with their password, and the client then links the provider with
+  `POST /me/identities/{provider}`, asking the provider again if the token has expired.
+- **Say so when we can tell.** The `needs_initials` reply adds `existingAccount: true` when any full account has the
+  address, confirmed or not, and the client leads with the password sign-in, with "Make a new account" second. Only
+  someone who has proved the address to the provider sees this.
 
 Apple only sends the person's name on the first authorisation, and it isn't needed because initials are asked for.
 The server takes the email from the token's claims.
@@ -117,7 +123,7 @@ with 409 rather than merge two accounts.
 
 ### Linking from the account sheet
 
-`POST /me/identities/{provider}` with an ID token, for a signed-in non-guest; 409 if that identity is already on
+`POST /me/identities/{provider}` with an ID token (and Apple's `authorizationCode`), for a signed-in non-guest; 409 if that identity is already on
 another account. If the provider's verified address is the one on file and isn't confirmed, confirm it: they have now
 proved both the password and the address. `DELETE /me/identities/{provider}` unlinks, refused if it is the only way
 to sign in (no password and no other identity).
@@ -144,7 +150,8 @@ to sign in (no password and no other identity).
 - **Where:** on the welcome screen in `AuthSheet.swift`, below Sign in and Create, on both forms, and in
   `MakeAccountSheet` for guests. Use each provider's own button style; both have brand rules.
 - **Initials step:** when the server says `needs_initials`, push the existing `CodeBoxField` for initials, then call
-  again with them. With `existingAccount`, offer the password sign-in first, then link.
+  again with them. Below it, "Already use DotWatcher? Sign in to link". With `existingAccount`, show the password
+  sign-in first and "Make a new account" second.
 - **Account sheet:** Link and Unlink rows. The "User" row shows `currentUser.username`; for an SSO account show
   "Signed in with Apple / Google" and the email instead of the generated name.
 - **Sign-in state:** `LocationManager` already has `signIn` and `register`; add `signInWithApple` and
@@ -156,6 +163,7 @@ to sign in (no password and no other identity).
 
 - Google Identity Services and Sign in with Apple JS on `SignInPanel.tsx` and `DeleteAccountPage.tsx`, sending ID
   tokens to the same endpoints. Needs a web client id and, for Apple, a Services ID and return URL.
+- The same initials step as iPhone, including "Already use DotWatcher? Sign in to link".
 - Anywhere a username is shown to people, or in the admin users list, shows the email for an `sso-` account.
 
 ## Android
@@ -208,7 +216,8 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 - A bad signature, wrong `aud`, wrong `iss` and an expired token are each refused.
 - A confirmed email on an account links to it. An unconfirmed `email` or a `username` with that address does not, and
   the reply says `existingAccount`.
-- A Google address that isn't `@gmail.com` and has no `hd` does not link.
+- A Google address that isn't `@gmail.com` and has no `hd` does not link, even when confirmed on an account, and the
+  reply says `existingAccount`.
 - Creating an SSO account works when another account's username is the same address.
 - No initials on a new identity gives 409 `needs_initials` and creates nothing; `signInOnly` creates nothing.
 - `/auth/login` refuses an SSO account with its empty hash, and accepts it by email once a reset has set a password.
@@ -236,7 +245,7 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 - [ ] Sign in with Apple capability and entitlement
 - [ ] `GoogleSignIn` package, client id, URL scheme
 - [ ] Buttons on the welcome screen, both forms and the guest's "Make an account"
-- [ ] Initials step, with the existing-account choice
+- [ ] Initials step, with "Sign in to link" and the existing-account choice
 - [ ] `LocationManager` sign-in methods
 - [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 - [ ] Preview screenshots in `DemoMode.swift` if the welcome screen is one of the demo scenes
@@ -244,6 +253,7 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 ### 3. Web
 
 - [ ] Buttons on the sign-in panel
+- [ ] Initials step, with "Sign in to link" and the existing-account choice
 - [ ] Buttons on the delete-account page
 - [ ] Email shown in place of `sso-` usernames
 - [ ] Privacy policy
@@ -253,7 +263,7 @@ Apple's token endpoints with test versions the factory supplies, so tests sign t
 Ship step 3 first, so Play's "delete account URL" works for these accounts.
 
 - [ ] Credential Manager Google sign-in
-- [ ] Initials step, with the existing-account choice
+- [ ] Initials step, with "Sign in to link" and the existing-account choice
 - [ ] Account sheet: Link and Unlink rows, and what it shows for an SSO account
 
 ## Open questions
