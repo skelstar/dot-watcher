@@ -169,8 +169,9 @@ public partial class SessionStore
         DeleteCasualRoute(userId);
 
         using var conn = Connect();
-        // So do its pins.
-        DeleteOpenCasualRunPins(conn, userId);
+        // Pins stay a while (see SessionStore.MapPins.cs). Expired ones go first: ending a long-silent run
+        // now would otherwise count as recent tracking and bring them back.
+        DeleteExpiredCasualPins(conn, now);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE casual_runs SET ended_at = @endedAt, stopped_by_user = TRUE
@@ -216,6 +217,9 @@ public partial class SessionStore
         {
             return null;
         }
+
+        // Before this run exists, so it can't revive pins that have already expired.
+        DeleteExpiredCasualPins(conn, now);
 
         var id = Guid.NewGuid().ToString();
         try
@@ -463,12 +467,15 @@ public partial class SessionStore
 
         using var conn = Connect();
         var runIds = entries.Select(e => e.RunId).OfType<string>().ToList();
+        var userIds = entries.Select(e => e.UserId).ToHashSet();
         var crewLabels = new Dictionary<string, string>();
         foreach (var member in GetCrewOverview(conn, viewerId).Crew)
             crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
         var groupTies = GetGroupTies(conn, viewerId, now);
-        var organiserOnly = GetOrganiserOnlyMembers(
-            conn, entries.Select(e => e.UserId).Where(id => id != viewerId).Distinct().ToList(), now);
+        // The viewer and their crew may have pins without being out.
+        userIds.UnionWith(crewLabels.Keys);
+        userIds.Add(viewerId);
+        var organiserOnly = GetOrganiserOnlyMembers(conn, userIds.Where(id => id != viewerId).ToList(), now);
 
         var live = CasualVisibility.ForViewer(
             viewerId,
@@ -482,7 +489,7 @@ public partial class SessionStore
             GetCasualRouteTimes(conn, runIds),
             groupTies,
             organiserOnly,
-            GetCasualRunPins(conn, runIds),
+            GetCasualPins(conn, userIds, now),
             viewerSeesBots);
 
         // A guest only sees their own group (see .ai/plans/scan-and-run.md), so no other groups' join areas.
@@ -623,8 +630,7 @@ public partial class SessionStore
             closed = cmd.ExecuteNonQuery();
         }
 
-        // Pins go with the run, including a run closed above as abandoned.
-        DeleteEndedCasualRunPins(conn);
+        DeleteExpiredCasualPins(conn, now);
 
         var cutoff = ToIso(now - retention);
 

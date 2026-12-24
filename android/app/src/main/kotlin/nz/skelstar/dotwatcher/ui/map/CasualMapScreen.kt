@@ -139,13 +139,13 @@ fun CasualMapScreen(
     var hasOwnRoute by remember { mutableStateOf(false) }
     var routeFocus by remember { mutableStateOf<List<RoutePoint>?>(null) }
     var routeFocusTick by remember { mutableStateOf(0) }
-    // Message pins on this person's run and their crew's, from the same poll; none without the feature.
+    // Message pins of this person and their crew, from the same poll; none without the feature.
     val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
     var messagePins by remember { mutableStateOf<List<MapMessagePin>>(emptyList()) }
     var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
     // Which pins' message cards are open (and where they were moved to) is kept on the phone: PinCards.
     var pinToDelete by remember { mutableStateOf<MapMessagePin?>(null) }
-    // Pins go on this person's own run, so only while out.
+    // Pins can only be dropped while out.
     val canDropPin = hasMapPins && tracking != null
     // An organiser can drag the map and set their group's join location at the crosshair (JoinLocationOnMap.kt).
     var mapCentre by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -431,7 +431,7 @@ fun CasualMapScreen(
 
     pendingPin?.let { spot ->
         DropPinSheet(
-            audience = "Your crew and anyone with your watch link will see it until you stop.",
+            audience = "Your crew see it until 30 minutes after you have all stopped. A watch link shows it until you stop.",
             onDrop = { message ->
                 pinRequest({ repository.createCasualPin(spot.latitude, spot.longitude, message) }) { pin ->
                     if (pin != null) messagePins = messagePins.filterNot { it.id == pin.id } + pin

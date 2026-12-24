@@ -57,4 +57,13 @@ public enum MapPinCreateOutcome
 public record MapPinCreateResult(MapPinCreateOutcome Outcome, MapMessagePin? Pin = null);
 
 /// <summary>A casual run's pin as stored, before it is labelled for a viewer.</summary>
-public record StoredCasualPin(string Id, string RunId, double Latitude, double Longitude, string Message, DateTimeOffset CreatedAt);
+public record StoredCasualPin(
+    string Id,
+    string UserId,
+    double Latitude,
+    double Longitude,
+    string Message,
+    DateTimeOffset CreatedAt,
+    // The owner's initials and their "My crew" setting, for showing the pin while they aren't out.
+    string OwnerName,
+    bool OwnerVisibleToCrew);

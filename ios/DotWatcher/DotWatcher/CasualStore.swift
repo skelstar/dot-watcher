@@ -83,7 +83,7 @@ private struct CasualLiveResponse: Decodable {
     let nearby: [CasualNearbyDot]?
     /// Absent from an older server, which has no routes.
     let routes: [CasualRouteRef]?
-    /// Message pins on this person's run and their visible crew's. Absent from an older server.
+    /// Message pins of this person and their visible crew. Absent from an older server.
     let pins: [MapMessagePin]?
     /// Only sent to "groups" accounts while they are out, and absent from an older server.
     let groupAreas: [CasualGroupArea]?
@@ -136,7 +136,7 @@ final class CasualStore {
     /// What the map shows: this person and their crew by name, and anonymous dots nearby.
     private(set) var people: [CasualPosition] = []
     private(set) var nearby: [CasualNearbyDot] = []
-    /// Message pins on this person's run and their crew's, oldest first. Gone when each run ends.
+    /// Message pins of this person and their crew, oldest first. They outlast a run (the server expires them).
     private(set) var pins: [MapMessagePin] = []
     /// Join areas of coded groups near the person, to draw on the map.
     private(set) var groupAreas: [CasualGroupArea] = []
@@ -278,7 +278,7 @@ final class CasualStore {
 
     // MARK: - Message pins
 
-    /// Drops a pin on this person's current run, for them, their crew and anyone with their watch link.
+    /// Drops a pin while out, for this person, their crew and (until the run ends) anyone with their watch link.
     func dropPin(at coordinate: CLLocationCoordinate2D, message: String) async throws {
         guard let location else { return }
         let pin: MapMessagePin = try await location.send(

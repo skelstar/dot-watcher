@@ -176,10 +176,11 @@ public class CasualController(
     }
 
     /// <summary>
-    /// Drops a message pin on the caller's current run. The caller, their crew and anyone with a watch
-    /// link see it (in GET /casual/live's <c>pins</c> and the watch view); it is deleted when the run
-    /// ends. 403 without the "map-pins" feature. 409 when the caller isn't out or the run already has the most pins allowed; 400 for a bad
-    /// position or message.
+    /// Drops a message pin for the caller, who must be out. They and their crew see it (in GET
+    /// /casual/live's <c>pins</c>), as does anyone with a watch link while the run lasts. It outlasts the
+    /// run, and is deleted once neither the caller nor any of their crew has been tracking for 30 minutes.
+    /// 403 without the "map-pins" feature. 409 when the caller isn't out or already has the most pins
+    /// allowed; 400 for a bad position or message.
     /// </summary>
     [HttpPost("/casual/pins")]
     [ProducesResponseType(typeof(MapMessagePin), StatusCodes.Status200OK)]
@@ -204,12 +205,12 @@ public class CasualController(
         return result.Outcome switch
         {
             MapPinCreateOutcome.Created => Ok(result.Pin),
-            MapPinCreateOutcome.Full => Conflict(new { error = $"This run already has {MapPinRules.MaxPins} pins." }),
+            MapPinCreateOutcome.Full => Conflict(new { error = $"You already have {MapPinRules.MaxPins} pins." }),
             _ => Conflict(new { error = "Start tracking before dropping a pin." }),
         };
     }
 
-    /// <summary>Deletes one of the pins on the caller's current run. 404 when there is no such pin there.</summary>
+    /// <summary>Deletes one of the caller's pins, whether or not they are out. 404 when they have no such pin.</summary>
     [HttpDelete("/casual/pins/{pinId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
