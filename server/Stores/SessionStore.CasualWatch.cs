@@ -78,10 +78,11 @@ public partial class SessionStore
 
         bool ended;
         string label;
+        DateTimeOffset startedAt;
         using (var lookup = conn.CreateCommand())
         {
             lookup.CommandText = """
-                SELECT r.id, r.ended_at, u.display_name, r.user_id
+                SELECT r.id, r.ended_at, u.display_name, r.user_id, r.started_at
                 FROM casual_watch_links w
                 JOIN casual_runs r ON r.id = w.run_id
                 JOIN users u ON u.id = r.user_id
@@ -95,13 +96,14 @@ public partial class SessionStore
             ended = !reader.IsDBNull(1);
             label = reader.GetString(2);
             ownerUserId = reader.GetString(3);
+            startedAt = DateTimeOffset.Parse(reader.GetString(4));
         }
 
         if (ended)
             return new CasualWatchView(label, Ended: true, Live: false, Position: null);
 
         var hasRoute = CasualRunHasRoute(conn, runId!);
-        var pins = GetCasualWatchPins(conn, runId!, label);
+        var pins = GetCasualWatchPins(conn, ownerUserId!, startedAt, label, now);
 
         using var latest = conn.CreateCommand();
         latest.CommandText = """

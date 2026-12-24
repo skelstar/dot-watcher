@@ -299,7 +299,8 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var addPins = conn.CreateCommand();
         addPins.CommandText = """
             -- Message pins dropped on the map (see .ai/plans/session-map-pins.md). A named session's pins
-            -- stay until deleted or the session goes; a casual run's go when the run stops.
+            -- stay until deleted or the session goes; casual ones (casual_pins) until their owner, crew and groups
+            -- have all stopped tracking for a while. casual_run_pins is only used by older servers.
             CREATE TABLE IF NOT EXISTS session_pins (
                 id           TEXT PRIMARY KEY,
                 session_id   TEXT NOT NULL REFERENCES app_sessions(id) ON DELETE CASCADE,
@@ -321,6 +322,16 @@ public partial class SessionStore(string connectionString) : IDisposable
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_casual_run_pins_run ON casual_run_pins(run_id);
+
+            CREATE TABLE IF NOT EXISTS casual_pins (
+                id         TEXT PRIMARY KEY,
+                user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                lat        DOUBLE PRECISION NOT NULL,
+                lon        DOUBLE PRECISION NOT NULL,
+                message    TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_casual_pins_user ON casual_pins(user_id);
             """;
         addPins.ExecuteNonQuery();
 

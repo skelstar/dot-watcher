@@ -4,9 +4,10 @@ namespace DotWatcher.Server;
 
 // Message pins (see .ai/plans/session-map-pins.md and MapPinModels.cs). Named-session pins live in
 // session_pins: any runner in the session can drop one, everyone in it sees them, and the author or the
-// session's owner can delete one. Casual pins live in casual_run_pins, on the runner's own open run:
-// the same people who can see that run's route see them (the runner, their visible crew, anyone with a
-// watch link), and they are deleted when the run stops.
+// session's owner can delete one. Casual pins live in casual_pins and belong to the person, not the run:
+// they outlast it, and are gone once neither that person nor anyone in their crew or active groups has
+// been tracking for CasualPinLinger. (The older casual_run_pins table is left to older servers, which delete
+// from it on stop.)
 public partial class SessionStore
 {
     // ---- Named sessions ------------------------------------------------------------------------
@@ -135,24 +136,60 @@ public partial class SessionStore
 
     // ---- Casual runs ---------------------------------------------------------------------------
 
-    /// <summary>Drops a pin on the caller's open run. <see cref="MapPinCreateOutcome.NoRun"/> when they aren't out.</summary>
+    /// <summary>How long a casual pin stays after its owner, crew and group members were last tracking.</summary>
+    public static readonly TimeSpan CasualPinLinger = TimeSpan.FromMinutes(30);
+
+    // True for a row `p` of casual_pins while its owner, or anyone in their crew or in a group with them
+    // (@activeGroups), has been tracking since @since: a run that ended since then, or an open one that
+    // started or was heard from since then.
+    private const string CasualPinStillWanted = """
+        EXISTS (
+            SELECT 1 FROM casual_runs r
+            WHERE (r.user_id = p.user_id OR r.user_id IN (
+                      SELECT CASE WHEN l.user_low_id = p.user_id THEN l.user_high_id ELSE l.user_low_id END
+                      FROM crew_links l
+                      WHERE (l.user_low_id = p.user_id OR l.user_high_id = p.user_id)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM blocked_users b
+                            WHERE (b.blocker_user_id = l.user_low_id AND b.blocked_user_id = l.user_high_id)
+                               OR (b.blocker_user_id = l.user_high_id AND b.blocked_user_id = l.user_low_id)))
+                  OR r.user_id IN (
+                      SELECT other.user_id
+                      FROM session_members mine
+                      JOIN session_members other
+                        ON other.session_id = mine.session_id AND other.user_id <> mine.user_id AND other.left_at IS NULL
+                      WHERE mine.user_id = p.user_id AND mine.left_at IS NULL AND mine.session_id = ANY(@activeGroups)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM blocked_users b
+                            WHERE (b.blocker_user_id = mine.user_id AND b.blocked_user_id = other.user_id)
+                               OR (b.blocker_user_id = other.user_id AND b.blocked_user_id = mine.user_id))))
+              AND (r.ended_at >= @since
+                   OR (r.ended_at IS NULL AND (r.started_at >= @since OR EXISTS (
+                       SELECT 1 FROM location_updates u
+                       WHERE u.casual_run_id = r.id AND u.received_at >= @since))))
+        )
+        """;
+
+    /// <summary>
+    /// Drops a pin for the caller, who must be out: <see cref="MapPinCreateOutcome.NoRun"/> when they
+    /// aren't.
+    /// </summary>
     public MapPinCreateResult CreateCasualPin(string userId, double latitude, double longitude, string message, DateTimeOffset now)
     {
-        using var conn = Connect();
-        var run = FindOpenCasualRun(conn, userId);
-        if (run is null)
+        if (GetOpenCasualRun(userId, now) is null)
             return new MapPinCreateResult(MapPinCreateOutcome.NoRun);
 
+        using var conn = Connect();
         using var tx = conn.BeginTransaction();
         using (var lockCmd = conn.CreateCommand())
         {
             lockCmd.Transaction = tx;
-            lockCmd.CommandText = "SELECT pg_advisory_xact_lock(hashtext('casual_run_pins:' || @runId))";
-            lockCmd.Parameters.AddWithValue("@runId", run.Id);
+            lockCmd.CommandText = "SELECT pg_advisory_xact_lock(hashtext('casual_pins:' || @userId))";
+            lockCmd.Parameters.AddWithValue("@userId", userId);
             lockCmd.ExecuteNonQuery();
         }
 
-        if (CountRows(conn, tx, "SELECT COUNT(1) FROM casual_run_pins WHERE run_id = @id", run.Id) >= MapPinRules.MaxPins)
+        if (CountRows(conn, tx, "SELECT COUNT(1) FROM casual_pins WHERE user_id = @id", userId) >= MapPinRules.MaxPins)
             return new MapPinCreateResult(MapPinCreateOutcome.Full);
 
         var id = Guid.NewGuid().ToString();
@@ -160,11 +197,11 @@ public partial class SessionStore
         {
             insert.Transaction = tx;
             insert.CommandText = """
-                INSERT INTO casual_run_pins (id, run_id, lat, lon, message, created_at)
-                VALUES (@id, @runId, @lat, @lon, @message, @createdAt)
+                INSERT INTO casual_pins (id, user_id, lat, lon, message, created_at)
+                VALUES (@id, @userId, @lat, @lon, @message, @createdAt)
                 """;
             insert.Parameters.AddWithValue("@id", id);
-            insert.Parameters.AddWithValue("@runId", run.Id);
+            insert.Parameters.AddWithValue("@userId", userId);
             insert.Parameters.AddWithValue("@lat", latitude);
             insert.Parameters.AddWithValue("@lon", longitude);
             insert.Parameters.AddWithValue("@message", message);
@@ -179,60 +216,79 @@ public partial class SessionStore
             new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true));
     }
 
-    /// <summary>Deletes one of the pins on the caller's open run. False when there is no such pin there.</summary>
+    /// <summary>Deletes one of the caller's pins, whether or not they are out. False when they have no such pin.</summary>
     public bool DeleteCasualPin(string userId, string pinId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            DELETE FROM casual_run_pins
-            WHERE id = @id
-              AND run_id IN (SELECT id FROM casual_runs WHERE user_id = @userId AND ended_at IS NULL)
-            """;
+        cmd.CommandText = "DELETE FROM casual_pins WHERE id = @id AND user_id = @userId";
         cmd.Parameters.AddWithValue("@id", pinId);
         cmd.Parameters.AddWithValue("@userId", userId);
         return cmd.ExecuteNonQuery() > 0;
     }
 
-    /// <summary>Every pin on the caller's open run, for when it stops: pins go with the run.</summary>
-    private static void DeleteOpenCasualRunPins(NpgsqlConnection conn, string userId)
+    /// <summary>
+    /// Deletes pins nobody has been tracking near in time for. Must run before anything that would make
+    /// someone look recently active again (a new run, or ending a long-silent one), or an expired pin
+    /// that hadn't been deleted yet would come back.
+    /// </summary>
+    private void DeleteExpiredCasualPins(NpgsqlConnection conn, DateTimeOffset now)
     {
+        var activeGroups = GetActivePinOwnerGroups(conn, now);
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            DELETE FROM casual_run_pins
-            WHERE run_id IN (SELECT id FROM casual_runs WHERE user_id = @userId AND ended_at IS NULL)
-            """;
-        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.CommandText = $"DELETE FROM casual_pins p WHERE NOT {CasualPinStillWanted}";
+        cmd.Parameters.AddWithValue("@since", ToIso(now - CasualPinLinger));
+        cmd.Parameters.AddWithValue("@activeGroups", activeGroups);
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>Pins on runs that have ended (abandoned runs closed by the purge). Returns how many went.</summary>
-    private static int DeleteEndedCasualRunPins(NpgsqlConnection conn)
+    /// <summary>The still-active groups that anyone with a casual pin is a member of.</summary>
+    private string[] GetActivePinOwnerGroups(NpgsqlConnection conn, DateTimeOffset now)
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            DELETE FROM casual_run_pins
-            WHERE run_id IN (SELECT id FROM casual_runs WHERE ended_at IS NOT NULL)
+            SELECT s.id, s.created_at, s.max_length_hours
+            FROM app_sessions s
+            WHERE s.archived_at IS NULL
+              AND s.id <> @casualSessionId
+              AND s.id <> @demoSessionId
+              AND s.id IN (
+                  SELECT m.session_id FROM session_members m
+                  WHERE m.left_at IS NULL AND m.user_id IN (SELECT user_id FROM casual_pins))
             """;
-        return cmd.ExecuteNonQuery();
+        cmd.Parameters.AddWithValue("@casualSessionId", CasualSessionId);
+        cmd.Parameters.AddWithValue("@demoSessionId", DemoSessionId ?? "");
+        using var reader = cmd.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read())
+        {
+            int? maxLengthHours = reader.IsDBNull(2) ? null : reader.GetInt16(2);
+            if (IsGroupActive(DateTimeOffset.Parse(reader.GetString(1)), maxLengthHours, now))
+                ids.Add(reader.GetString(0));
+        }
+        return ids.ToArray();
     }
 
-    /// <summary>The pins on these open runs, grouped by run, oldest first.</summary>
-    private static Dictionary<string, List<StoredCasualPin>> GetCasualRunPins(NpgsqlConnection conn, IReadOnlyCollection<string> runIds)
+    /// <summary>The unexpired pins of these people, grouped by owner, oldest first.</summary>
+    private Dictionary<string, List<StoredCasualPin>> GetCasualPins(
+        NpgsqlConnection conn, IReadOnlyCollection<string> userIds, DateTimeOffset now)
     {
         var pins = new Dictionary<string, List<StoredCasualPin>>();
-        if (runIds.Count == 0)
+        if (userIds.Count == 0)
             return pins;
 
+        var activeGroups = GetActivePinOwnerGroups(conn, now);
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT p.id, p.run_id, p.lat, p.lon, p.message, p.created_at
-            FROM casual_run_pins p
-            JOIN casual_runs r ON r.id = p.run_id AND r.ended_at IS NULL
-            WHERE p.run_id = ANY(@runIds)
+        cmd.CommandText = $"""
+            SELECT p.id, p.user_id, p.lat, p.lon, p.message, p.created_at, o.display_name, o.casual_visible_to_crew
+            FROM casual_pins p
+            JOIN users o ON o.id = p.user_id
+            WHERE p.user_id = ANY(@userIds) AND {CasualPinStillWanted}
             ORDER BY p.created_at, p.id
             """;
-        cmd.Parameters.AddWithValue("@runIds", runIds.ToArray());
+        cmd.Parameters.AddWithValue("@userIds", userIds.ToArray());
+        cmd.Parameters.AddWithValue("@since", ToIso(now - CasualPinLinger));
+        cmd.Parameters.AddWithValue("@activeGroups", activeGroups);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -242,18 +298,26 @@ public partial class SessionStore
                 reader.GetDouble(2),
                 reader.GetDouble(3),
                 reader.GetString(4),
-                DateTimeOffset.Parse(reader.GetString(5)));
-            if (!pins.TryGetValue(pin.RunId, out var list))
-                pins[pin.RunId] = list = [];
+                DateTimeOffset.Parse(reader.GetString(5)),
+                reader.GetString(6),
+                reader.GetBoolean(7));
+            if (!pins.TryGetValue(pin.UserId, out var list))
+                pins[pin.UserId] = list = [];
             list.Add(pin);
         }
         return pins;
     }
 
-    /// <summary>The pins on a watch link's run, labelled with the runner's initials; empty once it has ended.</summary>
-    private static IReadOnlyList<MapMessagePin> GetCasualWatchPins(NpgsqlConnection conn, string runId, string label) =>
-        GetCasualRunPins(conn, [runId]).TryGetValue(runId, out var pins)
-            ? pins.Select(p => new MapMessagePin(p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt)).ToList()
+    /// <summary>
+    /// The pins on a watch link: those the runner dropped during that run, labelled with their initials.
+    /// The link ends with the run, so it never shows a pin after the runner has stopped.
+    /// </summary>
+    private IReadOnlyList<MapMessagePin> GetCasualWatchPins(
+        NpgsqlConnection conn, string userId, DateTimeOffset runStartedAt, string label, DateTimeOffset now) =>
+        GetCasualPins(conn, [userId], now).TryGetValue(userId, out var pins)
+            ? pins.Where(p => p.CreatedAt >= runStartedAt)
+                .Select(p => new MapMessagePin(p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt))
+                .ToList()
             : [];
 
     private static string? GetUserDisplayName(NpgsqlConnection conn, string userId)
