@@ -171,7 +171,19 @@ internal fun PinSizePicker() {
     )
 }
 
-/** Typing the message for a pin about to be dropped. [onDrop] returns null when the pin went on, else the error. */
+/** Who will see a Go pin dropped now, and for how long. In a group it's the group's alone, so crew and watch links
+ *  don't get it (see the server's SessionStore.MapPins.cs). Matches iOS's `pinAudience`. */
+internal fun goPinAudience(groupNames: List<String>, crewSees: Boolean): String {
+    val lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
+    if (groupNames.isNotEmpty()) {
+        val who = groupNames.singleOrNull() ?: "your groups"
+        return "Only people in $who can see this pin.\n$lasts"
+    }
+    val who = if (crewSees) "You and your crew" else "You"
+    return "$who can see this pin.\n$lasts\nAnyone with your watch link sees it until you stop."
+}
+
+/** Typing the message for a pin about to be dropped.[onDrop] returns null when the pin went on, else the error. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DropPinSheet(audience: String, onDrop: suspend (String) -> String?, onDismiss: () -> Unit) {

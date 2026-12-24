@@ -490,7 +490,7 @@ public partial class SessionStore
             GetCasualRouteTimes(conn, runIds),
             groupTies,
             organiserOnly,
-            GetCasualPins(conn, userIds, now),
+            GetCasualPins(conn, viewerId, userIds, now),
             viewerSeesBots);
 
         // A guest only sees their own group (see .ai/plans/scan-and-run.md), so no other groups' join areas.

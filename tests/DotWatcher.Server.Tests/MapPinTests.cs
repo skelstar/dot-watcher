@@ -301,6 +301,36 @@ public class MapPinTests
         Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
     }
 
+    [Fact]
+    public async Task CasualPin_DroppedInAGroup_IsSeenOnlyByPeopleInIt()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
+        var code = await CrewApiTests.CreateCodeAsync(client, alice.AccessToken);
+        using (var redeem = AuthTestHelpers.WithUserToken(HttpMethod.Post, $"/me/crew/codes/{code.Code}/redeem", bob.AccessToken))
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(redeem)).StatusCode);
+        var group = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, alice.AccessToken, group.InviteCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        await CreateCasualPinAsync(client, alice.AccessToken, "Gate is open");
+
+        // Bob is Alice's crew, but not in the group.
+        Assert.Single((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+        Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+
+        await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, group.InviteCode);
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+
+        // Once Alice leaves, she no longer sees it either; Bob, still in the group, does.
+        Assert.Equal(HttpStatusCode.NoContent,
+            await DeleteAsync(client, $"/me/sessions/{group.SessionId}/membership", alice.AccessToken));
+        Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+    }
+
     // ---- The "map-pins" feature -----------------------------------------------------------------
 
     [Fact]
