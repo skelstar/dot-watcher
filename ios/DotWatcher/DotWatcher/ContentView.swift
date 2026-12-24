@@ -23,6 +23,8 @@ struct ContentView: View {
     @State private var showCreateSession: Bool = false
     /// "Add your email" (.ai/plans/password-reset.md): asked of a full account with no confirmed email, once a day.
     @State private var showAddEmail: Bool = false
+    /// "Sign in with one tap next time" (.ai/plans/sso-sign-in.md): asked of someone who signs in with a password.
+    @State private var showAddSso: Bool = false
     /// The New group sheet's name (one name, nearby or not).
     @State private var noSessionCreateName = ""
     /// Set when the New group sheet created a group, so closing it carries on (back to the Go map if out on Go).
@@ -136,7 +138,7 @@ struct ContentView: View {
                 guard !shown else { return }
                 Task {
                     try? await Task.sleep(for: .seconds(0.6))
-                    askForEmailIfNeeded()
+                    askAboutAccountIfNeeded()
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -212,6 +214,10 @@ struct ContentView: View {
 
     var body: some View {
         bodyWithSheets
+            .sheet(isPresented: $showAddSso) {
+                AddSsoSheet(location: location)
+                    .preferredColorScheme(location.appearanceMode.colorScheme)
+            }
             // A guest's group has ended (.ai/plans/scan-and-run.md): say so, and offer another code or deleting now.
             .modifier(GuestGroupEnded(location: location, onEnterCode: {
                 noSessionInviteCode = ""
@@ -422,15 +428,28 @@ struct ContentView: View {
         Task { @MainActor in
             await location.refreshPalette()
             withAnimation(.easeInOut(duration: 0.6)) { PaletteStore.apply() }
-            askForEmailIfNeeded()
+            await location.loadSsoProviders()
+            askAboutAccountIfNeeded()
         }
     }
 
-    /// Opens "Add your email" for a full account without a confirmed one, at most once a day, and only when no other
-    /// sheet is up.
-    private func askForEmailIfNeeded() {
+    /// Asks one thing about the account, only when no other sheet is up: to add Apple or Google (`SsoPrompt`), or else
+    /// for an email, for a full account without a confirmed one, at most once a day. Never both on one day: adding
+    /// Apple or Google usually confirms the email as well.
+    private func askAboutAccountIfNeeded() {
         guard !showAuth, !showSettings, !showNameEntry, !showCreateSession, !showJoinSheet, !showHelp, !showAddEmail,
-              EmailPrompt.shouldAsk(user: location.currentUser, lastAsked: EmailPrompt.lastAsked) else { return }
+              !showAddSso, nearbyCandidate == nil, codeCandidate == nil, openGroup == nil, !casual.isMapPresented,
+              !isSessionMapPresented else { return }
+        if SsoPrompt.shouldAsk(
+            user: location.currentUser, providers: location.ssoProviders,
+            timesAsked: SsoPrompt.timesAsked, lastAsked: SsoPrompt.lastAsked
+        ) {
+            SsoPrompt.markAsked()
+            showAddSso = true
+            return
+        }
+        if let asked = SsoPrompt.lastAsked, Date().timeIntervalSince(asked) < EmailPrompt.interval { return }
+        guard EmailPrompt.shouldAsk(user: location.currentUser, lastAsked: EmailPrompt.lastAsked) else { return }
         EmailPrompt.markAsked()
         showAddEmail = true
     }
@@ -495,9 +514,14 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         // Signed out: the welcome screen over an empty start screen, as on first launch.
-        if scene == .welcome {
+        if scene == .welcome || scene == .welcomeSso {
+            if scene == .welcomeSso { location.applyDemoSso() }
             showAuth = true
             return
+        }
+        if scene == .addSso {
+            location.applyDemoSso()
+            showAddSso = true
         }
         location.applyDemo(
             initials: scene.isGuest ? "214" : "SK",

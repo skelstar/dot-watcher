@@ -32,6 +32,10 @@ struct AuthSheet: View {
     @State private var raceCodeError: String?
     @State private var raceCodeRetry: CodeLookupRetry?
     @State private var guestCandidate: CodeJoinCandidate?
+    // Apple and Google (.ai/plans/sso-sign-in.md): someone new, between the provider's sheet and choosing initials.
+    @State private var newSso: SsoCredential?
+    /// An account already has the new person's address, so signing in to it is offered first.
+    @State private var newSsoHasAccount = false
 
     private var isValidEmail: Bool {
         username.trimmingCharacters(in: .whitespaces)
@@ -44,6 +48,8 @@ struct AuthSheet: View {
         case register
         /// "Forgot your password?", pushed on top of the Sign in form.
         case forgotPassword
+        /// Someone new signed in with Apple or Google: their initials, or signing in to an account they already have.
+        case ssoInitials
     }
 
     var body: some View {
@@ -56,10 +62,10 @@ struct AuthSheet: View {
                 }
             }
             .navigationDestination(for: AuthMode.self) { mode in
-                if mode == .forgotPassword {
-                    ForgotPasswordView(location: location, initialEmail: username)
-                } else {
-                    credentialsForm(mode)
+                switch mode {
+                case .forgotPassword: ForgotPasswordView(location: location, initialEmail: username)
+                case .ssoInitials: ssoInitialsForm
+                case .signIn, .register: credentialsForm(mode)
                 }
             }
             .task(id: linkCode) {
@@ -68,7 +74,12 @@ struct AuthSheet: View {
                 raceCode = code
                 await lookUpRace()
             }
+            .task { await location.loadSsoProviders() }
             .onChange(of: location.isAuthenticated) { _, _ in authPath = [] }
+            .onChange(of: authPath) { _, path in
+                // Back on the welcome screen, which shows this error too: what went wrong on a form stays with the form.
+                if path.isEmpty, !location.isAuthenticated { error = nil }
+            }
             .toolbar {
                 if location.isAuthenticated {
                     ToolbarItem(placement: .confirmationAction) {
@@ -91,7 +102,7 @@ struct AuthSheet: View {
             .sheet(item: $guestCandidate) { candidate in
                 NearbyJoinSheet(
                     event: candidate.event, location: location, inviteCode: candidate.code, asGuest: true,
-                    onHaveAccount: { authPath = [.signIn] },
+                    onHaveAccount: { openForm(.signIn) },
                     onJoined: { dismiss() },
                     onEnterAnotherCode: {
                         // After the join sheet has gone: a sheet presented while another is leaving is dropped.
@@ -112,7 +123,7 @@ struct AuthSheet: View {
             } message: {
                 Text(location.isGuest
                     ? "This removes you from your race and deletes where you went. This can't be undone."
-                    : "This removes your account, memberships, owned sessions, and stored location rows linked to your account. This cannot be undone.")
+                    : "This deletes your account and where you've been, and takes you out of your groups and crew. It also removes you from past replays, and deletes any groups you organise. This can't be undone.")
             }
         }
     }
@@ -124,7 +135,12 @@ struct AuthSheet: View {
                 guestSections
             } else {
                 Section {
-                    LabeledContent("User", value: location.currentUser?.username ?? "")
+                    // An account made with Apple or Google has a username the server made up, which means nothing to them.
+                    if location.currentUser?.username.hasPrefix("sso-") != true {
+                        LabeledContent("User", value: location.currentUser?.username ?? "")
+                    } else if !location.ssoIdentities.isEmpty {
+                        LabeledContent("Signed in with", value: SsoProvider.names(location.ssoIdentities))
+                    }
                     LabeledContent("Initials") {
                         CodeBoxField(text: $location.runnerName, length: 2, lettersOnly: true)
                     }
@@ -141,6 +157,7 @@ struct AuthSheet: View {
                         Text("So you can reset your password if you forget it.")
                     }
                 }
+                SsoAccountSection(location: location)
                 crewSection
                 Section("Privacy") {
                     NavigationLink("Blocked Users") {
@@ -219,6 +236,17 @@ struct AuthSheet: View {
                     ) { openForm(.register) }
                     .aspectRatio(3 / 2, contentMode: .fit)
                 }
+                if !location.ssoProviders.isEmpty {
+                    ssoButtons
+                        .padding(.top, 8)
+                    // Only while it's this screen's: a form pushed over it shows its own.
+                    if let error, authPath.isEmpty {
+                        Text(error)
+                            .font(.app(.subheadline, weight: .semibold))
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Text("Got a poster? Scan its code with your Camera app.")
                     .font(.app(.footnote))
                     .foregroundStyle(.secondary)
@@ -248,7 +276,70 @@ struct AuthSheet: View {
 
     private func openForm(_ mode: AuthMode) {
         error = nil
+        newSso = nil
         authPath = [mode]
+    }
+
+    private var ssoButtons: some View {
+        SsoButtons(providers: location.ssoProviders) { credential in
+            await signIn(with: credential)
+        } onError: { error = $0 }
+        .disabled(isBusy)
+    }
+
+    /// Someone new to DotWatcher signed in with Apple or Google. Nothing is made until they say so here, because the
+    /// likeliest mistake is someone who has an account with a password starting an empty one.
+    private var ssoInitialsForm: some View {
+        Form {
+            if newSsoHasAccount {
+                existingAccountSection(title: "You may already have an account")
+                newAccountSection
+            } else {
+                newAccountSection
+                existingAccountSection(title: "Already have an account?")
+            }
+            if let error {
+                Section { Text(error).foregroundStyle(.red) }
+            }
+            Section {
+                Link("Privacy Policy", destination: LegalLinks.privacy)
+                Link("Terms of Use", destination: LegalLinks.terms)
+            }
+        }
+        .navigationTitle("One more step")
+    }
+
+    private var newAccountSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Choose your initials")
+                    .font(.app(.caption))
+                    .foregroundStyle(.secondary)
+                CodeBoxField(text: $displayName, length: 2, lettersOnly: true)
+            }
+            .padding(.vertical, 4)
+            Button(newSsoHasAccount ? "Make a new account" : "Create Account") {
+                guard let credential = newSso else { return }
+                Task { await signIn(with: credential, displayName: displayName) }
+            }
+            .disabled(isBusy || displayName.count != 2)
+        } header: {
+            Text("New to DotWatcher?")
+        }
+    }
+
+    private func existingAccountSection(title: String) -> some View {
+        Section {
+            Button("Sign in with your password") {
+                error = nil
+                authPath.append(.signIn)
+            }
+            .disabled(isBusy)
+        } header: {
+            Text(title)
+        } footer: {
+            Text("Sign in with your password first, or you'll start again with no groups or crew. We'll add \(newSso?.provider.name ?? "it") to your account for next time.")
+        }
     }
 
     /// Sign in or Create, opened from the welcome screen already in its mode, with a link to the other one.
@@ -307,6 +398,15 @@ struct AuthSheet: View {
             Section {
                 Button(mode == .signIn ? "New here? Create an account" : "Already have an account? Sign in") {
                     openForm(mode == .signIn ? .register : .signIn)
+                }
+            }
+
+            // Not on the way to adding one: they came here to use their password.
+            if !location.ssoProviders.isEmpty, newSso == nil {
+                Section("Or") {
+                    ssoButtons
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
                 }
             }
 
@@ -388,15 +488,47 @@ struct AuthSheet: View {
                 try await location.signIn(username: username, password: password)
             case .register:
                 try await location.register(username: username, password: password, displayName: displayName)
-            case .forgotPassword:
-                // Its own screen (AccountEmail.swift) does the work; this form never submits it.
+            case .forgotPassword, .ssoInitials:
+                // Their own screens do the work; this form never submits them.
                 break
+            }
+            if let credential = newSso {
+                newSso = nil
+                do {
+                    try await location.linkSso(credential)
+                } catch {
+                    // They're signed in, so the sheet now shows their account, where it can be tried again.
+                    self.error = "You're signed in, but \(credential.provider.name) couldn't be added. \(error.localizedDescription)"
+                    isBusy = false
+                    return
+                }
             }
             dismiss()
         } catch {
             self.error = error.localizedDescription
         }
         isBusy = false
+    }
+
+    /// Apple or Google said who this is. Signs in, or asks for initials when they're new.
+    private func signIn(with credential: SsoCredential, displayName: String? = nil) async {
+        isBusy = true
+        error = nil
+        defer { isBusy = false }
+        do {
+            switch try await location.signIn(with: credential, displayName: displayName) {
+            case .signedIn:
+                newSso = nil
+                dismiss()
+            case .needsInitials(let existingAccount):
+                newSso = credential
+                newSsoHasAccount = existingAccount
+                self.displayName = ""
+                authPath = [.ssoInitials]
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     /// The race code was entered: look the group up, and open the guest join sheet if it takes guests.
@@ -496,11 +628,32 @@ struct MakeAccountSheet: View {
                 }
                 Section {
                     Button(isBusy ? "Making your account…" : "Make account") {
-                        Task { await submit() }
+                        Task {
+                            await submit {
+                                try await location.makeAccount(
+                                    username: email.trimmingCharacters(in: .whitespaces), password: password,
+                                    displayName: initials)
+                            }
+                        }
                     }
                     .disabled(isBusy || initials.count != 2 || !isValidEmail || password.count < 8)
                 }
+                if !location.ssoProviders.isEmpty {
+                    Section {
+                        SsoButtons(providers: location.ssoProviders) { credential in
+                            await submit { try await location.makeAccount(with: credential, displayName: initials) }
+                        } onError: { error = $0 }
+                        .disabled(isBusy || initials.count != 2)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    } header: {
+                        Text("Or, with no password")
+                    } footer: {
+                        if initials.count != 2 { Text("Enter your initials first.") }
+                    }
+                }
             }
+            .task { await location.loadSsoProviders() }
             .navigationTitle("Make an account")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -510,13 +663,12 @@ struct MakeAccountSheet: View {
         }
     }
 
-    private func submit() async {
+    private func submit(_ makeAccount: () async throws -> Void) async {
         isBusy = true
         error = nil
         defer { isBusy = false }
         do {
-            try await location.makeAccount(
-                username: email.trimmingCharacters(in: .whitespaces), password: password, displayName: initials)
+            try await makeAccount()
             dismiss()
             onDone()
         } catch {
