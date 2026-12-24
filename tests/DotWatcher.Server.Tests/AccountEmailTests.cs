@@ -201,7 +201,7 @@ public partial class AccountEmailTests
     }
 
     [Fact]
-    public async Task AUsername_AlwaysWinsOverAnotherAccountsEmail()
+    public async Task AUsername_ComesFirst_ThenTheAccountThatConfirmedTheAddress()
     {
         using var rig = new Rig();
         var store = rig.Factory.Services.GetRequiredService<SessionStore>();
@@ -214,8 +214,13 @@ public partial class AccountEmailTests
         var login = await rig.Client.PostAsJsonAsync("/auth/login", new { username = "old@example.com", password = "old-password-here" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal("old@example.com", (await login.Content.ReadFromJsonAsync<AuthResponse>())!.User.Username);
-        // Carol's password doesn't open the old account.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(rig, "old@example.com")).StatusCode);
+        // Carol's password never opens the old account, only her own: she confirmed the address (see .ai/plans/sso-sign-in.md).
+        var carols = await SignIn(rig, "old@example.com");
+        Assert.Equal(HttpStatusCode.OK, carols.StatusCode);
+        Assert.Equal("carol", (await carols.Content.ReadFromJsonAsync<AuthResponse>())!.User.Username);
+        // A password that is neither's opens nothing.
+        var neither = await rig.Client.PostAsJsonAsync("/auth/login", new { username = "old@example.com", password = "neither-of-them" });
+        Assert.Equal(HttpStatusCode.Unauthorized, neither.StatusCode);
     }
 
     [Fact]

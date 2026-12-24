@@ -94,9 +94,10 @@ const FEATURE_LABELS: Record<string, string> = {
   'map-pins': 'Map pins',
   'see-bots': 'See bots',
   'guest-join': 'Join without an account',
+  'sso': 'Sign in with Apple and Google',
 }
-// Switches for everyone that are never granted per account, and start off (Scan and Run: a guest has no account yet).
-const SWITCH_ONLY = new Set(['guest-join'])
+// Switches for everyone that are never granted per account, and start off: a guest, or someone signing in, has no account yet.
+const SWITCH_ONLY = new Set(['guest-join', 'sso'])
 
 type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'email' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
