@@ -916,7 +916,8 @@ public class SessionsController(
     /// <summary>
     /// Drops a message pin in the session, labelled with the caller's session name. Runners with the "map-pins"
     /// feature only (403 otherwise). 409
-    /// when the session already has the most pins allowed; 400 for a bad position or message.
+    /// when the caller or the session already has the most pins allowed (see <see cref="MapPinRules"/>);
+    /// 400 for a bad position or message.
     /// </summary>
     [HttpPost("/sessions/{sessionId}/pins")]
     [ProducesResponseType(typeof(MapMessagePin), StatusCodes.Status200OK)]
@@ -940,7 +941,8 @@ public class SessionsController(
         return result.Outcome switch
         {
             MapPinCreateOutcome.Created => Ok(result.Pin),
-            MapPinCreateOutcome.Full => Conflict(new { error = $"This session already has {MapPinRules.MaxPins} pins." }),
+            MapPinCreateOutcome.Full => Conflict(new { error = $"This session already has {MapPinRules.MaxPinsPerSession} pins." }),
+            MapPinCreateOutcome.OutOfPins => Conflict(new { error = "You've used all your pins. Delete one to drop another." }),
             _ => StatusCode(StatusCodes.Status403Forbidden),
         };
     }

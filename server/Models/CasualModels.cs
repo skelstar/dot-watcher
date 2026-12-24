@@ -52,7 +52,7 @@ public record CasualLiveResponse(
     // UploadedAt changes, so a poll stays small. Absent from older servers.
     IReadOnlyList<CasualRouteRef>? Routes = null,
     // Message pins dropped by the same people (the viewer and visible crew) on their current runs,
-    // oldest first. Sent whole: at most MapPinRules.MaxPins short messages per run. Absent from older servers.
+    // oldest first. Sent whole: at most MapPinRules.MaxCasualPinsPerPerson short messages per person. Absent from older servers.
     IReadOnlyList<MapMessagePin>? Pins = null,
     // Join areas of groups near the viewer that ask for an entry code (see .ai/plans/go-and-groups.md).
     // A coded group can't be joined without the organiser's code, so its meeting point isn't secret:

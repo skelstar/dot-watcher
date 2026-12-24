@@ -69,7 +69,10 @@ public partial class SessionStore
             lockCmd.ExecuteNonQuery();
         }
 
-        if (CountRows(conn, tx, "SELECT COUNT(1) FROM session_pins WHERE session_id = @id", sessionId) >= MapPinRules.MaxPins)
+        var allowance = GetSessionOwnerId(conn, sessionId) == userId ? MapPinRules.MaxPinsPerOrganiser : MapPinRules.MaxPinsPerMember;
+        if (CountRows(conn, tx, "SELECT COUNT(1) FROM session_pins WHERE session_id = @id AND user_id = @userId", sessionId, userId) >= allowance)
+            return new MapPinCreateResult(MapPinCreateOutcome.OutOfPins);
+        if (CountRows(conn, tx, "SELECT COUNT(1) FROM session_pins WHERE session_id = @id", sessionId) >= MapPinRules.MaxPinsPerSession)
             return new MapPinCreateResult(MapPinCreateOutcome.Full);
 
         var pin = new MapMessagePin(Guid.NewGuid().ToString(), membership.DisplayName, latitude, longitude, message, now, IsMine: true, CanDelete: true);
@@ -125,12 +128,14 @@ public partial class SessionStore
         return cmd.ExecuteScalar() as string;
     }
 
-    private static long CountRows(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, string id)
+    private static long CountRows(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, string id, string? userId = null)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@id", id);
+        if (userId is not null)
+            cmd.Parameters.AddWithValue("@userId", userId);
         return (long)(cmd.ExecuteScalar() ?? 0L);
     }
 
@@ -189,7 +194,7 @@ public partial class SessionStore
             lockCmd.ExecuteNonQuery();
         }
 
-        if (CountRows(conn, tx, "SELECT COUNT(1) FROM casual_pins WHERE user_id = @id", userId) >= MapPinRules.MaxPins)
+        if (CountRows(conn, tx, "SELECT COUNT(1) FROM casual_pins WHERE user_id = @id", userId) >= MapPinRules.MaxCasualPinsPerPerson)
             return new MapPinCreateResult(MapPinCreateOutcome.Full);
 
         var id = Guid.NewGuid().ToString();

@@ -1028,6 +1028,7 @@ struct CasualMapScreen: View {
             canDrop: location.isTracking,
             audience: "Your crew and groups see it until 30 minutes after you have all stopped. A watch link shows it until you stop.",
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
+            pinsLeft: MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
             delete: { pin in try await casual.deletePin(pin) }
         )
     }
