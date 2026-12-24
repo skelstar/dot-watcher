@@ -188,7 +188,7 @@ public static class CasualVisibility
         }
 
         // Pins outlast their owner's run (see SessionStore.MapPins.cs): the viewer's own, and those of crew
-        // who aren't out, under the same crew, block and group rules as their dot.
+        // and group members who aren't out, under the same crew, block and group rules as their dot.
         foreach (var (userId, userPins) in pinsByUser ?? new Dictionary<string, List<StoredCasualPin>>())
         {
             if (liveUserIds.Contains(userId) || userPins.Count == 0)
@@ -200,18 +200,24 @@ public static class CasualVisibility
                 continue;
             }
 
-            if (!viewerVisibleToCrew || !userPins[0].OwnerVisibleToCrew || blockedUserIds.Contains(userId)
-                || !crewLabels.TryGetValue(userId, out var label))
+            if (blockedUserIds.Contains(userId))
                 continue;
 
             if (organiserOnly is not null && organiserOnly.TryGetValue(userId, out var organisers)
                 && !organisers.Contains(viewerId))
                 continue;
 
-            if (groupTies is not null && groupTies.TryGetValue(userId, out var tie) && tie.Look == GroupLook.Hidden)
+            GroupTie? tie = null;
+            if (groupTies is not null && groupTies.TryGetValue(userId, out var found))
+                tie = found;
+            if (tie?.Look == GroupLook.Hidden)
                 continue;
 
-            AddPins(userId, label);
+            // Only someone the viewer would see by name: as crew, else through a group that names them.
+            if (viewerVisibleToCrew && userPins[0].OwnerVisibleToCrew && crewLabels.TryGetValue(userId, out var label))
+                AddPins(userId, label);
+            else if (tie?.Look == GroupLook.Named)
+                AddPins(userId, tie.Label);
         }
 
         return new CasualLiveResponse(participants, positions, nearby, routes, pins.OrderBy(p => p.CreatedAt).ToList());

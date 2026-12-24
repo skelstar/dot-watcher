@@ -16,7 +16,8 @@ them.
 ## Decisions
 - Only runners can create pins (in the app). Web viewers can read only.
 - Go pins outlast the run (24 December 2026): a pin stays until neither its owner nor anyone in their crew
-  has been tracking for 30 minutes. This replaces "deleted when the run stops" below. Pins live in
+  or active groups has been tracking for 30 minutes. Group members see it under the group's rule, only where
+  they would see the owner by name. Joining a group opens the Go map, so its pins are Go pins. This replaces "deleted when the run stops" below. Pins live in
   `casual_pins`, owned by the person (cap 50 per person); `casual_run_pins` is left to older servers, which
   share the database and delete from it on stop. A watch link still ends with its run and shows only pins
   dropped during it. The Go map only opens while tracking, so after stopping you see (or delete) a lingering

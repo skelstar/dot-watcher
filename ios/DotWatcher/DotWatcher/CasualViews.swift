@@ -1018,15 +1018,15 @@ struct CasualMapScreen: View {
         )
     }
 
-    /// Pins are dropped while out; theirs and their crew's show. The server keeps one until its owner and
-    /// their crew have all been stopped for 30 minutes.
+    /// Pins are dropped while out; theirs, their crew's and groups' show. The server keeps one until its
+    /// owner, crew and groups have all been stopped for 30 minutes.
     /// Nil, so no pins are shown or dropped, without the "map-pins" feature.
     private var messagePinActions: MessagePinActions? {
         guard location.features.contains(mapPinsFeature) else { return nil }
         return MessagePinActions(
             pins: casual.pins,
             canDrop: location.isTracking,
-            audience: "Your crew see it until 30 minutes after you have all stopped. A watch link shows it until you stop.",
+            audience: "Your crew and groups see it until 30 minutes after you have all stopped. A watch link shows it until you stop.",
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
             delete: { pin in try await casual.deletePin(pin) }
         )

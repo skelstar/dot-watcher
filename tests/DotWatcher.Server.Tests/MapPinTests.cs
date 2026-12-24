@@ -8,8 +8,8 @@ using Xunit;
 namespace DotWatcher.Server.Tests;
 
 // Message pins on the map: in a named session (everyone in it sees them; the author or owner deletes)
-// and on a casual run (the runner, their crew and watch links see them; gone once the runner and their crew
-// have all stopped tracking for 30 minutes).
+// and on a casual run (the runner, their crew and watch links see them; gone once the runner, their crew and
+// groups have all stopped tracking for 30 minutes).
 // See .ai/plans/session-map-pins.md.
 public class MapPinTests
 {
@@ -266,6 +266,39 @@ public class MapPinTests
         // Heading out again doesn't bring it back.
         await StartAndPostAsync(client, alice.AccessToken);
         Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+    }
+
+    [Fact]
+    public async Task CasualPin_IsKeptForAGroupMemberWhoIsNotCrew()
+    {
+        var clock = new AdjustableTimeProvider();
+        using var factory = CasualFactory();
+        using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
+        }));
+        using var client = timed.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
+        var group = await AuthTestHelpers.CreateSessionAsync(client, alice.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, group.InviteCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        await StartAndPostAsync(client, bob.AccessToken);
+        await CreateCasualPinAsync(client, alice.AccessToken, "Gate is open");
+        await StopAsync(client, alice.AccessToken);
+
+        // Long after Alice stopped, Bob is heard from until he stops too.
+        var seen = Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+        Assert.Equal("Gate is open", seen.Message);
+        Assert.False(seen.CanDelete);
+        await StopAsync(client, bob.AccessToken);
+
+        clock.Advance(TimeSpan.FromMinutes(29));
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
     }
 
     // ---- The "map-pins" feature -----------------------------------------------------------------

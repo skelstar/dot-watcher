@@ -472,8 +472,9 @@ public partial class SessionStore
         foreach (var member in GetCrewOverview(conn, viewerId).Crew)
             crewLabels[member.UserId] = string.IsNullOrWhiteSpace(member.Nickname) ? member.DisplayName : member.Nickname;
         var groupTies = GetGroupTies(conn, viewerId, now);
-        // The viewer and their crew may have pins without being out.
+        // The viewer, their crew and their group members may have pins without being out.
         userIds.UnionWith(crewLabels.Keys);
+        userIds.UnionWith(groupTies.Keys);
         userIds.Add(viewerId);
         var organiserOnly = GetOrganiserOnlyMembers(conn, userIds.Where(id => id != viewerId).ToList(), now);
 

@@ -299,7 +299,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         using var addPins = conn.CreateCommand();
         addPins.CommandText = """
             -- Message pins dropped on the map (see .ai/plans/session-map-pins.md). A named session's pins
-            -- stay until deleted or the session goes; casual ones (casual_pins) until their owner and crew
+            -- stay until deleted or the session goes; casual ones (casual_pins) until their owner, crew and groups
             -- have all stopped tracking for a while. casual_run_pins is only used by older servers.
             CREATE TABLE IF NOT EXISTS session_pins (
                 id           TEXT PRIMARY KEY,

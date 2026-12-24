@@ -176,9 +176,10 @@ public class CasualController(
     }
 
     /// <summary>
-    /// Drops a message pin for the caller, who must be out. They and their crew see it (in GET
+    /// Drops a message pin for the caller, who must be out. They, their crew and group members see it (in GET
     /// /casual/live's <c>pins</c>), as does anyone with a watch link while the run lasts. It outlasts the
-    /// run, and is deleted once neither the caller nor any of their crew has been tracking for 30 minutes.
+    /// run, and is deleted once neither the caller nor anyone in their crew or groups has been tracking for
+    /// 30 minutes.
     /// 403 without the "map-pins" feature. 409 when the caller isn't out or already has the most pins
     /// allowed; 400 for a bad position or message.
     /// </summary>
