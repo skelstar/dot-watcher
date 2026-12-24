@@ -16,7 +16,7 @@ public class CasualApiTests
     private const double FarLatitude = -40.67;
 
     private static DotWatcherApiFactory CasualFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual] };
+        new();
 
     [Fact]
     public async Task Endpoints_WithoutSignIn_AreUnauthorized()
@@ -510,7 +510,7 @@ public class CasualApiTests
     public async Task Post_ToARunClosedOnTheOtherServer_IsRefused()
     {
         using var factory = CasualFactory();
-        using var other = new DotWatcherApiFactory(factory.Schema) { EnabledForAll = [Features.Crew, Features.Casual] };
+        using var other = new DotWatcherApiFactory(factory.Schema);
         using var client = factory.CreateClient();
         using var otherClient = other.CreateClient();
         var (alice, bob) = await MakeCrewAsync(client, "alice", "bob");

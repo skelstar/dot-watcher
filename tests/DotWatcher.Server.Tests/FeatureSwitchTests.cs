@@ -40,6 +40,28 @@ public class FeatureSwitchTests
         Assert.False(off.Single(s => s.Feature == Features.GuestJoin).Enabled);
     }
 
+    [Theory]
+    [InlineData(Features.TileEdit)]
+    [InlineData(Features.MapPins)]
+    [InlineData(Features.SeeBots)]
+    public async Task SwitchingAGrantedFeatureOff_TakesItFromTheAccount_AndOnAgainRestoresIt(string feature)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        await SendAsync(client, HttpMethod.Put, $"/admin/users/{alice.User.UserId}/features", "test-token", new { features = new[] { feature } });
+        Assert.Contains(feature, await FeaturesAsync(client, alice.AccessToken));
+
+        await SendAsync(client, HttpMethod.Put, $"/admin/features/{feature}", "test-token", new { enabled = false });
+        var off = await FeaturesAsync(client, alice.AccessToken);
+        Assert.DoesNotContain(feature, off);
+        // Only that one: what everyone has is still sent.
+        Assert.Contains(Features.Groups, off);
+
+        await SendAsync(client, HttpMethod.Put, $"/admin/features/{feature}", "test-token", new { enabled = true });
+        Assert.Contains(feature, await FeaturesAsync(client, alice.AccessToken));
+    }
+
     [Fact]
     public async Task AFeatureOpenToEveryone_CantBeSwitchedOff()
     {
@@ -60,6 +82,9 @@ public class FeatureSwitchTests
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Put, "/admin/features/nope", "test-token", new { enabled = false })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(client, HttpMethod.Put, "/admin/features/tile-edit", "test-token", new { })).StatusCode);
     }
+
+    private static async Task<IReadOnlyList<string>> FeaturesAsync(HttpClient client, string accessToken) =>
+        (await (await SendAsync(client, HttpMethod.Get, "/me", accessToken)).Content.ReadFromJsonAsync<AuthenticatedUser>())!.Features!;
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string token, object? body = null)
     {

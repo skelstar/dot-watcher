@@ -550,13 +550,17 @@ Full request/response shapes are in `docs/api-reference.html`.
 
 **Auth:** User access token for all of them.
 
-**Kill switch.** Crew is on for every signed-in account (a signed-out caller gets `401`) unless an admin switches it off
-for everyone: `PUT /admin/features/crew` with the admin bearer token and body `{ "enabled": false }` (`GET /admin/features`
-lists crew, casual and events with their state). While off, every endpoint in this section returns `404`, so shipped iOS
-builds hide crew quietly. Casual and events use the same switch, and the Features section of `/admin` toggles them. The
-state is a row per feature in `feature_switches` (no row means on) and is cached for about five seconds. The older
-per-account `features` list (`PUT /admin/users/{userId}/features`, `Features:EnabledForAll`) is still stored and returned
-as `features` on `AuthenticatedUser`, but nothing gates on it. History: `.ai/plans/crew-feature-flag.md`.
+**Features.** Crew, casual (Go), events and groups are on for every signed-in account (a signed-out caller gets `401`)
+and can't be switched off. Their names are still sent in `features` on `AuthenticatedUser`, for older phone builds. The
+features still being tested are in `server/FeatureFlags.cs`:
+
+- `tile-edit`, `map-pins` and `see-bots` are granted per account (`PUT /admin/users/{userId}/features`). Switching one
+  off (`PUT /admin/features/{feature}`, admin bearer token, body `{ "enabled": false }`) takes it from every account and
+  keeps the grants, so switching it on again restores them.
+- `guest-join` and `sso` aren't granted: they are off for everyone until switched on the same way.
+
+`GET /admin/features` lists these with their state, and the Features section of `/admin` toggles them. The state is a
+row per feature in `feature_switches`, cached for about five seconds. History: `.ai/plans/crew-feature-flag.md`.
 
 **Code rules.** 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no `0/O/1/I/L`), valid 24 hours, usable once.
 If several people hold the same code the first to redeem wins; the claim is a single conditional `UPDATE`, so

@@ -143,7 +143,6 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
   const [logLines, setLogLines] = useState<string[] | null>(null)
   const [logBusy, setLogBusy] = useState(false)
   const [featureSwitches, setFeatureSwitches] = useState<FeatureSwitch[]>([])
-  const [switchesUnavailable, setSwitchesUnavailable] = useState(false)
   const [switchBusy, setSwitchBusy] = useState<string | null>(null)
   // The account whose granted features are being saved, so its chips wait for the answer.
   const [grantBusy, setGrantBusy] = useState<string | null>(null)
@@ -213,14 +212,12 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
         setError('Invalid bearer token.')
         return
       }
-      if (!usersRes.ok || !sessionsRes.ok || !recordedRes.ok) {
+      if (!usersRes.ok || !sessionsRes.ok || !recordedRes.ok || !switchesRes.ok) {
         setError('Failed to load data.')
         return
       }
       setUsers(await usersRes.json() as AdminUser[])
-      // Absent on an older server, which is said in the Features section rather than hiding it.
-      setSwitchesUnavailable(!switchesRes.ok)
-      setFeatureSwitches(switchesRes.ok ? await switchesRes.json() as FeatureSwitch[] : [])
+      setFeatureSwitches(await switchesRes.json() as FeatureSwitch[])
       setSessions(await sessionsRes.json() as AdminSession[])
       setRecordedSessionIds(new Set(await recordedRes.json() as string[]))
       void loadGoRuns(bearerToken)
@@ -726,9 +723,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
           <p style={featuresNote}>Features still being tested. Everything else is on for every account.</p>
           <p style={featuresNote}>
             Switched on here doesn't give it to anyone: an account also needs the feature granted, in the Features
-            column below (or listed in the server's <code>Features:EnabledForAll</code> config, which isn't shown here).
+            column below. Switching one off takes it from every account, and keeps the grants for when it's on again.
           </p>
-          {switchesUnavailable && <p style={errorText}>This server doesn't support feature switches yet.</p>}
           <table style={{ ...table, marginBottom: 24 }}>
             <tbody>
               {featureSwitches.map(sw => (

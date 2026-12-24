@@ -37,9 +37,8 @@ class CrewPrefs(context: Context) {
     }
 }
 
-/** Whether this server has crew for this account. Until the server is updated, or while the account
- *  hasn't been given the crew feature, `/me/crew` is a 404, and the UI then shows nothing rather
- *  than an error. */
+/** Whether this account can have a crew: not a guest, and not on a server without crew (`/me/crew` is
+ *  then a 404). The UI shows nothing rather than an error. */
 enum class CrewAvailability { Unknown, Available, Unavailable }
 
 /** The "Add Priya to your crew?" confirmation, and what follows it. A link or a typed code leads to
@@ -141,8 +140,8 @@ class CrewModel(
                 if (codes != null) _state.update { it.copy(pendingInvites = codes.size) }
             }
             // 401 means the session ended and 426 is handled app-wide; neither says anything
-            // about whether the server has crew. Anything else (404 from a server without it, or
-            // from an account that hasn't been given the crew feature) hides the feature quietly.
+            // about whether the server has crew. Anything else (404 from a server without it)
+            // hides the feature quietly.
             crew.code() == 401 || crew.code() == 426 -> Unit
             else -> _state.update { it.copy(availability = CrewAvailability.Unavailable, members = emptyList()) }
         }
@@ -269,8 +268,8 @@ class CrewModel(
         }
         _state.update { it.copy(confirm = CrewConfirm.Loading(code)) }
         scope.launch {
-            // Crew is switched on per account, and a lookup for an account without it 404s just like
-            // a dead code. A link can arrive before the first refresh has answered, so find out first.
+            // A guest can't have a crew, and a server without crew 404s just like a dead code. A link
+            // can arrive before the first refresh has answered, so find out first.
             if (_state.value.availability == CrewAvailability.Unknown) load()
             if (_state.value.availability == CrewAvailability.Unavailable) {
                 _state.update { it.copy(confirm = CrewConfirm.Failed(code, CREW_NOT_AVAILABLE_MESSAGE)) }

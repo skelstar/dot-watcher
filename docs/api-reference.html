@@ -248,12 +248,11 @@
     </div>
 
     <div class="notes" style="margin-bottom: 2rem;">
-      <strong>Groups:</strong> accounts granted the <code>groups</code> feature (in <code>user.features</code>) get
-      named sessions that act as groups (see <code>.ai/plans/go-and-groups.md</code>). People who share an
+      <strong>Groups:</strong> named sessions act as groups (see <code>.ai/plans/go-and-groups.md</code>). People who share an
       active named session (not ended, and within its <code>maxLengthHours</code>, default 24) see each other
       by name on the Go map, exactly as crew do: the same "My crew" switch and block rules apply, and crew
       keep their crew label. Nothing is stored for this; it stops when the session ends or either person
-      leaves. Without the feature, the endpoints below behave as they always have.
+      leaves.
     </div>
 
     <div class="notes" style="margin-bottom: 2rem;">
@@ -293,7 +292,7 @@
     "userId": "string",
     "username": "string",
     "displayName": "string",
-    "features": ["crew", "groups"]   // grants stored on the account. "groups" changes joining; "create-groups" lets a groups account create. Older builds ignore them
+    "features": ["casual", "create-groups", "crew", "events", "groups", "server-alerts"]   // sent for every account; plus any granted to it: "tile-edit", "map-pins", "see-bots"
   }
 }</pre>
         </div>
@@ -363,7 +362,7 @@
   "userId": "string",
   "username": "string",
   "displayName": "string",
-  "features": ["crew", "groups"],
+  "features": ["casual", "create-groups", "crew", "events", "groups", "server-alerts"],
   "config": {
     "palette": {
       "version": 1,
@@ -435,7 +434,7 @@
         <span class="path">/sessions</span>
         <span class="auth-badge auth-required">Bearer token</span>
       </div>
-      <p class="purpose">Create a new session. The caller becomes the owner. For an account with the <code>groups</code> feature the session is a group, and creating one also needs <code>create-groups</code> (granted per account, like any feature); without it the answer is 403. Accounts without <code>groups</code> create sessions as before. An invite code (six consonants, such as <code>KMRTWX</code>) is generated server-side and returned in the response. With <code>"nearby": true</code> people near the caller can find and join the session without a code: <code>sessionName</code> then becomes a public title of 1&ndash;30 characters (case and spaces kept, not the invite code), and a position is required, which becomes the first meeting point. Without <code>nearby</code>, <code>sessionName</code> is also 1&ndash;30 characters kept as typed (it used to be 4&ndash;8 letters, digits, dashes or underscores, upper-cased; those names still fit). An organiser can have one active session at a time (owned by them, not ended, and within its <code>maxLengthHours</code>, default 24): creating another returns <code>409</code> with <code>{ "error": "...", "sessionId": "&lt;the existing session&gt;" }</code>. <code>entryCode</code> (groups only) makes people nearby type the organiser's code to join: 4&ndash;8 letters or digits, any case, stored upper-cased. It needs <code>nearby</code>; sending one without the <code>groups</code> feature, without <code>nearby</code>, or in the wrong form is a <code>400</code>. <code>visibility</code> is the group's rule for who sees whom while out on Go: <code>everyone</code> (the default: members see each other by name), <code>anon</code> (No names: members see each other as dots without a name, at any distance; the organiser and crew still by name) or <code>organiser</code> (Organiser only: members see nobody in the group, crew included, and only the organiser sees them; they are hidden from their crew, other groups and strangers too until the group ends). Anything else is a <code>400</code>. See <code>.ai/plans/group-rules.md</code>.</p>
+      <p class="purpose">Create a new session. The caller becomes the owner. The session is a group. Any account can create one; a guest gets a 403. An invite code (six consonants, such as <code>KMRTWX</code>) is generated server-side and returned in the response. With <code>"nearby": true</code> people near the caller can find and join the session without a code: <code>sessionName</code> then becomes a public title of 1&ndash;30 characters (case and spaces kept, not the invite code), and a position is required, which becomes the first meeting point. Without <code>nearby</code>, <code>sessionName</code> is also 1&ndash;30 characters kept as typed (it used to be 4&ndash;8 letters, digits, dashes or underscores, upper-cased; those names still fit). An organiser can have one active session at a time (owned by them, not ended, and within its <code>maxLengthHours</code>, default 24): creating another returns <code>409</code> with <code>{ "error": "...", "sessionId": "&lt;the existing session&gt;" }</code>. <code>entryCode</code> makes people nearby type the organiser's code to join: 4&ndash;8 letters or digits, any case, stored upper-cased. It needs <code>nearby</code>; sending one without <code>nearby</code>, or in the wrong form is a <code>400</code>. <code>visibility</code> is the group's rule for who sees whom while out on Go: <code>everyone</code> (the default: members see each other by name), <code>anon</code> (No names: members see each other as dots without a name, at any distance; the organiser and crew still by name) or <code>organiser</code> (Organiser only: members see nobody in the group, crew included, and only the organiser sees them; they are hidden from their crew, other groups and strangers too until the group ends). Anything else is a <code>400</code>. See <code>.ai/plans/group-rules.md</code>.</p>
       <div class="details">
         <div class="detail-block">
           <h4>Request Body</h4>
@@ -552,7 +551,7 @@
         <span class="path">/sessions/<span class="param">{sessionId}</span>/entry-code</span>
         <span class="auth-badge auth-required">Bearer token</span>
       </div>
-      <p class="purpose">Owner only, groups only. The session's entry code, or <code>null</code> when it has none. The code is only ever returned to the owner. An ended session still answers. 403 if the caller isn't the owner or the id is unknown; 404 without the <code>groups</code> feature, so the endpoint looks absent.</p>
+      <p class="purpose">Owner only, groups only. The session's entry code, or <code>null</code> when it has none. The code is only ever returned to the owner. An ended session still answers. 403 if the caller isn't the owner or the id is unknown.</p>
       <div class="details">
         <div class="detail-block">
           <h4>Request Body</h4>
@@ -573,7 +572,7 @@
         <span class="path">/sessions/<span class="param">{sessionId}</span>/entry-code</span>
         <span class="auth-badge auth-required">Bearer token</span>
       </div>
-      <p class="purpose">Owner only, groups only. Sets, changes or (with <code>null</code> or an empty body) removes the entry code. People already in stay in; only joins from now on need the new code. 400 for a code that isn't 4&ndash;8 letters or digits; 403 if the caller isn't the owner or the id is unknown; 404 without the <code>groups</code> feature; 410 if the session has ended.</p>
+      <p class="purpose">Owner only, groups only. Sets, changes or (with <code>null</code> or an empty body) removes the entry code. People already in stay in; only joins from now on need the new code. 400 for a code that isn't 4&ndash;8 letters or digits; 403 if the caller isn't the owner or the id is unknown; 410 if the session has ended.</p>
       <div class="details">
         <div class="detail-block">
           <h4>Request Body</h4>
@@ -619,7 +618,7 @@
         <span class="path">/me/events/nearby?lat=&amp;lon=&amp;accuracy=</span>
         <span class="auth-badge auth-required">Bearer token</span>
       </div>
-      <p class="purpose">What is happening near the caller. With <code>lat</code> and <code>lon</code>, lists sessions the caller can join from where they are, nearest first, at most 10. A session is listed when nearby is on, it hasn't ended, and the caller is inside its radius (each fix's <code>accuracy</code>, in metres, is forgiven up to 50 m; a missing accuracy forgives nothing). Sessions the caller is already in, or whose organiser they are blocked with either way, are left out. Distance is rounded to 50 m and no coordinates are returned. Without <code>lat</code>/<code>lon</code> it returns an empty list. 400 for an invalid position; 429 after 120 lookups per user per hour (position-less calls are never limited). Sessions that ask for an entry code are only listed for accounts with the <code>groups</code> feature (others couldn't join them), and only those accounts get <code>needsCode</code>.</p>
+      <p class="purpose">What is happening near the caller. With <code>lat</code> and <code>lon</code>, lists sessions the caller can join from where they are, nearest first, at most 10. A session is listed when nearby is on, it hasn't ended, and the caller is inside its radius (each fix's <code>accuracy</code>, in metres, is forgiven up to 50 m; a missing accuracy forgives nothing). Sessions the caller is already in, or whose organiser they are blocked with either way, are left out. Distance is rounded to 50 m and no coordinates are returned. Without <code>lat</code>/<code>lon</code> it returns an empty list. 400 for an invalid position; 429 after 120 lookups per user per hour (position-less calls are never limited). <code>needsCode</code> is true for a session that asks for an entry code.</p>
       <div class="details">
         <div class="detail-block">
           <h4>Request Body</h4>

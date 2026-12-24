@@ -13,7 +13,7 @@ public class AllowGuestsTests
     private const string Admin = "test-token";
 
     private static DotWatcherApiFactory Factory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     [Fact]
     public async Task AGroupMadeWithTheSwitchOn_TakesGuests()

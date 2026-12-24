@@ -15,7 +15,7 @@ public class GuestJoinTests
     private const double HereLongitude = 174.7762;
 
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     // ---- the pure rules --------------------------------------------------------------------------
 

@@ -5,7 +5,7 @@ using Xunit;
 namespace DotWatcher.Server.Tests;
 
 // A group that asks for an entry code shows its join area (location and radius) on the casual map of
-// "groups" accounts out within 5 km: without the code nobody can join, so the meeting point isn't secret.
+// accounts out within 5 km: without the code nobody can join, so the meeting point isn't secret.
 // Groups without a code keep it hidden. See .ai/plans/go-and-groups.md.
 public class CodedGroupAreasTests
 {
@@ -17,7 +17,7 @@ public class CodedGroupAreasTests
     private const double FarLatitude = -41.1958;
 
     private static DotWatcherApiFactory Factory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Events, Features.Groups, Features.CreateGroups] };
+        new();
 
     [Fact]
     public async Task CodedGroup_ShowsItsAreaToSomeoneOutNearby()

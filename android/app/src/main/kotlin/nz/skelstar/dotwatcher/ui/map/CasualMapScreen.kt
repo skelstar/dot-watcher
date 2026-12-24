@@ -82,7 +82,7 @@ fun CasualMapScreen(
     appearance: AppearanceMode,
     onAppearanceChange: (AppearanceMode) -> Unit,
     onStop: () -> Unit,
-    /** Groups the person is in (see .ai/plans/go-and-groups.md); null without the "groups" feature. */
+    /** Groups the person is in (see .ai/plans/go-and-groups.md); null leaves them out. */
     groups: GroupsModel? = null,
     /** "‹ Home": the start screen with tracking carrying on; null hides it (no groups). */
     onHome: (() -> Unit)? = null,

@@ -18,7 +18,7 @@ public class ActivityTests
     private const string AdminToken = "test-token";
 
     private static DotWatcherApiFactory CasualFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual] };
+        new();
 
     // ---- The register --------------------------------------------------------------------------
 

@@ -12,7 +12,7 @@ public class AdminGroupsTests
     private const double Lon = 174.7600;
     private const string Admin = "test-token";
 
-    private static DotWatcherApiFactory GroupsFactory() => new() { EnabledForAll = ["events", "groups", "create-groups"] };
+    private static DotWatcherApiFactory GroupsFactory() => new();
 
     [Fact]
     public async Task List_ShowsAGroup_WithItsOrganiserAndSettings()

@@ -12,7 +12,7 @@ struct AppUser: Codable {
     /// Server-driven settings (the start-screen palette). Only read from a response: not saved with the
     /// signed-in user, since `PaletteStore` keeps the palette.
     let config: UserConfig?
-    /// What the account can use (e.g. "groups"). Only read from a response; `LocationManager.features` keeps it.
+    /// What the account can use (e.g. "map-pins"). Only read from a response; `LocationManager.features` keeps it.
     let features: [String]?
     /// How many server notifications are waiting (GET /me only); see `ServerAlerts`. Not saved.
     let alerts: Int?

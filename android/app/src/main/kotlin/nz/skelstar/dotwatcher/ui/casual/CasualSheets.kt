@@ -105,7 +105,7 @@ fun BeforeYouGoSheet(
     onHideStartAreaChange: (Boolean) -> Unit,
     onGo: (Duration) -> Unit,
     onDismiss: () -> Unit,
-    /** The groups the person is in (only with the "groups" feature): the yellow circle and a line each. */
+    /** The groups the person is in: the yellow circle and a line each. */
     groups: List<SessionMembership> = emptyList(),
     /** A guest (joined a race without an account): no crew or switches, only their race sees them. */
     isGuest: Boolean = false,

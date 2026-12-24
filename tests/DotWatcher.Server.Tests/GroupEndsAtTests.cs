@@ -7,7 +7,7 @@ using Xunit;
 namespace DotWatcher.Server.Tests;
 
 // When a group ends (see .ai/plans/go-and-groups.md, step 2): the session's creation time plus its event
-// length, on the membership and, for accounts with "groups", on the nearby list.
+// length, on the membership and on the nearby list.
 public class GroupEndsAtTests
 {
     private const double Lat = -36.8500;
@@ -58,7 +58,7 @@ public class GroupEndsAtTests
     [Fact]
     public async Task NearbyList_SendsEndsAt()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "kiri", "KI");
         var joiner = await AuthTestHelpers.RegisterAsync(client, "aroha", "AK");

@@ -1,7 +1,8 @@
 # Crew feature flag — Plan
 
 > **Superseded.** The crew, casual and events gates were removed (branch `remove-feature-flags`); every signed-in account
-> now has them. The `features` storage, admin endpoint and response field remain but gate nothing.
+> now has them. The `features` storage, admin endpoint and response field remain for features still being tested
+> (`tile-edit`, `map-pins`, `see-bots`). The `Features:EnabledForAll` setting has been removed.
 
 *DotWatcher — plan, October 2026*
 

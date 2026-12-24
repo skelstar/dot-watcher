@@ -326,7 +326,7 @@ The Handover above describes the state on 30 October. Since then:
 - **No more per-account flag.** #266 removed per-account feature gating. `events` is now a global kill switch
   (`FeatureFlags.IsOn`): on for everyone unless an admin switches it off. When it is off, the nearby endpoints return
   404 and a nearby Create returns 400 ("Nearby join isn't available right now."). Read the Handover's flag notes with
-  that in mind. Server tests still set `EnabledForAll = ["events"]`, which does no harm.
+  that in mind. (Since then the `events` switch and the `EnabledForAll` setting have gone too.)
 - **Help text.** iOS `Help.md` now has a "Runs near you" section (N11). The Android app has no help text to update.
 - **Tested on devices.** On 18 November 2026 the user tested nearby join end to end on iOS and Android, and it works.
 - **Database schema doc.** The stale `max_length_hours` wording is gone from `docs/database-schema.html`.

@@ -164,7 +164,7 @@ public partial class SessionStore
     /// <summary>
     /// Join areas of active groups within <see cref="CasualVisibility.NearbyRadiusMeters"/> of the viewer that
     /// let people nearby join and ask for an entry code, nearest first. A coded group can't be joined without
-    /// the organiser's code, so its meeting point is shown to anyone nearby with a "groups" account; groups
+    /// the organiser's code, so its meeting point is shown to anyone nearby; groups
     /// without a code keep it secret (their tile only shows once you're inside). Leaves out the viewer's own
     /// groups (the phone already draws those) and groups whose organiser and viewer have blocked each other.
     /// </summary>

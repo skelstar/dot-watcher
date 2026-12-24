@@ -3,9 +3,8 @@ import Observation
 import SwiftUI
 
 // Public events near the signed-in account (server: Controllers/EventsController.cs). Same approach as
-// crew and casual: the server decides who has the feature, and an account without it gets a 404, which
-// hides the sign quietly. With a position the list is the runs people nearby can join (see
-// .ai/plans/nearby-join.md); without one the server still sends its placeholder event.
+// crew and casual: a server without it answers 404, which hides the sign quietly. With a
+// position the list is the runs people nearby can join (see .ai/plans/nearby-join.md); without one the server still sends its placeholder event.
 
 /// A public event shown on the start screen. `eyebrow` is the small line above the title.
 struct NearbyEvent: Decodable, Identifiable, Equatable {
@@ -18,9 +17,9 @@ struct NearbyEvent: Decodable, Identifiable, Equatable {
     /// The organiser's display name, drawn as a small dot after "Organised by". Nil from servers that don't send
     /// it, and on the placeholder; the sign then shows `subtitle` as text.
     let organiser: String?
-    /// Groups: true when joining needs the organiser's entry code. Only sent to accounts with "groups".
+    /// Groups: true when joining needs the organiser's entry code. Nil from older servers.
     var needsCode: Bool? = nil
-    /// Groups: ISO-8601 UTC time the group ends. Only sent to accounts with "groups".
+    /// Groups: ISO-8601 UTC time the group ends. Nil from older servers.
     var endsAt: String? = nil
     /// The group's rule for who sees whom; nil from older servers. Read it as `rule` (see `GroupRule`).
     var visibility: String? = nil
@@ -32,7 +31,7 @@ struct NearbyEvent: Decodable, Identifiable, Equatable {
 @Observable
 @MainActor
 final class EventsStore {
-    /// Events near the person, nearest first. Empty until loaded, and for an account without events.
+    /// Events near the person, nearest first. Empty until loaded, and on a server without events.
     private(set) var events: [NearbyEvent] = []
     /// True once the server has answered for this account, false after a 404. Gates the Create sheet's
     /// nearby switch and the "allow location" sign.
@@ -61,7 +60,7 @@ final class EventsStore {
             isAvailable = true
         } catch DotWatcherAPIError.badResponse(let status, _) {
             // 401 means the session ended, 426 is handled app-wide and 429 means slow down; none says
-            // anything about whether the account has events. Anything else (404) hides the sign quietly.
+            // anything about whether the server has events. Anything else (404) hides the sign quietly.
             if status == 401 || status == 426 || status == 429 { return }
             events = []
             isAvailable = false

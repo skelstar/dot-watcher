@@ -182,7 +182,7 @@ class DotWatcherRepository(
     suspend fun setAllowGuests(sessionId: String, enabled: Boolean): Response<AllowGuestsBody> =
         api.setAllowGuests(sessionId, bearer(requireToken()), AllowGuestsBody(enabled))
 
-    /** Whether the account has [feature] (e.g. "groups"), as the server last said. */
+    /** Whether the account has [feature] (e.g. "map-pins"), as the server last said. */
     fun hasFeature(feature: String): Boolean = feature in tokenStore.features
 
     suspend fun logout() {

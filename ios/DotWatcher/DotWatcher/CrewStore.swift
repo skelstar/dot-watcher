@@ -56,10 +56,9 @@ enum CrewConfirm {
 final class CrewStore {
     enum Availability { case unknown, available, unavailable }
 
-    /// Whether this server has crew for this account. Until the server is updated, or while the account
-    /// hasn't been given the crew feature, `/me/crew` is a 404, and the UI then shows nothing rather
-    /// than an error. Re-checked on sign-in and whenever the app comes to the front, so a newly
-    /// granted account sees crew without signing in again.
+    /// Whether this account can have a crew: not a guest, and not on a server without crew (`/me/crew` is
+    /// then a 404). The UI shows nothing rather than an error. Re-checked on sign-in and whenever the app
+    /// comes to the front.
     private(set) var availability: Availability = .unknown
     private(set) var members: [CrewMember] = []
     /// The dot colour for someone in your crew; see `CrewColorPalette`.
@@ -270,8 +269,8 @@ final class CrewStore {
             return
         }
         confirm = .loading
-        // Crew is switched on per account, and a lookup for an account without it 404s just like a dead
-        // code. A link can arrive before the first refresh has answered, so find out first.
+        // A guest can't have a crew, and a server without crew 404s just like a dead code. A link can
+        // arrive before the first refresh has answered, so find out first.
         if availability == .unknown { await refresh() }
         if availability == .unavailable {
             confirm = .failed(CrewFormat.notAvailableMessage)
