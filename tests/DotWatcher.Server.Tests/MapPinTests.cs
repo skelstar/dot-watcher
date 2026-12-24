@@ -1,11 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace DotWatcher.Server.Tests;
 
 // Message pins on the map: in a named session (everyone in it sees them; the author or owner deletes)
-// and on a casual run (the runner, their crew and watch links see them; gone when the run ends).
+// and on a casual run (the runner, their crew and watch links see them; gone once the runner, their crew and
+// groups have all stopped tracking for 30 minutes).
 // See .ai/plans/session-map-pins.md.
 public class MapPinTests
 {
@@ -200,7 +204,7 @@ public class MapPinTests
     }
 
     [Fact]
-    public async Task CasualPins_ShowOnTheWatchLink_AndGoWhenTheRunEnds()
+    public async Task CasualPins_ShowOnTheWatchLinkWhileTheRunLasts_AndOutlastIt()
     {
         using var factory = CasualFactory();
         using var client = factory.CreateClient();
@@ -218,8 +222,83 @@ public class MapPinTests
         await client.SendAsync(stop);
         Assert.Null((await client.GetFromJsonAsync<CasualWatchView>(link.Path))!.Pins);
 
+        var lingering = Assert.Single((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+        Assert.Equal("Halfway", lingering.Message);
+        Assert.True(lingering.CanDelete);
+        Assert.Equal(HttpStatusCode.NoContent, await DeleteAsync(client, $"/casual/pins/{lingering.Id}", alice.AccessToken));
+        Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+    }
+
+    [Fact]
+    public async Task CasualPin_StaysWhileAnyoneInTheCrewIsTracking_AndGoesThirtyMinutesAfterTheyAllStop()
+    {
+        var clock = new AdjustableTimeProvider();
+        using var factory = CasualFactory();
+        using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
+        }));
+        using var client = timed.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
+        var code = await CrewApiTests.CreateCodeAsync(client, alice.AccessToken);
+        using (var redeem = AuthTestHelpers.WithUserToken(HttpMethod.Post, $"/me/crew/codes/{code.Code}/redeem", bob.AccessToken))
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(redeem)).StatusCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        await StartAndPostAsync(client, bob.AccessToken);
+        await CreateCasualPinAsync(client, alice.AccessToken, "Gate is open");
+        await StopAsync(client, alice.AccessToken);
+
+        // Alice has stopped, Bob is still out: both still see it.
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+        await StopAsync(client, bob.AccessToken);
+
+        clock.Advance(TimeSpan.FromMinutes(29));
+        var seen = Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+        Assert.Equal("AL", seen.Author);
+        Assert.False(seen.CanDelete);
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+        Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+
+        // Heading out again doesn't bring it back.
         await StartAndPostAsync(client, alice.AccessToken);
         Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+    }
+
+    [Fact]
+    public async Task CasualPin_IsKeptForAGroupMemberWhoIsNotCrew()
+    {
+        var clock = new AdjustableTimeProvider();
+        using var factory = CasualFactory();
+        using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(clock);
+        }));
+        using var client = timed.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
+        var group = await AuthTestHelpers.CreateSessionAsync(client, alice.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, group.InviteCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        await StartAndPostAsync(client, bob.AccessToken);
+        await CreateCasualPinAsync(client, alice.AccessToken, "Gate is open");
+        await StopAsync(client, alice.AccessToken);
+
+        // Long after Alice stopped, Bob is heard from until he stops too.
+        var seen = Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+        Assert.Equal("Gate is open", seen.Message);
+        Assert.False(seen.CanDelete);
+        await StopAsync(client, bob.AccessToken);
+
+        clock.Advance(TimeSpan.FromMinutes(29));
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
     }
 
     // ---- The "map-pins" feature -----------------------------------------------------------------
@@ -310,6 +389,12 @@ public class MapPinTests
         return (await response.Content.ReadFromJsonAsync<CasualLiveResponse>())!;
     }
 
+    private static async Task StopAsync(HttpClient client, string accessToken)
+    {
+        using var stop = AuthTestHelpers.WithUserToken(HttpMethod.Post, "/casual/stop", accessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(stop)).StatusCode);
+    }
+
     private static async Task StartAndPostAsync(HttpClient client, string accessToken)
     {
         using var start = AuthTestHelpers.WithUserToken(HttpMethod.Post, "/casual/start", accessToken);
@@ -319,5 +404,14 @@ public class MapPinTests
             new LocationUpdate("ignored", SessionStore.CasualSessionId, Lat, Lon, 90, DateTimeOffset.UtcNow),
             accessToken);
         Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+    }
+
+    private sealed class AdjustableTimeProvider : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan by) => _now += by;
     }
 }

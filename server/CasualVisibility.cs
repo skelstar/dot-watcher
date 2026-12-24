@@ -73,7 +73,7 @@ public static class CasualVisibility
         IReadOnlyDictionary<string, DateTimeOffset>? routeTimes = null,
         IReadOnlyDictionary<string, GroupTie>? groupTies = null,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? organiserOnly = null,
-        IReadOnlyDictionary<string, List<StoredCasualPin>>? pinsByRun = null,
+        IReadOnlyDictionary<string, List<StoredCasualPin>>? pinsByUser = null,
         bool viewerSeesBots = false)
     {
         var participants = new List<string>();
@@ -82,27 +82,32 @@ public static class CasualVisibility
         var routes = new List<CasualRouteRef>();
         var pins = new List<MapMessagePin>();
 
-        // Routes and message pins are offered only for people who appear by name (the viewer and visible
-        // crew), never for anonymous nearby dots. Only the viewer can delete pins, and only their own. Through a group
-        // alone, only its organiser's route is shared (see GroupTie.SharesRoute).
+        // Routes are offered only for people who appear by name (the viewer and visible crew), never for
+        // anonymous nearby dots, and so are the pins of anyone who is out. Only the viewer can delete pins,
+        // and only their own. Through a group alone, only its organiser's route is shared (see GroupTie.SharesRoute).
+        var liveUserIds = new HashSet<string>();
+
+        void AddPins(string userId, string label)
+        {
+            if (pinsByUser is null || !pinsByUser.TryGetValue(userId, out var userPins))
+                return;
+            var isMine = userId == viewerId;
+            pins.AddRange(userPins.Select(p => new MapMessagePin(
+                p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine)));
+        }
+
         void AddRoute(CasualLiveEntry entry, string label, bool withRoute = true)
         {
-            if (entry.RunId is not { } runId)
-                return;
-            if (withRoute && routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
+            AddPins(entry.UserId, label);
+            if (withRoute && entry.RunId is { } runId && routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
                 routes.Add(new CasualRouteRef(label, runId, uploadedAt));
-            if (pinsByRun is not null && pinsByRun.TryGetValue(runId, out var runPins))
-            {
-                var isMine = entry.UserId == viewerId;
-                pins.AddRange(runPins.Select(p => new MapMessagePin(
-                    p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine)));
-            }
         }
 
         foreach (var entry in live)
         {
             if (!IsLive(entry, now))
                 continue;
+            liveUserIds.Add(entry.UserId);
 
             if (entry.UserId == viewerId)
             {
@@ -182,7 +187,40 @@ public static class CasualVisibility
             nearby.Add(new NearbyDot(p.Latitude, p.Longitude, p.Heading, entry.InSession));
         }
 
-        return new CasualLiveResponse(participants, positions, nearby, routes, pins);
+        // Pins outlast their owner's run (see SessionStore.MapPins.cs): the viewer's own, and those of crew
+        // and group members who aren't out, under the same crew, block and group rules as their dot.
+        foreach (var (userId, userPins) in pinsByUser ?? new Dictionary<string, List<StoredCasualPin>>())
+        {
+            if (liveUserIds.Contains(userId) || userPins.Count == 0)
+                continue;
+
+            if (userId == viewerId)
+            {
+                AddPins(userId, userPins[0].OwnerName);
+                continue;
+            }
+
+            if (blockedUserIds.Contains(userId))
+                continue;
+
+            if (organiserOnly is not null && organiserOnly.TryGetValue(userId, out var organisers)
+                && !organisers.Contains(viewerId))
+                continue;
+
+            GroupTie? tie = null;
+            if (groupTies is not null && groupTies.TryGetValue(userId, out var found))
+                tie = found;
+            if (tie?.Look == GroupLook.Hidden)
+                continue;
+
+            // Only someone the viewer would see by name: as crew, else through a group that names them.
+            if (viewerVisibleToCrew && userPins[0].OwnerVisibleToCrew && crewLabels.TryGetValue(userId, out var label))
+                AddPins(userId, label);
+            else if (tie?.Look == GroupLook.Named)
+                AddPins(userId, tie.Label);
+        }
+
+        return new CasualLiveResponse(participants, positions, nearby, routes, pins.OrderBy(p => p.CreatedAt).ToList());
     }
 
     /// <summary>

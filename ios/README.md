@@ -62,6 +62,15 @@ LINZ's licence (CC BY 4.0) requires visible attribution, so each map shows a sma
 
 ---
 
+## Sign in with Apple and Google
+
+The buttons show only when the server lists a provider (`GET /auth/providers`), which it does while the `sso` switch in `/admin` is on and the provider's settings are in place. The code is in `SsoSignIn.swift`; the plan is `.ai/plans/sso-sign-in.md`.
+
+- **Apple** needs *Sign in with Apple* turned on for the App ID `io.skelstar.DotWatcher` in the Apple developer account. The entitlement is in `DotWatcher.entitlements`.
+- **Google** needs an iOS OAuth client for the same bundle ID. Put its client ID in `GOOGLE_IOS_CLIENT_ID` in `Config/DotWatcher.xcconfig` and in the server's `Auth__Google__ClientIds`. Without it the Google button stays hidden. It uses the system's web sign-in sheet, so there's no Google package and no URL scheme to register.
+
+---
+
 ## Session flow
 
 After signing in, the main screen leads with joining a session, since most users arrive with an invite code from someone else:
