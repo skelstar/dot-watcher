@@ -1304,7 +1304,7 @@ private struct GoMapGroups: ViewModifier {
                     )
                     // Below the timer pill, in the map's top-left corner.
                     .padding(.leading, 14)
-                    .padding(.top, 64)
+                    .padding(.top, 78)
                 }
                 .sheet(isPresented: $showGroups) {
                     GroupsOnMapSheet(location: location, now: now)
