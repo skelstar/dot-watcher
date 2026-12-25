@@ -18,7 +18,7 @@ public class FinishedGroupsTests
     public async Task MySessions_LeavesOutAGroupPastItsEndTime()
     {
         var clock = new AdjustableTimeProvider();
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events", "groups", "create-groups"] };
+        using var factory = new DotWatcherApiFactory();
         using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -56,7 +56,7 @@ public class FinishedGroupsTests
     [Fact]
     public async Task Purge_DeletesAGroup_OnlyOnceItHasBeenOverForTheRetention()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events", "groups", "create-groups"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var kiri = await AuthTestHelpers.RegisterAsync(client, "kiri", "Kiri");
         var group = await AuthTestHelpers.CreateSessionAsync(client, kiri, maxLengthHours: 2);
@@ -73,7 +73,7 @@ public class FinishedGroupsTests
     [Fact]
     public async Task Purge_CountsAnEndedGroupFromWhenItWasEnded()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events", "groups", "create-groups"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var kiri = await AuthTestHelpers.RegisterAsync(client, "kiri", "Kiri");
         var group = await AuthTestHelpers.CreateSessionAsync(client, kiri, maxLengthHours: 240);
@@ -103,7 +103,7 @@ public class FinishedGroupsTests
     [Fact]
     public async Task Purge_LeavesAnActiveGroupAlone()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events", "groups", "create-groups"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var kiri = await AuthTestHelpers.RegisterAsync(client, "kiri", "Kiri");
         var group = await AuthTestHelpers.CreateSessionAsync(client, kiri);

@@ -46,6 +46,11 @@
           "pattern": "^(GET|POST|PUT|DELETE|PATCH) /",
           "description": "\"METHOD /route/{pattern}\", exactly as the endpoint's route attribute. Required when recording."
         },
+        "alsoRoutes": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(GET|POST|PUT|DELETE|PATCH) /" },
+          "description": "Further routes that make the same event, written like route."
+        },
         "status": {
           "enum": ["wanted", "recording"],
           "description": "wanted: asked for, not built; the server ignores it. recording: the server records it."

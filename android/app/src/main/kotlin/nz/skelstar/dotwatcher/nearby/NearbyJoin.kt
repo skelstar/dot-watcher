@@ -74,7 +74,7 @@ class NearbyOrganiser(
     /** Ends the session for everyone, after the person has confirmed. Null on success (the app then leaves the
      *  map); otherwise words for what went wrong, and the person stays. */
     val endSession: suspend () -> String?,
-    /** The group's entry code, for accounts with "groups"; null hides the section. */
+    /** The group's entry code; null hides the section. */
     val entryCode: EntryCodeActions? = null,
 )
 

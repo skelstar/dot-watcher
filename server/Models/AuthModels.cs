@@ -134,8 +134,7 @@ public record CreateSessionRequest(
     double? Latitude = null,
     double? Longitude = null,
     double? Accuracy = null,
-    // Groups (see .ai/plans/go-and-groups.md): 4-8 letters or digits; nearby sessions only, and only
-    // for accounts with the "groups" feature.
+    // Groups (see .ai/plans/go-and-groups.md): 4-8 letters or digits; nearby sessions only.
     string? EntryCode = null,
     // "Get a notification when someone joins (in app)": the organiser hears each time someone joins. Off when left out.
     bool? AlertOnJoin = null,

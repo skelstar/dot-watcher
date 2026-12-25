@@ -85,7 +85,7 @@ private struct CasualLiveResponse: Decodable {
     let routes: [CasualRouteRef]?
     /// Message pins of this person and their visible crew. Absent from an older server.
     let pins: [MapMessagePin]?
-    /// Only sent to "groups" accounts while they are out, and absent from an older server.
+    /// Only sent while the person is out, and absent from an older server.
     let groupAreas: [CasualGroupArea]?
     /// Server notifications waiting; absent when none. See `ServerAlerts`.
     let alerts: Int?
@@ -106,9 +106,8 @@ final class CasualStore {
     /// a session defaults to: a run is rarely longer than a few hours, and 24 is still one tap away.
     static let defaultDuration: TimeInterval = 4 * 60 * 60
 
-    /// Whether this server has casual for this account. Until the server is updated, or while the
-    /// account hasn't been given the feature, `/me/casual/settings` is a 404, and the UI then shows
-    /// nothing rather than an error. Re-checked on sign-in and whenever the app comes to the front.
+    /// Whether this server has casual. On a server without it `/me/casual/settings` is a 404, and the UI then
+    /// shows nothing rather than an error. Re-checked on sign-in and whenever the app comes to the front.
     private(set) var availability: Availability = .unknown
     /// "Show me to people nearby". Off until the person turns it on, then remembered.
     private(set) var visibleToNonCrew = UserDefaults.standard.bool(forKey: CasualStore.visibleKey)

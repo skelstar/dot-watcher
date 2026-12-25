@@ -15,7 +15,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task Create_WhileASessionIsActive_IsRefused_WithTheExistingSessionId()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var first = await CreateAsync(client, token, "FIRST01");
@@ -30,7 +30,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task Create_AfterTheSessionIsEnded_IsAllowed()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var first = await CreateAsync(client, token, "FIRST01");
@@ -45,7 +45,7 @@ public class NearbyActiveSessionTests
     public async Task Create_AfterTheEventLengthHasPassed_IsAllowed()
     {
         var clock = new AdjustableTimeProvider();
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var timed = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();
@@ -67,7 +67,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task End_ArchivesTheSession_RemovesMembers_AndStopsJoining()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var member = await AuthTestHelpers.RegisterAsync(client, "bob", "Bob");
@@ -91,7 +91,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task End_StopsTheSessionAppearingNearby()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var other = await AuthTestHelpers.RegisterAsync(client, "bob", "Bob");
@@ -110,7 +110,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task End_IsOwnerOnly_AndLooksTheSameForUnknownIds()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var member = await AuthTestHelpers.RegisterAsync(client, "bob", "Bob");
@@ -130,7 +130,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task End_TwiceSucceeds()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateAsync(client, owner, "FIRST01");
@@ -144,7 +144,7 @@ public class NearbyActiveSessionTests
     [Fact]
     public async Task End_WithoutSignIn_IsUnauthorized()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
 
         var response = await client.PostAsync("/sessions/any/end", null);

@@ -127,6 +127,15 @@ public partial class SessionStore
         return new GroupAdminInfo(sessionId, name, shownBy, HasRoute(sessionId));
     }
 
+    public string? GetGroupOwnerId(string sessionId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT owner_user_id FROM app_sessions WHERE id = @id";
+        cmd.Parameters.AddWithValue("@id", sessionId);
+        return cmd.ExecuteScalar() as string;
+    }
+
     /// <summary>Whether the user organises the group (owns the session).</summary>
     public bool IsGroupOwner(string sessionId, string userId)
     {

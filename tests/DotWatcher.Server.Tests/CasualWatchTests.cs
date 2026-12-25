@@ -14,7 +14,7 @@ public class CasualWatchTests
     private const double Longitude = 174.7762;
 
     private static DotWatcherApiFactory CasualFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual] };
+        new();
 
     [Fact]
     public async Task CreateLink_WhenNotOut_IsAConflict()

@@ -59,7 +59,7 @@ data class AuthenticatedUser(
     // Server-driven settings, e.g. config.palette (see data/RemotePalette.kt). Kept as raw JSON so an
     // unexpected shape in here can never fail a sign-in; null from a server that does not send it.
     val config: JsonObject? = null,
-    // What the account can use (e.g. "groups"); null from a server that does not send it.
+    // What the account can use (e.g. "map-pins"); null from a server that does not send it.
     val features: List<String>? = null,
     /** Server notifications waiting (GET /me only); null when none. See [nz.skelstar.dotwatcher.location.ServerAlerts]. */
     val alerts: Int? = null,
@@ -353,9 +353,9 @@ data class NearbyEvent(
     val subtitle: String,
     val sessionId: String? = null,
     val organiser: String? = null,
-    /** True when joining needs the organiser's entry code. Only sent to accounts with "groups". */
+    /** True when joining needs the organiser's entry code; null from older servers. */
     val needsCode: Boolean? = null,
-    /** ISO-8601 UTC time the group ends. Only sent to accounts with "groups". */
+    /** ISO-8601 UTC time the group ends; null from older servers. */
     val endsAt: String? = null,
     /** The group's rule for who sees whom; null from older servers. Read it as `rule` (see GroupRule). */
     val visibility: String? = null,
@@ -447,7 +447,7 @@ data class CasualLiveResponse(
     val nearby: List<NearbyDot> = emptyList(),
     /** Null or missing on a server from before routes. */
     val routes: List<CasualRouteRef>? = null,
-    /** Join areas of coded groups near the caller. Only sent to "groups" accounts while they are out;
+    /** Join areas of coded groups near the caller. Only sent while the caller is out;
      *  null or missing otherwise, and on an older server. */
     val groupAreas: List<GroupArea>? = null,
     /** Server notifications waiting; null when none. */
@@ -925,9 +925,8 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<ResponseBody>
 
-    /** 404 on a server without events, or for an account that hasn't been given the feature. With [lat]
-     *  and [lon] the server lists the runs the person can join from there; without them it sends its
-     *  placeholder. 429 after too many lookups. */
+    /** 404 on a server without events. With [lat] and [lon] the server lists the runs the person can
+     *  join from there; without them it sends its placeholder. 429 after too many lookups. */
     @GET("me/events/nearby")
     suspend fun getNearbyEvents(
         @Header("Authorization") bearerToken: String,
@@ -996,7 +995,7 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AllowGuestsBody>
 
-    /** Owner only: the group's entry code (null when none). 404 without the "groups" feature. */
+    /** Owner only: the group's entry code (null when none). */
     @GET("sessions/{sessionId}/entry-code")
     suspend fun getEntryCode(
         @Path("sessionId") sessionId: String,

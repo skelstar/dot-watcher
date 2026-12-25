@@ -1042,6 +1042,7 @@ struct CasualMapScreen: View {
             canDrop: location.isTracking,
             audience: pinAudience,
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
+            pinsLeft: MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
             delete: { pin in try await casual.deletePin(pin) }
         )
     }
@@ -1318,7 +1319,7 @@ private struct GoMapGroups: ViewModifier {
                     )
                     // Below the timer pill, in the map's top-left corner.
                     .padding(.leading, 14)
-                    .padding(.top, 64)
+                    .padding(.top, 78)
                 }
                 .sheet(isPresented: $showGroups) {
                     GroupsOnMapSheet(location: location, now: now)

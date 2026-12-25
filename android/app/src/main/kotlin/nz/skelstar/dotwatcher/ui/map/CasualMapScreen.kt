@@ -82,7 +82,7 @@ fun CasualMapScreen(
     appearance: AppearanceMode,
     onAppearanceChange: (AppearanceMode) -> Unit,
     onStop: () -> Unit,
-    /** Groups the person is in (see .ai/plans/go-and-groups.md); null without the "groups" feature. */
+    /** Groups the person is in (see .ai/plans/go-and-groups.md); null leaves them out. */
     groups: GroupsModel? = null,
     /** "‹ Home": the start screen with tracking carrying on; null hides it (no groups). */
     onHome: (() -> Unit)? = null,
@@ -435,6 +435,7 @@ fun CasualMapScreen(
                 groupNames = groupsState?.joined.orEmpty().map { it.sessionName },
                 crewSees = !isGuest && crewState.members.isNotEmpty() && casualState.visibleToCrew,
             ),
+            pinsLeft = pinsLeft(GO_PIN_ALLOWANCE, messagePins),
             onDrop = { message ->
                 pinRequest({ repository.createCasualPin(spot.latitude, spot.longitude, message) }) { pin ->
                     if (pin != null) messagePins = messagePins.filterNot { it.id == pin.id } + pin

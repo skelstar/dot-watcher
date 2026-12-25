@@ -22,7 +22,7 @@ public class NearbyCreateTests
     [Fact]
     public async Task Create_Nearby_KeepsTheTitleAsTypedAndStillGeneratesAnInviteCode()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -42,7 +42,7 @@ public class NearbyCreateTests
     [InlineData("This title is far too long to show a stranger")]
     public async Task Create_Nearby_RejectsMissingOrOverlongTitle(string title)
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -56,7 +56,7 @@ public class NearbyCreateTests
     [InlineData(1000)]
     public async Task Create_Nearby_RejectsRadiusOutsideTheFourChoices(int radius)
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -72,7 +72,7 @@ public class NearbyCreateTests
     [InlineData(500)]
     public async Task Create_Nearby_AcceptsEachAllowedRadius(int radius)
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -84,7 +84,7 @@ public class NearbyCreateTests
     [Fact]
     public async Task Create_Nearby_RequiresAUsablePosition()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -103,7 +103,7 @@ public class NearbyCreateTests
     [Fact]
     public async Task Create_WithoutNearby_KeepsANormalNameAsTyped()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
