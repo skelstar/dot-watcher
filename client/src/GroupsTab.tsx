@@ -2,10 +2,13 @@ import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'reac
 import { apiHeaders } from './apiHeaders'
 import JoinLocationPicker, { SIMULATOR_DEFAULT, type LatLon } from './JoinLocationPicker.tsx'
 import RacePoster from './RacePoster.tsx'
+import SessionRecording, { type SessionRef } from './SessionRecording.tsx'
+import ImportSessionForm from './ImportSessionForm.tsx'
 
 // The admin Groups tab: every group (a named session, see .ai/plans/go-and-groups.md) with its organiser,
 // time left, nearby area and entry code. A row opens an editor for those, plus End / Reopen / Delete and the
-// members (add by username, with no distance or code check, or remove). Server: Controllers/AdminGroupsController.cs.
+// members (add by username, with no distance or code check, or remove), then the recording tools
+// (SessionRecording). Server: Controllers/AdminGroupsController.cs and AdminController.cs.
 
 interface AdminGroup {
   sessionId: string
@@ -51,6 +54,13 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
   const [groups, setGroups] = useState<Groups>('loading')
   const [hideFinished, setHideFinished] = useState(true)
   const [openId, setOpenId] = useState<string | null>(null)
+  // Every session, including the built-in demo one, which isn't a group.
+  const [sessions, setSessions] = useState<SessionRef[]>([])
+  const [recorded, setRecorded] = useState<Set<string>>(new Set())
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +68,12 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
       if (res.status === 404) { setGroups('unsupported'); return }
       if (!res.ok) { setGroups({ error: `HTTP ${res.status}` }); return }
       setGroups(await res.json() as AdminGroup[])
+      const [all, withRecording] = await Promise.all([
+        fetch(`${serverUrl}/admin/sessions`, { headers: apiHeaders(token, 'web-admin') }),
+        fetch(`${serverUrl}/sessions`, { headers: apiHeaders(token, 'web-admin') }),
+      ])
+      if (all.ok) setSessions(await all.json() as SessionRef[])
+      if (withRecording.ok) setRecorded(new Set(await withRecording.json() as string[]))
     } catch (e) {
       setGroups({ error: e instanceof Error ? e.message : String(e) })
     }
@@ -66,6 +82,47 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
   useEffect(() => { void load() }, [load])
 
   const shown = Array.isArray(groups) ? groups.filter(g => !hideFinished || g.status === 'active') : []
+
+  // Only rows on screen are deleted, so a filtered-out group can't go with them.
+  const chosen = shown.filter(g => selected.has(g.sessionId))
+  const builtIn = Array.isArray(groups) ? sessions.filter(s => !groups.some(g => g.sessionId === s.sessionId)) : []
+
+  async function deleteChosen() {
+    if (!window.confirm(`Delete ${chosen.length} group${chosen.length !== 1 ? 's' : ''}? This removes all members and location data. This cannot be undone.`)) return
+    setDeleting(true)
+    setDeleteError(null)
+    const results = await Promise.all(chosen.map(group =>
+      fetch(`${serverUrl}/admin/sessions/${group.sessionId}`, { method: 'DELETE', headers: apiHeaders(token, 'web-admin') })
+        .then(r => r.ok)
+        .catch(() => false)
+    ))
+    const failed = results.filter(ok => !ok).length
+    if (failed > 0) setDeleteError(`${failed} delete(s) failed.`)
+    setSelected(new Set())
+    setOpenId(null)
+    setDeleting(false)
+    await load()
+  }
+
+  function toggleSelected(id: string) {
+    setSelected(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id); else next.add(id)
+      return next
+    })
+  }
+
+  const recording = (session: SessionRef) => (
+    <SessionRecording
+      key={session.sessionId}
+      serverUrl={serverUrl}
+      token={token}
+      session={session}
+      hasRecording={recorded.has(session.sessionId)}
+      others={sessions}
+      onChanged={() => void load()}
+    />
+  )
 
   return (
     <>
@@ -76,6 +133,12 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
             <input type="checkbox" checked={hideFinished} onChange={e => setHideFinished(e.target.checked)} />
             Active only
           </label>
+          {chosen.length > 0 && (
+            <button style={deleteBtn} disabled={deleting} onClick={() => void deleteChosen()}>
+              {deleting ? '…' : `Delete selected (${chosen.length})`}
+            </button>
+          )}
+          <button style={secondaryBtn} onClick={() => setImporting(v => !v)}>Import</button>
           <button style={secondaryBtn} onClick={() => void load()}>Refresh</button>
         </div>
       </div>
@@ -83,6 +146,15 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
         Every named session counts as a group. Changes here skip the organiser checks, so use them on test groups.
         Phones pick changes up when they next load their groups (coming back to the app, or pulling down).
       </p>
+      {importing && (
+        <ImportSessionForm
+          serverUrl={serverUrl}
+          token={token}
+          onImported={() => { setImporting(false); void load() }}
+          onCancel={() => setImporting(false)}
+        />
+      )}
+      {deleteError && <p style={errorText}>{deleteError}</p>}
       {groups !== 'unsupported' && <NewRaceForm serverUrl={serverUrl} token={token} onCreated={id => { setOpenId(id); void load() }} />}
       {groups === 'loading' && <p style={muted}>Loading…</p>}
       {groups === 'unsupported' && <p style={errorText}>This server doesn't have the Groups admin endpoints yet.</p>}
@@ -94,6 +166,14 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
         <table style={table}>
           <thead>
             <tr>
+              <th style={th}>
+                <input
+                  type="checkbox"
+                  checked={chosen.length === shown.length}
+                  onChange={() => setSelected(chosen.length === shown.length ? new Set() : new Set(shown.map(g => g.sessionId)))}
+                  aria-label="Select all groups"
+                />
+              </th>
               <th style={th}>Name</th>
               <th style={th}>Organiser</th>
               <th style={th}>Members</th>
@@ -101,6 +181,7 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
               <th style={th}>Nearby</th>
               <th style={th}>Entry code</th>
               <th style={th}>Invite code</th>
+              <th style={th}>Recording</th>
             </tr>
           </thead>
           <tbody>
@@ -112,6 +193,14 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
                     style={{ ...tr, cursor: 'pointer', background: isOpen ? '#f8fafc' : undefined }}
                     onClick={() => setOpenId(isOpen ? null : group.sessionId)}
                   >
+                    <td style={td} onClick={e => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(group.sessionId)}
+                        onChange={() => toggleSelected(group.sessionId)}
+                        aria-label={`Select ${group.sessionName}`}
+                      />
+                    </td>
                     <td style={{ ...td, fontWeight: 600 }}>{group.sessionName}</td>
                     <td style={td} title={group.ownerUsername}>{group.ownerDisplayName}</td>
                     <td style={td}>{group.memberCount}</td>
@@ -122,10 +211,11 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
                       {group.inviteCode}
                       {group.watchCode && <div style={hint} title="Watch code">watch {group.watchCode}</div>}
                     </td>
+                    <td style={td}>{recorded.has(group.sessionId) ? '●' : '—'}</td>
                   </tr>
                   {isOpen && (
                     <tr>
-                      <td colSpan={7} style={{ padding: 0 }}>
+                      <td colSpan={9} style={{ padding: 0 }}>
                         <GroupEditor
                           key={`${group.sessionId}-${group.status}`}
                           group={group}
@@ -134,6 +224,7 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
                           onChanged={() => void load()}
                           onDeleted={() => { setOpenId(null); void load() }}
                         />
+                        {recording(group)}
                       </td>
                     </tr>
                   )}
@@ -142,6 +233,19 @@ export default function GroupsTab({ serverUrl, token }: { serverUrl: string; tok
             })}
           </tbody>
         </table>
+      )}
+      {builtIn.length > 0 && (
+        <>
+          <h3 style={membersHeading}>Built-in sessions</h3>
+          {builtIn.map(session => (
+            <div key={session.sessionId}>
+              <button style={smallBtn} onClick={() => setOpenId(openId === session.sessionId ? null : session.sessionId)}>
+                {openId === session.sessionId ? '▾' : '▸'} {session.sessionName} ({session.inviteCode})
+              </button>
+              {openId === session.sessionId && recording(session)}
+            </div>
+          ))}
+        </>
       )}
     </>
   )
