@@ -15,7 +15,7 @@ public class BotGuestTests
     private const string Secret = "bot-service-secret";
 
     private static DotWatcherApiFactory Factory(string secret = Secret) =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups], BotServiceSecret = secret };
+        new() { BotServiceSecret = secret };
 
     [Fact]
     public async Task TheBotService_JoinsAsAGuest_WhoIsLeftOutOfTheAdminUserList()

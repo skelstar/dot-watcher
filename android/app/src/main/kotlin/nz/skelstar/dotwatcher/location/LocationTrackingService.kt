@@ -105,7 +105,7 @@ class LocationTrackingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        locationTracker = LocationTracker(applicationContext)
+        locationTracker = LocationTracker(applicationContext) { _coordinate.value = it }
         val tokenStore = AuthTokenStore(applicationContext)
         val api = DotWatcherApiClient.create(BuildConfig.API_BASE_URL, applicationContext)
         repository = DotWatcherRepository(api, tokenStore)
@@ -451,6 +451,11 @@ class LocationTrackingService : Service() {
 
         private val _state = MutableStateFlow<TrackingState>(TrackingState.Stopped)
         val state: StateFlow<TrackingState> = _state.asStateFlow()
+
+        private val _coordinate = MutableStateFlow<Pair<Double, Double>?>(null)
+        /** Where this phone is while tracking (latitude to longitude); null until the first fix, and while stopped
+         *  or paused for battery. */
+        val coordinate: StateFlow<Pair<Double, Double>?> = _coordinate
 
         /** [totalDuration] is only for resuming a share the runner already chose: [duration] is then
          *  what is left, and the total keeps the countdown arc measured against the real span. */

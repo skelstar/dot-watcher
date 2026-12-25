@@ -106,14 +106,14 @@ list are gone.
 | `groups`, `create-groups` | On for chosen accounts | On for everyone, delete the checks |
 | `tile-edit` | On for testers | Keep for testers |
 
-- [ ] **Server:** delete the checks for the five features, their off switches, and their use in
+- [x] **Server:** delete the checks for the five features, their off switches, and their use in
       `Features:EnabledForAll`.
-- [ ] **Keep sending the five names** at sign-in and in `/me`. Phones already installed hide groups and Create
+- [x] **Keep sending the five names** at sign-in and in `/me`. Phones already installed hide groups and Create
       without them. Stop only when no old build is in use.
 - [ ] **iOS and Android:** delete the `groups` and `create-groups` checks. Review the crew, Go and nearby
       availability checks too; some may also handle being signed out or having no connection.
-- [ ] **Admin page:** remove the five off switches and per-account boxes. Keep them for `tile-edit`.
-- [ ] **Tests:** update or delete the flag tests (`CreateGroupsFlagTests`, `FeatureSwitchTests` and others).
+- [x] **Admin page:** remove the five off switches and per-account boxes. Keep them for `tile-edit`.
+- [x] **Tests:** update or delete the flag tests (`CreateGroupsFlagTests`, `FeatureSwitchTests` and others).
 - [ ] **Old plan:** update `go-and-groups.md`, which says not to turn groups on for everyone yet.
 - [ ] Test with a brand new account that has nothing granted.
 

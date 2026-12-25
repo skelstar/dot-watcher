@@ -16,7 +16,7 @@ public class NearbyJoinApiTests
     [Fact]
     public async Task Join_InsideTheRadius_MakesTheCallerARunner_AndReturnsTheInviteJoinShape()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser);
@@ -39,7 +39,7 @@ public class NearbyJoinApiTests
     [Fact]
     public async Task Join_OutsideTheRadius_IsNotAvailable_AndAddsNobody()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser);
@@ -55,7 +55,7 @@ public class NearbyJoinApiTests
     [Fact]
     public async Task Join_EveryRefusalLooksTheSame()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var aliceLogin = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
         var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
@@ -93,7 +93,7 @@ public class NearbyJoinApiTests
     [Fact]
     public async Task Join_AnEndedSession_IsNotAvailable()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser);
@@ -108,7 +108,7 @@ public class NearbyJoinApiTests
     [Fact]
     public async Task Join_UsesTheDisplayNameGiven_ElseTheAccountName()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser);
@@ -126,7 +126,7 @@ public class NearbyJoinApiTests
     [InlineData(95.0, 174.76)]
     public async Task Join_RejectsAMissingOrInvalidPosition(double? lat, double? lon)
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -139,7 +139,7 @@ public class NearbyJoinApiTests
     [Fact]
     public async Task Join_WithoutSignIn_IsUnauthorized()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/nearby/sessions/any/join", new { latitude = Lat, longitude = Lon });

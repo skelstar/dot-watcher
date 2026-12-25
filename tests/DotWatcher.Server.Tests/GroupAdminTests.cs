@@ -9,7 +9,7 @@ namespace DotWatcher.Server.Tests;
 public class GroupAdminTests
 {
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     [Fact]
     public async Task TheOrganiser_GetsTheGroup_ByInviteCode_InAnyCase()

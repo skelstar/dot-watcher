@@ -4,7 +4,7 @@ using Xunit;
 
 namespace DotWatcher.Server.Tests;
 
-// Groups, step 1 (see .ai/plans/go-and-groups.md): with the "groups" feature, people who share an
+// Groups, step 1 (see .ai/plans/go-and-groups.md): people who share an
 // active named session see each other by name in casual, as crew do, at any distance.
 public class GroupsCasualTests
 {
@@ -16,7 +16,7 @@ public class GroupsCasualTests
     private static readonly DateTimeOffset Created = new(2026, 11, 22, 8, 0, 0, TimeSpan.Zero);
 
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     // ---- the pure rule ---------------------------------------------------------------------------
 

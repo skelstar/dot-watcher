@@ -158,6 +158,9 @@ struct SessionMapScreen: View {
             canDrop: location.isTracking && location.activeMembership?.role == "runner",
             audience: "Everyone in this session will see it.",
             drop: { coordinate, message in try await location.dropSessionPin(at: coordinate, message: message) },
+            pinsLeft: MapPinAllowance.left(
+                of: location.activeMembership?.isOwner == true ? MapPinAllowance.organiser : MapPinAllowance.member,
+                after: location.sessionPins),
             delete: { pin in try await location.deleteSessionPin(pin) }
         )
     }

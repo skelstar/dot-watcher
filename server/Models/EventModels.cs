@@ -9,8 +9,7 @@ namespace DotWatcher.Server;
 /// absent on the placeholder, which can't be joined. <c>Organiser</c> is the organiser's display name (their
 /// initials, by design), which newer apps draw as a small dot after "Organised by"; <c>Subtitle</c> still
 /// carries "Organised by …" as text for builds that don't know the field. <c>NeedsCode</c> is true when
-/// joining needs the organiser's entry code (see .ai/plans/go-and-groups.md); it is only ever sent to
-/// accounts with the "groups" feature, and left out (null) otherwise; so is <c>EndsAt</c>, when the group ends.
+/// joining needs the organiser's entry code (see .ai/plans/go-and-groups.md); <c>EndsAt</c> is when the group ends.
 /// </summary>
 public record NearbyEvent(
     string Id,

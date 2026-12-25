@@ -224,7 +224,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         addLastSeen.CommandText = "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TEXT";
         addLastSeen.ExecuteNonQuery();
 
-        // Global kill switches, one row per feature. A feature with no row is on.
+        // Global switches, one row per feature. With no row a feature is on, except Features.OffUntilSwitchedOn.
         using var addSwitches = conn.CreateCommand();
         addSwitches.CommandText = "CREATE TABLE IF NOT EXISTS feature_switches (feature TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL)";
         addSwitches.ExecuteNonQuery();
@@ -332,6 +332,8 @@ public partial class SessionStore(string connectionString) : IDisposable
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_casual_pins_user ON casual_pins(user_id);
+            -- The groups its owner was in when they dropped it. When set, only people in one of them see the pin.
+            ALTER TABLE casual_pins ADD COLUMN IF NOT EXISTS group_ids TEXT[];
             """;
         addPins.ExecuteNonQuery();
 
@@ -513,7 +515,7 @@ public partial class SessionStore(string connectionString) : IDisposable
     private static IReadOnlyList<string> ParseFeatures(string stored) =>
         FeatureFlags.Normalize(stored.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
-    /// <summary>The features granted to this account itself (not counting any enabled for everyone).</summary>
+    /// <summary>The features granted to this account itself (not counting the ones everyone has, and even if switched off).</summary>
     public IReadOnlyList<string> GetUserFeatures(string userId)
     {
         using var conn = Connect();
@@ -1647,25 +1649,25 @@ public partial class SessionStore(string connectionString) : IDisposable
     // wins and the rest see the same answer as for an unknown code. Redeeming a code for someone
     // who is already crew succeeds and still uses the code up: two people who swap codes would
     // otherwise each be left with a live code that shows as an invite waiting.
-    public (CrewCodeOutcome Outcome, CrewMember? Owner) RedeemCrewCode(
+    public (CrewCodeOutcome Outcome, CrewMember? Owner, bool Added) RedeemCrewCode(
         string redeemerUserId, string? rawCode, DateTimeOffset now)
     {
         var code = NormalizeCrewCode(rawCode);
         if (code is null)
-            return (CrewCodeOutcome.Invalid, null);
+            return (CrewCodeOutcome.Invalid, null, false);
 
         var nowText = ToIso(now);
         using var conn = Connect();
 
         var ownerId = FindLiveCrewCodeOwner(conn, code, nowText);
         if (ownerId is null || AreBlocked(conn, ownerId, redeemerUserId))
-            return (CrewCodeOutcome.Invalid, null);
+            return (CrewCodeOutcome.Invalid, null, false);
         if (ownerId == redeemerUserId)
-            return (CrewCodeOutcome.OwnCode, null);
+            return (CrewCodeOutcome.OwnCode, null, false);
 
         var owner = LoadCrewIdentity(conn, ownerId);
         if (owner is null)
-            return (CrewCodeOutcome.Invalid, null);
+            return (CrewCodeOutcome.Invalid, null, false);
 
         var (low, high) = OrderedPair(ownerId, redeemerUserId);
         if (IsCrew(conn, ownerId, redeemerUserId))
@@ -1685,11 +1687,11 @@ public partial class SessionStore(string connectionString) : IDisposable
             }
 
             return (CrewCodeOutcome.Ok, new CrewMember(
-                ownerId, owner.Value.Nickname, owner.Value.DisplayName, GetCrewSince(conn, low, high) ?? nowText));
+                ownerId, owner.Value.Nickname, owner.Value.DisplayName, GetCrewSince(conn, low, high) ?? nowText), false);
         }
 
         if (CountCrew(conn, redeemerUserId) >= MaxCrewSize || CountCrew(conn, ownerId) >= MaxCrewSize)
-            return (CrewCodeOutcome.CrewFull, null);
+            return (CrewCodeOutcome.CrewFull, null, false);
 
         using var tx = conn.BeginTransaction();
 
@@ -1705,7 +1707,7 @@ public partial class SessionStore(string connectionString) : IDisposable
             claim.Parameters.AddWithValue("@now", nowText);
             claim.Parameters.AddWithValue("@code", code);
             if (claim.ExecuteNonQuery() != 1)
-                return (CrewCodeOutcome.Invalid, null); // someone else got there first; tx rolls back on dispose
+                return (CrewCodeOutcome.Invalid, null, false); // someone else got there first; tx rolls back on dispose
         }
 
         using (var link = conn.CreateCommand())
@@ -1723,7 +1725,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         }
 
         tx.Commit();
-        return (CrewCodeOutcome.Ok, new CrewMember(ownerId, owner.Value.Nickname, owner.Value.DisplayName, nowText));
+        return (CrewCodeOutcome.Ok, new CrewMember(ownerId, owner.Value.Nickname, owner.Value.DisplayName, nowText), true);
     }
 
     /// <summary>

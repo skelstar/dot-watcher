@@ -13,7 +13,7 @@ public class WatchCodeTests
     private const string Admin = "test-token";
 
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     // ---- making a race ---------------------------------------------------------------------------
 

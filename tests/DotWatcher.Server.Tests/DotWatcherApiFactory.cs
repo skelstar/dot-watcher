@@ -51,12 +51,6 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>
-    /// Features switched on for every account (the <c>Features:EnabledForAll</c> config). Crew is on
-    /// by default so tests of the crew endpoints need no setup; feature-flag tests set this to empty.
-    /// </summary>
-    public string[] EnabledForAll { get; init; } = [Features.Crew];
-
     /// <summary>The <c>Bots:ServiceSecret</c> config. Empty by default: no bot is accepted.</summary>
     public string BotServiceSecret { get; init; } = "";
 
@@ -86,8 +80,6 @@ public sealed class DotWatcherApiFactory : WebApplicationFactory<global::Program
                 settings["Bots:ServiceSecret"] = BotServiceSecret;
             foreach (var (key, value) in Settings)
                 settings[key] = value;
-            for (var i = 0; i < EnabledForAll.Length; i++)
-                settings[$"Features:EnabledForAll:{i}"] = EnabledForAll[i];
             foreach (var (key, value) in Palette)
                 settings[$"Palette:{key}"] = value;
             config.AddInMemoryCollection(settings);

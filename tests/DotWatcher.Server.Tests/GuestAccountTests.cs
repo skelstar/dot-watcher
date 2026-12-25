@@ -14,7 +14,7 @@ public class GuestAccountTests
     private const string Admin = "test-token";
 
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     [Fact]
     public async Task AGuest_CanMakeAFullAccount_AndKeepsTheSameAccount()

@@ -13,9 +13,8 @@ import nz.skelstar.dotwatcher.network.networkMessage
 /** The full address of a watch link: the web site's base URL joined to the path the server gives. */
 fun watchLinkUrl(webBaseUrl: String, path: String): String = webBaseUrl.trimEnd('/') + path
 
-/** Whether this server has casual tracking for this account. Until the server is updated, or while
- *  the account hasn't been given the feature, `/me/casual/settings` is a 404, and the UI then shows
- *  nothing rather than an error. Same approach as crew. */
+/** Whether this server has casual tracking. On a server without it `/me/casual/settings` is a 404,
+ *  and the UI then shows nothing rather than an error. Same approach as crew. */
 enum class CasualAvailability { Unknown, Available, Unavailable }
 
 data class CasualUiState(

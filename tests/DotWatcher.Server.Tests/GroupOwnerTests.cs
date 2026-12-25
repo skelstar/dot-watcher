@@ -17,7 +17,7 @@ public class GroupOwnerTests
     [Fact]
     public async Task Owner_IsOwner_WithNearby_OnCreateAndTheSessionList()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterAsync(client, "kiri", "KI");
 
@@ -45,7 +45,7 @@ public class GroupOwnerTests
     [Fact]
     public async Task Owner_SeesTheNewRadius_AfterChangingIt()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await AuthTestHelpers.RegisterAsync(client, "kiri", "KI");
         var created = await SendAsync(client, HttpMethod.Post, "/sessions", owner, new

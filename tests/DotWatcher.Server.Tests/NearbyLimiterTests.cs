@@ -50,7 +50,7 @@ public class NearbyLimiterTests
     [Fact]
     public async Task JoinEndpoint_AnswersTooManyRequests_OnceTheBudgetIsSpent()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -63,7 +63,7 @@ public class NearbyLimiterTests
     [Fact]
     public async Task ListEndpoint_AnswersTooManyRequests_ButNeverLimitsThePlaceholderCall()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 

@@ -13,7 +13,7 @@ public class CasualRouteTests
         """<gpx version="1.1"><trk><trkseg><trkpt lat="-41.17" lon="174.77"/><trkpt lat="-41.18" lon="174.78"/></trkseg></trk></gpx>""";
 
     private static DotWatcherApiFactory CasualFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual] };
+        new();
 
     [Fact]
     public async Task SetRoute_WhenNotOut_IsAConflict()

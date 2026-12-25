@@ -151,15 +151,13 @@ multi-runner scenarios without needing physical devices.
   - Can be made **crew** with other phones: each phone shows a **Crew:** row with a tick box per other
     phone, from the start. A tick set before both have accounts shows "(once both apps are open)" and
     is made real as soon as both have. Ticking makes them crew the app's way (one
-    makes a crew code, the other redeems it), switching Go and crew on for both accounts first; crew is
-    both ways, so the other phone shows the tick too. Unticking removes them from each other's crew.
-    Needs `VITE_BEARER_TOKEN`.
+    makes a crew code, the other redeems it), and crew is both ways, so the other phone shows the tick too. Unticking removes them from each other's crew.
   - Can **Join group** by invite code (its own code box, with "use CODE" for the Session tab's session):
-    the app's way for a `groups` account. It joins the session but doesn't track in it, and stays on (or
+    the app's way. It joins the session but doesn't track in it, and stays on (or
     later starts) its Go run; members of the group see each other **by name** on Go even when they
     aren't crew. Works before going out or while out on Go, not while tracking in a joined session. The
     phone shows **Group: NAME** and a **Leave group** button. Stopping the Go run doesn't leave the
-    group, as in the app. Every sim account gets `casual`, `crew` and `groups` (needs `VITE_BEARER_TOKEN`).
+    group, as in the app.
     The phones Create session seeds are joined to the session (tracking in it), so use **+ Add phone**
     for phones that go out on Go and join groups.
   - Or **Groups near you**: lists the groups whose zone the phone is in right now, as the app's start
@@ -182,8 +180,7 @@ multi-runner scenarios without needing physical devices.
     Stop/Leave) are disabled until the switch is turned on again; the simulator's controls (start
     point, GPX, Start tracking, GPS quality, battery, Add a viewer) still work.
   - Or, instead of joining, can **Go (no session)**: like the app's Go sign, it registers an account,
-    switches Go (`casual`) on for it through the admin endpoints (needs `VITE_BEARER_TOKEN`), starts a
-    casual run and starts tracking straight away, posting its positions there. It needs only a start
+    starts a casual run and starts tracking straight away, posting its positions there. It needs only a start
     point (pick one before or after pressing Go): with no route or
     convergence point it walks in a straight line on a random bearing. Once out it can **Share a watch link**, then **Open
     watch link** (the real watch page, in a new tab) or **Add a viewer** (a pretend browser with its
