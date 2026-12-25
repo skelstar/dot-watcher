@@ -359,3 +359,5 @@ the other person.
 Group events are recorded as well (the `session_*` kinds, labelled "group", plus `group_member_joined`
 and `group_member_removed`). An entry can list `alsoRoutes`, as joining has two. Not recorded: anything
 done from the admin page, a group ending on time, and freeing a race number.
+
+The iOS and Android apps send `app_opened` and `app_backgrounded` (26 December 2026). Older builds don't.

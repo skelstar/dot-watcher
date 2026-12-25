@@ -303,6 +303,12 @@ enum DotWatcherAPIError: LocalizedError {
     }
 }
 
+/// What `POST /me/activity` accepts (see server/Activity/activity-events.json).
+enum AppActivityKind: String {
+    case opened = "app_opened"
+    case backgrounded = "app_backgrounded"
+}
+
 @Observable
 @MainActor
 final class LocationManager {
@@ -370,6 +376,8 @@ final class LocationManager {
     /// Set once the server rejects a request with 426 (client below its MinimumApiVersion floor).
     /// Sticky for the rest of the session — the only fix is installing a newer build.
     private(set) var updateRequired = false
+    /// The last coming-to-front or going-away reported, and for which sign-in, so each is sent once.
+    @ObservationIgnored private var lastAppActivity: (kind: String, token: String)?
     /// Latest known position for every runner in the session, as of the local user's most
     /// recent `POST /location`. Only refreshes on that cadence (every `interval` seconds while
     /// tracking) — there's no separate polling of `GET /locations/{sessionId}`.
@@ -1913,6 +1921,27 @@ final class LocationManager {
             throw error
         } catch {
             throw Self.networkError(for: error, url: url)
+        }
+    }
+
+    /// Tells the server the app came to the front or went to the background, for the admin Activity tab: no other
+    /// request says so. Fire and forget: no retry, nothing shown.
+    func reportAppActivity(_ kind: AppActivityKind) {
+        guard let accessToken else { return }
+        if let last = lastAppActivity, last.kind == kind.rawValue, last.token == accessToken { return }
+        lastAppActivity = (kind.rawValue, accessToken)
+
+        // Going away, the app may be suspended before the request is out: ask for a moment to send it.
+        var background = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            guard background != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        background = UIApplication.shared.beginBackgroundTask { finish() }
+        Task {
+            try? await sendDiscardingReply(path: "/me/activity", body: ["kind": kind.rawValue])
+            finish()
         }
     }
 

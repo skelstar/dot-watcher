@@ -138,6 +138,18 @@ class MainActivity : ComponentActivity() {
         appViewModel.refreshPalette()
     }
 
+    // onStart and onStop, not onResume and onPause: a permission dialog hasn't put the app away.
+    override fun onStart() {
+        super.onStart()
+        appViewModel.reportAppActivity("app_opened")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation stops and restarts the activity; the app hasn't gone anywhere.
+        if (!isChangingConfigurations) appViewModel.reportAppActivity("app_backgrounded")
+    }
+
     private fun requestBackgroundLocationIfNeeded() {
         if (isBackgroundLocationGranted()) {
             hasBackgroundLocationPermission = true
