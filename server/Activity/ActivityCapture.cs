@@ -49,7 +49,7 @@ public static class ActivityCapture
             var recorder = ctx.RequestServices.GetRequiredService<ActivityRecorder>();
             var now = ctx.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
 
-            foreach (var kind in kinds)
+            foreach (var kind in kinds.Where(k => k != info?.OmitKind))
             {
                 // On the other person's line the two swap: it's their event, and the caller is the other.
                 var onOtherLine = kind == info?.OtherLineKind;
@@ -62,7 +62,7 @@ public static class ActivityCapture
                     Client: Header("X-Client-Id"),
                     AppVersion: Header("X-App-Version"),
                     RunId: info?.RunId,
-                    SessionId: ctx.GetRouteValue("sessionId") as string,
+                    SessionId: info?.SessionId ?? ctx.GetRouteValue("sessionId") as string,
                     DedupeKey: info?.DedupeKey is { } key ? $"{kind}:{key}" : null,
                     DetailJson: detail));
             }

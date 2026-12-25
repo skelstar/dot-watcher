@@ -157,31 +157,54 @@
     },
     {
       "kind": "session_created",
-      "label": "Created a session",
+      "label": "Made a group",
       "shows": "line",
-      "status": "wanted",
-      "describe": "POST /sessions"
+      "route": "POST /sessions",
+      "status": "recording",
+      "notes": "Not groups made from the admin page."
     },
     {
       "kind": "session_joined",
-      "label": "Joined a session",
+      "label": "Joined a group",
       "shows": "line",
-      "status": "wanted",
-      "describe": "POST /session-invites/{inviteCode}/join and POST /nearby/sessions/{sessionId}/join. detail.via."
+      "route": "POST /session-invites/{inviteCode}/join",
+      "alsoRoutes": ["POST /nearby/sessions/{sessionId}/join"],
+      "status": "recording",
+      "notes": "Not when they were in it already. detail.via: invite or nearby."
+    },
+    {
+      "kind": "group_member_joined",
+      "label": "Someone joined their group",
+      "shows": "branch",
+      "branchFrom": "session_created",
+      "route": "POST /session-invites/{inviteCode}/join",
+      "alsoRoutes": ["POST /nearby/sessions/{sessionId}/join"],
+      "status": "recording",
+      "notes": "The same join as session_joined, on the organiser's line. other_user_id = who joined."
     },
     {
       "kind": "session_left",
-      "label": "Left a session",
+      "label": "Left a group",
       "shows": "line",
-      "status": "wanted",
-      "describe": "DELETE /me/sessions/{sessionId}/membership"
+      "route": "DELETE /me/sessions/{sessionId}/membership",
+      "status": "recording",
+      "notes": "The member chose to leave."
+    },
+    {
+      "kind": "group_member_removed",
+      "label": "Removed someone from their group",
+      "shows": "line",
+      "route": "DELETE /sessions/{sessionId}/members/{userId}",
+      "status": "recording",
+      "notes": "other_user_id = who was removed. Freeing a race number is not recorded."
     },
     {
       "kind": "session_ended",
-      "label": "Ended a session",
+      "label": "Ended a group",
       "shows": "line",
-      "status": "wanted",
-      "describe": "POST /sessions/{sessionId}/end"
+      "route": "POST /sessions/{sessionId}/end",
+      "status": "recording",
+      "notes": "Only the organiser ending it, not the admin page or time running out."
     }
   ]
 }

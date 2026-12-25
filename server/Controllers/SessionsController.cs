@@ -137,6 +137,7 @@ public class SessionsController(
         var membership = store.CreateSessionForUser(
             user.UserId, displayName, request.SessionName, request.MaxLengthHours, nearby, entryCode, request.AlertOnJoin == true,
             visibility, shownBy, allowGuests: request.AllowGuests == true);
+        HttpContext.SetActivity(sessionId: membership.SessionId);
         return Ok(membership);
     }
 
@@ -149,6 +150,23 @@ public class SessionsController(
     {
         try { store.NotifyGroupJoined(sessionId, joinerId, joinerName, timeProvider.GetUtcNow()); }
         catch (Exception ex) { logger.LogWarning(ex, "Could not alert a group's organiser about a join"); }
+    }
+
+    // The joiner's line, and the organiser's when there is one to tell apart from them.
+    private void RecordJoin(string sessionId, string joinerId, bool wasMember, string via)
+    {
+        if (wasMember)
+        {
+            HttpContext.SkipActivity();
+            return;
+        }
+
+        var ownerId = store.GetGroupOwnerId(sessionId);
+        if (ownerId is null || ownerId == joinerId)
+            HttpContext.SetActivity(sessionId: sessionId, detail: new { via }, omitKind: "group_member_joined");
+        else
+            HttpContext.SetActivity(
+                sessionId: sessionId, detail: new { via }, otherUserId: ownerId, otherLineKind: "group_member_joined");
     }
 
     /// <summary>Owner only. Whether the organiser is alerted when someone joins (see .ai/plans/server-notifications.md).</summary>
@@ -473,9 +491,11 @@ public class SessionsController(
         if (!userAuth.TryAuthenticate(Request, out var user))
             return Unauthorized();
 
-        return store.RemoveEntrant(sessionId, user.UserId, userId)
-            ? NoContent()
-            : NotFound(new { error = "They aren't in this group." });
+        if (!store.RemoveEntrant(sessionId, user.UserId, userId))
+            return NotFound(new { error = "They aren't in this group." });
+
+        HttpContext.SetActivity(otherUserId: userId);
+        return NoContent();
     }
 
     /// <summary>
@@ -631,6 +651,7 @@ public class SessionsController(
 
         if (!wasMember)
             NotifyOrganiser(membership.SessionId, user.UserId, membership.DisplayName);
+        RecordJoin(membership.SessionId, user.UserId, wasMember, "invite");
 
         // A guest joining another group (see .ai/plans/scan-and-run.md, step 6): they're kept until 30 days after it ends.
         if (user.IsGuest && membership.EndsAt is { } endsAt)
@@ -728,6 +749,7 @@ public class SessionsController(
         if (result.Membership is not { } membership)
             return NotFound(new { error = "This session isn't available." });
 
+        RecordJoin(membership.SessionId, user.UserId, wasMember, "nearby");
         var participants = store.GetSessionRunners(membership.SessionId, user.UserId);
         return Ok(new
         {
