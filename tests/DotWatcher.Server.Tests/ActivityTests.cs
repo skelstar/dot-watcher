@@ -39,7 +39,10 @@ public class ActivityTests
             Assert.Contains(entry.Status, new[] { "wanted", "recording" });
 
             if (entry.Status == "recording")
-                Assert.Matches(new Regex("^(GET|POST|PUT|DELETE|PATCH) /"), entry.Route ?? "");
+            {
+                Assert.NotEmpty(entry.Routes);
+                Assert.All(entry.Routes, route => Assert.Matches(new Regex("^(GET|POST|PUT|DELETE|PATCH) /"), route));
+            }
             else
                 Assert.False(string.IsNullOrWhiteSpace(entry.Describe), $"{entry.Kind} is wanted but has no describe");
 
@@ -60,7 +63,8 @@ public class ActivityTests
             .ToHashSet();
 
         foreach (var entry in ActivityRegister.Events.Where(e => e.Status == "recording"))
-            Assert.True(endpoints.Contains(entry.Route!), $"{entry.Kind}: no endpoint for \"{entry.Route}\"");
+            foreach (var route in entry.Routes)
+                Assert.True(endpoints.Contains(route), $"{entry.Kind}: no endpoint for \"{route}\"");
     }
 
     [Fact]
@@ -153,6 +157,39 @@ public class ActivityTests
         var joined = Assert.Single(bobs);
         Assert.Equal("crew_joined", joined.Kind);
         Assert.Equal(alice.User.UserId, joined.OtherUserId);
+    }
+
+    [Fact]
+    public async Task GroupLife_IsRecorded_OnTheOrganisersAndMembersLines()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        var bob = await RegisterAsync(client, "bob", "BO");
+
+        var group = (await (await SendAsync(client, HttpMethod.Post, "/sessions", alice.AccessToken, new { }))
+            .Content.ReadFromJsonAsync<JsonElement>());
+        var sessionId = group.GetProperty("sessionId").GetString()!;
+        var join = $"/session-invites/{group.GetProperty("inviteCode").GetString()}/join";
+
+        async Task JoinAsync() => Assert.Equal(
+            HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, join, bob.AccessToken, new { role = "runner" })).StatusCode);
+
+        await JoinAsync();
+        await JoinAsync(); // Already in: nothing.
+        await SendAsync(client, HttpMethod.Delete, $"/me/sessions/{sessionId}/membership", bob.AccessToken);
+        await JoinAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Delete, $"/sessions/{sessionId}/members/{bob.User.UserId}", alice.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Post, $"/sessions/{sessionId}/end", alice.AccessToken)).StatusCode);
+
+        var alices = await WaitForEventsAsync(client, alice.User.UserId, e => e.Any(x => x.Kind == "session_ended"));
+        var bobs = await WaitForEventsAsync(client, bob.User.UserId, e => e.Count >= 3);
+
+        Assert.Equal(
+            new[] { "session_created", "group_member_joined", "group_member_joined", "group_member_removed", "session_ended" },
+            alices.Select(e => e.Kind).ToArray());
+        Assert.Equal(new[] { "session_joined", "session_left", "session_joined" }, bobs.Select(e => e.Kind).ToArray());
+        Assert.All(alices.Concat(bobs), e => Assert.Equal(sessionId, e.SessionId));
     }
 
     [Fact]

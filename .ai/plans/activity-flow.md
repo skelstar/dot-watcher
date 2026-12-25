@@ -355,3 +355,7 @@ current apps need no change.
 `crew_joined`, `crew_member_joined` and `crew_member_removed` too. Joins through Find new crew
 (`POST /me/crew/finding/{id}/accept`) or the admin page aren't recorded, and the tab doesn't yet name
 the other person.
+
+Group events are recorded as well (the `session_*` kinds, labelled "group", plus `group_member_joined`
+and `group_member_removed`). An entry can list `alsoRoutes`, as joining has two. Not recorded: anything
+done from the admin page, a group ending on time, and freeing a race number.

@@ -38,6 +38,10 @@ public static class ActivityContext
         // The other person in the event, and which of the route's kinds goes on their line instead.
         public string? OtherUserId { get; set; }
         public string? OtherLineKind { get; set; }
+        // One of the route's kinds that this request doesn't make.
+        public string? OmitKind { get; set; }
+        // For requests whose route has no {sessionId}.
+        public string? SessionId { get; set; }
         public string? DedupeKey { get; set; }
         public object? Detail { get; set; }
         public bool Skip { get; set; }
@@ -46,7 +50,8 @@ public static class ActivityContext
     /// <summary>Adds to what the event records. Only the arguments given are changed.</summary>
     public static void SetActivity(
         this HttpContext context, string? userId = null, string? runId = null, string? dedupeKey = null, object? detail = null,
-        string? kind = null, string? otherUserId = null, string? otherLineKind = null)
+        string? kind = null, string? otherUserId = null, string? otherLineKind = null,
+        string? omitKind = null, string? sessionId = null)
     {
         var info = Get(context) ?? new Info();
         info.UserId = userId ?? info.UserId;
@@ -54,6 +59,8 @@ public static class ActivityContext
         info.RunId = runId ?? info.RunId;
         info.OtherUserId = otherUserId ?? info.OtherUserId;
         info.OtherLineKind = otherLineKind ?? info.OtherLineKind;
+        info.OmitKind = omitKind ?? info.OmitKind;
+        info.SessionId = sessionId ?? info.SessionId;
         info.DedupeKey = dedupeKey ?? info.DedupeKey;
         info.Detail = detail ?? info.Detail;
         context.Items[Key] = info;
