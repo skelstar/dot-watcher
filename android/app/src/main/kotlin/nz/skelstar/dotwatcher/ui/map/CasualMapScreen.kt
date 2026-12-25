@@ -431,7 +431,10 @@ fun CasualMapScreen(
 
     pendingPin?.let { spot ->
         DropPinSheet(
-            audience = "Your crew and groups see it until 30 minutes after you have all stopped. A watch link shows it until you stop.",
+            audience = goPinAudience(
+                groupNames = groupsState?.joined.orEmpty().map { it.sessionName },
+                crewSees = !isGuest && crewState.members.isNotEmpty() && casualState.visibleToCrew,
+            ),
             pinsLeft = pinsLeft(GO_PIN_ALLOWANCE, messagePins),
             onDrop = { message ->
                 pinRequest({ repository.createCasualPin(spot.latitude, spot.longitude, message) }) { pin ->

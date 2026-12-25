@@ -173,10 +173,10 @@ public class MapPinTests
     [Fact]
     public async Task SessionPins_AnyoneElseGetsOne()
     {
-        using var factory = PinsFactory();
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
-        var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
-        var runner = await AuthTestHelpers.RegisterWithResponseAsync(client, "runner", "RU");
+        var owner = await RegisterWithPinsAsync(client, "owner", "OW");
+        var runner = await RegisterWithPinsAsync(client, "runner", "RU");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
         await AuthTestHelpers.JoinSessionAsync(client, runner.AccessToken, session.InviteCode, role: "runner");
 
@@ -334,11 +334,41 @@ public class MapPinTests
     }
 
     [Fact]
+    public async Task CasualPin_DroppedInAGroup_IsSeenOnlyByPeopleInIt()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var owner = await RegisterWithPinsAsync(client, "owner", "OW");
+        var alice = await RegisterWithPinsAsync(client, "alice", "AL");
+        var bob = await RegisterWithPinsAsync(client, "bob", "BO");
+        var code = await CrewApiTests.CreateCodeAsync(client, alice.AccessToken);
+        using (var redeem = AuthTestHelpers.WithUserToken(HttpMethod.Post, $"/me/crew/codes/{code.Code}/redeem", bob.AccessToken))
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(redeem)).StatusCode);
+        var group = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, alice.AccessToken, group.InviteCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        await CreateCasualPinAsync(client, alice.AccessToken, "Gate is open");
+
+        // Bob is Alice's crew, but not in the group.
+        Assert.Single((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+        Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+
+        await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, group.InviteCode);
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+
+        // Once Alice leaves, she no longer sees it either; Bob, still in the group, does.
+        Assert.Equal(HttpStatusCode.NoContent,
+            await DeleteAsync(client, $"/me/sessions/{group.SessionId}/membership", alice.AccessToken));
+        Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Pins!);
+        Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+    }
+
+    [Fact]
     public async Task CasualPins_StopAtThreeAPerson_CountingThoseFromEarlierRuns()
     {
-        using var factory = CasualFactory();
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
-        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var alice = await RegisterWithPinsAsync(client, "alice", "AL");
         await StartAndPostAsync(client, alice.AccessToken);
         for (var i = 0; i < MapPinRules.MaxCasualPinsPerPerson; i++)
             Assert.Equal(HttpStatusCode.OK, (await CreateCasualPinAsync(client, alice.AccessToken, $"Pin {i}")).StatusCode);

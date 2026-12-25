@@ -1018,6 +1018,20 @@ struct CasualMapScreen: View {
         )
     }
 
+    /// Who will see a pin dropped now, and for how long. In a group it's the group's alone, so crew and watch
+    /// links don't get it (see the server's SessionStore.MapPins.cs).
+    private var pinAudience: String {
+        let lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
+        let groups = location.groupMemberships
+        if let group = groups.first {
+            let who = groups.count == 1 ? group.sessionName : "your groups"
+            return "Only people in \(who) can see this pin.\n\(lasts)"
+        }
+        let crewSees = !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew
+        let who = crewSees ? "You and your crew" : "You"
+        return "\(who) can see this pin.\n\(lasts)\nAnyone with your watch link sees it until you stop."
+    }
+
     /// Pins are dropped while out; theirs, their crew's and groups' show. The server keeps one until its
     /// owner, crew and groups have all been stopped for 30 minutes.
     /// Nil, so no pins are shown or dropped, without the "map-pins" feature.
@@ -1026,7 +1040,7 @@ struct CasualMapScreen: View {
         return MessagePinActions(
             pins: casual.pins,
             canDrop: location.isTracking,
-            audience: "Your crew and groups see it until 30 minutes after you have all stopped. A watch link shows it until you stop.",
+            audience: pinAudience,
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
             pinsLeft: MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
             delete: { pin in try await casual.deletePin(pin) }

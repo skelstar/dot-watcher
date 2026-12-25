@@ -22,6 +22,9 @@ them.
   share the database and delete from it on stop. A watch link still ends with its run and shows only pins
   dropped during it. The Go map only opens while tracking, so after stopping you see (or delete) a lingering
   pin when you next head out.
+- A Go pin dropped in a group belongs to it (24 December 2026): the server notes the owner's active groups
+  (`casual_pins.group_ids`) and sends the pin only to people currently in one of them, the owner included.
+  Crew outside the group and watch links don't get it. A pin dropped outside any group is as above.
 - Named session: pins live in `session_pins`, keyed by session. No expiry; deleted with the session.
 - Go run (2026-11-12): pins live in `casual_run_pins`, on the runner's own open run. Seen by the same
   people as that run's route: the runner, their visible crew, and anyone with the run's watch link.

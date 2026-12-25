@@ -332,6 +332,8 @@ public partial class SessionStore(string connectionString) : IDisposable
                 created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_casual_pins_user ON casual_pins(user_id);
+            -- The groups its owner was in when they dropped it. When set, only people in one of them see the pin.
+            ALTER TABLE casual_pins ADD COLUMN IF NOT EXISTS group_ids TEXT[];
             """;
         addPins.ExecuteNonQuery();
 
