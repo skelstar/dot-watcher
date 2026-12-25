@@ -12,7 +12,7 @@ public class CasualReplayTests
     private const double Longitude = 174.7762;
 
     private static DotWatcherApiFactory CasualFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual] };
+        new();
 
     [Fact]
     public async Task Runs_NeedTheAdminToken()

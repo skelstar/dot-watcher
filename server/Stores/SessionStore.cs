@@ -224,7 +224,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         addLastSeen.CommandText = "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TEXT";
         addLastSeen.ExecuteNonQuery();
 
-        // Global kill switches, one row per feature. A feature with no row is on.
+        // Global switches, one row per feature. With no row a feature is on, except Features.OffUntilSwitchedOn.
         using var addSwitches = conn.CreateCommand();
         addSwitches.CommandText = "CREATE TABLE IF NOT EXISTS feature_switches (feature TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL)";
         addSwitches.ExecuteNonQuery();
@@ -513,7 +513,7 @@ public partial class SessionStore(string connectionString) : IDisposable
     private static IReadOnlyList<string> ParseFeatures(string stored) =>
         FeatureFlags.Normalize(stored.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
-    /// <summary>The features granted to this account itself (not counting any enabled for everyone).</summary>
+    /// <summary>The features granted to this account itself (not counting the ones everyone has, and even if switched off).</summary>
     public IReadOnlyList<string> GetUserFeatures(string userId)
     {
         using var conn = Connect();

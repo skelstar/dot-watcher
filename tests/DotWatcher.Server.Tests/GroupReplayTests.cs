@@ -9,7 +9,7 @@ namespace DotWatcher.Server.Tests;
 public class GroupReplayTests
 {
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     [Fact]
     public async Task SignedOut_Gets401_AndAnyoneElse_Gets404()

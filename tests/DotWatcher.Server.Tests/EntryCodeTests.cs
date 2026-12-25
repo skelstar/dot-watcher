@@ -14,7 +14,7 @@ public class EntryCodeTests
     private const double Lon = 174.7600;
     private const double About100m = 0.0009;
 
-    private static DotWatcherApiFactory GroupsFactory() => new() { EnabledForAll = ["events", "groups", "create-groups"] };
+    private static DotWatcherApiFactory GroupsFactory() => new();
 
     // ---- the pure rules --------------------------------------------------------------------------
 

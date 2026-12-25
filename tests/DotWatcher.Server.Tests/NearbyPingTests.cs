@@ -13,7 +13,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_ByTheOwner_ReturnsTheCurrentSetting()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -28,7 +28,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_ByAnotherUser_IsForbidden()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var bob = await AuthTestHelpers.RegisterAsync(client, "bob", "Bob");
@@ -42,7 +42,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_ForAnUnknownSession_IsForbiddenToo()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -54,7 +54,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_WithoutSignIn_IsUnauthorized()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
 
         var response = await client.PutAsJsonAsync("/sessions/any/nearby", Fix);
@@ -68,7 +68,7 @@ public class NearbyPingTests
     [InlineData(-36.86, 174.77, 250.0)]
     public async Task Ping_RejectsMissingOrBadFix(double? latitude, double? longitude, double? accuracy)
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -81,7 +81,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_RejectsARadiusOutsideTheFourChoices()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -95,7 +95,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_CanChangeTheRadius()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -109,7 +109,7 @@ public class NearbyPingTests
     [Fact]
     public async Task ARadiusAlone_NeedsNoFix_AndKeepsTheJoinLocation()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -123,7 +123,7 @@ public class NearbyPingTests
     [Fact]
     public async Task ARadiusAlone_CantTurnNearbyBackOn()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -137,7 +137,7 @@ public class NearbyPingTests
     [Fact]
     public async Task SwitchingOff_NeedsNoFix_AndGivingARadiusTurnsItBackOn()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);
@@ -153,7 +153,7 @@ public class NearbyPingTests
     [Fact]
     public async Task Ping_OnAnEndedSession_IsGone()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbySessionAsync(client, token);

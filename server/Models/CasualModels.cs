@@ -56,7 +56,7 @@ public record CasualLiveResponse(
     IReadOnlyList<MapMessagePin>? Pins = null,
     // Join areas of groups near the viewer that ask for an entry code (see .ai/plans/go-and-groups.md).
     // A coded group can't be joined without the organiser's code, so its meeting point isn't secret:
-    // phones draw it as a yellow circle. Only sent to "groups" accounts while they are out; absent otherwise.
+    // phones draw it as a yellow circle. Only sent while the viewer is out; absent otherwise.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<GroupArea>? GroupAreas = null,
     // How many server notifications are waiting (see .ai/plans/server-notifications.md); the phone takes them with

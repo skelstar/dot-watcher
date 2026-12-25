@@ -10,8 +10,8 @@ import nz.skelstar.dotwatcher.location.Fix
 import nz.skelstar.dotwatcher.network.NearbyEvent
 
 data class EventsUiState(
-    /** Public events near the person, nearest first. Empty until loaded, and for an account (or
-     *  server) without the events feature: `/me/events/nearby` is a 404, and the UI shows nothing. */
+    /** Public events near the person, nearest first. Empty until loaded, and on a server
+     *  without events: `/me/events/nearby` is a 404, and the UI shows nothing. */
     val events: List<NearbyEvent> = emptyList(),
     /** True once the server has answered for this account, false after a 404. Gates the Create dialog's
      *  nearby switch. */
@@ -22,7 +22,7 @@ data class EventsUiState(
 }
 
 /** Events near the signed-in account, owned by [nz.skelstar.dotwatcher.AppViewModel]. Same approach
- *  as crew and casual: the server decides who has the feature. With a position the list is the runs
+ *  as crew and casual: a server without it hides it quietly. With a position the list is the runs
  *  people nearby can join (see .ai/plans/nearby-join.md); without one the server sends its placeholder. */
 class EventsModel(
     private val repository: DotWatcherRepository,
@@ -46,7 +46,7 @@ class EventsModel(
             response.isSuccessful ->
                 _state.update { it.copy(events = response.body().orEmpty(), isAvailable = true) }
             // 401 means the session ended, 426 is handled app-wide and 429 means slow down; none says
-            // anything about whether the account has events. Anything else (404) hides the sign quietly.
+            // anything about whether the server has events. Anything else (404) hides the sign quietly.
             response.code() == 401 || response.code() == 426 || response.code() == 429 -> Unit
             else -> _state.update { it.copy(events = emptyList(), isAvailable = false) }
         }

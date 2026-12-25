@@ -18,7 +18,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_ShowsASessionInsideItsRadius_WithARoundedDistanceAndNoCoordinates()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser, radius: 250);
@@ -44,7 +44,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_HidesASessionOutsideItsRadius()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         await CreateNearbyAsync(client, organiser, radius: 100);
@@ -58,7 +58,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_ForgivesGpsAccuracy_ButOnlyUpToTheCap()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         await CreateNearbyAsync(client, organiser, radius: 50, accuracy: 20);
@@ -77,7 +77,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_FollowsTheMeetingPoint_WhenTheOrganiserPingsAgain()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser, radius: 100);
@@ -100,7 +100,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_ExcludesSwitchedOffSessions()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser);
@@ -115,7 +115,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_ExcludesEndedSessions()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         var session = await CreateNearbyAsync(client, organiser);
@@ -130,7 +130,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_ExcludesSessionsTheCallerIsAlreadyIn()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         await CreateNearbyAsync(client, organiser);
@@ -143,7 +143,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_ExcludesSessionsWhoseOrganiserIsBlockedEitherWay()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var aliceLogin = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
         var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
@@ -159,7 +159,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_WithoutAPosition_ReturnsAnEmptyList()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -174,7 +174,7 @@ public class NearbyListTests
     [InlineData("lat=-36.85&lon=174.76&accuracy=-1")]
     public async Task List_RejectsAnInvalidPosition(string query)
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var token = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
 
@@ -209,7 +209,7 @@ public class NearbyListTests
     [Fact]
     public async Task List_SaysAGroupShowsPeopleByNumber_SoTheJoinSheetAsksForOne()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = ["events"] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var organiser = await AuthTestHelpers.RegisterAsync(client, "alice", "Alice");
         await CreateNearbyAsync(client, organiser, shownBy: "number");
