@@ -14,8 +14,13 @@ public sealed record ActivityEventDefinition(
     string? Describe = null,
     string? Notes = null,
     // Drawn in place of the label on the Activity tab (the label and time on hover), to save room.
-    string? Icon = null)
+    string? Icon = null,
+    // Further routes that make the same event.
+    IReadOnlyList<string>? AlsoRoutes = null)
 {
+    [JsonIgnore]
+    public IEnumerable<string> Routes => (Route is null ? [] : new[] { Route }).Concat(AlsoRoutes ?? []);
+
     [JsonIgnore]
     public bool IsRecording => Status == "recording";
 }
@@ -63,12 +68,12 @@ public static class ActivityRegister
     private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildRouteMap()
     {
         var map = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var entry in Events.Where(e => e.IsRecording && e.Route is not null))
+        foreach (var (entry, route) in Events.Where(e => e.IsRecording).SelectMany(e => e.Routes.Select(r => (e, r))))
         {
-            var space = entry.Route!.IndexOf(' ');
+            var space = route.IndexOf(' ');
             if (space <= 0)
                 continue;
-            var key = $"{entry.Route[..space].ToUpperInvariant()} {NormalizeRoute(entry.Route[(space + 1)..].Trim())}";
+            var key = $"{route[..space].ToUpperInvariant()} {NormalizeRoute(route[(space + 1)..].Trim())}";
             if (!map.TryGetValue(key, out var kinds))
                 map[key] = kinds = [];
             kinds.Add(entry.Kind);

@@ -138,9 +138,11 @@ public class CasualController(
         if (string.IsNullOrWhiteSpace(content) || content.Length > SessionStore.CasualRouteMaxLength)
             return BadRequest(new { error = "Invalid GPX route." });
 
-        return store.SaveCasualRoute(user.UserId, content, timeProvider.GetUtcNow())
-            ? NoContent()
-            : Conflict(new { error = "Start tracking before adding a route." });
+        if (store.SaveCasualRoute(user.UserId, content, timeProvider.GetUtcNow()) is not { } runId)
+            return Conflict(new { error = "Start tracking before adding a route." });
+
+        HttpContext.SetActivity(runId: runId);
+        return NoContent();
     }
 
     /// <summary>Removes the route from the caller's current run. Safe to repeat.</summary>
@@ -153,7 +155,10 @@ public class CasualController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        store.DeleteCasualRoute(user.UserId);
+        if (store.DeleteCasualRoute(user.UserId) is { } runId)
+            HttpContext.SetActivity(runId: runId);
+        else
+            HttpContext.SkipActivity();
         return NoContent();
     }
 

@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, Fragment } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { apiHeaders } from './apiHeaders'
-import LoadRouteButton from './LoadRouteButton.tsx'
+import ServerLogTab from './ServerLogTab.tsx'
+import { timeAgo } from './timeAgo.ts'
 import ActivityTab from './ActivityTab.tsx'
 import GroupsTab from './GroupsTab.tsx'
 import BotsTab from './BotsTab.tsx'
@@ -49,22 +50,6 @@ function formatDate(timestamp: string) {
   return new Date(timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-interface AdminSession {
-  sessionId: string
-  sessionName: string
-  inviteCode: string
-  ownerUsername: string
-  memberCount: number
-  createdAt: string
-}
-
-interface AdminMemberStats {
-  displayName: string
-  role: string
-  positionCount: number
-  lastPositionAt: string | null
-}
-
 // A casual ("Go") run (server: GET /admin/casual/runs). Position bounds are on the phone's clock.
 interface AdminCasualRun {
   runId: string
@@ -79,9 +64,7 @@ interface AdminCasualRun {
   lastPositionAt: string | null
 }
 
-type MemberStatsState = AdminMemberStats[] | 'loading' | { error: string }
-
-// Owns imported demo sessions (see handleImportSubmit's default owner); excluded from bulk
+// Owns imported demo sessions (see ImportSessionForm's default owner); excluded from bulk
 // deletion so importing doesn't leave the account orphaned mid-list.
 // System accounts that can't be selected for deletion: the demo runner, and the owner of the casual
 // session (deleting it would delete the session; the server refuses too).
@@ -99,16 +82,16 @@ const FEATURE_LABELS: Record<string, string> = {
 // Switches for everyone that are never granted per account, and start off: a guest, or someone signing in, has no account yet.
 const SWITCH_ONLY = new Set(['guest-join', 'sso'])
 
-type AdminTab = 'users' | 'sessions' | 'groups' | 'bots' | 'crew' | 'go' | 'activity' | 'email' | 'palette'
+type AdminTab = 'users' | 'groups' | 'log' | 'bots' | 'crew' | 'go' | 'activity' | 'email' | 'palette'
 const TABS: { id: AdminTab; label: string }[] = [
   { id: 'users', label: 'Users 👨🏻‍🦲' },
-  { id: 'sessions', label: 'Sessions' },
   { id: 'groups', label: 'Groups' },
   { id: 'bots', label: 'Bots 🤖' },
   { id: 'crew', label: 'Crew ' },
   { id: 'go', label: 'Go runs' },
   { id: 'activity', label: 'Activity' },
   { id: 'email', label: 'Email' },
+  { id: 'log', label: 'Server log' },
   { id: 'palette', label: 'Palette' },
 ]
 
@@ -121,27 +104,10 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
   const [token, setToken] = useState(readAdminToken)
   const [tokenInput, setTokenInput] = useState(token)
   const [users, setUsers] = useState<AdminUser[]>([])
-  const [sessions, setSessions] = useState<AdminSession[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null)
-  const [memberStats, setMemberStats] = useState<Record<string, MemberStatsState>>({})
-  const [uploadingRouteId, setUploadingRouteId] = useState<string | null>(null)
-  const [exportingRecordsId, setExportingRecordsId] = useState<string | null>(null)
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set())
-  const [selectedSessionIds, setSelectedSessionIds] = useState<Set<string>>(new Set())
   const [bulkDeletingUsers, setBulkDeletingUsers] = useState(false)
-  const [bulkDeletingSessions, setBulkDeletingSessions] = useState(false)
-  const [showImportForm, setShowImportForm] = useState(false)
-  const [importSessionName, setImportSessionName] = useState('')
-  const [importOwnerName, setImportOwnerName] = useState('dw-demo')
-  const [importFile, setImportFile] = useState<File | null>(null)
-  const [importing, setImporting] = useState(false)
-  // Session IDs with a saved recording (GET /sessions), for the Recording column and merge targets.
-  const [recordedSessionIds, setRecordedSessionIds] = useState<Set<string>>(new Set())
-  const [sessionActionId, setSessionActionId] = useState<string | null>(null)
-  const [logLines, setLogLines] = useState<string[] | null>(null)
-  const [logBusy, setLogBusy] = useState(false)
   const [featureSwitches, setFeatureSwitches] = useState<FeatureSwitch[]>([])
   const [switchBusy, setSwitchBusy] = useState<string | null>(null)
   // The account whose granted features are being saved, so its chips wait for the answer.
@@ -202,27 +168,22 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
     setError(null)
     try {
       const headers = apiHeaders(bearerToken, 'web-admin')
-      const [usersRes, sessionsRes, recordedRes, switchesRes] = await Promise.all([
+      const [usersRes, switchesRes] = await Promise.all([
         fetch(`${serverUrl}/admin/users`, { headers }),
-        fetch(`${serverUrl}/admin/sessions`, { headers }),
-        fetch(`${serverUrl}/sessions`, { headers }),
         fetch(`${serverUrl}/admin/features`, { headers }),
       ])
-      if (usersRes.status === 401 || sessionsRes.status === 401 || recordedRes.status === 401) {
+      if (usersRes.status === 401) {
         setError('Invalid bearer token.')
         return
       }
-      if (!usersRes.ok || !sessionsRes.ok || !recordedRes.ok || !switchesRes.ok) {
+      if (!usersRes.ok || !switchesRes.ok) {
         setError('Failed to load data.')
         return
       }
       setUsers(await usersRes.json() as AdminUser[])
       setFeatureSwitches(await switchesRes.json() as FeatureSwitch[])
-      setSessions(await sessionsRes.json() as AdminSession[])
-      setRecordedSessionIds(new Set(await recordedRes.json() as string[]))
       void loadGoRuns(bearerToken)
       setSelectedUserIds(new Set())
-      setSelectedSessionIds(new Set())
     } catch {
       setError('Network error.')
     } finally {
@@ -262,18 +223,6 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
   function toggleAllUsersSelected() {
     const selectableIds = users.filter(u => !PROTECTED_USERNAMES.has(u.username)).map(u => u.id)
     setSelectedUserIds(prev => prev.size === selectableIds.length ? new Set() : new Set(selectableIds))
-  }
-
-  function toggleSessionSelected(id: string) {
-    setSelectedSessionIds(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
-      return next
-    })
-  }
-
-  function toggleAllSessionsSelected() {
-    setSelectedSessionIds(prev => prev.size === sessions.length ? new Set() : new Set(sessions.map(s => s.sessionId)))
   }
 
   async function handleToggleSwitch(sw: FeatureSwitch) {
@@ -342,101 +291,6 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
     }
   }
 
-  async function handleBulkDeleteSessions() {
-    const ids = Array.from(selectedSessionIds)
-    if (ids.length === 0) return
-    if (!window.confirm(`Delete ${ids.length} session${ids.length !== 1 ? 's' : ''}? This removes all members and location data. This cannot be undone.`)) return
-    setBulkDeletingSessions(true)
-    try {
-      const results = await Promise.all(ids.map(id =>
-        fetch(`${serverUrl}/admin/sessions/${id}`, { method: 'DELETE', headers: apiHeaders(token, 'web-admin') })
-          .then(r => ({ id, ok: r.ok }))
-          .catch(() => ({ id, ok: false }))
-      ))
-      const succeeded = new Set(results.filter(r => r.ok).map(r => r.id))
-      setSessions(prev => prev.filter(s => !succeeded.has(s.sessionId)))
-      setSelectedSessionIds(prev => new Set(Array.from(prev).filter(id => !succeeded.has(id))))
-      if (succeeded.has(expandedSessionId ?? '')) setExpandedSessionId(null)
-      if (succeeded.size < ids.length) setError(`${ids.length - succeeded.size} session delete(s) failed.`)
-    } finally {
-      setBulkDeletingSessions(false)
-    }
-  }
-
-  async function loadMemberStats(sessionId: string) {
-    setMemberStats(prev => ({ ...prev, [sessionId]: 'loading' }))
-    try {
-      const r = await fetch(`${serverUrl}/admin/sessions/${sessionId}/member-stats`, {
-        headers: apiHeaders(token, 'web-admin'),
-      })
-      if (!r.ok) {
-        setMemberStats(prev => ({ ...prev, [sessionId]: { error: `HTTP ${r.status}` } }))
-        return
-      }
-      const stats = await r.json() as AdminMemberStats[]
-      setMemberStats(prev => ({ ...prev, [sessionId]: stats }))
-    } catch (e) {
-      setMemberStats(prev => ({ ...prev, [sessionId]: { error: String(e) } }))
-    }
-  }
-
-  async function handleSessionRowClick(session: AdminSession) {
-    if (expandedSessionId === session.sessionId) {
-      setExpandedSessionId(null)
-      return
-    }
-    setExpandedSessionId(session.sessionId)
-    await loadMemberStats(session.sessionId)
-  }
-
-  // Fetched with the bearer token (unlike the plain map link) because /records/export requires
-  // auth, so the download has to go through fetch + a Blob rather than a plain <a href>.
-  async function handleExportRecords(e: React.MouseEvent, sessionId: string, inviteCode: string) {
-    e.stopPropagation()
-    setExportingRecordsId(sessionId)
-    try {
-      const r = await fetch(`${serverUrl}/admin/sessions/${sessionId}/records/export`, {
-        headers: apiHeaders(token, 'web-admin'),
-      })
-      if (!r.ok) {
-        setError(`Failed to export records (HTTP ${r.status}).`)
-        return
-      }
-      const ndjson = await r.text()
-      const blob = new Blob([ndjson], { type: 'application/x-ndjson' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${inviteCode}-records.ndjson`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      setError('Network error.')
-    } finally {
-      setExportingRecordsId(null)
-    }
-  }
-
-  // POST /sessions/{id}/route accepts the admin bearer token as well as a session owner's user
-  // token, so route uploads live here now that the map itself is invite-code-only.
-  async function handleUploadRoute(sessionId: string, file: File) {
-    setUploadingRouteId(sessionId)
-    setError(null)
-    try {
-      const gpx = await file.text()
-      const r = await fetch(`${serverUrl}/sessions/${sessionId}/route`, {
-        method: 'POST',
-        headers: apiHeaders(token, 'web-admin'),
-        body: gpx,
-      })
-      if (!r.ok) setError(`Failed to upload route (HTTP ${r.status}).`)
-    } catch {
-      setError('Network error.')
-    } finally {
-      setUploadingRouteId(null)
-    }
-  }
-
   // A Go run's positions. One response holds at most 20,000 rows (X-Truncated), so a longer run is fetched in
   // parts, each starting at the last row of the one before.
   async function handleDownloadGoRun(runId: string, displayName: string) {
@@ -469,194 +323,6 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
     } catch {
       setError('Network error.')
     }
-  }
-
-  // The replay view of the recording (latest run only, run-gap trimmed), unlike Export records'
-  // raw dump of every row; comparing the two shows what the replay is leaving out.
-  async function handleDownloadReplay(sessionId: string, inviteCode: string) {
-    setSessionActionId(sessionId)
-    setError(null)
-    try {
-      const r = await fetch(`${serverUrl}/sessions/${sessionId}/recording`, {
-        headers: apiHeaders(token, 'web-admin'),
-      })
-      if (!r.ok) {
-        setError(`Failed to download replay (HTTP ${r.status}).`)
-        return
-      }
-      const blob = new Blob([await r.text()], { type: 'application/x-ndjson' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${inviteCode}-replay.ndjson`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      setError('Network error.')
-    } finally {
-      setSessionActionId(null)
-    }
-  }
-
-  // Clears the in-memory live positions only; the saved recording is untouched.
-  async function handleClearLive(session: AdminSession) {
-    if (!window.confirm(`Clear live positions for ${session.sessionName}? The saved recording is kept.`)) return
-    setSessionActionId(session.sessionId)
-    setError(null)
-    try {
-      const r = await fetch(`${serverUrl}/sessions/${session.sessionId}`, {
-        method: 'DELETE',
-        headers: apiHeaders(token, 'web-admin'),
-      })
-      if (!r.ok) setError(`Failed to clear live positions (HTTP ${r.status}).`)
-    } catch {
-      setError('Network error.')
-    } finally {
-      setSessionActionId(null)
-    }
-  }
-
-  // Moves this session's recorded rows into the target session; the source recording is removed.
-  async function handleMergeInto(source: AdminSession, targetId: string) {
-    const target = sessions.find(s => s.sessionId === targetId)
-    if (!target) return
-    if (!window.confirm(`Merge ${source.sessionName}'s recording into ${target.sessionName}? ${source.sessionName}'s recording will be removed. This cannot be undone.`)) return
-    setSessionActionId(source.sessionId)
-    setError(null)
-    try {
-      const r = await fetch(`${serverUrl}/sessions/${targetId}/merge-from/${source.sessionId}`, {
-        method: 'POST',
-        headers: apiHeaders(token, 'web-admin'),
-      })
-      if (!r.ok) {
-        const body = await r.json().catch(() => null) as { error?: string } | null
-        setError(body?.error ?? `Failed to merge (HTTP ${r.status}).`)
-        return
-      }
-      await loadAll(token)
-      await loadMemberStats(source.sessionId)
-    } catch {
-      setError('Network error.')
-    } finally {
-      setSessionActionId(null)
-    }
-  }
-
-  async function handleLoadLog() {
-    setLogBusy(true)
-    setError(null)
-    try {
-      const r = await fetch(`${serverUrl}/log`, { headers: apiHeaders(token, 'web-admin') })
-      if (!r.ok) {
-        setError(`Failed to load log (HTTP ${r.status}).`)
-        return
-      }
-      setLogLines(await r.json() as string[])
-    } catch {
-      setError('Network error.')
-    } finally {
-      setLogBusy(false)
-    }
-  }
-
-  async function handleClearLog() {
-    if (!window.confirm('Clear the server log buffer?')) return
-    setLogBusy(true)
-    setError(null)
-    try {
-      const r = await fetch(`${serverUrl}/log`, { method: 'DELETE', headers: apiHeaders(token, 'web-admin') })
-      if (!r.ok) {
-        setError(`Failed to clear log (HTTP ${r.status}).`)
-        return
-      }
-      setLogLines([])
-    } catch {
-      setError('Network error.')
-    } finally {
-      setLogBusy(false)
-    }
-  }
-
-  // Imports an NDJSON recording as a brand-new session, owned by an existing account (POST
-  // /admin/sessions, which looks the owner up by username) rather than a throwaway one — so
-  // imports land on a known, reusable account (dw-demo by default) instead of scattering one-off
-  // owner accounts across the Users list.
-  async function handleImportSubmit(e: FormEvent) {
-    e.preventDefault()
-    if (!importFile) {
-      setError('Choose an NDJSON file to import.')
-      return
-    }
-    const sessionName = importSessionName.trim().toUpperCase()
-    if (!/^[A-Z0-9_-]{4,8}$/.test(sessionName)) {
-      setError('Session name must be 4-8 letters, numbers, dashes, or underscores.')
-      return
-    }
-    const ownerUsername = importOwnerName.trim() || 'dw-demo'
-
-    setImporting(true)
-    setError(null)
-    try {
-      const ndjson = await importFile.text()
-      if (!ndjson.trim()) {
-        setError('The selected file is empty.')
-        return
-      }
-
-      const sessionRes = await fetch(`${serverUrl}/admin/sessions`, {
-        method: 'POST',
-        headers: { ...apiHeaders(token, 'web-admin'), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ownerUsername, sessionName }),
-      })
-      if (!sessionRes.ok) {
-        const body = await sessionRes.json().catch(() => null) as { error?: string } | null
-        if (sessionRes.status === 404) {
-          setError(
-            `Owner "${ownerUsername}" not found.\n`
-            + (ownerUsername === 'dw-demo'
-              ? 'Tip: "dw-demo" is normally created automatically when the server starts — try restarting it, or register a user with that username first.'
-              : 'Tip: register a user with that username first, or leave the owner field as "dw-demo" (created automatically when the server starts).')
-          )
-        } else {
-          setError(body?.error ?? `Failed to create session (HTTP ${sessionRes.status}).`)
-        }
-        return
-      }
-      const { sessionId } = await sessionRes.json() as { sessionId: string }
-
-      const uploadRes = await fetch(`${serverUrl}/sessions/${sessionId}/recording`, {
-        method: 'POST',
-        headers: apiHeaders(token, 'web-admin'),
-        body: ndjson,
-      })
-      if (!uploadRes.ok) {
-        setError(`Session created, but the recording upload failed (HTTP ${uploadRes.status}).`)
-        return
-      }
-
-      setShowImportForm(false)
-      setImportSessionName('')
-      setImportOwnerName('dw-demo')
-      setImportFile(null)
-      await loadAll(token)
-    } catch {
-      setError('Network error.')
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  function timeAgo(timestamp: string) {
-    try {
-      const mins = Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000)
-      if (mins < 1) return 'just now'
-      if (mins === 1) return '1 min ago'
-      if (mins < 60) return `${mins} mins ago`
-      const hrs = Math.floor(mins / 60)
-      if (hrs === 1) return '1 hr ago'
-      if (hrs < 24) return `${hrs} hrs ago`
-      return `${Math.floor(hrs / 24)}d ago`
-    } catch { return timestamp }
   }
 
   return (
@@ -855,243 +521,6 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       )}
       </>)}
 
-      {tab === 'sessions' && (<>
-      <div style={subheadingRow}>
-        <h2 style={subheadingNoMargin}>Sessions</h2>
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          {selectedSessionIds.size > 0 && (
-            <button
-              style={deleteBtn}
-              onClick={() => void handleBulkDeleteSessions()}
-              disabled={bulkDeletingSessions}
-            >
-              {bulkDeletingSessions ? '…' : `Delete selected (${selectedSessionIds.size})`}
-            </button>
-          )}
-          <button style={secondaryBtn} onClick={() => setShowImportForm(v => !v)}>
-            Import
-          </button>
-        </div>
-      </div>
-      {showImportForm && (
-        <form onSubmit={e => void handleImportSubmit(e)} style={importForm}>
-          <input
-            style={importInput}
-            value={importSessionName}
-            onChange={e => setImportSessionName(e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 8))}
-            placeholder="Session name (4-8 letters)"
-            maxLength={8}
-          />
-          <input
-            style={importInput}
-            value={importOwnerName}
-            onChange={e => setImportOwnerName(e.target.value)}
-            placeholder="Owner username"
-            title="Existing account to own the imported session"
-          />
-          <input
-            type="file"
-            accept=".ndjson,.jsonl,application/x-ndjson"
-            onChange={e => setImportFile(e.target.files?.[0] ?? null)}
-          />
-          <button style={primaryBtn} type="submit" disabled={importing}>
-            {importing ? 'Importing…' : 'Import'}
-          </button>
-          <button style={secondaryBtn} type="button" onClick={() => setShowImportForm(false)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {sessions.length > 0 && (
-        <table style={table}>
-          <thead>
-            <tr>
-              <th style={checkboxTh}>
-                <input
-                  type="checkbox"
-                  checked={selectedSessionIds.size === sessions.length}
-                  onChange={toggleAllSessionsSelected}
-                  aria-label="Select all sessions"
-                />
-              </th>
-              <th style={th}>Name</th>
-              <th style={th}>Invite code</th>
-              <th style={th}>Owner</th>
-              <th style={th}>Members</th>
-              <th style={th}>Recording</th>
-              <th style={th}>Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.map(session => {
-              const isExpanded = expandedSessionId === session.sessionId
-              return (
-                <Fragment key={session.sessionId}>
-                  <tr
-                    style={{ ...tr, cursor: 'pointer', background: isExpanded ? '#f8fafc' : undefined }}
-                    onClick={() => void handleSessionRowClick(session)}
-                  >
-                    <td style={checkboxTd} onClick={e => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={selectedSessionIds.has(session.sessionId)}
-                        onChange={() => toggleSessionSelected(session.sessionId)}
-                        aria-label={`Select ${session.sessionName}`}
-                      />
-                    </td>
-                    <td style={td}>{session.sessionName}</td>
-                    <td style={td}>
-                      {session.inviteCode}
-                      <a
-                        href={`/code/${session.inviteCode}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={e => e.stopPropagation()}
-                        title="Open map"
-                        style={mapLink}
-                      >
-                        🗺️
-                      </a>
-                    </td>
-                    <td style={td}>{session.ownerUsername}</td>
-                    <td style={td}>{session.memberCount}</td>
-                    <td style={td}>{recordedSessionIds.has(session.sessionId) ? '●' : '—'}</td>
-                    <td style={td}>{timeAgo(session.createdAt)}</td>
-                  </tr>
-                  {isExpanded && (
-                    <tr>
-                      <td
-                        colSpan={7}
-                        style={{ padding: 0, cursor: 'pointer' }}
-                        onClick={() => setExpandedSessionId(null)}
-                      >
-                        {(() => {
-                          const stats = memberStats[session.sessionId]
-                          const hasRecording = recordedSessionIds.has(session.sessionId)
-                          const busy = sessionActionId === session.sessionId
-                          const mergeTargets = sessions.filter(s => s.sessionId !== session.sessionId)
-                          return (
-                            <div style={recordsPanel} onClick={e => e.stopPropagation()}>
-                              <div style={recordsHeader}>
-                                <span style={recordsLabel}>
-                                  {stats === 'loading' ? 'Loading…'
-                                    : !Array.isArray(stats) ? `Error: ${(stats as { error: string }).error}`
-                                    : `${stats.length} member${stats.length !== 1 ? 's' : ''}`}
-                                </span>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0.5rem', alignItems: 'center' }}>
-                                  <LoadRouteButton
-                                    style={{ ...routeBtn, opacity: uploadingRouteId === session.sessionId ? 0.6 : 1 }}
-                                    onLoadRoute={file => void handleUploadRoute(session.sessionId, file)}
-                                  />
-                                  <button
-                                    style={exportBtn}
-                                    onClick={e => void handleExportRecords(e, session.sessionId, session.inviteCode)}
-                                    disabled={exportingRecordsId === session.sessionId}
-                                  >
-                                    {exportingRecordsId === session.sessionId ? '…' : 'Export records'}
-                                  </button>
-                                  {/* Same tab: the admin token lives in this tab's sessionStorage, and replay needs it. */}
-                                  {hasRecording && <a href={`/code/${session.inviteCode}`} style={replayLink}>▶ Replay</a>}
-                                  {hasRecording && (
-                                    <button
-                                      style={exportBtn}
-                                      onClick={() => void handleDownloadReplay(session.sessionId, session.inviteCode)}
-                                      disabled={busy}
-                                      title="The replay view: latest run only, run-gap trimmed"
-                                    >
-                                      Download replay
-                                    </button>
-                                  )}
-                                  <button
-                                    style={routeBtn}
-                                    onClick={() => void handleClearLive(session)}
-                                    disabled={busy}
-                                    title="Clear in-memory live positions; the recording is kept"
-                                  >
-                                    Clear live
-                                  </button>
-                                  {hasRecording && mergeTargets.length > 0 && (
-                                    <select
-                                      style={mergeSelect}
-                                      value=""
-                                      disabled={busy}
-                                      onChange={e => { if (e.target.value) void handleMergeInto(session, e.target.value) }}
-                                      title="Move this session's recording into another session"
-                                    >
-                                      <option value="">Merge into…</option>
-                                      {mergeTargets.map(t => (
-                                        <option key={t.sessionId} value={t.sessionId}>{t.sessionName} ({t.inviteCode})</option>
-                                      ))}
-                                    </select>
-                                  )}
-                                  <button style={collapseBtn} onClick={() => setExpandedSessionId(null)}>✕</button>
-                                </div>
-                              </div>
-                              {Array.isArray(stats) && stats.length === 0 && (
-                                <p style={{ padding: '0.5rem 0.75rem', color: '#94a3b8', fontSize: '0.85rem' }}>No members.</p>
-                              )}
-                              {Array.isArray(stats) && stats.length > 0 && (
-                                <table style={{ ...table, fontSize: '0.8rem' }}>
-                                  <thead>
-                                    <tr>
-                                      <th style={recTh}>Name</th>
-                                      <th style={recTh}>Role</th>
-                                      <th style={recTh}>Positions</th>
-                                      <th style={recTh}>Last position</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {stats.map((m, i) => (
-                                      <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                        <td style={{ ...recTd, fontWeight: 600 }}>{m.displayName}</td>
-                                        <td style={{ ...recTd, color: '#64748b' }}>{m.role}</td>
-                                        <td style={recTd}>{m.positionCount}</td>
-                                        <td style={{ ...recTd, color: '#64748b' }}>{m.lastPositionAt ? timeAgo(m.lastPositionAt) : '—'}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              )}
-                            </div>
-                          )
-                        })()}
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
-      {token && !loading && sessions.length === 0 && !error && (
-        <p style={emptyText}>No sessions.</p>
-      )}
-      </>)}
-
-      {tab === 'sessions' && token && (
-        <>
-          <div style={subheadingRow}>
-            <h2 style={subheadingNoMargin}>Server log</h2>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <button style={secondaryBtn} onClick={() => void handleLoadLog()} disabled={logBusy}>
-                {logLines === null ? 'Load' : 'Refresh'}
-              </button>
-              {logLines !== null && (
-                <button style={deleteBtn} onClick={() => void handleClearLog()} disabled={logBusy}>
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-          {logLines !== null && (
-            logLines.length === 0
-              ? <p style={emptyText}>Log is empty.</p>
-              : <pre style={logPre}>{logLines.join('\n')}</pre>
-          )}
-        </>
-      )}
-
       {tab === 'go' && token && (
         <>
           <h2 style={subheadingNoMargin}>Go runs</h2>
@@ -1144,6 +573,8 @@ export default function AdminPanel({ serverUrl }: { serverUrl: string }) {
       )}
 
       {tab === 'groups' && token && <GroupsTab serverUrl={serverUrl} token={token} />}
+
+      {tab === 'log' && token && <ServerLogTab serverUrl={serverUrl} token={token} />}
 
       {tab === 'bots' && token && <BotsTab serverUrl={serverUrl} token={token} />}
 
@@ -1274,25 +705,6 @@ const tokenInput_: React.CSSProperties = {
   border: '1.5px solid #ccc',
 }
 
-const importForm: React.CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: '0.5rem',
-  alignItems: 'center',
-  marginBottom: '0.75rem',
-  padding: '0.75rem',
-  background: '#f8fafc',
-  border: '1px solid #e2e8f0',
-  borderRadius: 6,
-}
-
-const importInput: React.CSSProperties = {
-  fontSize: '0.9rem',
-  padding: '0.4rem 0.6rem',
-  borderRadius: 6,
-  border: '1.5px solid #ccc',
-}
-
 const toolbar: React.CSSProperties = {
   display: 'flex',
   gap: '0.5rem',
@@ -1356,43 +768,6 @@ const exportBtn: React.CSSProperties = {
   padding: '0.2rem 0.5rem',
 }
 
-const routeBtn: React.CSSProperties = {
-  ...primaryBtn,
-  background: '#64748b',
-  fontSize: '0.75rem',
-  padding: '0.2rem 0.5rem',
-}
-
-const mergeSelect: React.CSSProperties = {
-  fontSize: '0.75rem',
-  padding: '0.15rem 0.3rem',
-  borderRadius: 6,
-  border: '1px solid #cbd5e1',
-  background: '#fff',
-}
-
-const logPre: React.CSSProperties = {
-  maxHeight: 400,
-  overflow: 'auto',
-  background: '#0f172a',
-  color: '#e2e8f0',
-  fontSize: '0.75rem',
-  padding: '0.75rem',
-  borderRadius: 6,
-  whiteSpace: 'pre-wrap',
-  wordBreak: 'break-word',
-}
-
-const collapseBtn: React.CSSProperties = {
-  background: 'none',
-  border: 'none',
-  cursor: 'pointer',
-  color: '#94a3b8',
-  fontSize: '0.85rem',
-  padding: '0.1rem 0.3rem',
-  lineHeight: 1,
-}
-
 const featuresNote: React.CSSProperties = {
   margin: '0.25rem 0 0.75rem',
   fontSize: '0.875rem',
@@ -1454,11 +829,6 @@ const checkboxTd: React.CSSProperties = {
   whiteSpace: 'nowrap',
 }
 
-const mapLink: React.CSSProperties = {
-  marginLeft: '0.5rem',
-  textDecoration: 'none',
-}
-
 const versionText: React.CSSProperties = {
   color: '#94a3b8',
   fontSize: '0.75rem',
@@ -1473,40 +843,3 @@ const simulatorLink: React.CSSProperties = {
   fontWeight: 600,
   textDecoration: 'none',
 }
-
-const recordsPanel: React.CSSProperties = {
-  background: '#f8fafc',
-  borderTop: '1px solid #e2e8f0',
-  borderBottom: '2px solid #e2e8f0',
-}
-
-const recordsHeader: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  padding: '0.4rem 0.75rem',
-  borderBottom: '1px solid #e2e8f0',
-}
-
-const recordsLabel: React.CSSProperties = {
-  fontSize: '0.8rem',
-  color: '#64748b',
-  fontWeight: 600,
-}
-
-const recTh: React.CSSProperties = {
-  textAlign: 'left',
-  padding: '0.3rem 0.75rem',
-  borderBottom: '1px solid #e2e8f0',
-  color: '#94a3b8',
-  fontWeight: 600,
-  background: '#f8fafc',
-}
-
-const recTd: React.CSSProperties = {
-  padding: '0.25rem 0.75rem',
-  verticalAlign: 'middle',
-  fontFamily: 'monospace',
-  fontSize: '0.8rem',
-}
-

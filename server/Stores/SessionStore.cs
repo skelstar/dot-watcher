@@ -1647,25 +1647,25 @@ public partial class SessionStore(string connectionString) : IDisposable
     // wins and the rest see the same answer as for an unknown code. Redeeming a code for someone
     // who is already crew succeeds and still uses the code up: two people who swap codes would
     // otherwise each be left with a live code that shows as an invite waiting.
-    public (CrewCodeOutcome Outcome, CrewMember? Owner) RedeemCrewCode(
+    public (CrewCodeOutcome Outcome, CrewMember? Owner, bool Added) RedeemCrewCode(
         string redeemerUserId, string? rawCode, DateTimeOffset now)
     {
         var code = NormalizeCrewCode(rawCode);
         if (code is null)
-            return (CrewCodeOutcome.Invalid, null);
+            return (CrewCodeOutcome.Invalid, null, false);
 
         var nowText = ToIso(now);
         using var conn = Connect();
 
         var ownerId = FindLiveCrewCodeOwner(conn, code, nowText);
         if (ownerId is null || AreBlocked(conn, ownerId, redeemerUserId))
-            return (CrewCodeOutcome.Invalid, null);
+            return (CrewCodeOutcome.Invalid, null, false);
         if (ownerId == redeemerUserId)
-            return (CrewCodeOutcome.OwnCode, null);
+            return (CrewCodeOutcome.OwnCode, null, false);
 
         var owner = LoadCrewIdentity(conn, ownerId);
         if (owner is null)
-            return (CrewCodeOutcome.Invalid, null);
+            return (CrewCodeOutcome.Invalid, null, false);
 
         var (low, high) = OrderedPair(ownerId, redeemerUserId);
         if (IsCrew(conn, ownerId, redeemerUserId))
@@ -1685,11 +1685,11 @@ public partial class SessionStore(string connectionString) : IDisposable
             }
 
             return (CrewCodeOutcome.Ok, new CrewMember(
-                ownerId, owner.Value.Nickname, owner.Value.DisplayName, GetCrewSince(conn, low, high) ?? nowText));
+                ownerId, owner.Value.Nickname, owner.Value.DisplayName, GetCrewSince(conn, low, high) ?? nowText), false);
         }
 
         if (CountCrew(conn, redeemerUserId) >= MaxCrewSize || CountCrew(conn, ownerId) >= MaxCrewSize)
-            return (CrewCodeOutcome.CrewFull, null);
+            return (CrewCodeOutcome.CrewFull, null, false);
 
         using var tx = conn.BeginTransaction();
 
@@ -1705,7 +1705,7 @@ public partial class SessionStore(string connectionString) : IDisposable
             claim.Parameters.AddWithValue("@now", nowText);
             claim.Parameters.AddWithValue("@code", code);
             if (claim.ExecuteNonQuery() != 1)
-                return (CrewCodeOutcome.Invalid, null); // someone else got there first; tx rolls back on dispose
+                return (CrewCodeOutcome.Invalid, null, false); // someone else got there first; tx rolls back on dispose
         }
 
         using (var link = conn.CreateCommand())
@@ -1723,7 +1723,7 @@ public partial class SessionStore(string connectionString) : IDisposable
         }
 
         tx.Commit();
-        return (CrewCodeOutcome.Ok, new CrewMember(ownerId, owner.Value.Nickname, owner.Value.DisplayName, nowText));
+        return (CrewCodeOutcome.Ok, new CrewMember(ownerId, owner.Value.Nickname, owner.Value.DisplayName, nowText), true);
     }
 
     /// <summary>
