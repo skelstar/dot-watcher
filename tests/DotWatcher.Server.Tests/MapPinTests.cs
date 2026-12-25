@@ -173,10 +173,10 @@ public class MapPinTests
     [Fact]
     public async Task SessionPins_AnyoneElseGetsOne()
     {
-        using var factory = PinsFactory();
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
-        var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
-        var runner = await AuthTestHelpers.RegisterWithResponseAsync(client, "runner", "RU");
+        var owner = await RegisterWithPinsAsync(client, "owner", "OW");
+        var runner = await RegisterWithPinsAsync(client, "runner", "RU");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
         await AuthTestHelpers.JoinSessionAsync(client, runner.AccessToken, session.InviteCode, role: "runner");
 
