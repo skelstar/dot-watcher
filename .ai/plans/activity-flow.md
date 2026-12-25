@@ -351,3 +351,7 @@ Still to check by hand: the "Done when" run on a phone once deployed.
 
 `route_added` and `route_removed` are recorded (26 December 2026), with the run id. Server only, so the
 current apps need no change.
+
+`crew_joined`, `crew_member_joined` and `crew_member_removed` too. Joins through Find new crew
+(`POST /me/crew/finding/{id}/accept`) or the admin page aren't recorded, and the tab doesn't yet name
+the other person.

@@ -51,10 +51,13 @@ public static class ActivityCapture
 
             foreach (var kind in kinds)
             {
+                // On the other person's line the two swap: it's their event, and the caller is the other.
+                var onOtherLine = kind == info?.OtherLineKind;
                 recorder.Record(new ActivityEvent(
                     now,
-                    userId,
+                    onOtherLine ? info!.OtherUserId! : userId,
                     kind,
+                    OtherUserId: onOtherLine ? userId : info?.OtherUserId,
                     DeviceId: Header("X-Device-Id"),
                     Client: Header("X-Client-Id"),
                     AppVersion: Header("X-App-Version"),

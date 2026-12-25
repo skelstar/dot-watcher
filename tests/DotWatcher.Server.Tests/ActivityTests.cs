@@ -126,6 +126,36 @@ public class ActivityTests
     }
 
     [Fact]
+    public async Task CrewJoinedAndRemoved_AreRecorded_OnTheRightLines()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        var bob = await RegisterAsync(client, "bob", "BO");
+
+        async Task RedeemNewCodeAsync()
+        {
+            var code = (await (await SendAsync(client, HttpMethod.Post, "/me/crew/codes", alice.AccessToken))
+                .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, $"/me/crew/codes/{code}/redeem", bob.AccessToken)).StatusCode);
+        }
+
+        await RedeemNewCodeAsync();
+        // Already crew: the code is used up, but nobody joined.
+        await RedeemNewCodeAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Delete, $"/me/crew/{bob.User.UserId}", alice.AccessToken)).StatusCode);
+
+        var alices = await WaitForEventsAsync(client, alice.User.UserId, e => e.Any(x => x.Kind == "crew_member_removed"));
+        var bobs = await WaitForEventsAsync(client, bob.User.UserId, e => e.Count > 0);
+
+        Assert.Equal(new[] { "crew_member_joined", "crew_member_removed" }, alices.Select(e => e.Kind).ToArray());
+        Assert.All(alices, e => Assert.Equal(bob.User.UserId, e.OtherUserId));
+        var joined = Assert.Single(bobs);
+        Assert.Equal("crew_joined", joined.Kind);
+        Assert.Equal(alice.User.UserId, joined.OtherUserId);
+    }
+
+    [Fact]
     public async Task StartingAgain_ToContinueTheRun_RecordsOneStart()
     {
         using var factory = CasualFactory();

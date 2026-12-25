@@ -38,7 +38,11 @@ public class CrewController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        return store.RemoveCrewMember(user.UserId, userId) ? NoContent() : NotFound();
+        if (!store.RemoveCrewMember(user.UserId, userId))
+            return NotFound();
+
+        HttpContext.SetActivity(otherUserId: userId);
+        return NoContent();
     }
 
     /// <summary>
@@ -128,7 +132,11 @@ public class CrewController(
         if (!limiter.TryAccept(user.UserId))
             return TooManyAttempts();
 
-        var (outcome, owner) = store.RedeemCrewCode(user.UserId, code, timeProvider.GetUtcNow());
+        var (outcome, owner, added) = store.RedeemCrewCode(user.UserId, code, timeProvider.GetUtcNow());
+        if (added)
+            HttpContext.SetActivity(otherUserId: owner!.UserId, otherLineKind: "crew_member_joined");
+        else
+            HttpContext.SkipActivity();
         return outcome switch
         {
             CrewCodeOutcome.Ok => Ok(owner),

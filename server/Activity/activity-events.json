@@ -120,23 +120,26 @@
       "kind": "crew_joined",
       "label": "Joined a crew",
       "shows": "line",
-      "status": "wanted",
-      "describe": "POST /me/crew/codes/{code}/redeem. other_user_id = the code's owner."
+      "route": "POST /me/crew/codes/{code}/redeem",
+      "status": "recording",
+      "notes": "other_user_id = the code's owner. Not when they were crew already. Find new crew isn't recorded."
     },
     {
       "kind": "crew_member_joined",
       "label": "Someone joined their crew",
       "shows": "branch",
       "branchFrom": "crew_code_made",
-      "status": "wanted",
-      "describe": "The same redeem as crew_joined, on the code owner's line. other_user_id = who joined."
+      "route": "POST /me/crew/codes/{code}/redeem",
+      "status": "recording",
+      "notes": "The same redeem as crew_joined, on the code owner's line. other_user_id = who joined."
     },
     {
       "kind": "crew_member_removed",
       "label": "Removed someone from their crew",
       "shows": "line",
-      "status": "wanted",
-      "describe": "DELETE /me/crew/{userId}"
+      "route": "DELETE /me/crew/{userId}",
+      "status": "recording",
+      "notes": "On the line of whoever removed them. other_user_id = who was removed."
     },
     {
       "kind": "blocked",

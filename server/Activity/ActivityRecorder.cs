@@ -35,6 +35,9 @@ public static class ActivityContext
         // Which of the route's kinds this request makes, when the route has several (POST /me/activity).
         public string? Kind { get; set; }
         public string? RunId { get; set; }
+        // The other person in the event, and which of the route's kinds goes on their line instead.
+        public string? OtherUserId { get; set; }
+        public string? OtherLineKind { get; set; }
         public string? DedupeKey { get; set; }
         public object? Detail { get; set; }
         public bool Skip { get; set; }
@@ -43,12 +46,14 @@ public static class ActivityContext
     /// <summary>Adds to what the event records. Only the arguments given are changed.</summary>
     public static void SetActivity(
         this HttpContext context, string? userId = null, string? runId = null, string? dedupeKey = null, object? detail = null,
-        string? kind = null)
+        string? kind = null, string? otherUserId = null, string? otherLineKind = null)
     {
         var info = Get(context) ?? new Info();
         info.UserId = userId ?? info.UserId;
         info.Kind = kind ?? info.Kind;
         info.RunId = runId ?? info.RunId;
+        info.OtherUserId = otherUserId ?? info.OtherUserId;
+        info.OtherLineKind = otherLineKind ?? info.OtherLineKind;
         info.DedupeKey = dedupeKey ?? info.DedupeKey;
         info.Detail = detail ?? info.Detail;
         context.Items[Key] = info;
