@@ -83,15 +83,17 @@
       "kind": "route_added",
       "label": "Added a route",
       "shows": "line",
-      "status": "wanted",
-      "describe": "POST /casual/route"
+      "route": "POST /casual/route",
+      "status": "recording",
+      "notes": "Each upload, including one that replaces the run's route."
     },
     {
       "kind": "route_removed",
       "label": "Removed the route",
       "shows": "line",
-      "status": "wanted",
-      "describe": "DELETE /casual/route"
+      "route": "DELETE /casual/route",
+      "status": "recording",
+      "notes": "Only when the run had a route. Stopping a run also deletes its route, without this event."
     },
     {
       "kind": "profile_changed",

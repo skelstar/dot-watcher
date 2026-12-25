@@ -104,6 +104,28 @@ public class ActivityTests
     }
 
     [Fact]
+    public async Task RouteAddedAndRemoved_AreRecorded_OnTheRun()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+
+        // Not out: the upload is refused (409), so it records nothing.
+        Assert.Equal(HttpStatusCode.Conflict, (await PostRouteAsync(client, alice.AccessToken)).StatusCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        // No route yet: removing it is a no-op (204), so it records nothing either.
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Delete, "/casual/route", alice.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await PostRouteAsync(client, alice.AccessToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Delete, "/casual/route", alice.AccessToken)).StatusCode);
+        await SendAsync(client, HttpMethod.Post, "/casual/stop", alice.AccessToken);
+
+        var events = await WaitForEventsAsync(client, alice.User.UserId, e => e.Any(x => x.Kind == "run_stopped"));
+
+        Assert.Equal(new[] { "run_started", "route_added", "route_removed", "run_stopped" }, events.Select(e => e.Kind).ToArray());
+        Assert.All(events, e => Assert.Equal(events[0].RunId, e.RunId));
+    }
+
+    [Fact]
     public async Task StartingAgain_ToContinueTheRun_RecordsOneStart()
     {
         using var factory = CasualFactory();
@@ -504,6 +526,16 @@ public class ActivityTests
         using var request = AuthTestHelpers.WithUserToken(method, url, accessToken);
         if (body is not null)
             request.Content = JsonContent.Create(body);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> PostRouteAsync(HttpClient client, string accessToken)
+    {
+        using var request = AuthTestHelpers.WithUserToken(HttpMethod.Post, "/casual/route", accessToken);
+        request.Content = new StringContent(
+            "<gpx><trk><trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0.001\" lon=\"0.001\"/></trkseg></trk></gpx>",
+            System.Text.Encoding.UTF8,
+            "application/gpx+xml");
         return await client.SendAsync(request);
     }
 

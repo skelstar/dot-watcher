@@ -348,3 +348,6 @@ In order, the header says "out with BO 12:37–12:40". Crew is as it is now, not
 shows both were out, not that they were together (positions are deleted after 7 days).
 
 Still to check by hand: the "Done when" run on a phone once deployed.
+
+`route_added` and `route_removed` are recorded (26 December 2026), with the run id. Server only, so the
+current apps need no change.

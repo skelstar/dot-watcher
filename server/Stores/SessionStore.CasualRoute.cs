@@ -11,10 +11,10 @@ public partial class SessionStore
     public const int CasualRouteMaxLength = 5_000_000;
 
     /// <summary>
-    /// Saves (or replaces) the route on the caller's open run. False when they have no open run: the
-    /// route belongs to a run, so there is nowhere to put it.
+    /// Saves (or replaces) the route on the caller's open run and returns that run's id. Null when they
+    /// have no open run: the route belongs to a run, so there is nowhere to put it.
     /// </summary>
-    public bool SaveCasualRoute(string userId, string gpxContent, DateTimeOffset now)
+    public string? SaveCasualRoute(string userId, string gpxContent, DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(gpxContent))
             throw new ArgumentException("GPX content is required.", nameof(gpxContent));
@@ -22,7 +22,7 @@ public partial class SessionStore
         using var conn = Connect();
         var run = FindOpenCasualRun(conn, userId);
         if (run is null)
-            return false;
+            return null;
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -36,20 +36,21 @@ public partial class SessionStore
         cmd.Parameters.AddWithValue("@gpx", gpxContent);
         cmd.Parameters.AddWithValue("@uploadedAt", ToIso(now));
         cmd.ExecuteNonQuery();
-        return true;
+        return run.Id;
     }
 
-    /// <summary>Removes the route from the caller's open run. Safe to repeat.</summary>
-    public void DeleteCasualRoute(string userId)
+    /// <summary>Removes the route from the caller's open run. The run's id, or null when there was no route. Safe to repeat.</summary>
+    public string? DeleteCasualRoute(string userId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             DELETE FROM casual_run_routes
             WHERE run_id IN (SELECT id FROM casual_runs WHERE user_id = @userId AND ended_at IS NULL)
+            RETURNING run_id
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
-        cmd.ExecuteNonQuery();
+        return cmd.ExecuteScalar() as string;
     }
 
     /// <summary>The route on an open run, or null when the run has none or has ended.</summary>
