@@ -644,7 +644,10 @@ private struct MessagePinSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $pendingPin) { pending in
-                DropMessagePinSheet(audience: actions?.audience ?? "") { message in
+                DropMessagePinSheet(
+                    audience: actions?.audience ?? "",
+                    pinsLeft: actions?.pinsLeft ?? 0
+                ) { message in
                     try await actions?.drop(pending.coordinate, message)
                 }
                 .presentationDetents([.medium])

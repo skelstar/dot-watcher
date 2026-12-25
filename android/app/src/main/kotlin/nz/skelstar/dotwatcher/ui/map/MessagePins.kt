@@ -66,6 +66,14 @@ internal const val MAP_PINS_FEATURE = "map-pins"
 
 private const val MAX_MESSAGE_LENGTH = 140
 
+// How many pins one person may have on a map: the server's MapPinRules, which is what enforces them.
+// The count worked out from these doesn't know about a session's 50 altogether.
+internal const val ORGANISER_PIN_ALLOWANCE = 10
+internal const val MEMBER_PIN_ALLOWANCE = 1
+internal const val GO_PIN_ALLOWANCE = 3
+
+internal fun pinsLeft(allowance: Int, pins: List<MapMessagePin>): Int = (allowance - pins.count { it.isMine }).coerceAtLeast(0)
+
 /** A spot on the map waiting for its message. */
 internal data class PendingPin(val latitude: Double, val longitude: Double)
 
@@ -174,7 +182,12 @@ internal fun PinSizePicker() {
 /** Typing the message for a pin about to be dropped. [onDrop] returns null when the pin went on, else the error. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DropPinSheet(audience: String, onDrop: suspend (String) -> String?, onDismiss: () -> Unit) {
+internal fun DropPinSheet(
+    audience: String,
+    pinsLeft: Int,
+    onDrop: suspend (String) -> String?,
+    onDismiss: () -> Unit,
+) {
     var message by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -204,12 +217,18 @@ internal fun DropPinSheet(audience: String, onDrop: suspend (String) -> String?,
                 Text(audience, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 Text("${message.length}/$MAX_MESSAGE_LENGTH", style = MaterialTheme.typography.bodySmall)
             }
+            val count = when (pinsLeft) {
+                0 -> "No pins left"
+                1 -> "1 pin left"
+                else -> "$pinsLeft pins left"
+            }
+            Text(count, style = MaterialTheme.typography.labelLarge)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.weight(1f))
                 Button(
-                    enabled = message.isNotBlank() && !sending,
+                    enabled = message.isNotBlank() && !sending && pinsLeft != 0,
                     onClick = {
                         sending = true
                         error = null

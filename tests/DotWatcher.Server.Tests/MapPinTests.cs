@@ -123,7 +123,7 @@ public class MapPinTests
         await AuthTestHelpers.JoinSessionAsync(client, alice.AccessToken, session.InviteCode, role: "runner");
         await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, session.InviteCode, role: "runner");
         var first = await ReadPinAsync(await CreateSessionPinAsync(client, session.SessionId, alice.AccessToken, "One"));
-        var second = await ReadPinAsync(await CreateSessionPinAsync(client, session.SessionId, alice.AccessToken, "Two"));
+        var second = await ReadPinAsync(await CreateSessionPinAsync(client, session.SessionId, bob.AccessToken, "Two"));
 
         Assert.Equal(HttpStatusCode.Forbidden, await DeleteAsync(client, $"/sessions/{session.SessionId}/pins/{first.Id}", bob.AccessToken));
         Assert.Equal(HttpStatusCode.NoContent, await DeleteAsync(client, $"/sessions/{session.SessionId}/pins/{first.Id}", alice.AccessToken));
@@ -152,18 +152,41 @@ public class MapPinTests
     }
 
     [Fact]
-    public async Task SessionPins_StopAtTheCap()
+    public async Task SessionPins_TheOrganiserGetsTen_AndDeletingOneGivesItBack()
     {
         using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var owner = await RegisterWithPinsAsync(client, "owner", "OW");
         var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
-        for (var i = 0; i < MapPinRules.MaxPins; i++)
+        var first = await ReadPinAsync(await CreateSessionPinAsync(client, session.SessionId, owner.AccessToken, "Pin 0"));
+        for (var i = 1; i < MapPinRules.MaxPinsPerOrganiser; i++)
             Assert.Equal(HttpStatusCode.OK, (await CreateSessionPinAsync(client, session.SessionId, owner.AccessToken, $"Pin {i}")).StatusCode);
 
-        var over = await CreateSessionPinAsync(client, session.SessionId, owner.AccessToken, "One too many");
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await CreateSessionPinAsync(client, session.SessionId, owner.AccessToken, "One too many")).StatusCode);
 
-        Assert.Equal(HttpStatusCode.Conflict, over.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, await DeleteAsync(client, $"/sessions/{session.SessionId}/pins/{first.Id}", owner.AccessToken));
+        Assert.Equal(HttpStatusCode.OK,
+            (await CreateSessionPinAsync(client, session.SessionId, owner.AccessToken, "Its replacement")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SessionPins_AnyoneElseGetsOne()
+    {
+        using var factory = PinsFactory();
+        using var client = factory.CreateClient();
+        var owner = await AuthTestHelpers.RegisterWithResponseAsync(client, "owner", "OW");
+        var runner = await AuthTestHelpers.RegisterWithResponseAsync(client, "runner", "RU");
+        var session = await AuthTestHelpers.CreateSessionAsync(client, owner.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, runner.AccessToken, session.InviteCode, role: "runner");
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await CreateSessionPinAsync(client, session.SessionId, runner.AccessToken, "Mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await CreateSessionPinAsync(client, session.SessionId, runner.AccessToken, "Another")).StatusCode);
+        // Their limit is their own: the organiser can still drop one.
+        Assert.Equal(HttpStatusCode.OK,
+            (await CreateSessionPinAsync(client, session.SessionId, owner.AccessToken, "Organiser's")).StatusCode);
     }
 
     // ---- Casual runs ---------------------------------------------------------------------------
@@ -308,6 +331,24 @@ public class MapPinTests
 
         clock.Advance(TimeSpan.FromMinutes(2));
         Assert.Empty((await GetLiveAsync(client, bob.AccessToken)).Pins!);
+    }
+
+    [Fact]
+    public async Task CasualPins_StopAtThreeAPerson_CountingThoseFromEarlierRuns()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        for (var i = 0; i < MapPinRules.MaxCasualPinsPerPerson; i++)
+            Assert.Equal(HttpStatusCode.OK, (await CreateCasualPinAsync(client, alice.AccessToken, $"Pin {i}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await CreateCasualPinAsync(client, alice.AccessToken, "One too many")).StatusCode);
+
+        // The pins outlast the run, so they still count on the next one.
+        await StopAsync(client, alice.AccessToken);
+        await StartAndPostAsync(client, alice.AccessToken);
+        Assert.Equal(HttpStatusCode.Conflict, (await CreateCasualPinAsync(client, alice.AccessToken, "Next run")).StatusCode);
     }
 
     // ---- The "map-pins" feature -----------------------------------------------------------------

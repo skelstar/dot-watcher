@@ -239,6 +239,7 @@ fun LiveMapScreen(
     pendingPin?.let { spot ->
         DropPinSheet(
             audience = "Everyone in this session will see it.",
+            pinsLeft = pinsLeft(if (membership.isOwner) ORGANISER_PIN_ALLOWANCE else MEMBER_PIN_ALLOWANCE, messagePins),
             onDrop = { message ->
                 pinRequest({
                     repository.createSessionPin(membership.sessionId, spot.latitude, spot.longitude, message)

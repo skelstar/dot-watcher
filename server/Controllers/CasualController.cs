@@ -211,7 +211,7 @@ public class CasualController(
         return result.Outcome switch
         {
             MapPinCreateOutcome.Created => Ok(result.Pin),
-            MapPinCreateOutcome.Full => Conflict(new { error = $"You already have {MapPinRules.MaxPins} pins." }),
+            MapPinCreateOutcome.Full => Conflict(new { error = $"You can have {MapPinRules.MaxCasualPinsPerPerson} Go pins. Delete one to drop another." }),
             _ => Conflict(new { error = "Start tracking before dropping a pin." }),
         };
     }
