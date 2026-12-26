@@ -125,8 +125,12 @@ private val MY_PIN_COLOR = 0xFF1F6FEB.toInt()
 private val ORGANISER_PIN_COLOR = 0xFFE02D2D.toInt()
 private val OTHER_PIN_COLOR = 0xFF4B5563.toInt()
 
-/** Your own stay blue even when you are the organiser. */
-internal fun messagePinColor(pin: MapMessagePin): Int = when {
+/** In a group, by role; your own stay blue even when you are the organiser. Outside one, the colour of the owner's
+ *  dot. */
+internal fun messagePinColor(pin: MapMessagePin, inGroup: Boolean): Int = when {
+    !inGroup -> RunnerColorPalette.colorAt(
+        if (pin.isMine) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(pin.author),
+    ).toInt()
     pin.isMine -> MY_PIN_COLOR
     pin.isOrganiser -> ORGANISER_PIN_COLOR
     else -> OTHER_PIN_COLOR
@@ -380,7 +384,8 @@ internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: (
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = pin.message,
+            // Ends with the author's initials: "Water here - SK".
+            text = "${pin.message} - ${initialsFor(pin.author)}",
             style = MaterialTheme.typography.bodyLarge,
             fontSize = 15.sp,
             lineHeight = 19.sp,

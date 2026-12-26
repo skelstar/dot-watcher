@@ -20,6 +20,14 @@ struct MapMessagePin: Decodable, Identifiable, Equatable {
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
+    /// The message as the opened card shows it, ending with its author's initials: "Water here - SK".
+    var signedMessage: String {
+        let words = author.split(whereSeparator: \.isWhitespace)
+        guard let first = words.first, let last = words.last else { return message }
+        let initials = words.count == 1 ? String(first.prefix(2)) : String([first.prefix(1), last.prefix(1)].joined())
+        return "\(message) - \(initials.uppercased())"
+    }
+
     /// The server sends fractional seconds (up to seven digits), which `ISO8601DateFormatter` can't
     /// always read, so they are dropped first: second precision is plenty for "5 min ago".
     var createdDate: Date? {
@@ -45,6 +53,8 @@ struct MessagePinActions {
     /// How many more pins this person can drop.
     let pinsLeft: Int
     let delete: (MapMessagePin) async throws -> Void
+    /// Whether these are a group's pins, which are coloured by role rather than like their owners' dots.
+    var inGroup = true
 }
 
 /// How many pins one person may have on a map: the server's `MapPinRules`, which is what enforces them.
@@ -111,8 +121,12 @@ struct MessagePinMarker: View {
     static let organiserColor = Color(red: 0xE0 / 255, green: 0x2D / 255, blue: 0x2D / 255)
     static let otherColor = Color(red: 0x4B / 255, green: 0x55 / 255, blue: 0x63 / 255)
 
-    /// Your own stay blue even when you are the organiser.
-    static func color(for pin: MapMessagePin) -> Color {
+    /// In a group, by role; your own stay blue even when you are the organiser. Outside one, the colour of the
+    /// owner's dot.
+    static func color(for pin: MapMessagePin, inGroup: Bool) -> Color {
+        if !inGroup {
+            return pin.isMine == true ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.author)
+        }
         if pin.isMine == true { return mineColor }
         return pin.isOrganiser == true ? organiserColor : otherColor
     }
@@ -347,7 +361,7 @@ struct MessagePinCardMarker: View {
                 }
                 .stroke(MessagePinCard.lineColor, lineWidth: 1)
             }
-            MessagePinCard(message: pin.message, canDelete: pin.isMine == true)
+            MessagePinCard(message: pin.signedMessage, canDelete: pin.isMine == true)
                 .frame(width: card.width)
                 .position(x: area.midX, y: area.midY)
         }

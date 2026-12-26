@@ -486,6 +486,7 @@ fun CasualMapScreen(
             routeFocusTick = routeFocusTick,
             onCenterChanged = { latitude, longitude -> mapCentre = latitude to longitude },
             messagePins = messagePins,
+            pinsInGroup = pinGroup != null,
             onMessagePinTapped = { id -> PinCards.toggle(context, id) },
             openPinIds = PinCards.openIds(context),
             onPinCardTapped = { id -> PinCards.close(context, id) },
