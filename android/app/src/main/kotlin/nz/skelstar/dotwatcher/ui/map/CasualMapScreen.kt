@@ -143,6 +143,9 @@ fun CasualMapScreen(
     val hasMapPins = repository.hasFeature(MAP_PINS_FEATURE)
     var messagePins by remember { mutableStateOf<List<MapMessagePin>>(emptyList()) }
     var pendingPin by remember { mutableStateOf<PendingPin?>(null) }
+    // From the server, which applies the group or Go limit; both null from an older server.
+    var goPinsLeft by remember { mutableStateOf<Int?>(null) }
+    var pinGroup by remember { mutableStateOf<String?>(null) }
     // Which pins' message cards are open (and where they were moved to) is kept on the phone: PinCards.
     var pinToDelete by remember { mutableStateOf<MapMessagePin?>(null) }
     // Pins can only be dropped while out.
@@ -185,6 +188,8 @@ fun CasualMapScreen(
         nearby = live.nearby
         groupAreas = live.groupAreas.orEmpty().map { JoinRange(it.latitude, it.longitude, it.radiusMeters) }
         messagePins = if (hasMapPins) live.pins.orEmpty() else emptyList()
+        goPinsLeft = live.pinsLeft
+        pinGroup = live.pinGroup
 
         val refs = live.routes.orEmpty()
         val selfName = everyone.firstOrNull { it.isSelf }?.runnerName
@@ -432,14 +437,16 @@ fun CasualMapScreen(
     pendingPin?.let { spot ->
         DropPinSheet(
             audience = goPinAudience(
-                groupNames = groupsState?.joined.orEmpty().map { it.sessionName },
+                groupNames = pinGroup?.let { listOf(it) } ?: groupsState?.joined.orEmpty().map { it.sessionName },
                 crewSees = !isGuest && crewState.members.isNotEmpty() && casualState.visibleToCrew,
             ),
-            pinsLeft = pinsLeft(GO_PIN_ALLOWANCE, messagePins),
+            pinsLeft = goPinsLeft ?: pinsLeft(GO_PIN_ALLOWANCE, messagePins),
             onDrop = { message ->
-                pinRequest({ repository.createCasualPin(spot.latitude, spot.longitude, message) }) { pin ->
+                val error = pinRequest({ repository.createCasualPin(spot.latitude, spot.longitude, message) }) { pin ->
                     if (pin != null) messagePins = messagePins.filterNot { it.id == pin.id } + pin
                 }
+                if (error == null) loadLive()
+                error
             },
             onDismiss = { pendingPin = null },
         )
@@ -448,10 +455,12 @@ fun CasualMapScreen(
     pinToDelete?.let { pin ->
         DeletePinDialog(
             onDelete = {
-                pinRequest({ repository.deleteCasualPin(pin.id) }) {
+                val error = pinRequest({ repository.deleteCasualPin(pin.id) }) {
                     messagePins = messagePins.filterNot { it.id == pin.id }
                     PinCards.forget(context, pin.id)
                 }
+                if (error == null) loadLive()
+                error
             },
             onDismiss = { pinToDelete = null },
         )

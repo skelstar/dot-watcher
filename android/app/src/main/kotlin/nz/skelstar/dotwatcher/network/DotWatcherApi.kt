@@ -454,6 +454,10 @@ data class CasualLiveResponse(
     val alerts: Int? = null,
     /** Message pins on this person's run and their crew's; null or missing on a server from before pins. */
     val pins: List<MapMessagePin>? = null,
+    /** How many more pins this person can drop; null on an older server. */
+    val pinsLeft: Int? = null,
+    /** The group a pin dropped now would belong to; null outside any group. */
+    val pinGroup: String? = null,
 )
 
 /** A message pin as this viewer sees it: [isMine] and [canDelete] are worked out by the server. */

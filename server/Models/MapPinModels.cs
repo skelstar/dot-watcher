@@ -57,9 +57,9 @@ public enum MapPinCreateOutcome
     Created,
     // Casual: no open run to put the pin on.
     NoRun,
-    // The session is at MapPinRules.MaxPinsPerSession, or the person at MaxCasualPinsPerPerson.
+    // The session or group is at MapPinRules.MaxPinsPerSession.
     Full,
-    // Named session: the caller has all the pins one person may have, though the session has room.
+    // The caller has all the pins one person may have, though there may be room for others'.
     OutOfPins,
 }
 
