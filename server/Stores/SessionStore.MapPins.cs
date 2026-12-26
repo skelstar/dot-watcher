@@ -182,7 +182,7 @@ public partial class SessionStore
     /// </summary>
     public MapPinCreateResult CreateCasualPin(string userId, double latitude, double longitude, string message, DateTimeOffset now)
     {
-        if (GetOpenCasualRun(userId, now) is null)
+        if (GetOpenCasualRun(userId, now) is not { } run)
             return new MapPinCreateResult(MapPinCreateOutcome.NoRun);
 
         using var conn = Connect();
@@ -229,7 +229,8 @@ public partial class SessionStore
         var author = GetUserDisplayName(conn, userId) ?? "";
         return new MapPinCreateResult(
             MapPinCreateOutcome.Created,
-            new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true));
+            new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true),
+            run.Id);
     }
 
     /// <summary>Deletes one of the caller's pins, whether or not they are out. False when they have no such pin.</summary>

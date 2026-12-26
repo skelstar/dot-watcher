@@ -63,7 +63,7 @@ public enum MapPinCreateOutcome
     OutOfPins,
 }
 
-public record MapPinCreateResult(MapPinCreateOutcome Outcome, MapMessagePin? Pin = null);
+public record MapPinCreateResult(MapPinCreateOutcome Outcome, MapMessagePin? Pin = null, string? RunId = null);
 
 /// <summary>A casual run's pin as stored, before it is labelled for a viewer.</summary>
 public record StoredCasualPin(

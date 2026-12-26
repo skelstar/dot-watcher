@@ -325,6 +325,25 @@ public class ActivityTests
         Assert.DoesNotContain(events, e => e.Kind == "watch_link_opened");
     }
 
+    [Fact]
+    public async Task DroppingAPin_GoesOnTheRunnersLine_OnlyWhenItWorks()
+    {
+        using var factory = new DotWatcherApiFactory { EnabledForAll = [Features.Crew, Features.Casual, Features.MapPins] };
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        var pin = new { latitude = Latitude, longitude = Longitude, message = "Water here" };
+
+        // Not out yet: refused, so nothing is recorded.
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(client, HttpMethod.Post, "/casual/pins", alice.AccessToken, pin)).StatusCode);
+        await StartAndPostAsync(client, alice.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Post, "/casual/pins", alice.AccessToken, pin)).StatusCode);
+
+        var events = await WaitForEventsAsync(client, alice.User.UserId, e => e.Any(x => x.Kind == "pin_dropped"));
+
+        Assert.Equal(new[] { "run_started", "pin_dropped" }, events.Select(e => e.Kind).ToArray());
+        Assert.Equal(events[0].RunId, events[1].RunId);
+    }
+
     // ---- What the app reports itself -----------------------------------------------------------
 
     [Fact]

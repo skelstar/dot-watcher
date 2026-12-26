@@ -36,6 +36,24 @@
       "notes": "On the run owner's line. One per viewing: a run of polls from one browser (the page polls every 10 s while its tab is on screen) with no gap over 30 s. detail.watchedSeconds once the viewing ends. Not while the run has ended."
     },
     {
+      "kind": "pin_dropped",
+      "label": "Dropped a pin",
+      "icon": "📍",
+      "shows": "line",
+      "route": "POST /casual/pins",
+      "status": "recording",
+      "notes": "A pin on a Go run. The message and position are not recorded."
+    },
+    {
+      "kind": "session_pin_dropped",
+      "label": "Dropped a pin in a session",
+      "icon": "📍",
+      "shows": "line",
+      "route": "POST /sessions/{sessionId}/pins",
+      "status": "recording",
+      "notes": "The message and position are not recorded."
+    },
+    {
       "kind": "app_opened",
       "label": "Opened the app",
       "shows": "line",
