@@ -7,6 +7,8 @@ import SignInPanel from './SignInPanel.tsx'
 import { signOut } from './auth.ts'
 import { useSessionTimeline, type TimelineSource } from './useSessionTimeline.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
+import { useSignalTrailLayer } from './useSignalTrailLayer.ts'
+import { runnerColour } from './useRunnerMarkers.ts'
 import { useAuthSession } from './useAuthSession.ts'
 import { parseGpxCoordinates } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
@@ -146,8 +148,28 @@ function Replay({ serverUrl, inviteCode, name, adminToken }: Props & { name: str
   }, [serverUrl, inviteCode])
   useRouteLayer(mapRef, route, timeline.runStartMs === null)
 
+  // A trace per person, switched on beside their name in the legend: every position they sent up to the
+  // playhead, in their colour, with satellite badges and a red X where a satellite read probably failed.
+  const [traced, setTraced] = useState<Set<string>>(new Set())
+  const toggleTrace = (name: string) => setTraced(prev => {
+    const next = new Set(prev)
+    if (!next.delete(name)) next.add(name)
+    return next
+  })
+  const tracePositions = useMemo(
+    () => traced.size > 0
+      ? timeline.allPositions.filter(p => traced.has(p.runnerName) && Date.parse(p.timestamp) <= timeline.virtualNowMs)
+      : null,
+    [traced, timeline.allPositions, timeline.virtualNowMs],
+  )
+  useSignalTrailLayer(mapRef, tracePositions, runnerColour)
+
   return (
-    <RunnerMap mapRef={mapRef} data={timeline}>
+    <RunnerMap
+      mapRef={mapRef}
+      data={timeline}
+      trails={{ runners: traced, toggle: toggleTrace, hint: 'every position sent so far' }}
+    >
       <div style={title}>{name} · replay</div>
       {timeline.runStartMs !== null && (
         <>

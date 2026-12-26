@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 // The pieces of the full-screen map that the casual map and the session map share: the wordmark and
@@ -32,15 +33,17 @@ private struct WordmarkText: View {
     }
 }
 
-/// The wordmark in a frosted pill that doubles as the auto-stop timer, like a fuel gauge on its side:
+/// The wordmark in a frosted chip that doubles as the auto-stop timer, like a fuel gauge on its side:
 /// a solid bar fills the pill at the start and drains right to left, with the time left at the right
-/// end. The bar turns red for the last 5 minutes. Tapping it opens the "add time or stop" sheet.
+/// end. Your latitude and longitude sit under it. The bar turns red for the last 5 minutes. Tapping it opens the "add time or stop" sheet.
 struct MapTimerPill: View {
     var location: LocationManager
     let runnerName: String
     let onTap: () -> Void
 
     private static let redZone: TimeInterval = 5 * 60
+    /// The same corners as the "‹ Home" and group chips under it.
+    private static let shape = RoundedRectangle(cornerRadius: 14)
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -52,30 +55,46 @@ struct MapTimerPill: View {
                 : Color.white.opacity(0.9)
             Button(action: onTap) {
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.3))
+                    Rectangle().fill(Color.white.opacity(0.3))
                     GeometryReader { geometry in
                         Rectangle().fill(bar).frame(width: geometry.size.width * fraction)
                     }
-                    HStack(spacing: 0) {
-                        WordmarkText(runnerName: runnerName)
-                        Spacer(minLength: 10)
-                        Text(Self.timeLeft(remaining))
-                            .font(.app(size: 13, weight: .bold))
-                            .monospacedDigit()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        HStack(spacing: 0) {
+                            WordmarkText(runnerName: runnerName)
+                            Spacer(minLength: 10)
+                            Text(Self.timeLeft(remaining))
+                                .font(.app(size: 13, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.black)
+                        }
+                        // Empty until the first fix, so the chip doesn't change height when it arrives.
+                        Text(Self.coordinates(location.currentCoordinate))
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundStyle(.black)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(height: 14)
                     }
                     .padding(.horizontal, 14)
                 }
-                .frame(width: 204, height: 44)
-                .background(.ultraThinMaterial, in: Capsule())
-                .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                .frame(width: 204, height: 58)
+                .background(.ultraThinMaterial, in: Self.shape)
+                .clipShape(Self.shape)
+                .overlay(Self.shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Auto-stops in \(Int((remaining + 59) / 60)) minutes")
+            .accessibilityValue(Self.coordinates(location.currentCoordinate))
             .accessibilityHint("Add time or stop now")
         }
+    }
+
+    /// "-41.29440, 174.76560" (latitude first, to about a metre), or "" with no fix yet.
+    static func coordinates(_ coordinate: CLLocationCoordinate2D?) -> String {
+        guard let coordinate else { return "" }
+        return String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
     }
 
     /// "1h 20m" from an hour up, "29m" under it, whole seconds ("35s") in the last minute.

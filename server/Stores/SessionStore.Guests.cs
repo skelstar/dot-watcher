@@ -47,15 +47,18 @@ public partial class SessionStore
         return cmd.ExecuteScalar() is bool isGuest ? isGuest : null;
     }
 
-    /// <summary>Whether the account is a guest, and whether it is a bot-dot; null when there's no such account.</summary>
-    public (bool IsGuest, bool IsBot)? GetGuestAndBot(string userId)
+    /// <summary>
+    /// Whether the account is a guest, whether it is a bot-dot, and the time (Unix seconds) before which its access
+    /// tokens are refused, which a password reset sets. Null when there's no such account.
+    /// </summary>
+    public (bool IsGuest, bool IsBot, long TokensValidAfter)? GetGuestAndBot(string userId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT is_guest, is_bot FROM users WHERE id = @userId";
+        cmd.CommandText = "SELECT is_guest, is_bot, tokens_valid_after FROM users WHERE id = @userId";
         cmd.Parameters.AddWithValue("@userId", userId);
         using var reader = cmd.ExecuteReader();
-        return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1)) : null;
+        return reader.Read() ? (reader.GetBoolean(0), reader.GetBoolean(1), reader.GetInt64(2)) : null;
     }
 
     /// <summary>
@@ -87,6 +90,38 @@ public partial class SessionStore
         int? maxLengthHours = reader.IsDBNull(2) ? null : reader.GetInt16(2);
         var open = reader.IsDBNull(3) && IsGroupActive(DateTimeOffset.Parse(reader.GetString(1)), maxLengthHours, now);
         return new GuestJoinTarget(sessionId, open, reader.GetBoolean(4));
+    }
+
+    /// <summary>
+    /// The organiser's "Let people without an account join" for a group; null when it isn't theirs. A group shown by
+    /// number is a race, set up by an admin, so its owner can't change this and it reads as not theirs too.
+    /// </summary>
+    public bool? GetAllowGuests(string sessionId, string userId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT allow_guests FROM app_sessions WHERE id = @id AND owner_user_id = @userId AND shown_by <> @number";
+        cmd.Parameters.AddWithValue("@id", sessionId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
+        return cmd.ExecuteScalar() is bool on ? on : null;
+    }
+
+    /// <summary>
+    /// Lets people without an account join the organiser's group with its invite code, or stops it. Nobody already in
+    /// leaves; only joins from now on change. False when it isn't theirs. The invite code keeps both joining and
+    /// watching: unlike a race, no separate watch code is made.
+    /// </summary>
+    public bool SetAllowGuests(string sessionId, string userId, bool enabled)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE app_sessions SET allow_guests = @on WHERE id = @id AND owner_user_id = @userId AND shown_by <> @number";
+        cmd.Parameters.AddWithValue("@on", enabled);
+        cmd.Parameters.AddWithValue("@id", sessionId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
+        return cmd.ExecuteNonQuery() > 0;
     }
 
     /// <summary>The guest made by an earlier Join tap with this request id, if there was one.</summary>
@@ -275,16 +310,18 @@ public partial class SessionStore
     /// same, so their group and what they sent stay theirs, and it's no longer deleted. Taken is a username someone
     /// already has; NotGuest is an account that isn't a guest.
     /// </summary>
-    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash)
+    public GuestUpgradeOutcome UpgradeGuest(string userId, string username, string displayName, string passwordHash, string? email = null)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             UPDATE users
             SET username = @username, display_name = @displayName, password_hash = @passwordHash,
-                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL
+                is_guest = FALSE, guest_request_id = NULL, guest_delete_after = NULL,
+                email = @email, email_confirmed_at = NULL
             WHERE id = @userId AND is_guest
             """;
+        cmd.Parameters.AddWithValue("@email", (object?)email ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@username", username);
         cmd.Parameters.AddWithValue("@displayName", displayName);
         cmd.Parameters.AddWithValue("@passwordHash", passwordHash);

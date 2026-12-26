@@ -1,4 +1,5 @@
 using Npgsql;
+using NpgsqlTypes;
 
 namespace DotWatcher.Server;
 
@@ -99,19 +100,19 @@ public partial class SessionStore
     /// <summary>
     /// The group-admin page's header (see .ai/plans/group-admin.md): the group behind an invite code, when the user
     /// organises it. Null when there's no such code, it's the casual or demo session, or the user isn't the owner, so
-    /// the caller can't tell those apart.
+    /// the caller can't tell those apart. A null <paramref name="userId"/> is the admin: any group.
     /// </summary>
-    public GroupAdminInfo? GetGroupAdminInfo(string inviteCode, string userId)
+    public GroupAdminInfo? GetGroupAdminInfo(string inviteCode, string? userId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT id, session_name, shown_by
             FROM app_sessions
-            WHERE invite_code = @inviteCode AND owner_user_id = @userId AND archived_at IS NULL
+            WHERE invite_code = @inviteCode AND (@userId IS NULL OR owner_user_id = @userId) AND archived_at IS NULL
             """;
         cmd.Parameters.AddWithValue("@inviteCode", inviteCode);
-        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.Add(new NpgsqlParameter("userId", NpgsqlDbType.Text) { Value = (object?)userId ?? DBNull.Value });
         using var reader = cmd.ExecuteReader();
         if (!reader.Read())
             return null;
@@ -124,6 +125,15 @@ public partial class SessionStore
         var shownBy = GroupShownBy.FromStored(reader.IsDBNull(2) ? null : reader.GetString(2));
         reader.Close();
         return new GroupAdminInfo(sessionId, name, shownBy, HasRoute(sessionId));
+    }
+
+    public string? GetGroupOwnerId(string sessionId)
+    {
+        using var conn = Connect();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT owner_user_id FROM app_sessions WHERE id = @id";
+        cmd.Parameters.AddWithValue("@id", sessionId);
+        return cmd.ExecuteScalar() as string;
     }
 
     /// <summary>Whether the user organises the group (owns the session).</summary>

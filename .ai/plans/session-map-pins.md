@@ -15,6 +15,19 @@ them.
 
 ## Decisions
 - Only runners can create pins (in the app). Web viewers can read only.
+- Go pins outlast the run (24 December 2026): a pin stays until neither its owner nor anyone in their crew
+  or active groups has been tracking for 30 minutes. Group members see it under the group's rule, only where
+  they would see the owner by name. Joining a group opens the Go map, so its pins are Go pins. This replaces "deleted when the run stops" below. Pins live in
+  `casual_pins`, owned by the person (cap 3 per person); `casual_run_pins` is left to older servers, which
+  share the database and delete from it on stop. A watch link still ends with its run and shows only pins
+  dropped during it. The Go map only opens while tracking, so after stopping you see (or delete) a lingering
+  pin when you next head out.
+- A Go pin dropped in a group belongs to it (26 December 2026): the server notes the one group the owner
+  joined most recently (`casual_pins.group_ids`) and sends the pin only to people currently in it, the owner
+  included. Crew outside the group and watch links don't get it. A pin dropped outside any group is hidden
+  from anyone who is in a group, its owner and crew included; it shows again once they are in none.
+- Go pins in a group take the named-session limits below (organiser 10, member 1, 50 altogether); the 3 per
+  person is for pins outside a group. The server sends `pinsLeft` and `pinGroup` in `GET /casual/live`.
 - Named session: pins live in `session_pins`, keyed by session. No expiry; deleted with the session.
 - Go run (2026-11-12): pins live in `casual_run_pins`, on the runner's own open run. Seen by the same
   people as that run's route: the runner, their visible crew, and anyone with the run's watch link.
@@ -25,8 +38,15 @@ them.
 - No server push (APNs/FCM). New-pin alerts are local notifications fired from the existing background
   location poll, so they only work while the runner is tracking. Real push is a possible later add-on.
 - Delete: the pin's creator or the session owner, from the pin's detail view (not press-hold on the map).
-- Message is plain text only, max 140 chars. Cap of 50 pins per session, and 50 per Go run.
-- No extra rate limiter for now: the 50-pin cap bounds it. Revisit if abused.
+- Message is plain text only, max 140 chars.
+- Pin limits (24 December 2026). Named session: the organiser (owner) can have 10, everyone else 1 each,
+  and 50 in the session altogether. Go outside a group: 3 per person, counting pins left from
+  earlier runs. They count pins on the map now, so deleting one gives it
+  back. Pins already over a limit stay.
+- The drop sheet on both apps shows how many are left, worked out on the phone: the allowance (copied
+  into each app) less the viewer's own pins. It ignores a session's 50 altogether, so near that it can
+  say there is a pin left and the server refuses. Changing a limit needs new app releases.
+- No extra rate limiter for now: the pin limits bound it. Revisit if abused.
 
 ## 1. Server (branch `map-pins-server`)
 - [x] Tables `session_pins` (`id`, `session_id`, `user_id`, `display_name`, `lat`, `lon`, `message`,

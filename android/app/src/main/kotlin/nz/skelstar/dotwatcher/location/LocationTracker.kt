@@ -66,7 +66,11 @@ data class Capture(
  * [captureOnce]; running from a foreground service (rather than a plain background app) is what
  * makes this call reliable with the screen off — see .ai/plans/android-app.md's Milestone 2 notes.
  */
-class LocationTracker(context: Context) {
+class LocationTracker(
+    context: Context,
+    /** Each streamed fix as latitude to longitude, for the map's timer chip; null once updates stop. */
+    private val onCoordinate: (Pair<Double, Double>?) -> Unit = {},
+) {
     private val appContext = context.applicationContext
     private val fusedLocationClient = LocationServices.getFusedLocationProviderClient(appContext)
     private val sensorManager = appContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -101,7 +105,10 @@ class LocationTracker(context: Context) {
     @Volatile private var latestLocation: Location? = null
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            result.lastLocation?.let { latestLocation = it }
+            result.lastLocation?.let {
+                latestLocation = it
+                onCoordinate(it.latitude to it.longitude)
+            }
         }
     }
     private var updatesActive = false
@@ -132,6 +139,7 @@ class LocationTracker(context: Context) {
         fusedLocationClient.removeLocationUpdates(locationCallback)
         updatesActive = false
         latestLocation = null
+        onCoordinate(null)
         synchronized(plausibility) { plausibility.reset() }
     }
 

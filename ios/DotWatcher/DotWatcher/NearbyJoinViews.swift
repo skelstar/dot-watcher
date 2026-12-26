@@ -315,7 +315,7 @@ struct NearbyJoinSheet: View {
                 if event.rule == .everyone {
                     infoRow("person.2", ruleLine)
                 }
-                infoRow("flag", "Not out yet? Join now and the group waits. Nobody sees you until you press Go.")
+                infoRow("flag", "Not tracking yet? Join now and the group waits. Nobody sees you until you press Go.")
                 infoRow("clock", groupUntilText)
                 if asGuest {
                     infoRow("person.crop.circle.badge.questionmark", guestLine)
@@ -436,9 +436,11 @@ struct NearbyJoinSheet: View {
 
     private var ruleLine: String {
         if asksForNumber && event.rule == .everyone {
-            return "Everyone in this group sees you by your number on their map, wherever they are, while you're out. Your crew still see your initials."
+            return "Everyone in this group sees you by your number on their map, wherever they are, while you're tracking."
+                + (asGuest ? "" : " Your crew still see your initials.")
         }
-        return event.rule.joinLine(organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt)
+        return event.rule.joinLine(
+            organiser: event.organiser, until: GroupTime(endsAtISO: event.endsAt, now: Date())?.endsAt, isGuest: asGuest)
     }
 
     private var groupUntilText: String {

@@ -16,3 +16,8 @@ public record AlertSeenRequest(string? Seen);
 public record AlertOnJoinStatus(bool Enabled);
 
 public record AlertOnJoinRequest(bool? Enabled);
+
+/// <summary>The organiser's "Let people without an account join" for a group (<c>GET/PUT /sessions/{id}/allow-guests</c>).</summary>
+public record AllowGuestsStatus(bool Enabled);
+
+public record AllowGuestsRequest(bool? Enabled);

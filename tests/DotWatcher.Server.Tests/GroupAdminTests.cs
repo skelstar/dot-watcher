@@ -9,7 +9,7 @@ namespace DotWatcher.Server.Tests;
 public class GroupAdminTests
 {
     private static DotWatcherApiFactory GroupsFactory() =>
-        new() { EnabledForAll = [Features.Crew, Features.Casual, Features.Groups, Features.CreateGroups] };
+        new();
 
     [Fact]
     public async Task TheOrganiser_GetsTheGroup_ByInviteCode_InAnyCase()
@@ -103,6 +103,22 @@ public class GroupAdminTests
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Put, $"{url}/87", other, new { name = "Bo" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Delete, $"{url}/214", other)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheAdmin_SeesAndChangesAnyGroup()
+    {
+        using var factory = GroupsFactory();
+        using var client = factory.CreateClient();
+        var (race, _) = await CreateGroupAsync(client);
+        var roster = $"/sessions/{race.SessionId}/roster";
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, $"/group-admin/{race.InviteCode}", "test-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, "/group-admin/NOSUCHCODE", "test-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, $"/sessions/{race.SessionId}/entrants", "test-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Put, $"{roster}/214", "test-token", new { name = "Ana" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, roster, "test-token")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(client, HttpMethod.Delete, $"{roster}/214", "test-token")).StatusCode);
     }
 
     private static async Task<(SessionMembership Race, string OrganiserToken)> CreateGroupAsync(HttpClient client)

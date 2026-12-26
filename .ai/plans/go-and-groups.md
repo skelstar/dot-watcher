@@ -43,7 +43,7 @@ commits again. Keep doing that for future stacks.
    other joins it.
 
 *Locally instead* (no deploy needed): run the server from `staging` with
-`Features__EnabledForAll__0=crew …__1=casual …__2=events …__3=groups dotnet run --urls "http://*:8080"`; phones on
+`dotnet run --urls "http://*:8080"` (groups are on for every account); phones on
 Android `./gradlew :app:installDevice` (uses `DEVICE_API_BASE_URL` in `local.properties`) and iOS scheme
 **"DotWatcher (Device Local)"** (`jakkuu.local:8080`). Needs Docker (Postgres) up.
 

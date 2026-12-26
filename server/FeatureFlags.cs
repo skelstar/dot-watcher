@@ -25,6 +25,10 @@ public static class Features
     // (a guest has none yet); an admin switches it on for everyone. Switching it off stops new guests, not current ones.
     public const string GuestJoin = "guest-join";
 
+    // Sign in with Apple and Google (see .ai/plans/sso-sign-in.md). For everyone or no one: whoever is signing in isn't
+    // known yet, so it can't be granted per account. Switching it off also stops people who already use it signing in.
+    public const string Sso = "sso";
+
     // Bot-dots (see .ai/plans/bot-dot-army.md): the account sees bots as nearby dots. Per account,
     // so test bots are never shown to anyone as a real person.
     public const string SeeBots = "see-bots";
@@ -35,35 +39,40 @@ public static class Features
     /// </summary>
     public static readonly IReadOnlyList<string> Everyone = [Crew, Casual, Events, Groups, CreateGroups, ServerAlerts];
 
-    /// <summary>Granted per account.</summary>
+    /// <summary>Granted per account. An admin can also switch one off for every account, whatever they were granted.</summary>
     public static readonly IReadOnlyList<string> All = [TileEdit, MapPins, SeeBots];
 
     /// <summary>Global switches that stay off until an admin switches them on (PUT /admin/features/{feature}).</summary>
-    public static readonly IReadOnlyList<string> OffUntilSwitchedOn = [GuestJoin];
+    public static readonly IReadOnlyList<string> OffUntilSwitchedOn = [GuestJoin, Sso];
 }
 
 /// <summary>
-/// Which features an account can use: the ones everyone has, the ones granted to that account (stored on the
-/// user row), and any listed in the <c>Features:EnabledForAll</c> config array.
+/// Which features an account can use: the ones everyone has, and the ones granted to that account (stored on the
+/// user row) that an admin hasn't switched off.
 /// </summary>
 public sealed class FeatureFlags
 {
     private readonly SessionStore _store;
-    private readonly IReadOnlyList<string> _enabledForAll;
     private const long SwitchCacheMs = 5000;
     private volatile IReadOnlyList<string>? _switchedOff;
     private long _switchedOffAt;
     private volatile IReadOnlyList<string>? _switchedOn;
     private long _switchedOnAt;
 
-    public FeatureFlags(IConfiguration configuration, SessionStore store)
+    public FeatureFlags(SessionStore store)
     {
         _store = store;
-        _enabledForAll = Normalize(configuration.GetSection("Features:EnabledForAll").Get<string[]>());
     }
 
-    public IReadOnlyList<string> ForUser(string userId) =>
-        Normalize(Features.Everyone.Concat(_enabledForAll).Concat(_store.GetUserFeatures(userId)));
+    /// <summary>
+    /// What the account can use now. The off switches apply only to grants: <see cref="Features.Everyone"/> is always
+    /// sent, whatever old rows for those features are still in the switches table.
+    /// </summary>
+    public IReadOnlyList<string> ForUser(string userId)
+    {
+        var off = SwitchedOff();
+        return Normalize(Features.Everyone.Concat(_store.GetUserFeatures(userId).Where(f => !off.Contains(f))));
+    }
 
     /// <summary>Features an admin has switched off (PUT /admin/features/{feature}). Cached for a few seconds.</summary>
     public IReadOnlyList<string> SwitchedOff()

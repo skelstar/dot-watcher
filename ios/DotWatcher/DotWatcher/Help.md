@@ -1,20 +1,20 @@
 # What does DotWatcher do?
 
-DotWatcher shares your live location while you're out running, with the people you choose: your crew, the groups you join, and anyone you send a link to.
+DotWatcher shares your live location while you're tracking, with the people you choose: your crew, the groups you join, and anyone you send a link to.
 
 ## The start screen
 
 The start screen is made of tiles: **Go**, your crew, your groups, runs near you, **Join**, **Create**, **Account**, **Settings**, **Help** and **What's new**. Tap a tile to open it.
 
-**Sign in** — tap **Account** to sign in or create your DotWatcher account.
+**Sign in** — tap **Account** to sign in or create your DotWatcher account. If you see **Continue with Apple** or **Continue with Google**, you can use those instead of a password. Already have an account? Sign in with your password first, then add Apple or Google in **Account**, so you keep your groups and crew.
 
 ## Going out
 
-**Go** — hold **Go** on the start screen. In **Before you go**, check who can see you and pick how long to share for, then tap **Go**. Your position is sent every 15 seconds while you're out.
+**Go** — hold **Go** on the start screen. In **Before you go**, check who can see you and pick how long to share for, then tap **Go**. Your position is sent every 15 seconds while you're tracking.
 
 **Stop** — hold the red **Stop** on the map. Sharing also stops on its own when the time you picked runs out.
 
-**Who can see me** — your crew and everyone in your groups see you by name, wherever you are. Nobody else sees you unless you turn it on: then people within 5 km who are out too see you as a dot with no name. Tap the eye on the map to change this while you're out.
+**Who can see me** — your crew and everyone in your groups see you by name, wherever you are. Nobody else sees you unless you turn it on: then people within 5 km who are tracking too see you as a dot with no name. Tap the eye on the map to change this while you're tracking.
 
 **Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop.
 
@@ -30,7 +30,7 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 A run near you works as a group.
 
-**Join a group** — find it with **Find runs near you** and tap **Join group**. Joining doesn't start tracking or change how you track. Everyone in the group sees you by name on their map while you're out on **Go**, wherever they are. Not out yet? Join now and the group waits: nobody sees you until you press **Go**. Tap **Join and Go now** to do both at once.
+**Join a group** — find it with **Find runs near you** and tap **Join group**. Joining doesn't start tracking or change how you track. Everyone in the group sees you by name on their map while you're tracking on **Go**, wherever they are. Not tracking yet? Join now and the group waits: nobody sees you until you press **Go**. Tap **Join and Go now** to do both at once.
 
 **Who sees who** — the organiser picks one of three rules when making a group, and the join sheet shows it before you join:
 
@@ -42,7 +42,7 @@ The organiser can make the rule stricter later, but never looser.
 
 **Join with a code** — tap **Join** and enter the invite code someone gave you. Joining works the same way: nobody sees you until you press **Go**.
 
-**Join while you're out** — on the Go map, tap **‹ Home** to get back to the start screen. Tracking carries on while you join.
+**Join while you're tracking** — on the Go map, tap **‹ Home** to get back to the start screen. Tracking carries on while you join.
 
 **Entry codes** — some groups ask for a code. Enter the one the organiser gave you. Anyone just walking past can see the group but can't join without it.
 
@@ -72,7 +72,7 @@ Your crew is the people you have chosen. It is mutual: when you add someone you 
 
 **Your name** — people in your crew see the name you choose in **Account > Crew**, or your initials if you leave it blank.
 
-**Crew alerts** — while you're out, DotWatcher tells you when someone in your crew goes out too. Turn this off in **Settings > Crew alerts**.
+**Crew alerts** — while you're tracking, DotWatcher tells you when someone in your crew starts tracking too. Turn this off in **Settings > Crew alerts**.
 
 ## Battery
 

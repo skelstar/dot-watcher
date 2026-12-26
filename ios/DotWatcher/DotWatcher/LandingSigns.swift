@@ -463,7 +463,7 @@ struct BackToMapTile: View {
         }
         .buttonStyle(.signTile(SignColors.current.accentInk))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("You're out. Back to the map. Tracking carries on while you're here")
+        .accessibilityLabel("You're tracking. Back to the map. Tracking carries on while you're here")
         .accessibilityAddTraits(.isButton)
     }
 

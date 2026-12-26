@@ -311,7 +311,57 @@ Authenticates a local app user and returns a user access token.
 }
 ```
 
+`username` can also be a confirmed email address (up to 254 characters). The account with that username is tried first, then the one that has confirmed it as its email. An account made with Apple or Google has no password until one is set with a reset link, and gets `401` here.
+
 **Responses:** `200` with `{ "accessToken": "...", "expiresAt": "...", "user": { ... } }`, `401` for invalid credentials, `429` with `Retry-After` after repeated failed login attempts.
+
+---
+
+### `GET /auth/providers`
+
+The sign-in buttons to show before anyone has signed in: `{ "providers": ["apple", "google"] }`. Only the providers with a client id configured, and none while the `sso` switch is off.
+
+**Auth:** None.
+
+---
+
+### `POST /auth/apple` and `POST /auth/google`
+
+Signs in with an ID token the client got from the provider, making an account the first time. See `.ai/plans/sso-sign-in.md`.
+
+**Auth:** None.
+
+**Request body:** `{ "idToken": "...", "displayName": "AB", "authorizationCode": "...", "signInOnly": false }`
+
+- `displayName` (initials) is only needed to make an account. Leave it out on the first call; the reply says when it's needed.
+- `authorizationCode` is Apple's one-use code. Send it every time, so the server can revoke the sign-in when the account is deleted.
+- `signInOnly` never makes an account, for the delete-account page.
+
+An account is found by the provider's id for the person. The first time, it's also found by email, but only when the account has *confirmed* the address and the provider can vouch for it (Apple; Google for `@gmail.com` and Workspace addresses). New accounts get a made-up `sso-` username; show `email` instead.
+
+**Responses:** `200` with the same reply as login, `400` for a bad display name, `401` for a token that isn't valid, `403` with `reason` `sso_off`, `404` when the provider isn't configured (or, with `reason` `no_account`, for `signInOnly`), `409` with `reason` `needs_initials` when they have no account yet (nothing is made; `existingAccount` is true when an account already has their address, so offer signing in to that first), `503` with `reason` `provider_unavailable` when the provider's keys couldn't be fetched.
+
+---
+
+### `POST /me/account/{provider}`
+
+A guest makes a full account with `apple` or `google` instead of a password. Same body as above, with `displayName` required. Same account id, so their group and history stay theirs.
+
+**Auth:** User access token required (a guest's).
+
+**Responses:** `200` with a new token, as login. `400` (`reason` `invalid_token` for the provider's token), `401`, `403`, `404`, `503` as above. `409` with `reason` `identity_in_use` (it's on another account) or `not_guest`.
+
+---
+
+### `POST /me/identities/{provider}` and `DELETE /me/identities/{provider}`
+
+Adds `apple` or `google` to the caller's account, or removes it. Adding one also confirms the address the provider vouches for, if the account has that address unconfirmed or has none.
+
+**Auth:** User access token required (a guest gets `409`, `reason` `guest`).
+
+**Request body (POST):** `{ "idToken": "...", "authorizationCode": "..." }`
+
+**Responses:** `POST`: `200` with `{ "identities": ["apple", "google"] }`, `400` with `reason` `invalid_token`, `401`, `403`, `404`, `409` with `reason` `identity_in_use`, `503`. `DELETE`: `204`, `401`, `404` when it isn't linked, `409` with `reason` `only_sign_in` when the account has no password and no other provider.
 
 ---
 
@@ -319,11 +369,75 @@ Authenticates a local app user and returns a user access token.
 
 Returns the caller's account (`userId`, `username`, `displayName`, `features`, `config`). Login and register return the same `user` object.
 
+`needsEmail` (left out when false) is true for a full account with no confirmed email address, so it can't reset its password; `email` is the address on file, confirmed or not (left out when none). A username that is an email address is the address on file but isn't confirmed until its owner opens the link (so `needsEmail` is true and `email` is set); `POST /me/email` with that address sends the link. See `.ai/plans/password-reset.md`.
+
+`identities` lists the providers linked to the account (`apple`, `google`), left out when there are none.
+
 `config.palette` carries the start-screen colours (`version`, `goBg`, `goFg`, `goBar`, `altBg`, `altFg`, `accent`, `accentInk`, `screen`; optionally `goBorder`, `accentBorder`, `altBorder` and `smallBorder`, true or false, which say whether those tiles get an edge, left out to decide by contrast with the screen; each a `#rrggbb` string). It comes from the `Palette` section of `appsettings.json` and is omitted when that section is missing or invalid (a bad hex value or an unknown `Version` logs a warning at start-up and serves no palette). Clients treat a missing palette as "use the built-in colours". See `.ai/plans/remote-palette.md`.
 
 **Auth:** User access token required.
 
 **Responses:** `200` with the user, `401` for a missing or invalid token.
+
+---
+
+### `POST /me/email`
+
+Adds an email address to the account and sends a link to confirm it. Until it's confirmed it can't sign in or be sent a reset link. Links work once, for 24 hours; asking again cancels the earlier one. Up to 3 an hour per account.
+
+**Auth:** User access token required (a guest or bot gets `409`).
+
+**Request body:** `{ "email": "alice@example.com" }`
+
+**Responses:** `200` with `{ "email": "...", "confirmed": false }` (`true`, with nothing sent, when it's the address already confirmed), `400` for an invalid address, `401`, `409` with `reason` `email_taken` (another account has confirmed it), `email_already_set` (the account has a different confirmed one) or `guest`, `429` with `Retry-After`, `502` when the email couldn't be sent.
+
+---
+
+### `POST /auth/confirm-email`
+
+Uses the link from a confirmation email: the address becomes the account's confirmed one. The link is `<web>/confirm-email#<token>`; the web page posts the token here.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "..." }`
+
+**Responses:** `200` with `{ "confirmed": true, "email": "..." }`, `409` with `reason` `email_taken` (another account confirmed it first), `410` with `reason` `link_expired` for a link that's unknown, used, expired or replaced.
+
+---
+
+### `POST /auth/password-reset`
+
+"I forgot my password": emails a reset link (`<web>/reset-password#<token>`, works once, for 1 hour) to an address a full account has confirmed. The reply is always the same empty `202`, whether or not an account has that address, and the email goes out after the reply, so neither the answer nor how long it took says who's signed up. Asking again cancels the earlier link. At most 3 emails per address per hour and 100 across the server per hour; only real sends count, and a refused ask looks the same.
+
+**Auth:** None.
+
+**Request body:** `{ "email": "alice@example.com", "returnTo": "/code/ABC123" }`. `returnTo` is optional: a path on our own site (one leading `/`) to go back to after the new password is saved; anything else is dropped.
+
+**Responses:** `202` with no body, `400` for something that isn't an email address.
+
+---
+
+### `POST /auth/password-reset/check`
+
+Looks at the link from a reset email without using it, so the page can say a link has expired before asking for a new password, and show (and a password manager save against) the address.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "..." }`
+
+**Responses:** `200` with `{ "email": "alice@example.com" }` when the link would still work, `410` with `reason` `link_expired` when it's unknown, used, expired or replaced.
+
+---
+
+### `POST /auth/password-reset/complete`
+
+Uses the link from a reset email: sets the new password, signs every other phone and browser out (their access tokens stop working), clears any sign-in lockout for the account, emails "your password was changed" and signs this one in.
+
+**Auth:** None.
+
+**Request body:** `{ "token": "...", "password": "at-least-8-characters" }`
+
+**Responses:** `200` with `{ "accessToken": "...", "expiresAt": "...", "user": { ... }, "returnTo": "/code/ABC123" }` (`returnTo` null when none), `400` for a password under 8 characters (the link isn't used up), `410` with `reason` `link_expired` for a link that's unknown, used, expired or replaced.
 
 ---
 
@@ -346,6 +460,7 @@ Deletes the authenticated app user account.
 **Deletion behavior:**
 
 - Removes the user account row and all session memberships for that user.
+- Removes linked Apple and Google sign-ins, and revokes the Apple one with Apple. If Apple can't be reached the account is still deleted.
 - Deletes sessions owned by the user, including their memberships, live state, and persisted location rows/recordings.
 - Deletes persisted location rows written by that authenticated user in sessions owned by someone else.
 - Invalidates outstanding user access tokens because token validation requires the account row to still exist.
@@ -435,13 +550,17 @@ Full request/response shapes are in `docs/api-reference.html`.
 
 **Auth:** User access token for all of them.
 
-**Kill switch.** Crew is on for every signed-in account (a signed-out caller gets `401`) unless an admin switches it off
-for everyone: `PUT /admin/features/crew` with the admin bearer token and body `{ "enabled": false }` (`GET /admin/features`
-lists crew, casual and events with their state). While off, every endpoint in this section returns `404`, so shipped iOS
-builds hide crew quietly. Casual and events use the same switch, and the Features section of `/admin` toggles them. The
-state is a row per feature in `feature_switches` (no row means on) and is cached for about five seconds. The older
-per-account `features` list (`PUT /admin/users/{userId}/features`, `Features:EnabledForAll`) is still stored and returned
-as `features` on `AuthenticatedUser`, but nothing gates on it. History: `.ai/plans/crew-feature-flag.md`.
+**Features.** Crew, casual (Go), events and groups are on for every signed-in account (a signed-out caller gets `401`)
+and can't be switched off. Their names are still sent in `features` on `AuthenticatedUser`, for older phone builds. The
+features still being tested are in `server/FeatureFlags.cs`:
+
+- `tile-edit`, `map-pins` and `see-bots` are granted per account (`PUT /admin/users/{userId}/features`). Switching one
+  off (`PUT /admin/features/{feature}`, admin bearer token, body `{ "enabled": false }`) takes it from every account and
+  keeps the grants, so switching it on again restores them.
+- `guest-join` and `sso` aren't granted: they are off for everyone until switched on the same way.
+
+`GET /admin/features` lists these with their state, and the Features section of `/admin` toggles them. The state is a
+row per feature in `feature_switches`, cached for about five seconds. History: `.ai/plans/crew-feature-flag.md`.
 
 **Code rules.** 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no `0/O/1/I/L`), valid 24 hours, usable once.
 If several people hold the same code the first to redeem wins; the claim is a single conditional `UPDATE`, so
@@ -739,6 +858,34 @@ kubectl create secret generic dot-watcher-server-secrets \
 BearerToken=your-secret-token
 JwtSigningKey=your-long-random-jwt-signing-key
 ```
+
+**Email.** The server sends email (password reset links, see [`.ai/plans/password-reset.md`](../.ai/plans/password-reset.md))
+through Amazon SES when the secret also has the send-only IAM user's key:
+
+```
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_REGION=ap-southeast-2
+```
+
+Optional: `Email__From` (default `DotWatcher <no-reply@skelstar.io>`), `Email__ReplyTo` and `Email__LinkBaseUrl` (the web app's address, default `https://dot-watcher.skelstar.io`, used for links in emails). With no key, email is
+written to the log in Development and fails everywhere else, so a missing key shows as failed sends on the admin
+page's Email tab, which also has a "Send test" button. Like `ConnectionString`, each key must be wired into the
+Deployment's pod spec as a `secretKeyRef` env var, unless the Deployment uses `envFrom` for the whole secret.
+
+**Sign in with Apple and Google** (see `.ai/plans/sso-sign-in.md`). Each provider is off until its client ids are set,
+and both until the `sso` switch is on in the admin page:
+
+```
+Auth__Apple__ClientIds=the.app.bundle.id,the.web.services.id
+Auth__Google__ClientIds=ios-client-id,web-client-id
+Auth__Apple__TeamId=...
+Auth__Apple__KeyId=...
+Auth__Apple__PrivateKey=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----
+```
+
+Client ids aren't secret; the private key (the `.p8` file, on one line with `\n` for its line breaks) is. Without the
+last three, Apple sign-in works but can't be revoked when an account is deleted, which the App Store requires.
 
 ---
 

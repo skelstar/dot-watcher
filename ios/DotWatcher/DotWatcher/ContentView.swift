@@ -21,6 +21,10 @@ struct ContentView: View {
     @State private var showUpdateRequired: Bool = false
     @State private var showShareConsent: Bool = false
     @State private var showCreateSession: Bool = false
+    /// "Add your email" (.ai/plans/password-reset.md): asked of a full account with no confirmed email, once a day.
+    @State private var showAddEmail: Bool = false
+    /// "Sign in with one tap next time" (.ai/plans/sso-sign-in.md): asked of someone who signs in with a password.
+    @State private var showAddSso: Bool = false
     /// The New group sheet's name (one name, nearby or not).
     @State private var noSessionCreateName = ""
     /// Set when the New group sheet created a group, so closing it carries on (back to the Go map if out on Go).
@@ -31,6 +35,8 @@ struct ContentView: View {
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
     @State private var noSessionAlertOnJoin = false
+    /// The Create sheet's "Let people without an account join" (off by default).
+    @State private var noSessionAllowGuests = false
     @State private var noSessionRule = GroupRule.everyone
     @State private var noSessionShownBy = GroupShownBy.initials
     /// A nearby run the person tapped, showing its join sheet; nil when none is up.
@@ -99,6 +105,11 @@ struct ContentView: View {
                         await location.loadSessions()
                     }
                     fetchPalette()
+                    // A cold launch doesn't always count as a change of scene phase. Not when iOS starts
+                    // the app in the background.
+                    if UIApplication.shared.applicationState != .background {
+                        location.reportAppActivity(.opened)
+                    }
                 } else {
                     showAuth = true
                 }
@@ -114,13 +125,29 @@ struct ContentView: View {
                     // Use the palette the last fetch saved, then fetch the server's and fade it in if it changed.
                     PaletteStore.apply()
                     fetchPalette()
+                    location.reportAppActivity(.opened)
                 } else {
                     location.stopConnectivityPolling()
+                    // Not .inactive: a system prompt or the app switcher hasn't put the app away.
+                    if newPhase == .background { location.reportAppActivity(.backgrounded) }
                 }
             }
             .sheet(isPresented: $showHelp) {
                 HelpView()
                     .preferredColorScheme(location.appearanceMode.colorScheme)
+            }
+            .sheet(isPresented: $showAddEmail) {
+                AddEmailSheet(location: location)
+                    .preferredColorScheme(location.appearanceMode.colorScheme)
+            }
+            .onChange(of: showAuth) { _, shown in
+                // The sign-in sheet has gone: ask for an email now, once it's out of the way (a sheet presented while
+                // another is leaving is dropped).
+                guard !shown else { return }
+                Task {
+                    try? await Task.sleep(for: .seconds(0.6))
+                    askAboutAccountIfNeeded()
+                }
             }
             .sheet(isPresented: $showSettings) {
                 SettingsSheet(
@@ -151,6 +178,7 @@ struct ContentView: View {
                     maxLengthHours: $noSessionCreateLengthHours,
                     nearby: $noSessionNearbyDraft,
                     alertOnJoin: $noSessionAlertOnJoin,
+                    allowGuests: $noSessionAllowGuests,
                     rule: $noSessionRule,
                     shownBy: $noSessionShownBy,
                     nearbyAvailable: events.isAvailable,
@@ -194,6 +222,10 @@ struct ContentView: View {
 
     var body: some View {
         bodyWithSheets
+            .sheet(isPresented: $showAddSso) {
+                AddSsoSheet(location: location)
+                    .preferredColorScheme(location.appearanceMode.colorScheme)
+            }
             // A guest's group has ended (.ai/plans/scan-and-run.md): say so, and offer another code or deleting now.
             .modifier(GuestGroupEnded(location: location, onEnterCode: {
                 noSessionInviteCode = ""
@@ -404,7 +436,30 @@ struct ContentView: View {
         Task { @MainActor in
             await location.refreshPalette()
             withAnimation(.easeInOut(duration: 0.6)) { PaletteStore.apply() }
+            await location.loadSsoProviders()
+            askAboutAccountIfNeeded()
         }
+    }
+
+    /// Asks one thing about the account, only when no other sheet is up: to add Apple or Google (`SsoPrompt`), or else
+    /// for an email, for a full account without a confirmed one, at most once a day. Never both on one day: adding
+    /// Apple or Google usually confirms the email as well.
+    private func askAboutAccountIfNeeded() {
+        guard !showAuth, !showSettings, !showNameEntry, !showCreateSession, !showJoinSheet, !showHelp, !showAddEmail,
+              !showAddSso, nearbyCandidate == nil, codeCandidate == nil, openGroup == nil, !casual.isMapPresented,
+              !isSessionMapPresented else { return }
+        if SsoPrompt.shouldAsk(
+            user: location.currentUser, providers: location.ssoProviders,
+            timesAsked: SsoPrompt.timesAsked, lastAsked: SsoPrompt.lastAsked
+        ) {
+            SsoPrompt.markAsked()
+            showAddSso = true
+            return
+        }
+        if let asked = SsoPrompt.lastAsked, Date().timeIntervalSince(asked) < EmailPrompt.interval { return }
+        guard EmailPrompt.shouldAsk(user: location.currentUser, lastAsked: EmailPrompt.lastAsked) else { return }
+        EmailPrompt.markAsked()
+        showAddEmail = true
     }
 
     // MARK: - Header
@@ -467,9 +522,14 @@ struct ContentView: View {
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
         // Signed out: the welcome screen over an empty start screen, as on first launch.
-        if scene == .welcome {
+        if scene == .welcome || scene == .welcomeSso {
+            if scene == .welcomeSso { location.applyDemoSso() }
             showAuth = true
             return
+        }
+        if scene == .addSso {
+            location.applyDemoSso()
+            showAddSso = true
         }
         location.applyDemo(
             initials: scene.isGuest ? "214" : "SK",
@@ -925,9 +985,11 @@ struct ContentView: View {
                 entryCode: nearbySettings == nil ? nil : noSessionNearbyDraft.entryCodeToSend,
                 alertOnJoin: noSessionAlertOnJoin,
                 rule: noSessionRule,
-                shownBy: noSessionShownBy)
+                shownBy: noSessionShownBy,
+                allowGuests: noSessionAllowGuests)
             noSessionCreateName = ""
             noSessionAlertOnJoin = false
+            noSessionAllowGuests = false
             noSessionRule = .everyone
             noSessionShownBy = .initials
             noSessionCreateLengthHours = CreateSessionView.defaultLengthHours

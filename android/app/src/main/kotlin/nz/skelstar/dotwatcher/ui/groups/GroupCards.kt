@@ -438,6 +438,18 @@ private fun OrganiserGroupSheet(
                 )
             }
 
+            organiser.allowGuests?.let { actions ->
+                SectionTitle("Without an account")
+                SectionCard {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        OrganiserSwitchRow(
+                            group.sessionId, label = "Let people without an account join",
+                            load = actions.load, change = actions.change,
+                        )
+                    }
+                }
+            }
+
             organiser.alertOnJoin?.let { actions ->
                 SectionTitle("Notifications")
                 SectionCard {
@@ -475,7 +487,7 @@ private fun OrganiserGroupSheet(
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text("End ${group.sessionName}?") },
-            text = { Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.") },
+            text = { Text("It ends for everyone and nobody new can join. Anyone tracking carries on.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
@@ -596,20 +608,25 @@ fun GroupInCard(
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val label = if (organiser != null) "YOUR GROUP" else "YOU'RE IN"
-            Text(
-                text = time?.let { "$label · ENDS ${it.endsAt} · ${it.left.uppercase()}" } ?: label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // The small line above the name: when the group ends, and for the organiser that it's theirs.
+            val label = if (organiser != null) "YOUR GROUP" else null
+            val eyebrow = time?.let { listOfNotNull(label, "ENDS ${it.endsAt}", it.left.uppercase()).joinToString(" · ") }
+                ?: label
+            if (eyebrow != null) {
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(text = group.sessionName, style = MaterialTheme.typography.titleLarge)
             Text(
                 text = when {
                     organiser != null && group.nearby == true ->
-                        "People near your join location see it on their start screen. You don't need to be out."
+                        "People near your join location see it on their start screen. You don't need to be tracking."
                     organiser != null -> "Only people with the invite code can join."
-                    isOut -> "You're out, so everyone in the group can see you by name."
-                    else -> "Not out yet. Nobody in the group can see you until you press Go."
+                    isOut -> "You're tracking, so everyone in the group can see you by name."
+                    else -> "Not tracking yet. Nobody in the group can see you until you press Go."
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -664,6 +681,12 @@ fun GroupInCard(
                         Text("End group", color = MaterialTheme.colorScheme.error)
                     }
                 }
+                organiser.allowGuests?.let { actions ->
+                    OrganiserSwitchRow(
+                        group.sessionId, label = "Let people without an account join",
+                        load = actions.load, change = actions.change,
+                    )
+                }
                 organiser.alertOnJoin?.let { AlertOnJoinRow(group.sessionId, it) }
                 if (showCode) entryCodeActions?.let { EntryCodeSection(it, onChanged = { code -> entryCode = code }) }
                 if (showPicker) {
@@ -701,7 +724,7 @@ fun GroupInCard(
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
             title = { Text("End ${group.sessionName}?") },
-            text = { Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.") },
+            text = { Text("It ends for everyone and nobody new can join. Anyone tracking carries on.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmEnd = false
@@ -876,7 +899,7 @@ fun GroupsOnMapSheet(
         ) {
             Text(text = "Your groups", style = MaterialTheme.typography.headlineSmall)
             Text(
-                text = "Everyone in these groups sees you by name while you're out.",
+                text = "Everyone in these groups sees you by name while you're tracking.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (groups.isEmpty()) {
@@ -904,11 +927,21 @@ private fun AlertOnJoinRow(
     sessionId: String,
     actions: AlertOnJoinActions,
     label: String = "Get a notification when someone joins (in app)",
+) = OrganiserSwitchRow(sessionId, label, actions.load, actions.change)
+
+/** A switch for one of the organiser's group settings: reads the server's setting and sets it. Greyed out until it has
+ *  loaded, and on a server without it. */
+@Composable
+private fun OrganiserSwitchRow(
+    sessionId: String,
+    label: String,
+    load: suspend () -> Boolean?,
+    change: suspend (Boolean) -> Boolean?,
 ) {
     var enabled by remember(sessionId) { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(sessionId) { enabled = actions.load() }
+    LaunchedEffect(sessionId) { enabled = load() }
     // Greyed out until it has loaded (and if it can't load), so the row never sits empty. As iOS.
     val on = enabled ?: false
     val usable = !busy && enabled != null
@@ -923,7 +956,7 @@ private fun AlertOnJoinRow(
                     enabled = wanted
                     busy = true
                     scope.launch {
-                        enabled = actions.change(wanted) ?: !wanted
+                        enabled = change(wanted) ?: !wanted
                         busy = false
                     }
                 },

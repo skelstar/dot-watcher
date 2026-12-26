@@ -53,6 +53,10 @@ enum DemoMode {
         /// First launch, signed out: the welcome screen (.ai/mockups/welcome-screen.html). The one scene that doesn't
         /// count as signed in; it shows the welcome screen and loads nothing.
         case welcome
+        /// The same with the Apple and Google buttons, as when the server's switch is on (.ai/plans/sso-sign-in.md).
+        case welcomeSso
+        /// "Sign in with one tap next time", over the start screen.
+        case addSso
     }
 
     /// Whether a scene opens the New group sheet.

@@ -61,11 +61,21 @@ class GroupOrganiserActions(
     val area: GroupAreaActions? = null,
     /** "Get a notification when someone joins (in app)"; null hides the switch. */
     val alertOnJoin: AlertOnJoinActions? = null,
+    /** "Let people without an account join"; null hides the switch (a group shown by number, or an older server). */
+    val allowGuests: AllowGuestsActions? = null,
 )
 
 /** The organiser's "Get a notification when someone joins (in app)" for their group. */
 class AlertOnJoinActions(
     /** The setting now; null when it couldn't be read (an older server), which hides the switch. */
+    val load: suspend () -> Boolean?,
+    /** Sets it. The setting now, or null when the server refused. */
+    val change: suspend (enabled: Boolean) -> Boolean?,
+)
+
+/** The organiser's "Let people without an account join" for their group. */
+class AllowGuestsActions(
+    /** The setting now; null when it couldn't be read (an older server, or a group shown by number), which hides the switch. */
     val load: suspend () -> Boolean?,
     /** Sets it. The setting now, or null when the server refused. */
     val change: suspend (enabled: Boolean) -> Boolean?,

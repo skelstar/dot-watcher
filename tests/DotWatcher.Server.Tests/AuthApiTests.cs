@@ -70,6 +70,45 @@ public class AuthApiTests
         Assert.True(body.RootElement.TryGetProperty("expiresAt", out _));
     }
 
+    [Theory]
+    [InlineData("correct-horse-password ")]
+    [InlineData(" correct-horse-password")]
+    [InlineData("correct-horse-password")]
+    public async Task Login_IgnoresSpacesAroundThePassword(string typed)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+
+        // Registered with a trailing space (a keyboard's word suggestion adds one); the account keeps it without.
+        var register = await client.PostAsJsonAsync("/auth/register", new
+        {
+            username = "alice ",
+            password = "correct-horse-password ",
+            displayName = "Alice",
+        });
+        Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+
+        var response = await client.PostAsJsonAsync("/auth/login", new { username = "alice", password = typed });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_CountsThePasswordWithoutItsEndSpaces()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/auth/register", new
+        {
+            username = "alice",
+            password = "short   ",
+            displayName = "Alice",
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task Login_WithInvalidCredentials_ReturnsUnauthorized()
     {

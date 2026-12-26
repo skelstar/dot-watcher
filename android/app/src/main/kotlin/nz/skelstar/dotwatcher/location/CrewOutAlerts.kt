@@ -107,7 +107,7 @@ class CrewOutAlerts(private val context: Context) {
 
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Crew alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "When someone in your crew starts tracking while you're out."
+                description = "When someone in your crew starts tracking while you're tracking too."
             }
         )
         val open = PendingIntent.getActivity(

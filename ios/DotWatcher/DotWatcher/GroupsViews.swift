@@ -329,6 +329,10 @@ struct OrganiserGroupForm: View {
                 Section {
                     if isNearby { nearbyRows }
                     inviteCodeRow
+                    // A group shown by number is a race, set up by an admin: guests are already in or out of it.
+                    if group.shownByChoice != .number {
+                        AllowGuestsToggle(location: location, sessionId: group.sessionId)
+                    }
                     if let message {
                         Text(message)
                             .font(.app(.subheadline, weight: .semibold))
@@ -376,7 +380,7 @@ struct OrganiserGroupForm: View {
             }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.")
+            Text("It ends for everyone and nobody new can join. Anyone tracking carries on.")
         }
     }
 
@@ -517,9 +521,11 @@ struct GroupInCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(eyebrow)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            if let eyebrow {
+                Text(eyebrow)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
             Text(group.sessionName)
                 .font(.title3.bold())
             Text(summary)
@@ -552,28 +558,29 @@ struct GroupInCard: View {
             }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("It ends for everyone and nobody new can join. Anyone out keeps tracking.")
+            Text("It ends for everyone and nobody new can join. Anyone tracking carries on.")
         }
     }
 
-    private var eyebrow: String {
-        let label = isOrganiser ? "YOUR GROUP" : "YOU'RE IN"
+    /// The small line above the name: when the group ends, and for the organiser that it's theirs.
+    private var eyebrow: String? {
+        let label = isOrganiser ? "YOUR GROUP" : nil
         guard let time = GroupTime(endsAtISO: group.endsAt, now: now) else { return label }
-        return "\(label) · ENDS \(time.endsAt) · \(time.left.uppercased())"
+        return [label, "ENDS \(time.endsAt)", time.left.uppercased()].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var summary: String {
         if isOrganiser {
             return group.nearby == true
-                ? "People near your join location see it on their start screen. You don't need to be out."
+                ? "People near your join location see it on their start screen. You don't need to be tracking."
                 : "Only people with the invite code can join."
         }
-        guard isOut else { return "Not out yet. Nobody in the group can see you until you press Go." }
+        guard isOut else { return "Not tracking yet. Nobody in the group can see you until you press Go." }
         let owner = group.ownerDisplayName ?? "the organiser"
         return switch group.rule {
-        case .everyone: "You're out, so everyone in the group can see you by name."
-        case .anon: "You're out, so everyone in the group sees your dot, but not your name."
-        case .organiser: "You're out. Only \(owner) sees you; nobody else in the group does."
+        case .everyone: "You're tracking, so everyone in the group can see you by name."
+        case .anon: "You're tracking, so everyone in the group sees your dot, but not your name."
+        case .organiser: "You're tracking. Only \(owner) sees you; nobody else in the group does."
         }
     }
 
@@ -919,8 +926,8 @@ struct GroupsOnMapSheet: View {
                 Text("Your groups")
                     .font(.title2.bold())
                 Text(GroupRule.strictest(location.groupMemberships) == .everyone
-                     ? "Everyone in these groups sees you by name while you're out."
-                     : "Each group's rule says who sees you while you're out.")
+                     ? "Everyone in these groups sees you by name while you're tracking."
+                     : "Each group's rule says who sees you while you're tracking.")
                     .foregroundStyle(.secondary)
                 if location.groupMemberships.isEmpty {
                     Text("You're not in any groups now.")
@@ -984,6 +991,35 @@ struct AlertOnJoinToggle: View {
         enabled = on
         if on { SatelliteAlerts.shared.requestAuthorizationIfNeeded() }
         if let saved = try? await location.setAlertOnJoin(sessionId: sessionId, enabled: on) {
+            enabled = saved
+        } else {
+            enabled = !on
+        }
+    }
+}
+
+/// The organiser's "Let people without an account join" for their group: a switch that reads and sets the server's
+/// setting, like `AlertOnJoinToggle`. Nobody already in is removed by turning it off; only joins from now on change.
+struct AllowGuestsToggle: View {
+    var location: LocationManager
+    let sessionId: String
+    @State private var enabled: Bool?
+    @State private var isBusy = false
+
+    var body: some View {
+        Toggle("Let people without an account join", isOn: Binding(
+            get: { enabled ?? false },
+            set: { on in Task { await change(to: on) } }))
+            .font(.subheadline.weight(.semibold))
+            .disabled(isBusy || enabled == nil)
+            .task(id: sessionId) { enabled = try? await location.allowGuests(sessionId: sessionId) }
+    }
+
+    private func change(to on: Bool) async {
+        isBusy = true
+        defer { isBusy = false }
+        enabled = on
+        if let saved = try? await location.setAllowGuests(sessionId: sessionId, enabled: on) {
             enabled = saved
         } else {
             enabled = !on

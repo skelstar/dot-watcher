@@ -63,6 +63,7 @@ import nz.skelstar.dotwatcher.ui.start.TileSpan
 import nz.skelstar.dotwatcher.ui.landing.openState
 import nz.skelstar.dotwatcher.ui.landing.NearbyTile
 import nz.skelstar.dotwatcher.AccountInfo
+import nz.skelstar.dotwatcher.data.EmailPromptPrefs
 import nz.skelstar.dotwatcher.BuildConfig
 import nz.skelstar.dotwatcher.InviteLookup
 import nz.skelstar.dotwatcher.SessionUiState
@@ -120,6 +121,8 @@ import nz.skelstar.dotwatcher.ui.groups.GuestGroupEndedSheet
 import nz.skelstar.dotwatcher.ui.auth.inviteCodeFromPasted
 import nz.skelstar.dotwatcher.ui.groups.GroupTile
 import nz.skelstar.dotwatcher.ui.groups.GroupsOnMapSheet
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.shownByChoice
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.network.SessionMembership
@@ -192,8 +195,21 @@ fun SessionScreen(
     onLinkHandled: () -> Unit = {},
     /** A guest makes a full account (.ai/plans/scan-and-run.md, step 6); the callback gets null on success. */
     onMakeAccount: (email: String, password: String, initials: String, onDone: (String?) -> Unit) -> Unit = { _, _, _, _ -> },
+    /** Adds an email to the account and sends the link that confirms it (.ai/plans/password-reset.md); the callback gets
+     *  null on success. */
+    onAddEmail: (email: String, onDone: (String?) -> Unit) -> Unit = { _, onDone -> onDone(null) },
 ) {
     var showMakeAccount by remember { mutableStateOf(false) }
+    var showAddEmail by remember { mutableStateOf(false) }
+    // A full account with no confirmed email is asked for one, at most once a day.
+    val emailPromptContext = LocalContext.current
+    LaunchedEffect(account) {
+        val now = System.currentTimeMillis()
+        if (EmailPromptPrefs.shouldAsk(account.needsEmail, account.isGuest, EmailPromptPrefs.lastAskedAt(emailPromptContext), now)) {
+            EmailPromptPrefs.markAsked(emailPromptContext, now)
+            showAddEmail = true
+        }
+    }
     var showJoinDialog by remember { mutableStateOf(false) }
     var joinDialogCode by remember { mutableStateOf("") }
     // Pull-to-refresh: the spinner shows until the nearby list has loaded.
@@ -493,6 +509,14 @@ fun SessionScreen(
         MakeAccountDialog(onSubmit = onMakeAccount, onDismiss = { showMakeAccount = false })
     }
 
+    if (showAddEmail) {
+        AddEmailDialog(
+            initialEmail = account.email.orEmpty(),
+            onSubmit = onAddEmail,
+            onDismiss = { showAddEmail = false },
+        )
+    }
+
     if (showGroupList) {
         GroupsOnMapSheet(
             groups = groupsState.joined,
@@ -567,6 +591,10 @@ fun SessionScreen(
                 showAccount = false
                 showMakeAccount = true
             },
+            onAddEmail = {
+                showAccount = false
+                showAddEmail = true
+            },
         )
     }
 
@@ -577,6 +605,12 @@ fun SessionScreen(
             onDismiss = { showSettings = false },
             showPinSize = hasMapPins,
             initials = initialsFor(account.displayName),
+            raceNumber = groupsState.joined.firstOrNull { it.shownByChoice == GroupShownBy.Number }?.raceNumber,
+            isGuest = account.isGuest,
+            onMakeAccount = {
+                showSettings = false
+                showMakeAccount = true
+            },
             onEditTiles = if (isTileTester) {
                 {
                     showSettings = false

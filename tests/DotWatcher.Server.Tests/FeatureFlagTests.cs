@@ -11,7 +11,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task CrewEndpoints_WithoutSignIn_StayUnauthorized()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
 
         var response = await client.GetAsync("/me/crew");
@@ -22,7 +22,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task SetFeatures_NormalisesNames()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
 
@@ -35,7 +35,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task SetFeatures_RequiresAdminTokenAndAnExistingAccount()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
 
@@ -55,7 +55,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task LoginRegisterAndMe_ReportTheAccountsFeatures()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
         // Sent to everyone, for phones that hide groups and Create without them.
@@ -76,7 +76,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task AnAccountWithNothingGranted_CanCreateAGroupAndUseEverything()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
 
@@ -89,7 +89,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task AdminUserList_ShowsEachAccountsFeatures()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
         await SetFeaturesAsync(client, alice.User.UserId, new[] { "crew" });
@@ -105,7 +105,7 @@ public class FeatureFlagTests
     [Fact]
     public async Task AdminUserList_ShowsWhenAnAccountWasLastSeen()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [] };
+        using var factory = new DotWatcherApiFactory();
         using var client = factory.CreateClient();
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);
         var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL"); // a sign-in counts

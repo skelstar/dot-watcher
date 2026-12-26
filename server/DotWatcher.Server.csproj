@@ -9,6 +9,10 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Sends email through Amazon SES (.ai/plans/password-reset.md). -->
+    <PackageReference Include="AWSSDK.SimpleEmailV2" Version="4.1.101.1" />
+    <!-- Checks Apple and Google ID tokens (.ai/plans/sso-sign-in.md). -->
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
     <!-- Draws a race poster's QR code (.ai/plans/scan-and-run.md, step 5). -->
     <PackageReference Include="QRCoder" Version="1.6.0" />

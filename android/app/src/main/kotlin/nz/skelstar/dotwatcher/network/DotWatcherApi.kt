@@ -59,12 +59,38 @@ data class AuthenticatedUser(
     // Server-driven settings, e.g. config.palette (see data/RemotePalette.kt). Kept as raw JSON so an
     // unexpected shape in here can never fail a sign-in; null from a server that does not send it.
     val config: JsonObject? = null,
-    // What the account can use (e.g. "groups"); null from a server that does not send it.
+    // What the account can use (e.g. "map-pins"); null from a server that does not send it.
     val features: List<String>? = null,
     /** Server notifications waiting (GET /me only); null when none. See [nz.skelstar.dotwatcher.location.ServerAlerts]. */
     val alerts: Int? = null,
     /** A guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). Absent for others. */
     val isGuest: Boolean = false,
+    /** A full account without a confirmed email, so it can't reset its password (.ai/plans/password-reset.md). The
+     *  server leaves it out when false. */
+    val needsEmail: Boolean = false,
+    /** The address on file, confirmed or not (so the app can say "Confirm" rather than "Add"); null when none. */
+    val email: String? = null,
+)
+
+/** `POST /auth/password-reset`: "Forgot your password?". [returnTo] is a page on the web app to come back to; the apps
+ *  send none. */
+@Serializable
+data class PasswordResetRequest(
+    val email: String,
+    val returnTo: String? = null,
+)
+
+/** `POST /me/email`: an address to add to the account; the server emails a link that confirms it. */
+@Serializable
+data class AddEmailRequest(
+    val email: String,
+)
+
+/** [confirmed] is true when the address was already confirmed, so nothing was sent. */
+@Serializable
+data class AddEmailResponse(
+    val email: String,
+    val confirmed: Boolean = false,
 )
 
 /** `POST /auth/guest`: join a race without an account. [requestId] stays the same for retries of one join, so a
@@ -115,11 +141,17 @@ data class CreateSessionRequest(
     val visibility: String? = null,
     /** How the group shows people ("number"; see GroupShownBy). Left out for Initials, today's behaviour. */
     val shownBy: String? = null,
+    /** "Let people without an account join": the invite code works for a guest too. Absent means off, so an older server still accepts it. */
+    val allowGuests: Boolean? = null,
 )
 
 /** "Get a notification when someone joins (in app)", as the organiser sees it. Also the body to change it. */
 @Serializable
 data class AlertOnJoinBody(val enabled: Boolean)
+
+/** "Let people without an account join", as the organiser sees it. Also the body to change it. */
+@Serializable
+data class AllowGuestsBody(val enabled: Boolean)
 
 /** A notification the server decided this person should get (see .ai/plans/server-notifications.md). */
 @Serializable
@@ -134,6 +166,10 @@ data class ServerAlert(
 
 @Serializable
 data class TakeAlertsResponse(val alerts: List<ServerAlert> = emptyList())
+
+/** "app_opened" or "app_backgrounded" (server/Activity/activity-events.json). */
+@Serializable
+data class AppActivityRequest(val kind: String)
 
 /** "shown" or "tapped". */
 @Serializable
@@ -321,9 +357,9 @@ data class NearbyEvent(
     val subtitle: String,
     val sessionId: String? = null,
     val organiser: String? = null,
-    /** True when joining needs the organiser's entry code. Only sent to accounts with "groups". */
+    /** True when joining needs the organiser's entry code; null from older servers. */
     val needsCode: Boolean? = null,
-    /** ISO-8601 UTC time the group ends. Only sent to accounts with "groups". */
+    /** ISO-8601 UTC time the group ends; null from older servers. */
     val endsAt: String? = null,
     /** The group's rule for who sees whom; null from older servers. Read it as `rule` (see GroupRule). */
     val visibility: String? = null,
@@ -415,13 +451,17 @@ data class CasualLiveResponse(
     val nearby: List<NearbyDot> = emptyList(),
     /** Null or missing on a server from before routes. */
     val routes: List<CasualRouteRef>? = null,
-    /** Join areas of coded groups near the caller. Only sent to "groups" accounts while they are out;
+    /** Join areas of coded groups near the caller. Only sent while the caller is out;
      *  null or missing otherwise, and on an older server. */
     val groupAreas: List<GroupArea>? = null,
     /** Server notifications waiting; null when none. */
     val alerts: Int? = null,
     /** Message pins on this person's run and their crew's; null or missing on a server from before pins. */
     val pins: List<MapMessagePin>? = null,
+    /** How many more pins this person can drop; null on an older server. */
+    val pinsLeft: Int? = null,
+    /** The group a pin dropped now would belong to; null outside any group. */
+    val pinGroup: String? = null,
 )
 
 /** A message pin as this viewer sees it: [isMine] and [canDelete] are worked out by the server. */
@@ -583,12 +623,36 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthResponse>
 
+    /** "Forgot your password?" (.ai/plans/password-reset.md): the server emails a reset link to a confirmed address and
+     *  always answers 202 with no body, whether or not an account has it. */
+    @POST("auth/password-reset")
+    suspend fun requestPasswordReset(
+        @Body request: PasswordResetRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
+
+    /** Adds an email address to the caller's account and has the server send the link that confirms it. */
+    @POST("me/email")
+    suspend fun addEmail(
+        @Header("Authorization") bearerToken: String,
+        @Body request: AddEmailRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AddEmailResponse>
+
     /** The caller's account, including the server's `config` (the palette). */
     @GET("me")
     suspend fun getMe(
         @Header("Authorization") bearerToken: String,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthenticatedUser>
+
+    /** The app came to the front or went to the background, for the admin Activity tab. */
+    @POST("me/activity")
+    suspend fun reportAppActivity(
+        @Header("Authorization") bearerToken: String,
+        @Body request: AppActivityRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
 
     @POST("auth/logout")
     suspend fun logout(
@@ -877,9 +941,8 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<ResponseBody>
 
-    /** 404 on a server without events, or for an account that hasn't been given the feature. With [lat]
-     *  and [lon] the server lists the runs the person can join from there; without them it sends its
-     *  placeholder. 429 after too many lookups. */
+    /** 404 on a server without events. With [lat] and [lon] the server lists the runs the person can
+     *  join from there; without them it sends its placeholder. 429 after too many lookups. */
     @GET("me/events/nearby")
     suspend fun getNearbyEvents(
         @Header("Authorization") bearerToken: String,
@@ -931,7 +994,24 @@ interface DotWatcherApi {
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AlertOnJoinBody>
 
-    /** Owner only: the group's entry code (null when none). 404 without the "groups" feature. */
+    /** Owner only: "Let people without an account join" for the group. 403 for a group shown by number, or one that isn't theirs. */
+    @GET("sessions/{sessionId}/allow-guests")
+    suspend fun getAllowGuests(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AllowGuestsBody>
+
+    /** Owner only: let people without an account join the group with its invite code, or stop it. */
+    @PUT("sessions/{sessionId}/allow-guests")
+    suspend fun setAllowGuests(
+        @Path("sessionId") sessionId: String,
+        @Header("Authorization") bearerToken: String,
+        @Body request: AllowGuestsBody,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<AllowGuestsBody>
+
+    /** Owner only: the group's entry code (null when none). */
     @GET("sessions/{sessionId}/entry-code")
     suspend fun getEntryCode(
         @Path("sessionId") sessionId: String,

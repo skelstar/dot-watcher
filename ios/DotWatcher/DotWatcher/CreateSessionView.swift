@@ -33,6 +33,8 @@ struct CreateSessionView: View {
     @Binding var nearby: NearbyCreateDraft
     /// "Get a notification when someone joins (in app)": the organiser gets a notification for each join (see `ServerAlerts`).
     @Binding var alertOnJoin: Bool
+    /// "Let people without an account join": the invite code works for a guest too (see `AllowGuestsToggle`).
+    @Binding var allowGuests: Bool
     /// "Who sees who": the group's rule (see `GroupRule`).
     @Binding var rule: GroupRule
     /// "People are shown by": initials or number (.ai/plans/scan-and-run.md). Fixed once the group is made.
@@ -123,6 +125,7 @@ struct CreateSessionView: View {
                             .id(Self.ruleAnchor)
                         ShownByPicker(shownBy: $shownBy)
                             .id(Self.shownByAnchor)
+                        guestsField
                         alertField
                     }
                     .padding(.horizontal, 20)
@@ -245,6 +248,21 @@ struct CreateSessionView: View {
             ? .dateTime.weekday(.abbreviated).hour().minute()
             : .dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()
         return end.formatted(style)
+    }
+
+    private var guestsField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $allowGuests) {
+                Text("Let people without an account join")
+                    .font(.app(.body, weight: .semibold))
+            }
+            Text(allowGuests
+                ? "Anyone with the invite code can join, with just their initials. They only see this group."
+                : "Off: joining the group needs an account.")
+                .font(.app(.footnote))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var alertField: some View {

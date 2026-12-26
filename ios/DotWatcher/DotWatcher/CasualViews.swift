@@ -591,7 +591,7 @@ struct GroupSeesYouLine: View {
     }
 
     /// Who in the group sees this person, under its rule, until it ends.
-    static func seesYou(_ group: SessionMembership, now: Date) -> String {
+    static func seesYou(_ group: SessionMembership, now: Date, isGuest: Bool = false) -> String {
         let until = groupEndWords(endsAtISO: group.endsAt, now: now).map { "until it ends, \($0)" } ?? "until it ends"
         // The organiser: members see them by name, except under Organiser only, where nobody in it does.
         if group.isOwner == true {
@@ -599,7 +599,7 @@ struct GroupSeesYouLine: View {
                 ? "Nobody in it sees you \(until). You see everyone in it."
                 : "Everyone in it sees you by name \(until)."
         }
-        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until)
+        return group.rule.memberLine(organiser: group.ownerDisplayName, until: until, isGuest: isGuest)
     }
 }
 
@@ -667,7 +667,7 @@ struct WhoSeesYouSummary: View {
             } else {
                 line("Everyone in \(group.sessionName) sees you as") { selfMark(group) }
             }
-            Text(GroupSeesYouLine.seesYou(group, now: now))
+            Text(GroupSeesYouLine.seesYou(group, now: now, isGuest: isGuest))
                 .font(.app(.footnote))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -984,13 +984,30 @@ struct CasualMapScreen: View {
         .modifier(GoMapGroups(location: location, casual: casual, showGroups: $showGroups, now: $now))
     }
 
+    /// Who will see a route added here, said before the file is chosen. A group gets it only from its organiser.
+    private var routeAudience: String {
+        let groups = location.groupMemberships
+        if groups.contains(where: { $0.isOwner == true && $0.rule != .organiser }) {
+            return "Everyone in the group sees this route."
+        }
+        // An Organiser only group hides its members from their crew too.
+        let hidden = groups.contains { $0.isOwner != true && $0.rule == .organiser }
+        if !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew && !hidden {
+            return "You and your crew see this route."
+        }
+        return "Only you see this route."
+    }
+
     /// This person's own route, shown to their crew and to anyone with their watch link. The store
     /// reports failures in `routeError`; they're handed to the shell's alert instead.
     private var routeActions: RouteActions {
         RouteActions(
+            audience: routeAudience,
             hasRoute: casual.hasOwnRoute,
             isUploading: casual.isUploadingRoute,
-            removeMessage: "This removes your route for you, your crew and anyone watching your link.",
+            removeMessage: location.isGuest
+                ? "This removes your route."
+                : "This removes your route for you, your crew and anyone watching your link.",
             upload: { data in
                 guard await casual.setRoute(gpx: data) else { throw takeRouteError() }
             },
@@ -1001,15 +1018,30 @@ struct CasualMapScreen: View {
         )
     }
 
-    /// Pins go on this person's own run; theirs and their crew's show. All go when each run ends.
+    /// Who will see a pin dropped now, and for how long. In a group it's the group's alone, so crew and watch
+    /// links don't get it (see the server's SessionStore.MapPins.cs).
+    private var pinAudience: String {
+        let lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
+        let groups = location.groupMemberships
+        if let who = casual.pinGroup ?? (groups.count > 1 ? "your groups" : groups.first?.sessionName) {
+            return "Only people in \(who) can see this pin.\n\(lasts)"
+        }
+        let crewSees = !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew
+        let who = crewSees ? "You and your crew (except any in a group)" : "You"
+        return "\(who) can see this pin.\n\(lasts)\nAnyone with your watch link sees it until you stop."
+    }
+
+    /// Pins are dropped while out; theirs, their crew's and groups' show. The server keeps one until its
+    /// owner, crew and groups have all been stopped for 30 minutes.
     /// Nil, so no pins are shown or dropped, without the "map-pins" feature.
     private var messagePinActions: MessagePinActions? {
         guard location.features.contains(mapPinsFeature) else { return nil }
         return MessagePinActions(
             pins: casual.pins,
             canDrop: location.isTracking,
-            audience: "Your crew and anyone with your watch link will see it until you stop.",
+            audience: pinAudience,
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
+            pinsLeft: casual.pinsLeft ?? MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
             delete: { pin in try await casual.deletePin(pin) }
         )
     }
@@ -1286,7 +1318,7 @@ private struct GoMapGroups: ViewModifier {
                     )
                     // Below the timer pill, in the map's top-left corner.
                     .padding(.leading, 14)
-                    .padding(.top, 64)
+                    .padding(.top, 78)
                 }
                 .sheet(isPresented: $showGroups) {
                     GroupsOnMapSheet(location: location, now: now)

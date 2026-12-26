@@ -35,6 +35,9 @@ public class ContractTests
         Assert.Equal(JsonValueKind.String, user.GetProperty("userId").ValueKind);
         Assert.Equal(JsonValueKind.String, user.GetProperty("username").ValueKind);
         Assert.Equal(JsonValueKind.String, user.GetProperty("displayName").ValueKind);
+        // A username that isn't an email address leaves the account without one (see .ai/plans/password-reset.md).
+        Assert.Equal(JsonValueKind.True, user.GetProperty("needsEmail").ValueKind);
+        Assert.False(user.TryGetProperty("email", out _));
     }
 
     [Fact]

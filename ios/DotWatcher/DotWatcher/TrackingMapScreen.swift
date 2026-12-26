@@ -26,6 +26,8 @@ struct MapPin: Identifiable {
 /// Adding, replacing and removing a route from the map's Route button. Each action throws to show
 /// its message in the shell's error alert.
 struct RouteActions {
+    /// Shown before the file picker opens: who will see the route.
+    let audience: String
     let hasRoute: Bool
     let isUploading: Bool
     /// The body of the "Remove route?" confirmation: who loses the route.
@@ -128,6 +130,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showExtend = false
     @State private var showSettings = false
     @State private var showRoutePicker = false
+    @State private var showRouteAudience = false
     @State private var showRemoveRoute = false
     @State private var routeError: String?
     @State private var pendingPin: PendingMessagePin?
@@ -160,6 +163,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             showExtend: $showExtend,
             showSettings: $showSettings,
             showRoutePicker: $showRoutePicker,
+            showRouteAudience: $showRouteAudience,
+            routeAudience: route?.audience ?? "",
             showRemoveRoute: $showRemoveRoute,
             routeError: $routeError,
             removeRouteMessage: route?.removeMessage ?? "",
@@ -235,18 +240,22 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             ? ceil(location.nextPostAt(from: date).timeIntervalSince(date)) / location.interval
             : nil
         // Race-number tags of runners close together on screen are grouped (`RaceTagLayout`).
+        let tagScale = location.mapDotSize.tagScale
         let tagOffsets: [String: CGVector] = metersPerPoint.map { scale in
             let numbered = Dictionary(
                 pins.filter { !($0.raceNumber ?? "").isEmpty }.map { ($0.id, $0.coordinate) },
                 uniquingKeysWith: { first, _ in first })
-            return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale))
+            return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale * Double(tagScale)))
         } ?? [:]
         let people = pins.map { pin in
             let age = pin.timestamp.map { date.timeIntervalSince($0) }
             let isTagged = !(pin.raceNumber ?? "").isEmpty
             return LinzMapMarker(
                 id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1,
-                size: isTagged ? RaceNumberMapPin.markerSize : LinzMapMarker.defaultSize
+                size: isTagged
+                    ? CGSize(width: RaceNumberMapPin.markerSize.width * tagScale,
+                             height: RaceNumberMapPin.markerSize.height * tagScale)
+                    : LinzMapMarker.defaultSize
             ) {
                 if let number = pin.raceNumber, !number.isEmpty {
                     RaceNumberMapPin(
@@ -254,6 +263,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                         color: pin.isSelf ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.id),
                         tagOffset: tagOffsets[pin.id] ?? RaceTagLayout.alone,
                         isStale: age.map { $0 > MapPinAge.staleAfter } ?? false)
+                    // The whole marker about its middle, which is the dot.
+                    .scaleEffect(tagScale)
                 } else {
                     RunnerMapPin(
                         name: pin.id,
@@ -413,15 +424,24 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
 
     // MARK: Chrome
 
+    /// What the wordmark's dot takes its letters from. A guest shown by number has no initials of their own, so it
+    /// says "DW", not part of the number.
+    private var wordmarkName: String {
+        let shownByNumber = location.groupMemberships.contains {
+            $0.shownByChoice == .number && !($0.raceNumber ?? "").isEmpty
+        }
+        return location.isGuest && shownByNumber ? "DW" : location.runnerName
+    }
+
     private var chrome: some View {
         VStack {
             HStack(alignment: .top) {
                 // Nothing to count down until sharing starts: the session map is also the backdrop for
                 // the "share your location?" dialog.
                 if location.isTracking {
-                    MapTimerPill(location: location, runnerName: location.runnerName) { showExtend = true }
+                    MapTimerPill(location: location, runnerName: wordmarkName) { showExtend = true }
                 } else {
-                    MapWordmark(runnerName: location.runnerName)
+                    MapWordmark(runnerName: wordmarkName)
                 }
                 Spacer()
                 rail
@@ -484,7 +504,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     private func routeMenu(_ route: RouteActions) -> some View {
         Menu {
             Button {
-                showRoutePicker = true
+                showRouteAudience = true
             } label: {
                 Label(
                     route.hasRoute ? "Replace route (GPX)…" : "Add route (GPX)…",
@@ -556,6 +576,8 @@ private struct TrackingMapSheets: ViewModifier {
     @Binding var showExtend: Bool
     @Binding var showSettings: Bool
     @Binding var showRoutePicker: Bool
+    @Binding var showRouteAudience: Bool
+    let routeAudience: String
     @Binding var showRemoveRoute: Bool
     @Binding var routeError: String?
     let removeRouteMessage: String
@@ -588,6 +610,12 @@ private struct TrackingMapSheets: ViewModifier {
                 if !isAuthenticated { showSettings = false }
             }
             .fileImporter(isPresented: $showRoutePicker, allowedContentTypes: Self.gpxTypes, onCompletion: onPickedRoute)
+            .alert("Add a route", isPresented: $showRouteAudience) {
+                Button("Choose file") { showRoutePicker = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(routeAudience)
+            }
             .alert("Remove route?", isPresented: $showRemoveRoute) {
                 Button("Remove", role: .destructive, action: onRemoveRoute)
                 Button("Cancel", role: .cancel) {}
@@ -616,7 +644,10 @@ private struct MessagePinSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: $pendingPin) { pending in
-                DropMessagePinSheet(audience: actions?.audience ?? "") { message in
+                DropMessagePinSheet(
+                    audience: actions?.audience ?? "",
+                    pinsLeft: actions?.pinsLeft ?? 0
+                ) { message in
                     try await actions?.drop(pending.coordinate, message)
                 }
                 .presentationDetents([.medium])

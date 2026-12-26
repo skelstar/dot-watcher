@@ -40,7 +40,21 @@ struct MessagePinActions {
     /// Who will see a new pin, for the drop sheet.
     let audience: String
     let drop: (CLLocationCoordinate2D, String) async throws -> Void
+    /// How many more pins this person can drop.
+    let pinsLeft: Int
     let delete: (MapMessagePin) async throws -> Void
+}
+
+/// How many pins one person may have on a map: the server's `MapPinRules`, which is what enforces them.
+/// The count worked out from these doesn't know about a session's 50 altogether.
+enum MapPinAllowance {
+    static let organiser = 10
+    static let member = 1
+    static let go = 3
+
+    static func left(of allowance: Int, after pins: [MapMessagePin]) -> Int {
+        max(0, allowance - pins.filter { $0.isMine == true }.count)
+    }
 }
 
 /// A coordinate the person pressed and held on, waiting for the message.
@@ -136,6 +150,7 @@ private struct PinNeedle: Shape {
 /// Typing the message for a pin about to be dropped where the person pressed.
 struct DropMessagePinSheet: View {
     let audience: String
+    let pinsLeft: Int
     let onDrop: (String) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -159,11 +174,15 @@ struct DropMessagePinSheet: View {
                             }
                         }
                 } footer: {
-                    HStack(alignment: .top) {
-                        Text(audience)
-                        Spacer()
-                        Text("\(message.count)/\(MapMessagePin.maxMessageLength)")
-                            .monospacedDigit()
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .top) {
+                            Text(audience)
+                            Spacer()
+                            Text("\(message.count)/\(MapMessagePin.maxMessageLength)")
+                                .monospacedDigit()
+                        }
+                        Text(pinsLeft == 0 ? "No pins left" : pinsLeft == 1 ? "1 pin left" : "\(pinsLeft) pins left")
+                            .fontWeight(.semibold)
                     }
                 }
                 if let error {
@@ -178,7 +197,7 @@ struct DropMessagePinSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Drop") { Task { await send() } }
-                        .disabled(trimmed.isEmpty || isSending)
+                        .disabled(trimmed.isEmpty || isSending || pinsLeft == 0)
                 }
             }
             .onAppear { isFocused = true }

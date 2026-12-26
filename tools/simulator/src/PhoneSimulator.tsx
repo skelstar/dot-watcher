@@ -15,7 +15,6 @@ import {
   type NearbyGroup,
   postLocation,
   leaveSession,
-  enableGo,
   startGoRun,
   stopGoRun,
   createWatchLink,
@@ -244,14 +243,13 @@ export default function PhoneSimulator({
     }
   }
 
-  // Goes out on its own (the app's Go sign): a new account with Go switched on, then a casual run.
+  // Goes out on its own (the app's Go sign): a new account, then a casual run.
   // Start tracking then posts positions to the casual session exactly as it does to a joined session.
   async function handleGo() {
     setStatus('joining')
     setError(null)
     try {
       const user = await ensureAccount()
-      await enableGo(user)
       const run = await startGoRun(user)
       sessionIdRef.current = run.sessionId
       goBearingRef.current = Math.random() * 360
@@ -263,8 +261,8 @@ export default function PhoneSimulator({
     }
   }
 
-  // Joins a group by its invite code, the app's way for a "groups" account: the account gets the feature,
-  // joins the session, and carries on (or later starts) posting to its own Go run. Doesn't start tracking.
+  // Joins a group by its invite code, the app's way: the account joins the session, and carries on (or
+  // later starts) posting to its own Go run. Doesn't start tracking.
   async function handleJoinGroup() {
     const code = groupCode.trim()
     if (!code) return
@@ -346,7 +344,7 @@ export default function PhoneSimulator({
     setGroupBusy(true)
     setError(null)
     try {
-      const membership = await joinNearbyGroup(user, nearbyGroup.sessionId, here, displayName, nearbyGroup.needsCode ? nearbyCode.trim() : undefined)
+      const membership = await joinNearbyGroup(user, nearbyGroup.sessionId, here, displayName, nearbyGroup.needsCode ? nearbyCode.trim() : undefined, nearbyGroup.shownBy === 'number' ? (raceNumber.trim() || String(100 + id)) : undefined)
       setGroup({ sessionId: membership.sessionId, name: membership.sessionName })
       setNearbyGroups(null)
       setNearbyCode('')
@@ -852,7 +850,7 @@ export default function PhoneSimulator({
           {nearbyGroups.length === 0 && <span style={positionMuted}>No groups near here.</span>}
           {nearbyGroups.map(g => (
             <div key={g.sessionId} style={joinRow}>
-              <span style={positionText}>{g.title} · {g.eyebrow.replace('Happening near you · ', '')}{g.needsCode ? ' · code needed' : ''}</span>
+              <span style={positionText}>{g.title} · {g.eyebrow.replace('Happening near you · ', '')}{g.needsCode ? ' · code needed' : ''}{g.shownBy === 'number' ? ` · joins as #${raceNumber.trim() || 100 + id}` : ''}</span>
               {g.needsCode && (
                 <input
                   style={codeInput}

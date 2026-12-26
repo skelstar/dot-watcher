@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +87,7 @@ import nz.skelstar.dotwatcher.ui.groups.MapCrosshair
 import nz.skelstar.dotwatcher.ui.nearby.NearbyOrganiserSheet
 import nz.skelstar.dotwatcher.ui.theme.UiFontFamily
 import java.time.Duration
+import java.util.Locale
 import java.time.Instant
 
 /** How often the map polls for other runners' positions, matching the web client's cadence
@@ -237,6 +239,7 @@ fun LiveMapScreen(
     pendingPin?.let { spot ->
         DropPinSheet(
             audience = "Everyone in this session will see it.",
+            pinsLeft = pinsLeft(if (membership.isOwner) ORGANISER_PIN_ALLOWANCE else MEMBER_PIN_ALLOWANCE, messagePins),
             onDrop = { message ->
                 pinRequest({
                     repository.createSessionPin(membership.sessionId, spot.latitude, spot.longitude, message)
@@ -280,6 +283,7 @@ fun LiveMapScreen(
     }
     val routeActions = RouteActions(
         hasRoute = route.isDrawable(),
+        audience = "Everyone in the group sees this route.",
         removeMessage = "This removes the route for everyone in the session.",
         upload = { gpx ->
             val result = runCatching { repository.uploadSessionRoute(membership.sessionId, gpx) }
@@ -461,11 +465,14 @@ fun LiveMapScreen(
                     mapCentre?.let { (latitude, longitude) -> pendingPin = PendingPin(latitude, longitude) }
                 }
             }
-            RouteRailButton(routeActions) {
-                // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
-                followedRunner = null
-                fitAll = false
-                routeFocusTick++
+            // Everyone sees the group's route; only its organiser adds, replaces or removes it.
+            if (membership.isOwner) {
+                RouteRailButton(routeActions) {
+                    // Show the new route whole, and stop fitting so the next poll doesn't pull away from it.
+                    followedRunner = null
+                    fitAll = false
+                    routeFocusTick++
+                }
             }
             if (nearbyOrganiser != null) {
                 RailButton(RailIcon.Pin, "Nearby join") { showNearby = true }
@@ -558,10 +565,10 @@ internal fun Wordmark(initials: String, halo: Boolean = true) {
 /** How long before the auto-stop the timer bar turns red. */
 private val RED_ZONE = Duration.ofMinutes(5)
 
-/** The wordmark in a frosted pill that doubles as the auto-stop timer, like a fuel gauge on its
+/** The wordmark in a frosted chip that doubles as the auto-stop timer, like a fuel gauge on its
  *  side: a solid bar (remaining ÷ the session's total, original choice plus extensions) fills the
- *  pill at the start and drains right to left, with the time left at the right end. The bar turns
- *  red for the last [RED_ZONE]. Tap to extend. */
+ *  pill at the start and drains right to left, with the time left at the right end. Your latitude and
+ *  longitude sit under it. The bar turns red for the last [RED_ZONE]. Tap to extend. */
 @Composable
 internal fun WordmarkTimerPill(initials: String, tracking: TrackingState.Tracking, onClick: () -> Unit) {
     val now by rememberSecondClock()
@@ -570,29 +577,52 @@ internal fun WordmarkTimerPill(initials: String, tracking: TrackingState.Trackin
     val fraction = (remaining.seconds.toFloat() / total.seconds.toFloat()).coerceIn(0f, 1f)
     val barColor = if (remaining <= RED_ZONE) Color(0xFFE5372D) else Color.White.copy(alpha = 0.9f)
 
+    val coordinate by LocationTrackingService.coordinate.collectAsState()
+    val coordinates = coordinateLabel(coordinate)
+
     Box(
-        modifier = Modifier.width(204.dp).height(44.dp).clip(CircleShape)
+        // The same corners as the "‹ Home" and group chips under it.
+        modifier = Modifier.width(204.dp).height(58.dp).clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.3f))
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "Auto-stops in ${(remaining.seconds + 59) / 60} minutes" },
+            .semantics {
+                contentDescription = "Auto-stops in ${(remaining.seconds + 59) / 60} minutes"
+                stateDescription = coordinates
+            },
     ) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(barColor))
-        Row(
+        Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.End,
         ) {
-            Wordmark(initials = initials, halo = false)
-            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Wordmark(initials = initials, halo = false)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = timeLeftLabel(remaining),
+                    color = Color.Black,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(fontFamily = UiFontFamily, fontFeatureSettings = "tnum"),
+                )
+            }
+            // Empty until the first fix; the chip's height is fixed, so nothing moves when it arrives.
             Text(
-                text = timeLeftLabel(remaining),
+                text = coordinates,
                 color = Color.Black,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                style = TextStyle(fontFamily = UiFontFamily, fontFeatureSettings = "tnum"),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
             )
         }
     }
 }
+
+/** "-41.29440, 174.76560" (latitude first, to about a metre), or "" with no fix yet. */
+internal fun coordinateLabel(coordinate: Pair<Double, Double>?): String =
+    coordinate?.let { (latitude, longitude) -> String.format(Locale.US, "%.5f, %.5f", latitude, longitude) }.orEmpty()
 
 /** "1h 20m" from an hour up, "29m" under it, whole seconds ("35s") in the last minute. */
 internal fun timeLeftLabel(remaining: Duration): String {

@@ -19,8 +19,50 @@ public record AuthenticatedUser(
     bool IsGuest = false,
     // A bot-dot (see .ai/plans/bot-dot-army.md): a guest made by the bot service. Never sent to a client.
     [property: System.Text.Json.Serialization.JsonIgnore]
-    bool IsBot = false
+    bool IsBot = false,
+    // True when this is a full account without a confirmed email, so it can't reset its password (see
+    // .ai/plans/password-reset.md). Sent only when true; sign-in, register and GET /me. Older clients ignore it.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    bool NeedsEmail = false,
+    // The address on file, confirmed or not (so the app can say "confirm" rather than "add"). Left out when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Email = null,
+    // The providers they can sign in with ("apple", "google"; see .ai/plans/sso-sign-in.md). Sign-in, register and
+    // GET /me. Left out when none.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? Identities = null
 );
+
+/// <summary>
+/// Signing in with Apple or Google, or adding one to an account. <c>IdToken</c> comes from the provider.
+/// <c>DisplayName</c> (initials) is needed only when an account is made. <c>AuthorizationCode</c> is Apple's one-use
+/// code, sent every time. <c>SignInOnly</c> never makes an account (POST /auth/apple and /auth/google).
+/// </summary>
+public record SsoRequest(string? IdToken = null, string? DisplayName = null, string? AuthorizationCode = null, bool SignInOnly = false);
+
+/// <summary>GET /auth/providers: which sign-in buttons to show.</summary>
+public record SsoProvidersResponse(IReadOnlyList<string> Providers);
+
+/// <summary>POST /me/identities/{provider}: every provider now linked to the account.</summary>
+public record IdentitiesResponse(IReadOnlyList<string> Identities);
+
+/// <summary>POST /me/email: the address to add to the account. A confirmation link is sent to it.</summary>
+public record AddEmailRequest(string? Email = null);
+
+/// <summary>POST /auth/confirm-email: the token from the link in the confirmation email.</summary>
+public record ConfirmEmailRequest(string? Token = null);
+
+/// <summary>
+/// POST /auth/password-reset: the confirmed email address to send a reset link to. <c>ReturnTo</c> is the page on
+/// our own site (a path starting with one /) to go back to after the new password is saved; anything else is ignored.
+/// </summary>
+public record PasswordResetRequest(string? Email = null, string? ReturnTo = null);
+
+/// <summary>POST /auth/password-reset/check: the token from the link in the reset email.</summary>
+public record CheckPasswordResetRequest(string? Token = null);
+
+/// <summary>POST /auth/password-reset/complete: the token from the link in the reset email, and the new password.</summary>
+public record CompletePasswordResetRequest(string? Token = null, string? Password = null);
 
 /// <summary>Admin/ops: replaces the features granted to an account.</summary>
 public record SetFeaturesRequest(IReadOnlyList<string>? Features);
@@ -35,7 +77,10 @@ public record UserAccount(
     string DisplayName,
     string PasswordHash,
     // A guest has no password and can't sign in with /auth/login (see .ai/plans/scan-and-run.md).
-    bool IsGuest = false
+    bool IsGuest = false,
+    // An address to start the account with, unconfirmed: set only when the username is itself an email. Whoever it's
+    // for has to open the link we send before it counts (see .ai/plans/password-reset.md).
+    string? Email = null
 );
 
 /// <summary>
@@ -89,15 +134,16 @@ public record CreateSessionRequest(
     double? Latitude = null,
     double? Longitude = null,
     double? Accuracy = null,
-    // Groups (see .ai/plans/go-and-groups.md): 4-8 letters or digits; nearby sessions only, and only
-    // for accounts with the "groups" feature.
+    // Groups (see .ai/plans/go-and-groups.md): 4-8 letters or digits; nearby sessions only.
     string? EntryCode = null,
     // "Get a notification when someone joins (in app)": the organiser hears each time someone joins. Off when left out.
     bool? AlertOnJoin = null,
     // Who sees whom in the group (see .ai/plans/group-rules.md): "everyone" (when left out), "anon" or "organiser".
     string? Visibility = null,
     // How the group shows people (see .ai/plans/scan-and-run.md): "initials" (when left out) or "number". Fixed once made.
-    string? ShownBy = null
+    string? ShownBy = null,
+    // "Let people without an account join with the invite code": off when left out. The organiser can change it later.
+    bool? AllowGuests = null
 );
 
 /// <summary>The organiser changes the group's rule. It can only get stricter (see <see cref="GroupVisibility.Strictness"/>).</summary>
@@ -287,7 +333,9 @@ public record AdminUserSummary(
     string CreatedAt,
     IReadOnlyList<string> Features,
     // Last authenticated request or sign-in (to within a few minutes); null if not seen since this was tracked.
-    string? LastSeenAt = null
+    string? LastSeenAt = null,
+    // Whether the account has a confirmed email address, so it can reset its password. The address itself isn't sent.
+    bool EmailConfirmed = false
 );
 
 public record AdminSessionSummary(

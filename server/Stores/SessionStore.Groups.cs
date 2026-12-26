@@ -70,7 +70,8 @@ public partial class SessionStore
             var look = CasualVisibility.LookInGroup(rule, viewerIsOrganiser: ownerId == viewerId, otherIsOrganiser: ownerId == otherId);
             if (!shared.TryGetValue(otherId, out var ties))
                 shared[otherId] = ties = [];
-            ties.Add(new GroupTie(reader.GetString(1), look, reader.IsDBNull(6) ? null : reader.GetString(6)));
+            ties.Add(new GroupTie(
+                reader.GetString(1), look, reader.IsDBNull(6) ? null : reader.GetString(6), SharesRoute: ownerId == otherId));
         }
 
         return shared.ToDictionary(pair => pair.Key, pair => CasualVisibility.CombineTies(pair.Value)!);
@@ -163,7 +164,7 @@ public partial class SessionStore
     /// <summary>
     /// Join areas of active groups within <see cref="CasualVisibility.NearbyRadiusMeters"/> of the viewer that
     /// let people nearby join and ask for an entry code, nearest first. A coded group can't be joined without
-    /// the organiser's code, so its meeting point is shown to anyone nearby with a "groups" account; groups
+    /// the organiser's code, so its meeting point is shown to anyone nearby; groups
     /// without a code keep it secret (their tile only shows once you're inside). Leaves out the viewer's own
     /// groups (the phone already draws those) and groups whose organiser and viewer have blocked each other.
     /// </summary>

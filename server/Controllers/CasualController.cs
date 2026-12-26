@@ -119,8 +119,8 @@ public class CasualController(
 
     /// <summary>
     /// Sets the GPX route for the caller's current run (raw XML in the body), replacing any they have.
-    /// The caller, their crew and anyone with a watch link then see it on the map. It is deleted when
-    /// the run ends. 409 when the caller isn't out; 400 for an invalid or oversized body.
+    /// The caller, their crew and anyone with a watch link then see it on the map, and so does their group when they
+    /// organise it. It is deleted when the run ends. 409 when the caller isn't out; 400 for an invalid or oversized body.
     /// </summary>
     [HttpPost("/casual/route")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -138,9 +138,11 @@ public class CasualController(
         if (string.IsNullOrWhiteSpace(content) || content.Length > SessionStore.CasualRouteMaxLength)
             return BadRequest(new { error = "Invalid GPX route." });
 
-        return store.SaveCasualRoute(user.UserId, content, timeProvider.GetUtcNow())
-            ? NoContent()
-            : Conflict(new { error = "Start tracking before adding a route." });
+        if (store.SaveCasualRoute(user.UserId, content, timeProvider.GetUtcNow()) is not { } runId)
+            return Conflict(new { error = "Start tracking before adding a route." });
+
+        HttpContext.SetActivity(runId: runId);
+        return NoContent();
     }
 
     /// <summary>Removes the route from the caller's current run. Safe to repeat.</summary>
@@ -153,7 +155,10 @@ public class CasualController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        store.DeleteCasualRoute(user.UserId);
+        if (store.DeleteCasualRoute(user.UserId) is { } runId)
+            HttpContext.SetActivity(runId: runId);
+        else
+            HttpContext.SkipActivity();
         return NoContent();
     }
 
@@ -176,10 +181,13 @@ public class CasualController(
     }
 
     /// <summary>
-    /// Drops a message pin on the caller's current run. The caller, their crew and anyone with a watch
-    /// link see it (in GET /casual/live's <c>pins</c> and the watch view); it is deleted when the run
-    /// ends. 403 without the "map-pins" feature. 409 when the caller isn't out or the run already has the most pins allowed; 400 for a bad
-    /// position or message.
+    /// Drops a message pin for the caller, who must be out. In a group it is the group's: only people in it
+    /// see it (in GET /casual/live's <c>pins</c>). Otherwise crew see it, unless they are in a group, as does
+    /// anyone with a watch link while the run lasts. It outlasts the
+    /// run, and is deleted once neither the caller nor anyone in their crew or groups has been tracking for
+    /// 30 minutes.
+    /// 403 without the "map-pins" feature. 409 when the caller isn't out or already has the most pins
+    /// allowed; 400 for a bad position or message.
     /// </summary>
     [HttpPost("/casual/pins")]
     [ProducesResponseType(typeof(MapMessagePin), StatusCodes.Status200OK)]
@@ -201,15 +209,18 @@ public class CasualController(
             return BadRequest(new { error });
 
         var result = store.CreateCasualPin(user.UserId, request!.Latitude!.Value, request.Longitude!.Value, message, timeProvider.GetUtcNow());
+        // Puts the pin on its run, so marking the run as test covers it.
+        HttpContext.SetActivity(runId: result.RunId);
         return result.Outcome switch
         {
             MapPinCreateOutcome.Created => Ok(result.Pin),
-            MapPinCreateOutcome.Full => Conflict(new { error = $"This run already has {MapPinRules.MaxPins} pins." }),
+            MapPinCreateOutcome.OutOfPins => Conflict(new { error = "You have no pins left. Delete one to drop another." }),
+            MapPinCreateOutcome.Full => Conflict(new { error = $"This group already has {MapPinRules.MaxPinsPerSession} pins." }),
             _ => Conflict(new { error = "Start tracking before dropping a pin." }),
         };
     }
 
-    /// <summary>Deletes one of the pins on the caller's current run. 404 when there is no such pin there.</summary>
+    /// <summary>Deletes one of the caller's pins, whether or not they are out. 404 when they have no such pin.</summary>
     [HttpDelete("/casual/pins/{pinId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

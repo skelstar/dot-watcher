@@ -25,7 +25,7 @@ export const IS_LOCAL_SERVER = (() => {
 })()
 
 // The shared admin bearer token (matches the server's `BearerToken` config) — only needed for
-// the /admin/users cleanup below, not for anything phones themselves do.
+// the /admin calls below (old-account cleanup, races, feature switches), not for anything phones themselves do.
 const ADMIN_BEARER_TOKEN = import.meta.env.VITE_BEARER_TOKEN as string | undefined
 
 export type AuthedUser = {
@@ -201,31 +201,13 @@ export async function reportAppState(user: AuthedUser, state: AppState): Promise
 export type GoRun = { sessionId: string; runId: string }
 export type WatchLink = { token: string; path: string }
 
-// Go, crew and groups are features an admin switches on per account (or for everyone in config). A sim
-// account is new, so it gets all three: then any two phones can be made crew, Go or not, and any phone
-// can join a group. Needs VITE_BEARER_TOKEN, like deleteSimAccounts.
-const SIM_FEATURES = ['casual', 'crew', 'groups']
-
-export async function enableGo(user: AuthedUser): Promise<void> {
-  if (!ADMIN_BEARER_TOKEN) {
-    throw new ApiError('VITE_BEARER_TOKEN is not configured — cannot switch Go and crew on for this account.')
-  }
-  const res = await fetch(`${SERVER_URL}/admin/users/${user.userId}/features`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_BEARER_TOKEN}` },
-    body: JSON.stringify({ features: SIM_FEATURES }),
-  })
-  if (!res.ok) throw new ApiError(await errorMessage(res, `Switching Go, crew and groups on failed (${res.status}).`))
-}
-
 // ---- Groups ----------------------------------------------------------------------------------------
-// For an account with "groups", joining a session by invite code is a group join (see
+// Joining a session by invite code is a group join (see
 // .ai/plans/go-and-groups.md): the same request as joinSession, but the phone doesn't track in the
 // session. It keeps posting to its Go run, and the group's members see each other there by name.
 // Leaving is leaveSession.
 
 export async function joinGroup(user: AuthedUser, inviteCode: string, displayName: string): Promise<SessionMembership> {
-  await enableGo(user)
   return joinSession(user, inviteCode, displayName)
 }
 
@@ -255,10 +237,8 @@ export async function setSessionNearby(
   return res.json()
 }
 
-// Organiser only: the code people nearby must type to join, or null to remove it. The organiser's account
-// needs "groups", so it gets the sim features first.
+// Organiser only: the code people nearby must type to join, or null to remove it.
 export async function setEntryCode(organiser: AuthedUser, sessionId: string, entryCode: string | null): Promise<void> {
-  await enableGo(organiser)
   const res = await fetch(`${SERVER_URL}/sessions/${sessionId}/entry-code`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organiser.accessToken}` },
@@ -269,15 +249,14 @@ export async function setEntryCode(organiser: AuthedUser, sessionId: string, ent
 
 // What the app's start screen shows as tiles: groups whose meeting point is within their radius of the
 // phone. Only joinable entries (with a sessionId) are returned.
-export type NearbyGroup = { sessionId: string; title: string; eyebrow: string; subtitle: string; needsCode?: boolean; endsAt?: string }
+export type NearbyGroup = { sessionId: string; title: string; eyebrow: string; subtitle: string; needsCode?: boolean; endsAt?: string; shownBy?: string }
 
 export async function findNearbyGroups(user: AuthedUser, point: { lat: number; lon: number }): Promise<NearbyGroup[]> {
-  await enableGo(user)
   const query = `lat=${point.lat}&lon=${point.lon}&accuracy=${SIM_ACCURACY_METERS}`
   const res = await fetch(`${SERVER_URL}/me/events/nearby?${query}`, {
     headers: { Authorization: `Bearer ${user.accessToken}` },
   })
-  if (res.status === 404) throw new ApiError('Events are switched off on this server (404).')
+  if (res.status === 404) throw new ApiError("This server doesn't have nearby groups (404).")
   if (!res.ok) throw new ApiError(await errorMessage(res, `Finding groups near you failed (${res.status}).`))
   // The placeholder entry has no sessionId and can't be joined.
   const events = await res.json() as (Omit<NearbyGroup, 'sessionId'> & { sessionId?: string })[]
@@ -287,7 +266,7 @@ export async function findNearbyGroups(user: AuthedUser, point: { lat: number; l
 // Joins one of findNearbyGroups' groups from where the phone is, as the app's tile does. The server checks
 // the position against the radius again; a wrong code is a 403 with "That code doesn't match…".
 export async function joinNearbyGroup(
-  user: AuthedUser, sessionId: string, point: { lat: number; lon: number }, displayName: string, entryCode?: string,
+  user: AuthedUser, sessionId: string, point: { lat: number; lon: number }, displayName: string, entryCode?: string, raceNumber?: string,
 ): Promise<SessionMembership> {
   const res = await fetch(`${SERVER_URL}/nearby/sessions/${sessionId}/join`, {
     method: 'POST',
@@ -298,6 +277,7 @@ export async function joinNearbyGroup(
       accuracy: SIM_ACCURACY_METERS,
       displayName,
       ...(entryCode && { entryCode }),
+      ...(raceNumber && { raceNumber }),
     }),
   })
   if (!res.ok) throw new ApiError(await errorMessage(res, `Joining the group failed (${res.status}).`))
@@ -308,8 +288,6 @@ export async function joinNearbyGroup(
 // The app's way: one makes a single-use crew code, the other redeems it, and they're crew both ways.
 
 export async function makeCrew(a: AuthedUser, b: AuthedUser): Promise<void> {
-  // A phone that joined a session never had the features switched on.
-  await Promise.all([enableGo(a), enableGo(b)])
   const { code } = await createCrewCode(a)
   await redeemCrewCode(b, code)
 }
@@ -319,7 +297,6 @@ export async function makeCrew(a: AuthedUser, b: AuthedUser): Promise<void> {
 export type CrewCode = { code: string; expiresAt: string }
 
 export async function createCrewCode(user: AuthedUser): Promise<CrewCode> {
-  await enableGo(user)
   const res = await fetch(`${SERVER_URL}/me/crew/codes`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${user.accessToken}` },
@@ -331,7 +308,6 @@ export async function createCrewCode(user: AuthedUser): Promise<CrewCode> {
 // Redeems someone's crew code (a sim's, or one made in the app's crew sheet): crew straight away, no
 // accept step. Returns the code's owner as the redeemer now sees them.
 export async function redeemCrewCode(user: AuthedUser, code: string): Promise<{ displayName?: string; nickname?: string | null }> {
-  await enableGo(user)
   const res = await fetch(`${SERVER_URL}/me/crew/codes/${encodeURIComponent(code.trim())}/redeem`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${user.accessToken}` },
@@ -355,7 +331,7 @@ export async function startGoRun(user: AuthedUser): Promise<GoRun> {
     method: 'POST',
     headers: { Authorization: `Bearer ${user.accessToken}` },
   })
-  if (res.status === 404) throw new ApiError('Go is switched off on this server (404).')
+  if (res.status === 404) throw new ApiError("This server doesn't have Go (404).")
   if (!res.ok) throw new ApiError(await errorMessage(res, `Starting the Go run failed (${res.status}).`))
   return res.json()
 }

@@ -27,7 +27,7 @@ enum GroupShownBy: String, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .initials: "Everyone is shown by their initials, as in any group."
-        case .number: "Everyone types the number they were given, like a bib, when they join. Crew still see initials."
+        case .number: "People who join type the number they were given, like a bib. You're shown by your initials, and crew still see initials."
         }
     }
 }
@@ -130,8 +130,6 @@ struct ShownByPicture: View {
 struct RaceNumberTag: View {
     let number: String
     var color = Color(red: 0xC2 / 255, green: 0x18 / 255, blue: 0x5B / 255)
-    /// The drawing's frame, with the dot in its bottom-left corner. Big enough for a 6-character number.
-    var canvas = CGSize(width: 60, height: 50)
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -156,7 +154,7 @@ struct RaceNumberTag: View {
                 .overlay(Circle().stroke(.white, lineWidth: 2))
                 .frame(width: 14, height: 14)
         }
-        .frame(width: canvas.width, height: canvas.height, alignment: .bottomLeading)
+        .frame(width: 60, height: 50, alignment: .bottomLeading)
     }
 }
 
@@ -270,6 +268,41 @@ private struct TagPoint: Shape {
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
             path.closeSubpath()
         }
+    }
+}
+
+/// A runner's dot and tag as the map draws them, in a square frame just big enough for this number: the Dot size
+/// choices. The dot sits in the bottom-left corner and the tag runs up and to the right, whole however long it is.
+struct RaceNumberSwatch: View {
+    let number: String
+    let color: Color
+
+    /// The frame's width and height: the dot's radius, then how far the tag's top corner reaches from the dot's middle.
+    /// 7.5 is a little over one bold 12 pt monospaced character, and 10 is the padding around the number.
+    static func side(_ number: String) -> CGFloat {
+        let length = RaceTagLayout.tagHeight / 2 + CGFloat(number.count) * 7.5 + 10
+        let reach = RaceTagLayout.dotRadius + RaceTagLayout.gap + length + RaceTagLayout.tagHeight / 2
+        return RaceTagLayout.dotRadius + reach / 2.squareRoot()
+    }
+
+    var body: some View {
+        let side = Self.side(number)
+        let centre = CGPoint(x: RaceTagLayout.dotRadius, y: side - RaceTagLayout.dotRadius)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .frame(width: 0, height: 0)
+                .overlay(alignment: .leading) {
+                    RaceTagBody(number: number, color: color)
+                        .rotationEffect(.degrees(-45), anchor: .leading)
+                }
+                .position(x: centre.x + RaceTagLayout.alone.dx, y: centre.y + RaceTagLayout.alone.dy)
+            Circle()
+                .fill(color)
+                .overlay(Circle().stroke(.white, lineWidth: 2))
+                .frame(width: 2 * RaceTagLayout.dotRadius, height: 2 * RaceTagLayout.dotRadius)
+                .position(centre)
+        }
+        .frame(width: side, height: side)
     }
 }
 

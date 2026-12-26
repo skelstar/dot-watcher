@@ -39,7 +39,7 @@ enum class GroupRule(val serverValue: String) {
     /** The New group sheet's "who sees you" line, said to the organiser. */
     val organiserSeesLine: String
         get() = when (this) {
-            Everyone, Anon -> "Everyone in the group sees your name and location while you're out on Go."
+            Everyone, Anon -> "Everyone in the group sees your name and location while you're tracking on Go."
             Organiser -> "Nobody in the group sees you. You see everyone in it until it ends."
         }
 
@@ -55,7 +55,7 @@ enum class GroupRule(val serverValue: String) {
     fun joinLine(organiser: String?, until: String?): String {
         val who = organiser ?: "The organiser"
         return when (this) {
-            Everyone -> "Everyone in this group sees you by name on their map, wherever they are, while you're out."
+            Everyone -> "Everyone in this group sees you by name on their map, wherever they are, while you're tracking."
             Anon -> "Everyone in this group sees your dot, but not who you are. $who and your crew see who you are."
             Organiser -> {
                 val end = until?.let { ", until $it" } ?: ", until it ends"

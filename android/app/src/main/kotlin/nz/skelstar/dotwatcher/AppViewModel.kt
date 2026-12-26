@@ -7,6 +7,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -20,6 +23,9 @@ import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
 import nz.skelstar.dotwatcher.groups.GroupAreaActions
 import nz.skelstar.dotwatcher.groups.AlertOnJoinActions
+import nz.skelstar.dotwatcher.groups.AllowGuestsActions
+import nz.skelstar.dotwatcher.groups.GroupShownBy
+import nz.skelstar.dotwatcher.groups.shownByChoice
 import nz.skelstar.dotwatcher.nearby.EntryCodeActions
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.crew.CrewPrefs
@@ -101,11 +107,29 @@ sealed interface InviteLookup {
  * session-list UI needs more independent state.
  */
 class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object {
+        val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
     private val tokenStore = AuthTokenStore(application)
     private val shareChoices = ShareChoiceStore(application)
     private val api = DotWatcherApiClient.create(BuildConfig.API_BASE_URL, application)
     private val paletteStore = PaletteStore(application)
     val repository = DotWatcherRepository(api, tokenStore, paletteStore)
+
+    /** The last coming-to-front or going-away reported, and for whom, so a rotation doesn't send it again. */
+    private var lastAppActivity: Pair<String, String?>? = null
+
+    /** Tells the server the app came to the front or went to the background, for the admin Activity tab: no
+     *  other request says so. Fire and forget: no retry, nothing shown. */
+    fun reportAppActivity(kind: String) {
+        if (!tokenStore.isSignedIn) return
+        val activity = kind to tokenStore.userId
+        if (activity == lastAppActivity) return
+        lastAppActivity = activity
+        // Not viewModelScope: leaving with Back clears that before the request is out.
+        activityScope.launch { runCatching { repository.reportAppActivity(kind) } }
+    }
 
     /** A tapped server notification's `tap` ("group:{id}", "join:{id}") for the start screen to open; null when
      *  none is waiting. "go_map" doesn't wait here: it goes straight to the Go map. */
@@ -138,9 +162,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         AppliedSignColors.palette = paletteStore.current()
         if (!tokenStore.isSignedIn) return
         viewModelScope.launch {
+            val emailBefore = repository.needsEmail to repository.email
             runCatching { repository.refreshPalette() }
             // Unchanged (or the request failed) sets an equal value, which redraws nothing.
             AppliedSignColors.palette = paletteStore.current()
+            // A link opened in the browser can confirm the email behind the app's back; show it as it now is.
+            if (emailBefore != (repository.needsEmail to repository.email)) _accountVersion.value += 1
         }
     }
 
@@ -334,6 +361,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun changeAlertOnJoin(sessionId: String, enabled: Boolean): Boolean? =
         runCatching { repository.setAlertOnJoin(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
 
+    /** The organiser's "Let people without an account join" for their group; null when it couldn't be read. */
+    private suspend fun loadAllowGuests(sessionId: String): Boolean? =
+        runCatching { repository.getAllowGuests(sessionId) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
+    /** Lets people without an account join, or stops it. The setting now, or null when the server refused. */
+    private suspend fun changeAllowGuests(sessionId: String, enabled: Boolean): Boolean? =
+        runCatching { repository.setAllowGuests(sessionId, enabled) }.getOrNull()?.takeIf { it.isSuccessful }?.body()?.enabled
+
     /** The organiser sets, changes or (null) clears their group's entry code. Returns words for the person. */
     suspend fun changeEntryCode(sessionId: String, code: String?): String {
         val result = runCatching { repository.setEntryCode(sessionId, code) }
@@ -469,6 +504,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 maxLengthHours = draft.lengthHours,
                 rule = draft.rule,
                 shownBy = draft.shownBy,
+                allowGuests = draft.allowGuests,
             )
         }.getOrElse { return CreateGroupOutcome.Failed(it.networkMessage()) }
 
@@ -657,6 +693,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             load = { loadAlertOnJoin(group.sessionId) },
             change = { enabled -> changeAlertOnJoin(group.sessionId, enabled) },
         ),
+        // A group shown by number is a race, set up by an admin: guests are already in or out of it.
+        allowGuests = if (group.shownByChoice != GroupShownBy.Number) {
+            AllowGuestsActions(
+                load = { loadAllowGuests(group.sessionId) },
+                change = { enabled -> changeAllowGuests(group.sessionId, enabled) },
+            )
+        } else {
+            null
+        },
         setJoinLocationAt = if (group.nearby == true) {
             { latitude, longitude -> setGroupJoinLocation(group.sessionId, latitude, longitude) }
         } else {
@@ -834,9 +879,48 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Who is signed in, for the account sheet. [username] is null for a sign-in that predates it
      *  being stored. */
     val account: AccountInfo
-        get() = AccountInfo(repository.username, repository.displayName.orEmpty(), isGuest = repository.isGuest)
+        get() = AccountInfo(
+            repository.username, repository.displayName.orEmpty(), isGuest = repository.isGuest,
+            needsEmail = repository.needsEmail, email = repository.email,
+        )
 
     fun setInitials(initials: String) = repository.setDisplayName(initials)
+
+    /**
+     * "Forgot your password?" (.ai/plans/password-reset.md): the server emails a reset link to a confirmed address and
+     * answers the same whether or not an account has it. [onDone] gets null once it's been asked, else words for what
+     * went wrong. The link opens the web page, where the new password is chosen.
+     */
+    fun requestPasswordReset(email: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { repository.requestPasswordReset(email.trim()) }
+            val response = result.getOrElse {
+                onDone(it.networkMessage())
+                return@launch
+            }
+            onDone(if (response.isSuccessful) null else response.errorMessageOrStatus())
+        }
+    }
+
+    /**
+     * Adds an email address to the account and has the server send the link that confirms it. [onDone] gets null on
+     * success, else words for what went wrong.
+     */
+    fun addEmail(email: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { repository.addEmail(email.trim()) }
+            val response = result.getOrElse {
+                onDone(it.networkMessage())
+                return@launch
+            }
+            if (response.isSuccessful) {
+                _accountVersion.value += 1
+                onDone(null)
+            } else {
+                onDone(response.errorMessageOrStatus())
+            }
+        }
+    }
 
     /** Changes when the account itself changes without a new screen (a guest making a full account), so screens that
      *  show [account] read it again. */
@@ -911,4 +995,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
 /** The signed-in account as shown in the account sheet. */
 /** Who is signed in. [isGuest]: a guest account, made by joining a race without signing up (.ai/plans/scan-and-run.md). */
-data class AccountInfo(val username: String?, val displayName: String, val isGuest: Boolean = false)
+data class AccountInfo(
+    val username: String?,
+    val displayName: String,
+    val isGuest: Boolean = false,
+    /** A full account without a confirmed email, so it can't reset its password (.ai/plans/password-reset.md). */
+    val needsEmail: Boolean = false,
+    /** The address on file, confirmed or not; null when none. */
+    val email: String? = null,
+)
