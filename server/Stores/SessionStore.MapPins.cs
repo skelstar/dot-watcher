@@ -27,11 +27,14 @@ public partial class SessionStore
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT id, user_id, display_name, lat, lon, message, created_at
-            FROM session_pins
-            WHERE session_id = @sessionId
-            ORDER BY created_at, id
+            SELECT p.id, p.user_id, p.display_name, p.lat, p.lon, p.message, p.created_at,
+                   (SELECT m.race_number FROM session_members m JOIN app_sessions s ON s.id = m.session_id
+                    WHERE m.session_id = p.session_id AND m.user_id = p.user_id AND s.shown_by = @number)
+            FROM session_pins p
+            WHERE p.session_id = @sessionId
+            ORDER BY p.created_at, p.id
             """;
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
         cmd.Parameters.AddWithValue("@sessionId", sessionId);
         using var reader = cmd.ExecuteReader();
         var pins = new List<MapMessagePin>();
@@ -50,7 +53,8 @@ public partial class SessionStore
                 DateTimeOffset.Parse(reader.GetString(6)),
                 IsMine: isMine,
                 CanDelete: isMine || isOwner,
-                IsOrganiser: authorId == ownerId));
+                IsOrganiser: authorId == ownerId,
+                RaceNumber: reader.IsDBNull(7) ? null : reader.GetString(7)));
         }
         return pins;
     }
@@ -80,7 +84,8 @@ public partial class SessionStore
         if (CountRows(conn, tx, "SELECT COUNT(1) FROM session_pins WHERE session_id = @id", sessionId) >= MapPinRules.MaxPinsPerSession)
             return new MapPinCreateResult(MapPinCreateOutcome.Full);
 
-        var pin = new MapMessagePin(Guid.NewGuid().ToString(), membership.DisplayName, latitude, longitude, message, now, IsMine: true, CanDelete: true, IsOrganiser: isOrganiser);
+        var pin = new MapMessagePin(Guid.NewGuid().ToString(), membership.DisplayName, latitude, longitude, message, now, IsMine: true, CanDelete: true, IsOrganiser: isOrganiser,
+            RaceNumber: GetRaceNumber(conn, sessionId, userId));
         using (var insert = conn.CreateCommand())
         {
             insert.Transaction = tx;
@@ -231,7 +236,8 @@ public partial class SessionStore
         var organises = groupId is not null && GetSessionOwnerId(conn, groupId) == userId;
         return new MapPinCreateResult(
             MapPinCreateOutcome.Created,
-            new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true, IsOrganiser: organises),
+            new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true, IsOrganiser: organises,
+                RaceNumber: groupId is null ? null : GetRaceNumber(conn, groupId, userId)),
             run.Id);
     }
 
@@ -375,7 +381,10 @@ public partial class SessionStore
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             SELECT p.id, p.user_id, p.lat, p.lon, p.message, p.created_at, o.display_name, o.casual_visible_to_crew,
-                   EXISTS (SELECT 1 FROM app_sessions s WHERE s.id = ANY(p.group_ids) AND s.owner_user_id = p.user_id)
+                   EXISTS (SELECT 1 FROM app_sessions s WHERE s.id = ANY(p.group_ids) AND s.owner_user_id = p.user_id),
+                   (SELECT m.race_number FROM session_members m JOIN app_sessions s ON s.id = m.session_id
+                    WHERE m.session_id = ANY(p.group_ids) AND m.user_id = p.user_id AND s.shown_by = @number
+                    LIMIT 1)
             FROM casual_pins p
             JOIN users o ON o.id = p.user_id
             WHERE p.user_id = ANY(@userIds) AND {CasualPinStillWanted}
@@ -387,6 +396,7 @@ public partial class SessionStore
         cmd.Parameters.AddWithValue("@since", ToIso(now - CasualPinLinger));
         cmd.Parameters.AddWithValue("@activeGroups", activeGroups);
         cmd.Parameters.AddWithValue("@viewerGroups", viewerGroups);
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
         {
@@ -399,7 +409,8 @@ public partial class SessionStore
                 DateTimeOffset.Parse(reader.GetString(5)),
                 reader.GetString(6),
                 reader.GetBoolean(7),
-                reader.GetBoolean(8));
+                reader.GetBoolean(8),
+                reader.IsDBNull(9) ? null : reader.GetString(9));
             if (!pins.TryGetValue(pin.UserId, out var list))
                 pins[pin.UserId] = list = [];
             list.Add(pin);
@@ -418,6 +429,20 @@ public partial class SessionStore
                 .Select(p => new MapMessagePin(p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt))
                 .ToList()
             : [];
+
+    /// <summary>The person's number in a group shown by number; null in any other group, or when they have none.</summary>
+    private static string? GetRaceNumber(NpgsqlConnection conn, string sessionId, string userId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT m.race_number FROM session_members m JOIN app_sessions s ON s.id = m.session_id
+            WHERE m.session_id = @sessionId AND m.user_id = @userId AND s.shown_by = @number
+            """;
+        cmd.Parameters.AddWithValue("@sessionId", sessionId);
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@number", GroupShownBy.Number);
+        return cmd.ExecuteScalar() as string;
+    }
 
     private static string? GetUserDisplayName(NpgsqlConnection conn, string userId)
     {

@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableIntStateOf
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.groups.GroupRule
 import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
@@ -195,13 +196,23 @@ internal fun PinSizePicker() {
     )
 }
 
+/** The message as its open card shows it, ending with the author's initials ("Water here - SK") or, in a group shown by
+ *  number, their whole number ("Water here - 214"). Matches iOS's `signedMessage`. */
+internal fun MapMessagePin.signedMessage(): String = "$message - ${raceNumber ?: initialsFor(author)}"
+
 /** Who will see a Go pin dropped now, and for how long. In a group it's the group's alone, so crew and watch links
- *  don't get it (see the server's SessionStore.MapPins.cs). Matches iOS's `pinAudience`. */
-internal fun goPinAudience(groupNames: List<String>, crewSees: Boolean): String {
+ *  don't get it (see the server's SessionStore.MapPins.cs). The organiser's pins show to every member; a member's
+ *  follow the group's [rule], so pass Everyone for the organiser. Matches iOS's `pinAudience`. */
+internal fun goPinAudience(groupNames: List<String>, crewSees: Boolean, rule: GroupRule = GroupRule.Everyone): String {
     val lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
     if (groupNames.isNotEmpty()) {
         val who = groupNames.singleOrNull() ?: "your groups"
-        return "Only people in $who can see this pin.\n$lasts"
+        val audience = when {
+            rule == GroupRule.Everyone -> "Only people in $who can see this pin."
+            rule == GroupRule.Anon && crewSees -> "Only you, the organiser and your crew in $who can see this pin."
+            else -> "Only you and the organiser of $who can see this pin."
+        }
+        return "$audience\n$lasts"
     }
     val who = if (crewSees) "You and your crew (except any in a group)" else "You"
     return "$who can see this pin.\n$lasts\nAnyone with your watch link sees it until you stop."
@@ -384,8 +395,7 @@ internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: (
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            // Ends with the author's initials: "Water here - SK".
-            text = "${pin.message} - ${initialsFor(pin.author)}",
+            text = pin.signedMessage(),
             style = MaterialTheme.typography.bodyLarge,
             fontSize = 15.sp,
             lineHeight = 19.sp,

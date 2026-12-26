@@ -19,7 +19,10 @@ public record MapMessagePin(
     bool IsMine = false,
     bool CanDelete = false,
     // Dropped by the organiser of the session or group it is in; the apps draw those in their own colour.
-    bool IsOrganiser = false
+    bool IsOrganiser = false,
+    // The author's number, when the pin's group shows them to this viewer by number: the apps sign the message with
+    // it whole, not with initials taken from Author. Null otherwise.
+    string? RaceNumber = null
 );
 
 public record CreateMapPinRequest(double? Latitude, double? Longitude, string? Message);
@@ -79,4 +82,6 @@ public record StoredCasualPin(
     string OwnerName,
     bool OwnerVisibleToCrew,
     // The owner organises the group the pin is in.
-    bool OwnerIsOrganiser);
+    bool OwnerIsOrganiser,
+    // The owner's number in that group, when it shows people by number.
+    string? OwnerRaceNumber = null);
