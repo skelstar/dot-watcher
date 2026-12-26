@@ -6,8 +6,9 @@ namespace DotWatcher.Server;
 // session_pins: any runner in the session can drop one, everyone in it sees them, and the author or the
 // session's owner can delete one. Casual pins live in casual_pins and belong to the person, not the run:
 // they outlast it, and are gone once neither that person nor anyone in their crew or active groups has
-// been tracking for CasualPinLinger. One dropped while its owner was in any groups belongs to those groups:
-// only people in one of them now see it, the owner included. (The older casual_run_pins table is left to older
+// been tracking for CasualPinLinger. One dropped while its owner was in a group belongs to that group (the
+// one joined most recently): only people in it now see it, the owner included. One dropped outside any
+// group is hidden from anyone who is in a group now. (The older casual_run_pins table is left to older
 // servers, which delete from it on stop.)
 public partial class SessionStore
 {
@@ -186,26 +187,23 @@ public partial class SessionStore
             return new MapPinCreateResult(MapPinCreateOutcome.NoRun);
 
         using var conn = Connect();
+        // A pin goes to one group, the one joined most recently, or to none.
+        var groupId = GetActiveGroupIds(conn, userId, now).FirstOrDefault();
         using var tx = conn.BeginTransaction();
+        // Serialise creates so two at once can't both slip under a limit: per group for its pins, else per person.
         using (var lockCmd = conn.CreateCommand())
         {
             lockCmd.Transaction = tx;
-            lockCmd.CommandText = "SELECT pg_advisory_xact_lock(hashtext('casual_pins:' || @userId))";
-            lockCmd.Parameters.AddWithValue("@userId", userId);
+            lockCmd.CommandText = "SELECT pg_advisory_xact_lock(hashtext('casual_pins:' || @key))";
+            lockCmd.Parameters.AddWithValue("@key", groupId ?? userId);
             lockCmd.ExecuteNonQuery();
         }
 
-        // Pins left in a group they're no longer in don't count: they can't see or delete those.
-        var groups = GetActiveGroupIds(conn, userId, now);
-        using (var count = conn.CreateCommand())
-        {
-            count.Transaction = tx;
-            count.CommandText = "SELECT COUNT(1) FROM casual_pins WHERE user_id = @id AND (group_ids IS NULL OR group_ids && @groups)";
-            count.Parameters.AddWithValue("@id", userId);
-            count.Parameters.AddWithValue("@groups", groups);
-            if ((long)(count.ExecuteScalar() ?? 0L) >= MapPinRules.MaxCasualPinsPerPerson)
-                return new MapPinCreateResult(MapPinCreateOutcome.Full);
-        }
+        var room = GetCasualPinRoom(conn, tx, userId, groupId);
+        if (room.Total <= 0)
+            return new MapPinCreateResult(MapPinCreateOutcome.Full);
+        if (room.Own <= 0)
+            return new MapPinCreateResult(MapPinCreateOutcome.OutOfPins);
 
         var id = Guid.NewGuid().ToString();
         using (var insert = conn.CreateCommand())
@@ -221,7 +219,7 @@ public partial class SessionStore
             insert.Parameters.AddWithValue("@lon", longitude);
             insert.Parameters.AddWithValue("@message", message);
             insert.Parameters.AddWithValue("@createdAt", ToIso(now));
-            insert.Parameters.AddWithValue("@groupIds", groups.Length > 0 ? groups : DBNull.Value);
+            insert.Parameters.AddWithValue("@groupIds", groupId is null ? DBNull.Value : new[] { groupId });
             insert.ExecuteNonQuery();
         }
         tx.Commit();
@@ -231,6 +229,49 @@ public partial class SessionStore
             MapPinCreateOutcome.Created,
             new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true),
             run.Id);
+    }
+
+    /// <summary>
+    /// How many more Go pins fit, for this person (<c>Own</c>) and for everyone together (<c>Total</c>).
+    /// In a group it is a named session's limits: the organiser's or a member's, and the session's overall.
+    /// Outside one, the person's own Go limit.
+    /// </summary>
+    private (int Own, int Total) GetCasualPinRoom(NpgsqlConnection conn, NpgsqlTransaction? tx, string userId, string? groupId)
+    {
+        var allowance = groupId is null ? MapPinRules.MaxCasualPinsPerPerson
+            : GetSessionOwnerId(conn, groupId) == userId ? MapPinRules.MaxPinsPerOrganiser
+            : MapPinRules.MaxPinsPerMember;
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = groupId is null
+            ? "SELECT COUNT(1), COUNT(1) FROM casual_pins WHERE user_id = @userId AND group_ids IS NULL"
+            : "SELECT COUNT(1) FILTER (WHERE user_id = @userId), COUNT(1) FROM casual_pins WHERE @groupId = ANY(group_ids)";
+        cmd.Parameters.AddWithValue("@userId", userId);
+        if (groupId is not null)
+            cmd.Parameters.AddWithValue("@groupId", groupId);
+        using var reader = cmd.ExecuteReader();
+        reader.Read();
+        var own = Math.Max(0, allowance - (int)reader.GetInt64(0));
+        var total = groupId is null ? own : Math.Max(0, MapPinRules.MaxPinsPerSession - (int)reader.GetInt64(1));
+        return (own, total);
+    }
+
+    /// <summary>
+    /// How many more Go pins this person can drop now, and the name of the group one would belong to.
+    /// </summary>
+    private (int Left, string? Group) GetCasualPinStatus(NpgsqlConnection conn, string userId, DateTimeOffset now)
+    {
+        var groupId = GetActiveGroupIds(conn, userId, now).FirstOrDefault();
+        var room = GetCasualPinRoom(conn, null, userId, groupId);
+        var left = Math.Min(room.Own, room.Total);
+        if (groupId is null)
+            return (left, null);
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT session_name FROM app_sessions WHERE id = @id";
+        cmd.Parameters.AddWithValue("@id", groupId);
+        return (left, cmd.ExecuteScalar() as string);
     }
 
     /// <summary>Deletes one of the caller's pins, whether or not they are out. False when they have no such pin.</summary>
@@ -286,7 +327,7 @@ public partial class SessionStore
         return ids.ToArray();
     }
 
-    /// <summary>The active groups this person is in now.</summary>
+    /// <summary>The active groups this person is in now, the one joined most recently first.</summary>
     private string[] GetActiveGroupIds(NpgsqlConnection conn, string userId, DateTimeOffset now)
     {
         using var cmd = conn.CreateCommand();
@@ -297,6 +338,7 @@ public partial class SessionStore
             WHERE m.user_id = @userId AND m.left_at IS NULL AND s.archived_at IS NULL
               AND s.id <> @casualSessionId
               AND s.id <> @demoSessionId
+            ORDER BY m.joined_at DESC, s.created_at DESC
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
         cmd.Parameters.AddWithValue("@casualSessionId", CasualSessionId);
@@ -332,7 +374,8 @@ public partial class SessionStore
             FROM casual_pins p
             JOIN users o ON o.id = p.user_id
             WHERE p.user_id = ANY(@userIds) AND {CasualPinStillWanted}
-              AND (p.group_ids IS NULL OR p.group_ids && @viewerGroups)
+              AND CASE WHEN cardinality(@viewerGroups) = 0 THEN p.group_ids IS NULL
+                       ELSE COALESCE(p.group_ids && @viewerGroups, FALSE) END
             ORDER BY p.created_at, p.id
             """;
         cmd.Parameters.AddWithValue("@userIds", userIds.ToArray());

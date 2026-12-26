@@ -1023,12 +1023,11 @@ struct CasualMapScreen: View {
     private var pinAudience: String {
         let lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
         let groups = location.groupMemberships
-        if let group = groups.first {
-            let who = groups.count == 1 ? group.sessionName : "your groups"
+        if let who = casual.pinGroup ?? (groups.count > 1 ? "your groups" : groups.first?.sessionName) {
             return "Only people in \(who) can see this pin.\n\(lasts)"
         }
         let crewSees = !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew
-        let who = crewSees ? "You and your crew" : "You"
+        let who = crewSees ? "You and your crew (except any in a group)" : "You"
         return "\(who) can see this pin.\n\(lasts)\nAnyone with your watch link sees it until you stop."
     }
 
@@ -1042,7 +1041,7 @@ struct CasualMapScreen: View {
             canDrop: location.isTracking,
             audience: pinAudience,
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
-            pinsLeft: MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
+            pinsLeft: casual.pinsLeft ?? MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
             delete: { pin in try await casual.deletePin(pin) }
         )
     }

@@ -85,6 +85,10 @@ private struct CasualLiveResponse: Decodable {
     let routes: [CasualRouteRef]?
     /// Message pins of this person and their visible crew. Absent from an older server.
     let pins: [MapMessagePin]?
+    /// How many more pins this person can drop, and the group a new one would belong to. Absent from an older
+    /// server.
+    let pinsLeft: Int?
+    let pinGroup: String?
     /// Only sent while the person is out, and absent from an older server.
     let groupAreas: [CasualGroupArea]?
     /// Server notifications waiting; absent when none. See `ServerAlerts`.
@@ -137,6 +141,10 @@ final class CasualStore {
     private(set) var nearby: [CasualNearbyDot] = []
     /// Message pins of this person and their crew, oldest first. They outlast a run (the server expires them).
     private(set) var pins: [MapMessagePin] = []
+    /// From the server, which applies the group or Go limit; nil from an older server.
+    private(set) var pinsLeft: Int?
+    /// The group a pin dropped now would belong to; nil outside any group.
+    private(set) var pinGroup: String?
     /// Join areas of coded groups near the person, to draw on the map.
     private(set) var groupAreas: [CasualGroupArea] = []
     var groupJoinRanges: [LinzJoinRange] {
@@ -211,6 +219,8 @@ final class CasualStore {
         people = everyone
         nearby = live.nearby ?? []
         pins = live.pins ?? []
+        pinsLeft = live.pinsLeft
+        pinGroup = live.pinGroup
         groupAreas = live.groupAreas ?? []
         if location.hasServerAlerts { ServerAlerts.shared.handle(count: live.alerts, location: location) }
         crewOut = everyone.filter { $0.isSelf != true && $0.inGroup != true }.count
@@ -284,12 +294,14 @@ final class CasualStore {
             path: "/casual/pins", method: "POST",
             body: ["latitude": coordinate.latitude, "longitude": coordinate.longitude, "message": message])
         if !pins.contains(where: { $0.id == pin.id }) { pins.append(pin) }
+        await loadLive()
     }
 
     func deletePin(_ pin: MapMessagePin) async throws {
         guard let location else { return }
         try await location.sendAuthorizedEmpty(path: "/casual/pins/\(pin.id)", method: "DELETE")
         pins.removeAll { $0.id == pin.id }
+        await loadLive()
     }
 
     private func forgetRoutes() {
@@ -310,6 +322,8 @@ final class CasualStore {
         people = []
         nearby = []
         pins = []
+        pinsLeft = nil
+        pinGroup = nil
         groupAreas = []
         forgetRoutes()
         watchLink = nil
@@ -413,6 +427,8 @@ final class CasualStore {
             people = []
             nearby = []
             pins = []
+            pinsLeft = nil
+            pinGroup = nil
             groupAreas = []
             forgetRoutes()
             watchLink = nil

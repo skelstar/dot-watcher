@@ -187,7 +187,7 @@ internal fun goPinAudience(groupNames: List<String>, crewSees: Boolean): String 
         val who = groupNames.singleOrNull() ?: "your groups"
         return "Only people in $who can see this pin.\n$lasts"
     }
-    val who = if (crewSees) "You and your crew" else "You"
+    val who = if (crewSees) "You and your crew (except any in a group)" else "You"
     return "$who can see this pin.\n$lasts\nAnyone with your watch link sees it until you stop."
 }
 
