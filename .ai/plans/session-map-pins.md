@@ -22,9 +22,12 @@ them.
   share the database and delete from it on stop. A watch link still ends with its run and shows only pins
   dropped during it. The Go map only opens while tracking, so after stopping you see (or delete) a lingering
   pin when you next head out.
-- A Go pin dropped in a group belongs to it (24 December 2026): the server notes the owner's active groups
-  (`casual_pins.group_ids`) and sends the pin only to people currently in one of them, the owner included.
-  Crew outside the group and watch links don't get it. A pin dropped outside any group is as above.
+- A Go pin dropped in a group belongs to it (26 December 2026): the server notes the one group the owner
+  joined most recently (`casual_pins.group_ids`) and sends the pin only to people currently in it, the owner
+  included. Crew outside the group and watch links don't get it. A pin dropped outside any group is hidden
+  from anyone who is in a group, its owner and crew included; it shows again once they are in none.
+- Go pins in a group take the named-session limits below (organiser 10, member 1, 50 altogether); the 3 per
+  person is for pins outside a group. The server sends `pinsLeft` and `pinGroup` in `GET /casual/live`.
 - Named session: pins live in `session_pins`, keyed by session. No expiry; deleted with the session.
 - Go run (2026-11-12): pins live in `casual_run_pins`, on the runner's own open run. Seen by the same
   people as that run's route: the runner, their visible crew, and anyone with the run's watch link.
@@ -37,7 +40,7 @@ them.
 - Delete: the pin's creator or the session owner, from the pin's detail view (not press-hold on the map).
 - Message is plain text only, max 140 chars.
 - Pin limits (24 December 2026). Named session: the organiser (owner) can have 10, everyone else 1 each,
-  and 50 in the session altogether. Go: 3 per person, counting pins left from
+  and 50 in the session altogether. Go outside a group: 3 per person, counting pins left from
   earlier runs. They count pins on the map now, so deleting one gives it
   back. Pins already over a limit stay.
 - The drop sheet on both apps shows how many are left, worked out on the phone: the allowance (copied

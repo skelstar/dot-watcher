@@ -493,6 +493,9 @@ public partial class SessionStore
             GetCasualPins(conn, viewerId, userIds, now),
             viewerSeesBots);
 
+        var (pinsLeft, pinGroup) = GetCasualPinStatus(conn, viewerId, now);
+        live = live with { PinsLeft = pinsLeft, PinGroup = pinGroup };
+
         // A guest only sees their own group (see .ai/plans/scan-and-run.md), so no other groups' join areas.
         if (viewerPosition is { } here && !viewerIsGuest)
             live = live with { GroupAreas = FindCodedGroupAreas(conn, viewerId, here.Latitude, here.Longitude, now) };

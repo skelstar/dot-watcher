@@ -260,7 +260,7 @@ export default function ActivityTab({ serverUrl, token }: { serverUrl: string; t
         What each dot did, every line on one clock, so you can see what happened when, relative to the others.
         Drag across a line to zoom in to that stretch, then scroll along the day; click a line, Zoom out or Esc
         to go back.
-        Orange: a Go run. Dashed: the app was in the background. 🔗 on the line: a watch link was shared.
+        Orange: a Go run. Dashed: the app was in the background. 🔗 on the line: a watch link was shared. 📍: a pin was dropped.
         Someone else shows below the line: a 👁️ strip for each viewing, as long as they had it on screen.
         Crew are boxed together, and each line shows when its crew were out at the same time (a strip in
         their colour, starting with their dot).

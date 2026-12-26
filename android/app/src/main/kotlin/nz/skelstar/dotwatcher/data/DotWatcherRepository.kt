@@ -12,6 +12,7 @@ import nz.skelstar.dotwatcher.network.GuestJoinResponse
 import nz.skelstar.dotwatcher.network.AlertOnJoinBody
 import nz.skelstar.dotwatcher.network.AllowGuestsBody
 import nz.skelstar.dotwatcher.network.AlertSeenRequest
+import nz.skelstar.dotwatcher.network.AppActivityRequest
 import nz.skelstar.dotwatcher.network.BlockedUser
 import nz.skelstar.dotwatcher.network.TakeAlertsResponse
 import nz.skelstar.dotwatcher.location.SERVER_ALERTS_FEATURE
@@ -144,6 +145,9 @@ class DotWatcherRepository(
         }
         return response
     }
+
+    suspend fun reportAppActivity(kind: String): Response<Unit> =
+        api.reportAppActivity(bearer(requireToken()), AppActivityRequest(kind))
 
     /** Fetches the account and saves its palette (for the next launch) and its features. A failed request
      *  changes nothing. */

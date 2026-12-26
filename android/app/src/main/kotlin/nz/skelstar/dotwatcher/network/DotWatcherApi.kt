@@ -167,6 +167,10 @@ data class ServerAlert(
 @Serializable
 data class TakeAlertsResponse(val alerts: List<ServerAlert> = emptyList())
 
+/** "app_opened" or "app_backgrounded" (server/Activity/activity-events.json). */
+@Serializable
+data class AppActivityRequest(val kind: String)
+
 /** "shown" or "tapped". */
 @Serializable
 data class AlertSeenRequest(val seen: String)
@@ -454,6 +458,10 @@ data class CasualLiveResponse(
     val alerts: Int? = null,
     /** Message pins on this person's run and their crew's; null or missing on a server from before pins. */
     val pins: List<MapMessagePin>? = null,
+    /** How many more pins this person can drop; null on an older server. */
+    val pinsLeft: Int? = null,
+    /** The group a pin dropped now would belong to; null outside any group. */
+    val pinGroup: String? = null,
 )
 
 /** A message pin as this viewer sees it: [isMine] and [canDelete] are worked out by the server. */
@@ -637,6 +645,14 @@ interface DotWatcherApi {
         @Header("Authorization") bearerToken: String,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthenticatedUser>
+
+    /** The app came to the front or went to the background, for the admin Activity tab. */
+    @POST("me/activity")
+    suspend fun reportAppActivity(
+        @Header("Authorization") bearerToken: String,
+        @Body request: AppActivityRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
 
     @POST("auth/logout")
     suspend fun logout(

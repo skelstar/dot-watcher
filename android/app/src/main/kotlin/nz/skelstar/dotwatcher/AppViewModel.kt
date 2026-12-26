@@ -7,6 +7,9 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -104,11 +107,29 @@ sealed interface InviteLookup {
  * session-list UI needs more independent state.
  */
 class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object {
+        val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
     private val tokenStore = AuthTokenStore(application)
     private val shareChoices = ShareChoiceStore(application)
     private val api = DotWatcherApiClient.create(BuildConfig.API_BASE_URL, application)
     private val paletteStore = PaletteStore(application)
     val repository = DotWatcherRepository(api, tokenStore, paletteStore)
+
+    /** The last coming-to-front or going-away reported, and for whom, so a rotation doesn't send it again. */
+    private var lastAppActivity: Pair<String, String?>? = null
+
+    /** Tells the server the app came to the front or went to the background, for the admin Activity tab: no
+     *  other request says so. Fire and forget: no retry, nothing shown. */
+    fun reportAppActivity(kind: String) {
+        if (!tokenStore.isSignedIn) return
+        val activity = kind to tokenStore.userId
+        if (activity == lastAppActivity) return
+        lastAppActivity = activity
+        // Not viewModelScope: leaving with Back clears that before the request is out.
+        activityScope.launch { runCatching { repository.reportAppActivity(kind) } }
+    }
 
     /** A tapped server notification's `tap` ("group:{id}", "join:{id}") for the start screen to open; null when
      *  none is waiting. "go_map" doesn't wait here: it goes straight to the Go map. */

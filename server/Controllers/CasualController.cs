@@ -181,8 +181,9 @@ public class CasualController(
     }
 
     /// <summary>
-    /// Drops a message pin for the caller, who must be out. They, their crew and group members see it (in GET
-    /// /casual/live's <c>pins</c>), as does anyone with a watch link while the run lasts. It outlasts the
+    /// Drops a message pin for the caller, who must be out. In a group it is the group's: only people in it
+    /// see it (in GET /casual/live's <c>pins</c>). Otherwise crew see it, unless they are in a group, as does
+    /// anyone with a watch link while the run lasts. It outlasts the
     /// run, and is deleted once neither the caller nor anyone in their crew or groups has been tracking for
     /// 30 minutes.
     /// 403 without the "map-pins" feature. 409 when the caller isn't out or already has the most pins
@@ -208,10 +209,13 @@ public class CasualController(
             return BadRequest(new { error });
 
         var result = store.CreateCasualPin(user.UserId, request!.Latitude!.Value, request.Longitude!.Value, message, timeProvider.GetUtcNow());
+        // Puts the pin on its run, so marking the run as test covers it.
+        HttpContext.SetActivity(runId: result.RunId);
         return result.Outcome switch
         {
             MapPinCreateOutcome.Created => Ok(result.Pin),
-            MapPinCreateOutcome.Full => Conflict(new { error = $"You can have {MapPinRules.MaxCasualPinsPerPerson} Go pins. Delete one to drop another." }),
+            MapPinCreateOutcome.OutOfPins => Conflict(new { error = "You have no pins left. Delete one to drop another." }),
+            MapPinCreateOutcome.Full => Conflict(new { error = $"This group already has {MapPinRules.MaxPinsPerSession} pins." }),
             _ => Conflict(new { error = "Start tracking before dropping a pin." }),
         };
     }

@@ -16,6 +16,7 @@ import AdminPanel from './AdminPanel.tsx'
 import AdminRunReplayPage from './AdminRunReplayPage.tsx'
 import RouteUploadPage from './RouteUploadPage.tsx'
 import GroupAdminPage from './GroupAdminPage.tsx'
+import CreateGroupPage from './CreateGroupPage.tsx'
 import GroupReplayPage from './GroupReplayPage.tsx'
 import LandingPage from './LandingPage.tsx'
 import JoinPage from './JoinPage.tsx'
@@ -47,6 +48,8 @@ interface RouteState {
   organiseSessionId: string | null
   // /group/admin/{inviteCode}: the organiser's page for one group (.ai/plans/group-admin.md).
   groupAdminCode: string | null
+  // /group/create: make a group from a computer, as on the phone's New group sheet.
+  isGroupCreate: boolean
   // /group/replay/{inviteCode}: the owner's replay of their group.
   groupReplayCode: string | null
   // /reset-password#token and /confirm-email#token: the links in the password reset and email confirmation emails
@@ -64,7 +67,8 @@ interface RouteState {
 function parseUrl(): RouteState {
   const parts = window.location.pathname.replace(/^\//, '').split('/')
   const norm = (s: string) => s.toUpperCase() || null
-  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null, groupAdminCode: null, groupReplayCode: null, isResetPassword: false, isConfirmEmail: false }
+  const base = { inviteCode: null, joinCode: null, crewCode: null, watchToken: null, legalPage: null, isAdmin: false, adminGoRunId: null, isLanding: false, isDeleteAccount: false, routeUploadSessionId: null, organiseSessionId: null, groupAdminCode: null, groupReplayCode: null, isResetPassword: false, isConfirmEmail: false, isGroupCreate: false }
+  if (parts[0] === 'group' && parts[1] === 'create') return { ...base, isGroupCreate: true }
   if (parts[0] === 'reset-password') return { ...base, isResetPassword: true }
   if (parts[0] === 'confirm-email') return { ...base, isConfirmEmail: true }
   if (parts[0] === 'group' && parts[1] === 'admin' && parts[2]) return { ...base, groupAdminCode: norm(parts[2]) }
@@ -85,7 +89,7 @@ function parseUrl(): RouteState {
 }
 
 export default function App() {
-  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId, groupAdminCode, groupReplayCode, isResetPassword, isConfirmEmail } = parseUrl()
+  const { inviteCode, joinCode, crewCode, watchToken, legalPage, isAdmin, adminGoRunId, isLanding, isDeleteAccount, routeUploadSessionId, organiseSessionId, groupAdminCode, groupReplayCode, isGroupCreate, isResetPassword, isConfirmEmail } = parseUrl()
 
   // Unknown paths (e.g. /log) fall back to the landing page below; rewrite the address bar to '/' so
   // they don't sit on a URL that means nothing.
@@ -109,6 +113,10 @@ export default function App() {
 
   if (isAdmin) {
     return <AdminPanel serverUrl={SERVER_URL} />
+  }
+
+  if (isGroupCreate) {
+    return <CreateGroupPage serverUrl={SERVER_URL} />
   }
 
   if (groupAdminCode) {
