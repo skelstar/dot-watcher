@@ -328,9 +328,12 @@ public class ActivityTests
     [Fact]
     public async Task DroppingAPin_GoesOnTheRunnersLine_OnlyWhenItWorks()
     {
-        using var factory = new DotWatcherApiFactory { EnabledForAll = [Features.Crew, Features.Casual, Features.MapPins] };
+        using var factory = CasualFactory();
         using var client = factory.CreateClient();
         var alice = await RegisterAsync(client, "alice", "AL");
+        // Pins are a per-account feature, off until granted.
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(client, HttpMethod.Put, $"/admin/users/{alice.User.UserId}/features",
+            AdminToken, new { features = new[] { Features.MapPins } })).StatusCode);
         var pin = new { latitude = Latitude, longitude = Longitude, message = "Water here" };
 
         // Not out yet: refused, so nothing is recorded.
