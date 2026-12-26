@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Map as MapLibreMap, Marker, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl'
+import { Map as MapLibreMap, LngLatBounds, Marker, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 // A small map for the admin Groups tab: click (or drag the pin) to choose a group's join location, with the
@@ -30,10 +30,17 @@ const FALLBACK_ZOOM = 16
 
 export interface LatLon { latitude: number; longitude: number }
 
-export default function JoinLocationPicker({ value, radiusMeters, onChange }: {
+/**
+ * `route` is an optional GPX track ([longitude, latitude] pairs) drawn on the map and fitted into view. `placing` is
+ * whether clicking the map chooses the join location; off, it's a plain map (the create page shows a route without
+ * a join area).
+ */
+export default function JoinLocationPicker({ value, radiusMeters, onChange, route = null, placing = true }: {
   value: LatLon | null
   radiusMeters: number
   onChange: (point: LatLon) => void
+  route?: [number, number][] | null
+  placing?: boolean
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -43,6 +50,10 @@ export default function JoinLocationPicker({ value, radiusMeters, onChange }: {
   onChangeRef.current = onChange
   const areaRef = useRef({ value, radiusMeters })
   areaRef.current = { value, radiusMeters }
+  const routeRef = useRef(route)
+  routeRef.current = route
+  const placingRef = useRef(placing)
+  placingRef.current = placing
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -57,9 +68,15 @@ export default function JoinLocationPicker({ value, radiusMeters, onChange }: {
       map.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': '#facc15', 'fill-opacity': 0.3 } })
       map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#a16207', 'line-width': 1.5 } })
       drawArea(map, areaRef.current.value, areaRef.current.radiusMeters)
+      // The route goes over the area, with a white edge so it reads on the yellow and on the map.
+      map.addSource('route', { type: 'geojson', data: emptyArea() })
+      map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 7 } })
+      map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#D0282F', 'line-width': 4 } })
+      drawRoute(map, routeRef.current)
     })
-    map.on('click', e => onChangeRef.current({ latitude: round(e.lngLat.lat), longitude: round(e.lngLat.lng) }))
-    map.getCanvas().style.cursor = 'crosshair'
+    map.on('click', e => {
+      if (placingRef.current) onChangeRef.current({ latitude: round(e.lngLat.lat), longitude: round(e.lngLat.lng) })
+    })
     mapRef.current = map
     return () => {
       map.remove()
@@ -77,7 +94,7 @@ export default function JoinLocationPicker({ value, radiusMeters, onChange }: {
       markerRef.current = null
     } else {
       if (!markerRef.current) {
-        markerRef.current = new Marker({ color: '#1C4733', draggable: true })
+        markerRef.current = new Marker({ element: pinElement(), anchor: 'bottom', offset: [0, PIN_H - PIN_TIP_Y], draggable: true })
           .setLngLat([value.longitude, value.latitude])
           .addTo(map)
         markerRef.current.on('dragend', () => {
@@ -96,7 +113,52 @@ export default function JoinLocationPicker({ value, radiusMeters, onChange }: {
     drawArea(map, value, radiusMeters)
   }, [value, radiusMeters])
 
+  // The cursor says whether a click does anything.
+  useEffect(() => {
+    const map = mapRef.current
+    if (map) map.getCanvas().style.cursor = placing ? 'crosshair' : ''
+  }, [placing])
+
+  // A new route is drawn and brought into view.
+  useEffect(() => {
+    const map = mapRef.current
+    if (map) drawRoute(map, route)
+  }, [route])
+
   return <div ref={containerRef} style={{ width: '100%', height: 280, borderRadius: 8, overflow: 'hidden' }} />
+}
+
+/**
+ * The phone's map pin (MessagePinMarker in ios/DotWatcher/DotWatcher/MapMessagePins.swift) at 1.65 times its size: a
+ * drawing pin with a red head and a short white shine, on a dark pointed needle, upright with the needle's tip on the
+ * spot. The marker is anchored at the bottom, nudged down by the little space under the tip.
+ */
+const PIN_W = 34
+const PIN_H = 48
+const PIN_TIP_Y = 46.2
+
+function pinElement(): HTMLElement {
+  const el = document.createElement('div')
+  el.style.cursor = 'grab'
+  el.innerHTML = `<svg width="${PIN_W}" height="${PIN_H}" viewBox="0 0 ${PIN_W} ${PIN_H}" aria-hidden="true"
+      style="display:block;overflow:visible;filter:drop-shadow(0 1.5px 2px rgba(0,0,0,.35))">
+    <path d="M13.7 26.4 H20.3 V39.6 L17 46.2 L13.7 39.6 Z" fill="#262626"/>
+    <circle cx="17" cy="15" r="13" fill="#E02D2D" stroke="#fff" stroke-opacity=".9" stroke-width="2"/>
+    <path d="M9.2 11.9 A8.4 8.4 0 0 1 15.4 6.75" fill="none" stroke="#fff" stroke-width="3.3" stroke-linecap="round"/>
+  </svg>`
+  return el
+}
+
+function drawRoute(map: MapLibreMap, route: [number, number][] | null) {
+  const source = map.getSource('route') as GeoJSONSource | undefined
+  if (!source) return // not loaded yet; the load handler draws it then
+  if (!route || route.length < 2) {
+    source.setData(emptyArea())
+    return
+  }
+  source.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: route } })
+  const bounds = route.reduce((b, c) => b.extend(c), new LngLatBounds(route[0], route[0]))
+  map.fitBounds(bounds, { padding: 40, duration: 0, maxZoom: 17 })
 }
 
 function drawArea(map: MapLibreMap, value: LatLon | null, radiusMeters: number) {
