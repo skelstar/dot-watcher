@@ -1023,10 +1023,18 @@ struct CasualMapScreen: View {
     private var pinAudience: String {
         let lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
         let groups = location.groupMemberships
-        if let who = casual.pinGroup ?? (groups.count > 1 ? "your groups" : groups.first?.sessionName) {
-            return "Only people in \(who) can see this pin.\n\(lasts)"
-        }
         let crewSees = !location.isGuest && !crew.members.isEmpty && casual.visibleToCrew
+        if let who = casual.pinGroup ?? (groups.count > 1 ? "your groups" : groups.first?.sessionName) {
+            // The organiser's pins show to every member; a member's follow the group's rule.
+            let group = groups.first { $0.sessionName == who }
+            let rule: GroupRule = group?.isOwner == true ? .everyone : (group?.rule ?? .everyone)
+            let audience: String = switch rule {
+            case .everyone: "Only people in \(who) can see this pin."
+            case .anon where crewSees: "Only you, the organiser and your crew in \(who) can see this pin."
+            case .anon, .organiser: "Only you and the organiser of \(who) can see this pin."
+            }
+            return "\(audience)\n\(lasts)"
+        }
         let who = crewSees ? "You and your crew (except any in a group)" : "You"
         return "\(who) can see this pin.\n\(lasts)\nAnyone with your watch link sees it until you stop."
     }

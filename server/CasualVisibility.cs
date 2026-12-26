@@ -19,7 +19,8 @@ namespace DotWatcher.Server;
 /// members appear to each other: by name (Everyone), as a nameless dot at any distance (No names), or not
 /// at all (Organiser only). The organiser sees every member by name, and under No names members still see
 /// the organiser by name. Crew are named before the group's rule is looked at, except under Organiser
-/// only. Sharing several groups, the most open one wins, except that Organiser only always does.</item>
+/// only. Sharing several groups, the most open one wins, except that Organiser only always does.
+/// Pins the organiser drops in their group show to all its members under every rule.</item>
 /// <item>Someone in an active Organiser only group, other than its organiser, is hidden from everyone but
 /// that organiser: their crew, other groups and strangers' nearby dots included.</item>
 /// <item>Anyone else is an anonymous dot, only if both they and the viewer have the toggle on, they are
@@ -87,18 +88,21 @@ public static class CasualVisibility
         // and only their own. Through a group alone, only its organiser's route is shared (see GroupTie.SharesRoute).
         var liveUserIds = new HashSet<string>();
 
-        void AddPins(string userId, string label)
+        // byNumber: the viewer knows them through a group, so by their number if it has them (crew see initials).
+        // asOrganiser: only the pins they dropped in a group they organise.
+        void AddPins(string userId, string label, bool byNumber = false, bool asOrganiser = false)
         {
             if (pinsByUser is null || !pinsByUser.TryGetValue(userId, out var userPins))
                 return;
             var isMine = userId == viewerId;
-            pins.AddRange(userPins.Select(p => new MapMessagePin(
-                p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine, IsOrganiser: p.OwnerIsOrganiser)));
+            pins.AddRange(userPins.Where(p => !asOrganiser || p.OwnerIsOrganiser).Select(p => new MapMessagePin(
+                p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine, IsOrganiser: p.OwnerIsOrganiser,
+                RaceNumber: isMine || byNumber ? p.OwnerRaceNumber : null)));
         }
 
-        void AddRoute(CasualLiveEntry entry, string label, bool withRoute = true)
+        void AddRoute(CasualLiveEntry entry, string label, bool withRoute = true, bool byNumber = false)
         {
-            AddPins(entry.UserId, label);
+            AddPins(entry.UserId, label, byNumber);
             if (withRoute && entry.RunId is { } runId && routeTimes is not null && routeTimes.TryGetValue(runId, out var uploadedAt))
                 routes.Add(new CasualRouteRef(label, runId, uploadedAt));
         }
@@ -130,8 +134,12 @@ public static class CasualVisibility
                 tie = found;
 
             // The viewer is a member of an Organiser only group they're both in: they see nobody in it, crew included.
+            // The organiser's pins there are for the members (a checkpoint, a hazard), so those still show.
             if (tie?.Look == GroupLook.Hidden)
+            {
+                AddPins(entry.UserId, tie.Label, byNumber: true, asOrganiser: true);
                 continue;
+            }
 
             var isCrew = crewLabels.TryGetValue(entry.UserId, out var label);
             if (isCrew && entry.VisibleToCrew && viewerVisibleToCrew)
@@ -152,7 +160,7 @@ public static class CasualVisibility
                     RaceNumber = tie.RaceNumber,
                     DisplayName = tie.RaceNumber ?? entry.Position.RunnerName,
                 }]);
-                AddRoute(entry, tie.Label, withRoute: tie.SharesRoute);
+                AddRoute(entry, tie.Label, withRoute: tie.SharesRoute, byNumber: true);
                 continue;
             }
 
@@ -211,13 +219,16 @@ public static class CasualVisibility
             if (groupTies is not null && groupTies.TryGetValue(userId, out var found))
                 tie = found;
             if (tie?.Look == GroupLook.Hidden)
+            {
+                AddPins(userId, tie.Label, byNumber: true, asOrganiser: true);
                 continue;
+            }
 
             // Only someone the viewer would see by name: as crew, else through a group that names them.
             if (viewerVisibleToCrew && userPins[0].OwnerVisibleToCrew && crewLabels.TryGetValue(userId, out var label))
                 AddPins(userId, label);
             else if (tie?.Look == GroupLook.Named)
-                AddPins(userId, tie.Label);
+                AddPins(userId, tie.Label, byNumber: true);
         }
 
         return new CasualLiveResponse(participants, positions, nearby, routes, pins.OrderBy(p => p.CreatedAt).ToList());

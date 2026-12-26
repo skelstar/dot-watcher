@@ -17,11 +17,15 @@ struct MapMessagePin: Decodable, Identifiable, Equatable {
     let canDelete: Bool?
     /// Dropped by the group's organiser. Absent from an older server.
     let isOrganiser: Bool?
+    /// The author's number, when their group shows people by number. Absent otherwise, and from an older server.
+    let raceNumber: String?
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
     /// The message as the opened card shows it, ending with its author's initials: "Water here - SK".
+    /// In a group shown by number it is the whole number: "Water here - 214".
     var signedMessage: String {
+        if let raceNumber { return "\(message) - \(raceNumber)" }
         let words = author.split(whereSeparator: \.isWhitespace)
         guard let first = words.first, let last = words.last else { return message }
         let initials = words.count == 1 ? String(first.prefix(2)) : String([first.prefix(1), last.prefix(1)].joined())

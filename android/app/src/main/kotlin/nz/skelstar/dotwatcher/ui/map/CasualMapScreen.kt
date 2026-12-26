@@ -435,10 +435,13 @@ fun CasualMapScreen(
     }
 
     pendingPin?.let { spot ->
+        val pinGroupNames = pinGroup?.let { listOf(it) } ?: groupsState?.joined.orEmpty().map { it.sessionName }
+        val group = groupsState?.joined.orEmpty().firstOrNull { it.sessionName == pinGroupNames.singleOrNull() }
         DropPinSheet(
             audience = goPinAudience(
-                groupNames = pinGroup?.let { listOf(it) } ?: groupsState?.joined.orEmpty().map { it.sessionName },
+                groupNames = pinGroupNames,
                 crewSees = !isGuest && crewState.members.isNotEmpty() && casualState.visibleToCrew,
+                rule = group?.takeUnless { it.isOwner }?.rule ?: GroupRule.Everyone,
             ),
             pinsLeft = goPinsLeft ?: pinsLeft(GO_PIN_ALLOWANCE, messagePins),
             onDrop = { message ->

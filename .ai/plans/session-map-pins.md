@@ -51,7 +51,11 @@ them.
 - Pin colours (26 December 2026): in a group or session your own are blue, the organiser's red, everyone
   else's dark grey, and your own stay blue when you are the organiser; the server sends `isOrganiser` on each
   pin. Outside a group a pin is the colour of its owner's dot. An opened message ends with the author's
-  initials ("Water here - SK").
+  initials ("Water here - SK"), or in a group shown by number their whole number ("Water here - 214", the pin's
+  `raceNumber`); crew still see initials.
+- The organiser's pins in their group show to every member, whatever its rule, Organiser only included (26 December
+  2026). A member's pin follows the rule: under No names the organiser and the member's crew in the group see it, under
+  Organiser only just the organiser. The drop sheet says which.
 
 ## 1. Server (branch `map-pins-server`)
 - [x] Tables `session_pins` (`id`, `session_id`, `user_id`, `display_name`, `lat`, `lon`, `message`,
