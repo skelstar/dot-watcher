@@ -208,6 +208,8 @@ public class CasualController(
             return BadRequest(new { error });
 
         var result = store.CreateCasualPin(user.UserId, request!.Latitude!.Value, request.Longitude!.Value, message, timeProvider.GetUtcNow());
+        // Puts the pin on its run, so marking the run as test covers it.
+        HttpContext.SetActivity(runId: result.RunId);
         return result.Outcome switch
         {
             MapPinCreateOutcome.Created => Ok(result.Pin),
