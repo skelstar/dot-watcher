@@ -59,7 +59,7 @@
       "shows": "line",
       "route": "POST /me/activity",
       "status": "recording",
-      "notes": "Sent by the app when it comes to the front (the simulator sends it today; the iOS and Android apps don't yet). A repeat from the same device within 60 s is dropped."
+      "notes": "Sent by the app when it comes to the front (the iOS and Android apps and the simulator send it). A repeat from the same device within 60 s is dropped."
     },
     {
       "kind": "app_backgrounded",

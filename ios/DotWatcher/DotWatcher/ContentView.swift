@@ -105,6 +105,11 @@ struct ContentView: View {
                         await location.loadSessions()
                     }
                     fetchPalette()
+                    // A cold launch doesn't always count as a change of scene phase. Not when iOS starts
+                    // the app in the background.
+                    if UIApplication.shared.applicationState != .background {
+                        location.reportAppActivity(.opened)
+                    }
                 } else {
                     showAuth = true
                 }
@@ -120,8 +125,11 @@ struct ContentView: View {
                     // Use the palette the last fetch saved, then fetch the server's and fade it in if it changed.
                     PaletteStore.apply()
                     fetchPalette()
+                    location.reportAppActivity(.opened)
                 } else {
                     location.stopConnectivityPolling()
+                    // Not .inactive: a system prompt or the app switcher hasn't put the app away.
+                    if newPhase == .background { location.reportAppActivity(.backgrounded) }
                 }
             }
             .sheet(isPresented: $showHelp) {

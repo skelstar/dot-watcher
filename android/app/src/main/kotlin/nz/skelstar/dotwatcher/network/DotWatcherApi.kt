@@ -167,6 +167,10 @@ data class ServerAlert(
 @Serializable
 data class TakeAlertsResponse(val alerts: List<ServerAlert> = emptyList())
 
+/** "app_opened" or "app_backgrounded" (server/Activity/activity-events.json). */
+@Serializable
+data class AppActivityRequest(val kind: String)
+
 /** "shown" or "tapped". */
 @Serializable
 data class AlertSeenRequest(val seen: String)
@@ -641,6 +645,14 @@ interface DotWatcherApi {
         @Header("Authorization") bearerToken: String,
         @Header("X-Api-Version") apiVersion: String = API_VERSION,
     ): Response<AuthenticatedUser>
+
+    /** The app came to the front or went to the background, for the admin Activity tab. */
+    @POST("me/activity")
+    suspend fun reportAppActivity(
+        @Header("Authorization") bearerToken: String,
+        @Body request: AppActivityRequest,
+        @Header("X-Api-Version") apiVersion: String = API_VERSION,
+    ): Response<Unit>
 
     @POST("auth/logout")
     suspend fun logout(
