@@ -1042,7 +1042,8 @@ struct CasualMapScreen: View {
             audience: pinAudience,
             drop: { coordinate, message in try await casual.dropPin(at: coordinate, message: message) },
             pinsLeft: casual.pinsLeft ?? MapPinAllowance.left(of: MapPinAllowance.go, after: casual.pins),
-            delete: { pin in try await casual.deletePin(pin) }
+            delete: { pin in try await casual.deletePin(pin) },
+            inGroup: casual.pinGroup != nil
         )
     }
 
