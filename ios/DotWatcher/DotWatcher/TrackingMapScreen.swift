@@ -288,7 +288,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2,
                 size: MessagePinMarker.markerSize(for: location.messagePinSize)
             ) {
-                MessagePinMarker(size: location.messagePinSize)
+                MessagePinMarker(size: location.messagePinSize, color: MessagePinMarker.color(for: pin))
             }
         }
         return greyDots + people + messages + openPinCards

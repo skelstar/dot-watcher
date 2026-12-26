@@ -15,6 +15,8 @@ struct MapMessagePin: Decodable, Identifiable, Equatable {
     let createdAt: String
     let isMine: Bool?
     let canDelete: Bool?
+    /// Dropped by the group's organiser. Absent from an older server.
+    let isOrganiser: Bool?
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
@@ -89,7 +91,7 @@ enum MessagePinSize: String, CaseIterable, Identifiable {
     }
 }
 
-/// A pin on the map: a drawing pin with a red head, its needle's tip on the spot. Drawn above the runners' dots.
+/// A pin on the map: a drawing pin with a coloured head (see `color(for:)`), its needle's tip on the spot. Drawn above the runners' dots.
 /// The marker frame is centred on the coordinate, so the pin sits in its top half.
 struct MessagePinMarker: View {
     static let headSize: CGFloat = 18
@@ -104,12 +106,24 @@ struct MessagePinMarker: View {
         CGSize(width: 40 * size.scale, height: pinHeight * size.scale * 2 + 4)
     }
 
-    private static let red = Color(red: 0xE0 / 255, green: 0x2D / 255, blue: 0x2D / 255)
+    /// This person's own pins, the organiser's, and everyone else's.
+    static let mineColor = Color(red: 0x1F / 255, green: 0x6F / 255, blue: 0xEB / 255)
+    static let organiserColor = Color(red: 0xE0 / 255, green: 0x2D / 255, blue: 0x2D / 255)
+    static let otherColor = Color(red: 0x4B / 255, green: 0x55 / 255, blue: 0x63 / 255)
+
+    /// Your own stay blue even when you are the organiser.
+    static func color(for pin: MapMessagePin) -> Color {
+        if pin.isMine == true { return mineColor }
+        return pin.isOrganiser == true ? organiserColor : otherColor
+    }
+
+    /// The head's colour; the picture in Settings shows your own.
+    var color: Color = MessagePinMarker.mineColor
 
     var body: some View {
         VStack(spacing: -1) {
             ZStack {
-                Circle().fill(Self.red)
+                Circle().fill(color)
                 Circle().stroke(.white.opacity(0.9), lineWidth: 1.5)
                 // The shine: a short white arc on the upper left of the head.
                 Circle()

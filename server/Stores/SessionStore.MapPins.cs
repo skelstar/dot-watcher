@@ -22,7 +22,8 @@ public partial class SessionStore
     {
         using var conn = Connect();
         IReadOnlySet<string> blocked = viewerId is null ? new HashSet<string>() : GetBlockedPartyIds(conn, viewerId);
-        var isOwner = viewerId is not null && GetSessionOwnerId(conn, sessionId) == viewerId;
+        var ownerId = GetSessionOwnerId(conn, sessionId);
+        var isOwner = viewerId is not null && ownerId == viewerId;
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -48,7 +49,8 @@ public partial class SessionStore
                 reader.GetString(5),
                 DateTimeOffset.Parse(reader.GetString(6)),
                 IsMine: isMine,
-                CanDelete: isMine || isOwner));
+                CanDelete: isMine || isOwner,
+                IsOrganiser: authorId == ownerId));
         }
         return pins;
     }
@@ -71,13 +73,14 @@ public partial class SessionStore
             lockCmd.ExecuteNonQuery();
         }
 
-        var allowance = GetSessionOwnerId(conn, sessionId) == userId ? MapPinRules.MaxPinsPerOrganiser : MapPinRules.MaxPinsPerMember;
+        var isOrganiser = GetSessionOwnerId(conn, sessionId) == userId;
+        var allowance = isOrganiser ? MapPinRules.MaxPinsPerOrganiser : MapPinRules.MaxPinsPerMember;
         if (CountRows(conn, tx, "SELECT COUNT(1) FROM session_pins WHERE session_id = @id AND user_id = @userId", sessionId, userId) >= allowance)
             return new MapPinCreateResult(MapPinCreateOutcome.OutOfPins);
         if (CountRows(conn, tx, "SELECT COUNT(1) FROM session_pins WHERE session_id = @id", sessionId) >= MapPinRules.MaxPinsPerSession)
             return new MapPinCreateResult(MapPinCreateOutcome.Full);
 
-        var pin = new MapMessagePin(Guid.NewGuid().ToString(), membership.DisplayName, latitude, longitude, message, now, IsMine: true, CanDelete: true);
+        var pin = new MapMessagePin(Guid.NewGuid().ToString(), membership.DisplayName, latitude, longitude, message, now, IsMine: true, CanDelete: true, IsOrganiser: isOrganiser);
         using (var insert = conn.CreateCommand())
         {
             insert.Transaction = tx;
@@ -225,9 +228,10 @@ public partial class SessionStore
         tx.Commit();
 
         var author = GetUserDisplayName(conn, userId) ?? "";
+        var organises = groupId is not null && GetSessionOwnerId(conn, groupId) == userId;
         return new MapPinCreateResult(
             MapPinCreateOutcome.Created,
-            new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true),
+            new MapMessagePin(id, author, latitude, longitude, message, now, IsMine: true, CanDelete: true, IsOrganiser: organises),
             run.Id);
     }
 
@@ -370,7 +374,8 @@ public partial class SessionStore
         var viewerGroups = viewerId is null ? [] : GetActiveGroupIds(conn, viewerId, now);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
-            SELECT p.id, p.user_id, p.lat, p.lon, p.message, p.created_at, o.display_name, o.casual_visible_to_crew
+            SELECT p.id, p.user_id, p.lat, p.lon, p.message, p.created_at, o.display_name, o.casual_visible_to_crew,
+                   EXISTS (SELECT 1 FROM app_sessions s WHERE s.id = ANY(p.group_ids) AND s.owner_user_id = p.user_id)
             FROM casual_pins p
             JOIN users o ON o.id = p.user_id
             WHERE p.user_id = ANY(@userIds) AND {CasualPinStillWanted}
@@ -393,7 +398,8 @@ public partial class SessionStore
                 reader.GetString(4),
                 DateTimeOffset.Parse(reader.GetString(5)),
                 reader.GetString(6),
-                reader.GetBoolean(7));
+                reader.GetBoolean(7),
+                reader.GetBoolean(8));
             if (!pins.TryGetValue(pin.UserId, out var list))
                 pins[pin.UserId] = list = [];
             list.Add(pin);

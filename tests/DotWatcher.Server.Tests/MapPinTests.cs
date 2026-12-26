@@ -402,6 +402,10 @@ public class MapPinTests
         Assert.Equal(HttpStatusCode.OK, (await CreateCasualPinAsync(client, member.AccessToken, "Mine")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await CreateCasualPinAsync(client, member.AccessToken, "Another")).StatusCode);
 
+        // The organiser's pins are marked as theirs for everyone; nobody else's are.
+        var seen = (await GetLiveAsync(client, member.AccessToken)).Pins!;
+        Assert.All(seen, p => Assert.Equal(!p.IsMine, p.IsOrganiser));
+
         Assert.Equal(0, (await GetLiveAsync(client, owner.AccessToken)).PinsLeft);
         Assert.Equal(0, (await GetLiveAsync(client, member.AccessToken)).PinsLeft);
     }

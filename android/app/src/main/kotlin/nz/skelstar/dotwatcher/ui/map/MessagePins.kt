@@ -120,9 +120,21 @@ private const val PIN_WIDTH_DP = 26f
 private const val PIN_HEAD_DP = 18f
 private const val PIN_NEEDLE_DP = 12f
 
-/** A drawing pin with a red head, its needle's tip at the bottom centre of the bitmap (so the symbol layer
+// Pin heads: this person's own, the organiser's, and everyone else's.
+private val MY_PIN_COLOR = 0xFF1F6FEB.toInt()
+private val ORGANISER_PIN_COLOR = 0xFFE02D2D.toInt()
+private val OTHER_PIN_COLOR = 0xFF4B5563.toInt()
+
+/** Your own stay blue even when you are the organiser. */
+internal fun messagePinColor(pin: MapMessagePin): Int = when {
+    pin.isMine -> MY_PIN_COLOR
+    pin.isOrganiser -> ORGANISER_PIN_COLOR
+    else -> OTHER_PIN_COLOR
+}
+
+/** A drawing pin with a coloured head (your own colour unless told otherwise), its needle's tip at the bottom centre of the bitmap (so the symbol layer
  *  anchors it by the bottom). */
-internal fun messagePinBitmap(density: Float): Bitmap {
+internal fun messagePinBitmap(density: Float, color: Int = MY_PIN_COLOR): Bitmap {
     val width = (PIN_WIDTH_DP * density).toInt()
     val top = 2 * density
     val head = PIN_HEAD_DP * density
@@ -145,7 +157,7 @@ internal fun messagePinBitmap(density: Float): Bitmap {
     canvas.drawPath(needle, paint)
 
     val radius = head / 2
-    paint.color = 0xFFE02D2D.toInt()
+    paint.color = color
     paint.setShadowLayer(1.5f * density, 0f, density, 0x4D000000)
     canvas.drawCircle(centre, top + radius, radius, paint)
     paint.clearShadowLayer()
