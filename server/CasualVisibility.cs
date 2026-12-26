@@ -93,7 +93,7 @@ public static class CasualVisibility
                 return;
             var isMine = userId == viewerId;
             pins.AddRange(userPins.Select(p => new MapMessagePin(
-                p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine)));
+                p.Id, label, p.Latitude, p.Longitude, p.Message, p.CreatedAt, IsMine: isMine, CanDelete: isMine, IsOrganiser: p.OwnerIsOrganiser)));
         }
 
         void AddRoute(CasualLiveEntry entry, string label, bool withRoute = true)

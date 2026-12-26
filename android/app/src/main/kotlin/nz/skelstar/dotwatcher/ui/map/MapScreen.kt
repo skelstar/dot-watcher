@@ -471,12 +471,14 @@ fun MapScreen(
                 currentStyle.getLayer(FOLLOW_LAYER_ID)?.setProperties(circleRadius(FOLLOW_RADIUS * dotSize.scale))
                 source.setGeoJson(plain.toPinFeatures(specs, dotSize))
                 currentStyle.getSourceAs<GeoJsonSource>(NEARBY_SOURCE_ID)?.setGeoJson(nearby.toNearbyFeatures(dotSize))
-                val pinImage = MESSAGE_PIN_IMAGE_PREFIX + pinSize.name
-                if (currentStyle.getImage(pinImage) == null) {
-                    currentStyle.addImage(pinImage, messagePinBitmap(density * pinSize.scale))
+                messagePins.map(::messagePinColor).distinct().forEach { color ->
+                    val image = messagePinImageId(pinSize, color)
+                    if (currentStyle.getImage(image) == null) {
+                        currentStyle.addImage(image, messagePinBitmap(density * pinSize.scale, color))
+                    }
                 }
                 currentStyle.getSourceAs<GeoJsonSource>(MESSAGE_PINS_SOURCE_ID)
-                    ?.setGeoJson(messagePins.toMessagePinFeatures(pinImage))
+                    ?.setGeoJson(messagePins.toMessagePinFeatures(pinSize))
                 val drawable = routes.filter { it.isDrawable() }
                 if (shownRoutes.lines != drawable) {
                     currentStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID)?.let { routeSource ->
@@ -622,12 +624,14 @@ private class CameraAim(
     var zoomedInOn: String? = null,
 )
 
-private fun List<MapMessagePin>.toMessagePinFeatures(image: String): FeatureCollection =
+private fun messagePinImageId(size: MessagePinSize, color: Int) = "$MESSAGE_PIN_IMAGE_PREFIX${size.name}-$color"
+
+private fun List<MapMessagePin>.toMessagePinFeatures(size: MessagePinSize): FeatureCollection =
     FeatureCollection.fromFeatures(
         map { pin ->
             Feature.fromGeometry(Point.fromLngLat(pin.longitude, pin.latitude)).apply {
                 addStringProperty(MESSAGE_PIN_ID_PROPERTY, pin.id)
-                addStringProperty(ICON_PROPERTY, image)
+                addStringProperty(ICON_PROPERTY, messagePinImageId(size, messagePinColor(pin)))
             }
         }
     )

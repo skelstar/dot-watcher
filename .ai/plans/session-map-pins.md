@@ -48,6 +48,9 @@ them.
   say there is a pin left and the server refuses. Changing a limit needs new app releases.
 - No extra rate limiter for now: the pin limits bound it. Revisit if abused.
 
+- Pin colours (26 December 2026): your own are blue, the group or session organiser's red, everyone else's
+  dark grey. Your own stay blue when you are the organiser. The server sends `isOrganiser` on each pin.
+
 ## 1. Server (branch `map-pins-server`)
 - [x] Tables `session_pins` (`id`, `session_id`, `user_id`, `display_name`, `lat`, `lon`, `message`,
   `created_at`) and `casual_run_pins` (`id`, `run_id`, `lat`, `lon`, `message`, `created_at`), both
