@@ -288,7 +288,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 id: Self.messagePinMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 2,
                 size: MessagePinMarker.markerSize(for: location.messagePinSize)
             ) {
-                MessagePinMarker(size: location.messagePinSize)
+                MessagePinMarker(size: location.messagePinSize, color: MessagePinMarker.color(for: pin, inGroup: messagePins?.inGroup ?? true))
             }
         }
         return greyDots + people + messages + openPinCards
@@ -303,7 +303,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     private func cardMarkers(for pin: MapMessagePin) -> [LinzMapMarker] {
         let pinSize = location.messagePinSize
         let canDelete = pin.isMine == true
-        let card = MessagePinCard.size(message: pin.message, canDelete: canDelete)
+        let card = MessagePinCard.size(message: pin.signedMessage, canDelete: canDelete)
         let offset = cardOffset(for: pin.id)
         var markers = [
             LinzMapMarker(

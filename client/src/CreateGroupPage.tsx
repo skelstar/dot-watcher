@@ -90,6 +90,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
   const [hours, setHours] = useState(12)
   const [rule, setRule] = useState('everyone')
   const [shownBy, setShownBy] = useState('initials')
+  const [allowGuests, setAllowGuests] = useState(false)
   const [alertOnJoin, setAlertOnJoin] = useState(false)
   const [nearby, setNearby] = useState(false)
   const [radius, setRadius] = useState(100)
@@ -153,7 +154,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
         method: 'POST',
         headers: { ...apiHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionName: trimmed, maxLengthHours: hours, visibility: rule, shownBy, alertOnJoin,
+          sessionName: trimmed, maxLengthHours: hours, visibility: rule, shownBy, allowGuests, alertOnJoin,
           ...(nearby && point ? {
             nearby: true, nearbyRadiusMeters: radius, latitude: point.latitude, longitude: point.longitude,
             ...(askForCode ? { entryCode } : {}),
@@ -390,6 +391,16 @@ ${window.location.origin}/code/${created.watchCode ?? created.inviteCode}`
               }))}
             </Cards>
             <p style={note}>{shownByInfo.note}{shownBy === 'number' ? ' This can’t be changed once the group is made.' : ''}</p>
+
+            <div style={{ marginTop: 24 }}>
+              <Switch on={allowGuests} onChange={setAllowGuests} label="Let people without an account join" />
+              <p style={note}>
+                {allowGuests
+                  ? `Anyone with the invite code can join, with just their ${shownBy === 'number' ? 'number' : 'initials'}. They only see this group.`
+                  : 'Off: joining the group needs an account.'}
+                {shownBy === 'number' ? ' In a group shown by number, this can’t be changed once the group is made.' : ''}
+              </p>
+            </div>
           </Section>
 
           <Section title="Timing and alerts">
@@ -420,6 +431,7 @@ ${window.location.origin}/code/${created.watchCode ?? created.inviteCode}`
               <SummaryRow term="Route" value={gpx ? gpx.name : 'None'} />
               <SummaryRow term="Who sees whom" value={ruleInfo.name} />
               <SummaryRow term="Shown by" value={shownByInfo.name} />
+              <SummaryRow term="Without an account" value={allowGuests ? 'Can join' : 'Can’t join'} />
               <SummaryRow term="Ends" value={endText(hours, new Date())} />
             </dl>
             <p style={{ ...note, marginTop: 16 }}>{ruleInfo.organiserSees}</p>

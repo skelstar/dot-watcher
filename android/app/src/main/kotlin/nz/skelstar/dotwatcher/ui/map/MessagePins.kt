@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableIntStateOf
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import nz.skelstar.dotwatcher.groups.GroupRule
 import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
@@ -120,9 +121,25 @@ private const val PIN_WIDTH_DP = 26f
 private const val PIN_HEAD_DP = 18f
 private const val PIN_NEEDLE_DP = 12f
 
-/** A drawing pin with a red head, its needle's tip at the bottom centre of the bitmap (so the symbol layer
+// Pin heads: this person's own, the organiser's, and everyone else's.
+private val MY_PIN_COLOR = 0xFF1F6FEB.toInt()
+private val ORGANISER_PIN_COLOR = 0xFFE02D2D.toInt()
+private val OTHER_PIN_COLOR = 0xFF4B5563.toInt()
+
+/** In a group, by role; your own stay blue even when you are the organiser. Outside one, the colour of the owner's
+ *  dot. */
+internal fun messagePinColor(pin: MapMessagePin, inGroup: Boolean): Int = when {
+    !inGroup -> RunnerColorPalette.colorAt(
+        if (pin.isMine) RunnerColorPalette.CURRENT_USER_INDEX else RunnerColorPalette.indexForName(pin.author),
+    ).toInt()
+    pin.isMine -> MY_PIN_COLOR
+    pin.isOrganiser -> ORGANISER_PIN_COLOR
+    else -> OTHER_PIN_COLOR
+}
+
+/** A drawing pin with a coloured head (your own colour unless told otherwise), its needle's tip at the bottom centre of the bitmap (so the symbol layer
  *  anchors it by the bottom). */
-internal fun messagePinBitmap(density: Float): Bitmap {
+internal fun messagePinBitmap(density: Float, color: Int = MY_PIN_COLOR): Bitmap {
     val width = (PIN_WIDTH_DP * density).toInt()
     val top = 2 * density
     val head = PIN_HEAD_DP * density
@@ -145,7 +162,7 @@ internal fun messagePinBitmap(density: Float): Bitmap {
     canvas.drawPath(needle, paint)
 
     val radius = head / 2
-    paint.color = 0xFFE02D2D.toInt()
+    paint.color = color
     paint.setShadowLayer(1.5f * density, 0f, density, 0x4D000000)
     canvas.drawCircle(centre, top + radius, radius, paint)
     paint.clearShadowLayer()
@@ -179,13 +196,23 @@ internal fun PinSizePicker() {
     )
 }
 
+/** The message as its open card shows it, ending with the author's initials ("Water here - SK") or, in a group shown by
+ *  number, their whole number ("Water here - 214"). Matches iOS's `signedMessage`. */
+internal fun MapMessagePin.signedMessage(): String = "$message - ${raceNumber ?: initialsFor(author)}"
+
 /** Who will see a Go pin dropped now, and for how long. In a group it's the group's alone, so crew and watch links
- *  don't get it (see the server's SessionStore.MapPins.cs). Matches iOS's `pinAudience`. */
-internal fun goPinAudience(groupNames: List<String>, crewSees: Boolean): String {
+ *  don't get it (see the server's SessionStore.MapPins.cs). The organiser's pins show to every member; a member's
+ *  follow the group's [rule], so pass Everyone for the organiser. Matches iOS's `pinAudience`. */
+internal fun goPinAudience(groupNames: List<String>, crewSees: Boolean, rule: GroupRule = GroupRule.Everyone): String {
     val lasts = "It stays after you stop, until everyone has been stopped for 30 minutes."
     if (groupNames.isNotEmpty()) {
         val who = groupNames.singleOrNull() ?: "your groups"
-        return "Only people in $who can see this pin.\n$lasts"
+        val audience = when {
+            rule == GroupRule.Everyone -> "Only people in $who can see this pin."
+            rule == GroupRule.Anon && crewSees -> "Only you, the organiser and your crew in $who can see this pin."
+            else -> "Only you and the organiser of $who can see this pin."
+        }
+        return "$audience\n$lasts"
     }
     val who = if (crewSees) "You and your crew (except any in a group)" else "You"
     return "$who can see this pin.\n$lasts\nAnyone with your watch link sees it until you stop."
@@ -368,7 +395,7 @@ internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: (
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = pin.message,
+            text = pin.signedMessage(),
             style = MaterialTheme.typography.bodyLarge,
             fontSize = 15.sp,
             lineHeight = 19.sp,
