@@ -288,7 +288,7 @@
     <p>Each run takes one commit and turns it into one build in TestFlight. It never submits anything for App Store review: that stays a button you press in App Store Connect.</p>
     <div class="flow">
       <div><strong>Check out</strong>The branch you picked (or the tagged commit), with full git history.</div>
-      <div><strong>Check the version</strong>A typed version must look like <code>1.4.4</code> and not be tagged on another commit. Tag runs: the tag must match the project's version.</div>
+      <div><strong>Check the version</strong>A typed version must look like <code>1.4.4</code> and not be tagged on another commit.</div>
       <div><strong>Add secrets</strong>Writes <code>Secrets.xcconfig</code> (map key) and the API key file.</div>
       <div><strong>Archive</strong>Release configuration, so it talks to Production. Signs itself with the API key. Uses the typed version, if any.</div>
       <div><strong>Upload</strong>Straight to App Store Connect. Shows in TestFlight after Apple's processing (5–15 min).</div>
@@ -324,7 +324,7 @@
 
     <h3>Things that are <em>not</em> the version</h3>
     <ul>
-      <li><strong><code>ios-v*</code> tags</strong> are labels. Pushing <code>ios-v1.4.3</code> doesn't set anything; the workflow checks that it matches the project's version and stops if it doesn't. Runs started by hand or from Kraken add the tag themselves after a successful upload, so the newest <code>ios-v*</code> tag is the newest upload.</li>
+      <li><strong><code>ios-v*</code> tags</strong> are labels. Pushing one by hand does nothing. Workflow runs (and Kraken, after an Xcode Cloud build) add the tag themselves after a successful upload, so the newest <code>ios-v*</code> tag is the newest upload.</li>
       <li><strong>Server releases</strong> (<code>v1.x.y</code> tags from <code>release.yml</code>) have their own numbers, unrelated to the app's.</li>
       <li><strong><code>X-Api-Version</code></strong> (the <code>apiVersion</code> constant in <code>LocationManager.swift</code>) is what the server uses to decide whether a phone is too old. Bump it only for changes that could break against the server, never just because the app version changed.</li>
     </ul>
@@ -423,11 +423,6 @@ git push origin ios-v1.4.3</pre>
         <thead><tr><th>Where / message</th><th>Meaning</th><th>Fix</th></tr></thead>
         <tbody>
           <tr>
-            <td>"Check tag matches the project version"</td>
-            <td>The tag says one version, the project another.</td>
-            <td>Change Version in Xcode and commit, or delete the tag and tag the right version.</td>
-          </tr>
-          <tr>
             <td>Upload: bundle version "must be higher than the previously uploaded version", or "already been used"</td>
             <td>That build number is already uploaded for this version, or a higher one is.</td>
             <td>See <a href="#branches">branches</a>: build from a branch with more commits, merge first, or bump the version.</td>
@@ -462,29 +457,30 @@ git push origin ios-v1.4.3</pre>
     </div>
   </div>
 
-  <div class="section-title" id="xcode-cloud">Alternative: Xcode Cloud (not decided)</div>
+  <div class="section-title" id="xcode-cloud">The other way: Xcode Cloud</div>
   <div class="card">
     <h2>Apple's Macs instead of GitHub's</h2>
-    <p>Not needed for now: the GitHub workflow works. If GitHub's macOS shortage keeps blocking runs, Xcode Cloud could do the same job. It's a medium change, not a rewrite.</p>
-    <h3>What it gives</h3>
-    <ul>
-      <li>Builds on Apple's own Macs, so there's no GitHub queue.</li>
-      <li>25 compute hours a month included with the developer membership (roughly 60–100 uploads).</li>
-      <li>Signing and the TestFlight upload are built in; the <code>ASC_*</code> secrets aren't needed for the build.</li>
-    </ul>
-    <h3>Setup</h3>
+    <p>Kraken's phone build form has a <strong>Build on</strong> choice: GitHub Actions (the workflow on this page) or Xcode Cloud. Use Xcode Cloud when GitHub has no Mac free; switch back by picking GitHub Actions.</p>
+    <h3>How it runs</h3>
     <ol>
-      <li>In Xcode on the Mac: <strong>Integrate → Create Workflow</strong>. Grant Apple access to the GitHub repo, choose the Archive action and the post-action "TestFlight (internal testing only)", and start it by hand and/or on <code>ios-v*</code> tags.</li>
-      <li>Add <code>ios/DotWatcher/ci_scripts/ci_post_clone.sh</code> (next to the <code>.xcodeproj</code>). It writes <code>Config/Secrets.xcconfig</code> from an Xcode Cloud secret variable <code>LINZ_API_KEY</code>, so the map isn't blank.</li>
-      <li>On the first build, check the build number.</li>
+      <li>Kraken pushes a tag <code>xcc-ios/&lt;version&gt;/&lt;id&gt;</code> on the branch head.</li>
+      <li>The Xcode Cloud workflow starts on it. <code>ios/DotWatcher/ci_scripts/ci_post_clone.sh</code> writes the LINZ key and takes the version from the tag.</li>
+      <li>Xcode Cloud archives, signs and sends the build to TestFlight.</li>
+      <li>Kraken follows it, tags the commit <code>ios-v&lt;version&gt;</code> and deletes the start tag.</li>
+    </ol>
+    <h3>Setup, once</h3>
+    <ol>
+      <li>On the Mac, open the project so Xcode writes <code>Package.resolved</code>, then <code>git add -f</code> it (<code>.gitignore</code> skips <code>*.xcworkspace/</code>) and commit. It is in <code>ios/DotWatcher/DotWatcher.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/</code>. Commit it again whenever a package changes.</li>
+      <li>In Xcode: <strong>Integrate → Create Workflow</strong>, and give Apple access to the GitHub repo. Start condition: <strong>Tag Changes</strong>, tags beginning with <code>xcc-ios/</code> (remove the branch one). Action: <strong>Archive</strong>. Post-action: <strong>TestFlight Internal Testing</strong>. Environment: Xcode 27, and <code>LINZ_API_KEY</code> as a secret variable.</li>
+      <li>App Store Connect → the app → Xcode Cloud → Settings → Build Number: set the next number well above the last upload, e.g. 3000.</li>
+      <li>Kraken needs an App Store Connect team API key and the workflow's id: see the Phone builds section of its README.</li>
     </ol>
     <h3>Catches</h3>
     <ul>
-      <li><strong>Build numbers.</strong> Xcode Cloud numbers builds itself, replacing the commit-count scheme on this page. Set its "next build number" above the last uploaded build. How it interacts with the project's build-number build phase is unchecked.</li>
-      <li><strong>Kraken.</strong> The Kraken phone builds plan (<code>.ai/plans/kraken-phone-builds.md</code>, branch <code>kraken-phone-builds-plan</code>) would start builds through the App Store Connect API (<code>ciBuildRuns</code>) with the API key already made, instead of GitHub's. Typing a version per build is harder: Xcode Cloud workflows don't take inputs the way <code>workflow_dispatch</code> does.</li>
-      <li>This workflow would stay as a fallback or be removed.</li>
+      <li><strong>Build numbers.</strong> Xcode Cloud numbers its own builds instead of using the commit count. Once its numbers are higher, a GitHub upload of the same version is refused: use a new version.</li>
+      <li><strong>Old branches.</strong> A branch without the script and <code>Package.resolved</code> can't build there. Kraken's pre-flight check says so.</li>
+      <li><strong>Cost.</strong> 25 compute hours a month come with the developer membership.</li>
     </ul>
-    <div class="callout ok"><strong>Suggested:</strong> retry GitHub a few times first; its arm64 shortages are usually temporary. Switch if they keep recurring.</div>
   </div>
 
 </div>

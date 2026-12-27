@@ -1,15 +1,16 @@
 # .github/workflows/ios-testflight.yml
 #
 # Builds the iOS app (Release, so Production) and uploads it to TestFlight. Run it by hand from the
-# Actions tab and pick any branch, start it from Kraken, or push an ios-v* tag (e.g. ios-v1.4.3). It
-# never submits for App Store review: that stays a manual step in App Store Connect.
+# Actions tab and pick any branch, or start it from Kraken. It never submits for App Store review: that
+# stays a manual step in App Store Connect. Pushing an ios-v* tag doesn't start it: Kraken adds that tag
+# itself after an Xcode Cloud upload (the other way to build; see docs/ios-testflight.html), and a second
+# upload mustn't follow.
 #
-# Run by hand or from Kraken (workflow_dispatch), it takes an optional version such as 1.4.4. That
+# It takes an optional version such as 1.4.4. That
 # version is used for this build only (MARKETING_VERSION on the xcodebuild command line); nothing is
 # committed, so the Xcode project keeps its own version until it's bumped in a normal PR. Left blank,
-# the project's version is used, as before. After a successful upload, a dispatched run tags the built
-# commit ios-v<version> so git records what went up. Tags pushed with GITHUB_TOKEN don't start
-# workflows, so that tag doesn't trigger a second upload.
+# the project's version is used, as before. After a successful upload, the run tags the built
+# commit ios-v<version> so git records what went up.
 #
 # A typed version can be uploaded again from later on the same branch (testing a feature branch
 # build after build): allowed when the commit already tagged with it is an ancestor of this one, and
@@ -56,8 +57,6 @@ on:
         description: "Set by Kraken so it can find this run. Leave blank."
         required: false
         default: ""
-  push:
-    tags: ["ios-v*"]
 
 # Two uploads at once would race for the same build number.
 concurrency:
@@ -85,9 +84,8 @@ jobs:
           fetch-depth: 0 # the build number is the commit count
           fetch-tags: true # for the ios-v* tag checks
 
-      # Typed version (dispatch only): X.Y.Z digits, and not already uploaded from another commit.
+      # Typed version: X.Y.Z digits, and not already uploaded from another commit.
       - name: Check version
-        if: github.event_name == 'workflow_dispatch'
         env:
           VERSION: ${{ inputs.version }}
           REQUEST_ID: ${{ inputs.request_id }}
@@ -127,21 +125,6 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           xcodebuild -version
-
-      # The tag is only a label: the version comes from the project. Refuse a tag that disagrees, so
-      # ios-v1.4.4 can't quietly upload another 1.4.3.
-      - name: Check tag matches the project version
-        if: startsWith(github.ref, 'refs/tags/ios-v')
-        run: |
-          set -euo pipefail
-          tag_version="${GITHUB_REF_NAME#ios-v}"
-          project_version=$(xcodebuild -showBuildSettings -project "$PROJECT" -scheme "$SCHEME" -configuration Release 2>/dev/null \
-            | awk -F' = ' '/ MARKETING_VERSION = / { print $2; exit }')
-          if [[ "$tag_version" != "$project_version" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME says $tag_version but the project's version is $project_version. Change MARKETING_VERSION in Xcode, or tag ios-v$project_version."
-            exit 1
-          fi
-          echo "Tag and project agree: $project_version"
 
       - name: Write secrets
         env:
@@ -222,10 +205,8 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
-      # Dispatched runs only: tag pushes already have their tag. The upload has happened by now, so a
-      # tag problem is a warning, not a failed run.
+      # The upload has happened by now, so a tag problem is a warning, not a failed run.
       - name: Tag the upload
-        if: github.event_name == 'workflow_dispatch'
         run: |
           set -uo pipefail
           plist="$RUNNER_TEMP/DotWatcher.xcarchive/Products/Applications/DotWatcher.app/Info.plist"
