@@ -1,0 +1,9 @@
+{
+  "id" : "c9b646d0-4369-4bee-ba1a-e0e4ae1882fe",
+  "targets" : [
+    {
+      "id" : "03e45f61-99cf-4ee8-b973-4a0cc0d9e802",
+      "name" : "DotWatcher"
+    }
+  ]
+}
