@@ -843,17 +843,28 @@ fun GoMapGroupBar(
         groups.firstOrNull()?.let { newest ->
             val time = groupTime(newest.endsAt, now)
             MapPill(onClick = onOpenGroups, contentDescription = "Your groups") {
-                Column {
+                // Line heights set to iOS's: left alone, both lines take the theme's 24sp and the chip
+                // comes out tall, with the two lines far apart.
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = buildString {
                             append(if (groups.size > 1) "${groups.size} GROUPS" else "GROUP")
                             time?.let { append(" · ${it.left.uppercase()}") }
                         },
                         fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.8.sp,
-                        color = Color(0xFF5A6662),
+                        color = Color(0xFF595959),
                     )
-                    Text(text = newest.sessionName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1B2321))
+                    Text(
+                        text = newest.sessionName,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.sp,
+                        color = Color(0xFF1B2321),
+                    )
                 }
             }
         }

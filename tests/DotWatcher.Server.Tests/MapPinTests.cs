@@ -402,6 +402,10 @@ public class MapPinTests
         Assert.Equal(HttpStatusCode.OK, (await CreateCasualPinAsync(client, member.AccessToken, "Mine")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await CreateCasualPinAsync(client, member.AccessToken, "Another")).StatusCode);
 
+        // The organiser's pins are marked as theirs for everyone; nobody else's are.
+        var seen = (await GetLiveAsync(client, member.AccessToken)).Pins!;
+        Assert.All(seen, p => Assert.Equal(!p.IsMine, p.IsOrganiser));
+
         Assert.Equal(0, (await GetLiveAsync(client, owner.AccessToken)).PinsLeft);
         Assert.Equal(0, (await GetLiveAsync(client, member.AccessToken)).PinsLeft);
     }
@@ -456,6 +460,67 @@ public class MapPinTests
         Assert.Empty((await GetLiveAsync(client, early.AccessToken)).Pins!);
     }
 
+    [Theory]
+    [InlineData("anon")]
+    [InlineData("organiser")]
+    public async Task CasualPins_UnderAStricterRule_TheOrganisersShowToMembers_AndAMembersOnlyToTheOrganiser(string visibility)
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var owner = await RegisterWithPinsAsync(client, "owner", "OW");
+        var alice = await RegisterWithPinsAsync(client, "alice", "AL");
+        var bob = await RegisterWithPinsAsync(client, "bob", "BO");
+        var group = await CreateGroupAsync(client, owner.AccessToken, new { sessionName = "Rogaine", visibility });
+        await AuthTestHelpers.JoinSessionAsync(client, alice.AccessToken, group.InviteCode);
+        await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, group.InviteCode);
+        await StartAndPostAsync(client, owner.AccessToken);
+        await StartAndPostAsync(client, alice.AccessToken);
+        await StartAndPostAsync(client, bob.AccessToken);
+        await ReadPinAsync(await CreateCasualPinAsync(client, owner.AccessToken, "Checkpoint"));
+        await ReadPinAsync(await CreateCasualPinAsync(client, alice.AccessToken, "Alice was here"));
+
+        var bobs = await GetLiveAsync(client, bob.AccessToken);
+        var seen = Assert.Single(bobs.Pins!);
+        Assert.Equal("Checkpoint", seen.Message);
+        Assert.True(seen.IsOrganiser);
+        Assert.False(seen.CanDelete);
+        // The pin doesn't bring its organiser onto an Organiser only map.
+        if (visibility == "organiser")
+            Assert.Equal("BO", Assert.Single(bobs.Participants));
+        Assert.Equal(2, (await GetLiveAsync(client, owner.AccessToken)).Pins!.Count);
+
+        // The same once the organiser has stopped.
+        await StopAsync(client, owner.AccessToken);
+        Assert.Equal("Checkpoint", Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!).Message);
+    }
+
+    [Fact]
+    public async Task CasualPin_InAGroupShownByNumber_CarriesTheAuthorsNumber_ExceptToCrew()
+    {
+        using var factory = new DotWatcherApiFactory();
+        using var client = factory.CreateClient();
+        var owner = await RegisterWithPinsAsync(client, "owner", "OW");
+        var alice = await RegisterWithPinsAsync(client, "alice", "AL");
+        var bob = await RegisterWithPinsAsync(client, "bob", "BO");
+        var code = await CrewApiTests.CreateCodeAsync(client, alice.AccessToken);
+        using (var redeem = AuthTestHelpers.WithUserToken(HttpMethod.Post, $"/me/crew/codes/{code.Code}/redeem", bob.AccessToken))
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(redeem)).StatusCode);
+        var group = await CreateGroupAsync(client, owner.AccessToken, new { sessionName = "Ridge Run 50k", shownBy = "number" });
+        foreach (var (account, raceNumber) in new[] { (alice, "NZL32"), (bob, "215") })
+        {
+            using var join = AuthTestHelpers.WithUserToken(HttpMethod.Post, $"/session-invites/{group.InviteCode}/join", account.AccessToken);
+            join.Content = JsonContent.Create(new { role = "runner", raceNumber });
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(join)).StatusCode);
+        }
+        await StartAndPostAsync(client, alice.AccessToken);
+
+        Assert.Equal("NZL32", (await ReadPinAsync(await CreateCasualPinAsync(client, alice.AccessToken, "Water here"))).RaceNumber);
+
+        Assert.Equal("NZL32", Assert.Single((await GetLiveAsync(client, owner.AccessToken)).Pins!).RaceNumber);
+        Assert.Equal("NZL32", Assert.Single((await GetLiveAsync(client, alice.AccessToken)).Pins!).RaceNumber);
+        Assert.Null(Assert.Single((await GetLiveAsync(client, bob.AccessToken)).Pins!).RaceNumber);
+    }
+
     // ---- The "map-pins" feature -----------------------------------------------------------------
 
     [Fact]
@@ -495,6 +560,15 @@ public class MapPinTests
     }
 
     // ---- helpers -------------------------------------------------------------------------------
+
+    private static async Task<SessionMembership> CreateGroupAsync(HttpClient client, string accessToken, object body)
+    {
+        using var request = AuthTestHelpers.WithUserToken(HttpMethod.Post, "/sessions", accessToken);
+        request.Content = JsonContent.Create(body);
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<SessionMembership>())!;
+    }
 
     private static async Task<HttpResponseMessage> CreateSessionPinAsync(
         HttpClient client, string sessionId, string accessToken, string? message, double latitude = Lat)

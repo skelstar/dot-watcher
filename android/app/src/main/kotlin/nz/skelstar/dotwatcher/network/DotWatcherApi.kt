@@ -476,6 +476,10 @@ data class MapMessagePin(
     val createdAt: String,
     val isMine: Boolean = false,
     val canDelete: Boolean = false,
+    /** Dropped by the group's organiser; false on an older server. */
+    val isOrganiser: Boolean = false,
+    /** The author's number, when their group shows people by number; null otherwise and from an older server. */
+    val raceNumber: String? = null,
 )
 
 @Serializable
