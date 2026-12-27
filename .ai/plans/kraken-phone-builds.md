@@ -166,37 +166,17 @@ response now includes the run id, use that and keep the name search as a fallbac
 - [x] A fake-mode scenario per state: idle, running, failed at upload (build number refused), token without Actions
       permission.
 
-## Alternative: Xcode Cloud (not pursued)
+## Xcode Cloud as a second builder
 
-Not pursued: GitHub's macOS shortage on 17 November was temporary, and every run since has got a Mac straight away.
-Kept for reference in case it comes back. If GitHub's macOS runners keep failing for capacity, Apple's Xcode Cloud
-could build and upload instead. It's a medium change, not a rewrite.
+Added December 2026, after GitHub had no Mac for 4 of 24 TestFlight runs. Kraken's form picks **GitHub Actions** or
+**Xcode Cloud**; this plan's workflow is unchanged apart from no longer starting on `ios-v*` tag pushes. How it runs and
+what to set up: [docs/ios-testflight.html](../../docs/ios-testflight.html#xcode-cloud).
 
-**What it gives:** Apple's own Macs (no GitHub queue), 25 compute hours a month included with the developer
-membership, and signing plus TestFlight upload built in (no `ASC_*` secrets needed for the build itself).
-
-**Setup:**
-
-- [-] In Xcode on the Mac: Integrate → Create Workflow. Grant Apple access to the GitHub repo; Archive action;
-      post-action "TestFlight (internal testing only)"; start condition manual (and/or `ios-v*` tags).
-- [-] `ios/DotWatcher/ci_scripts/ci_post_clone.sh` (next to the `.xcodeproj`): writes `Config/Secrets.xcconfig`
-      from an Xcode Cloud secret environment variable `LINZ_API_KEY`, so the map isn't blank.
-- [-] First build: check the build number. Xcode Cloud numbers builds itself, which replaces the commit-count
-      scheme; set its "next build number" above the last uploaded build. How it interacts with the project's
-      build-number build phase is unchecked.
-
-**What it changes in this plan:**
-
-- Step 0 becomes "an Xcode Cloud build reaches TestFlight", and `ios-testflight.yml` is kept as a fallback or removed.
-- Step 1 (typed version) is unclear: Xcode Cloud workflows don't take inputs per build the way `workflow_dispatch`
-  does. Needs checking whether the App Store Connect API (`ciBuildRuns`) can pass a version through, or whether a
-  `ci_pre_xcodebuild.sh` script can set `MARKETING_VERSION` from something else (e.g. the tag being built).
-- Step 2: Kraken would start builds and read progress through the App Store Connect API (`ciWorkflows`,
-  `ciBuildRuns`, `ciBuildActions`) using the API key already created, instead of the GitHub Actions API. The rest of
-  Kraken's side (config, store, views, safety) stays the same.
-
-**Suggested:** retry GitHub a few times first; GitHub's arm64 shortages are usually temporary. Switch if they keep
-recurring.
+- [x] Kraken: builder choice, start tag, App Store Connect client, `ios-v` tagging (tested against fakes only).
+- [x] dot-watcher: `ci_scripts/ci_post_clone.sh`, build number from `CI_BUILD_NUMBER`, no tag-push trigger.
+- [ ] Commit `Package.resolved` (needs Xcode on the Mac).
+- [ ] Create the Xcode Cloud workflow, set the next build number, give Kraken an API key and the workflow id.
+- [ ] First Xcode Cloud build reaches TestFlight. Check its build number, and that a failed TestFlight step fails the run.
 
 ## Later, not in this plan
 
