@@ -14,6 +14,7 @@ import {
   overlaps,
   runIntervals,
   formatDuration,
+  iconClusters,
   layoutFlow,
   timeBreaks,
   timeScale,
@@ -334,4 +335,15 @@ test('a day is one local day long', () => {
   assert.equal(new Date(from).getDate(), 19)
   assert.equal(new Date(from).getHours(), 0)
   assert.equal(Date.parse(to) - Date.parse(from) >= 23 * 3_600_000, true)
+})
+
+test('icons that would cover each other are one group, per icon, and split when there is room', () => {
+  const stop = (index: number, icon: string | null) =>
+    ({ index, kind: 'x', label: 'x', at: '', note: null, isTest: false, icon })
+  const stops = [stop(0, '📍'), stop(1, null), stop(2, '🔗'), stop(3, '📍'), stop(4, '📍')]
+  const sizes = (stopX: number[]) =>
+    [...iconClusters(stops, stopX, 24)].map(([lead, members]) => [lead, members.length])
+
+  assert.deepEqual(sizes([100, 102, 104, 110, 200]), [[0, 2], [2, 1], [4, 1]])
+  assert.deepEqual(sizes([100, 130, 160, 190, 220]), [[0, 1], [2, 1], [3, 1], [4, 1]])
 })

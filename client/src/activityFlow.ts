@@ -489,6 +489,25 @@ export function layoutFlow(flow: Flow, scale: TimeScale): FlowLayout {
   }
 }
 
+// Stops with the same icon that would be drawn over each other, as one: keyed by the first one's index, which is
+// where the circle goes. A stop joins while it's closer than `minGapPx` to that first one, so zooming in splits them.
+export function iconClusters(stops: FlowStop[], stopX: number[], minGapPx: number): Map<number, FlowStop[]> {
+  const clusters = new Map<number, FlowStop[]>()
+  const latest = new Map<string, FlowStop[]>()
+  for (const stop of stops) {
+    if (stop.icon === null) continue
+    const cluster = latest.get(stop.icon)
+    if (cluster && stopX[stop.index] - stopX[cluster[0].index] < minGapPx) {
+      cluster.push(stop)
+    } else {
+      const started = [stop]
+      latest.set(stop.icon, started)
+      clusters.set(stop.index, started)
+    }
+  }
+  return clusters
+}
+
 // Gridlines for a time scale: the smallest step that keeps them at least `minGapPx` apart.
 const TICK_STEPS = [10, 30, 60, 120, 300, 600, 900, 1_800, 3_600, 7_200, 10_800, 21_600].map(s => s * 1000)
 

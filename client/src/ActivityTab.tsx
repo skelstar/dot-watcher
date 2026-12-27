@@ -16,6 +16,7 @@ import {
   runIntervals,
   xForTime,
   formatDuration,
+  iconClusters,
   layoutFlow,
   timeBreaks,
   timeScaleOfWidth,
@@ -448,6 +449,7 @@ function DotLine({ dot, flow, layout, scale, width, together, scrollable, scroll
   const branchTop = (row: number) => labelsBottom + 16 + row * (BRANCH_HEIGHT + BRANCH_GAP)
   const height = layout.branchRows > 0 ? branchTop(layout.branchRows - 1) + BRANCH_HEIGHT + 8 : labelsBottom + 4
   const ticks = timeTicks(scale)
+  const clusters = iconClusters(flow.stops, layout.stopX, ICON_DOT)
   const breaks = timeBreaks(scale)
   const rail: React.CSSProperties = { position: 'absolute', top: lineY - 2, height: 4, borderRadius: 4 }
 
@@ -561,18 +563,23 @@ function DotLine({ dot, flow, layout, scale, width, together, scrollable, scroll
             {flow.stops.map(stop => {
               const inRun = flow.runs.some(r => stop.index >= r.fromIndex && (r.toIndex === null || stop.index <= r.toIndex))
               const x = layout.stopX[stop.index]
+              // Icons that would cover each other are one circle with a count, drawn at the first.
+              const cluster = stop.icon ? clusters.get(stop.index) : [stop]
+              if (!cluster) return null
+              const isTest = cluster.every(s => s.isTest)
               return (
                 // Test activity (shown only with Hide test activity off) is faded, with a tag.
-                <div key={stop.index} style={stop.isTest ? { opacity: 0.45 } : undefined}>
+                <div key={stop.index} style={isTest ? { opacity: 0.45 } : undefined}>
                   {stop.icon ? (
                     // An event with an icon sits on the line: its dot holds the icon, and there's no label
                     // (the label and time on hover).
-                    <div title={`${stop.label} · ${formatTime(stop.at)}${stop.note ? ` · ${stop.note}` : ''}${stop.isTest ? ' · test' : ''}`}
+                    <div title={cluster.map(s => `${s.label} · ${formatTime(s.at)}${s.note ? ` · ${s.note}` : ''}${s.isTest ? ' · test' : ''}`).join('\n')}
                       style={{
                         ...stopDot, ...iconDot, top: lineY - ICON_DOT / 2, left: x - ICON_DOT / 2,
-                        borderColor: inRun ? COLOURS.run : COLOURS.line, borderStyle: stop.isTest ? 'dashed' : 'solid',
+                        borderColor: inRun ? COLOURS.run : COLOURS.line, borderStyle: isTest ? 'dashed' : 'solid',
                       }}>
-                      <span role="img" aria-label={stop.label}>{stop.icon}</span>
+                      <span role="img" aria-label={cluster.length > 1 ? `${stop.label} ×${cluster.length}` : stop.label}>{stop.icon}</span>
+                      {cluster.length > 1 && <span style={countBadge}>{cluster.length}</span>}
                     </div>
                   ) : (
                     <>
@@ -728,6 +735,12 @@ const branchCard: React.CSSProperties = {
 const iconDot: React.CSSProperties = {
   width: ICON_DOT, height: ICON_DOT, borderWidth: 3, display: 'flex', alignItems: 'center', justifyContent: 'center',
   fontSize: '0.72rem', lineHeight: 1, cursor: 'default', zIndex: 2,
+}
+// How many events share an icon's circle, on its top corner.
+const countBadge: React.CSSProperties = {
+  position: 'absolute', top: -10, right: -10, minWidth: 16, height: 16, boxSizing: 'border-box', padding: '0 3px',
+  borderRadius: 999, background: '#0f172a', color: '#fff', fontSize: '0.65rem', fontWeight: 700,
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
 }
 // The icon at the start of a watching strip: just the icon, as big as a crew mate's dot.
 const stripIcon: React.CSSProperties = {
