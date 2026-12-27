@@ -1,6 +1,6 @@
 # Xcode Cloud: finishing the setup
 
-*DotWatcher + Kraken, 27 December 2026. Status: **code written, nothing set up.** Start on the Mac, at step 1.*
+*DotWatcher + Kraken, 28 December 2026. Status: **set up and working** (1.6.14 reached TestFlight). Two checks left in step 7.*
 
 Goal: Kraken can build iOS for TestFlight on Xcode Cloud when GitHub has no Mac free, and switch back to GitHub
 Actions with one dropdown.
@@ -11,9 +11,9 @@ Tick boxes as work lands: `- [ ]` → `- [x]`.
 
 | Repo | What | State |
 |---|---|---|
-| `skelstar/dot-watcher` | [PR #655](https://github.com/skelstar/dot-watcher/pull/655), branch `xcode-cloud-builds` into `staging`: the Xcode Cloud script, build number, workflow trigger, docs, this plan | Open. Nothing compiled yet |
-| `skelstar/kraken` | [PR #16](https://github.com/skelstar/kraken/pull/16), branch `xcode-cloud-builds` into `main`: the **Build on** choice | Open. CI passed |
-| `skelstar/Tatooine-Configuration` | The API key settings and the workflow id (step 6) | Not started |
+| `skelstar/dot-watcher` | [PR #655](https://github.com/skelstar/dot-watcher/pull/655), branch `xcode-cloud-builds` into `staging`: the Xcode Cloud script, build number, workflow trigger, docs, this plan | Merged |
+| `skelstar/kraken` | [PR #16](https://github.com/skelstar/kraken/pull/16), branch `xcode-cloud-builds` into `main`: the **Build on** choice | Merged, deployed as 0.15.0 |
+| `skelstar/Tatooine-Configuration` | The API key settings and the workflow id (step 6) | [PR #27](https://github.com/skelstar/Tatooine-Configuration/pull/27) merged |
 
 Background: [how it works](../../docs/ios-testflight.html#xcode-cloud),
 [the phone builds plan](kraken-phone-builds.md#xcode-cloud-as-a-second-builder).
@@ -42,8 +42,8 @@ git push
 
 `-f` is needed because `.gitignore` skips `*.xcworkspace/`. Commit the file again whenever a package changes.
 
-- [ ] The app builds on the branch
-- [ ] `Package.resolved` is pushed
+- [x] The app builds on the branch
+- [x] `Package.resolved` is pushed
 
 ## 2. Mac: the Xcode Cloud workflow
 
@@ -61,8 +61,8 @@ If Xcode Cloud wants a first build to finish the setup, start it on `xcode-cloud
 the project's version, so TestFlight may refuse the upload if that version is already approved. The archive is what
 matters.
 
-- [ ] Workflow created
-- [ ] Xcode 27 is offered (not confirmed from Apple's docs)
+- [x] Workflow created
+- [x] Xcode 27 is offered (not confirmed from Apple's docs)
 
 ## 3. App Store Connect: the next build number
 
@@ -71,7 +71,7 @@ App Store Connect → DotWatcher → **Xcode Cloud → Settings → Build Number
 Xcode Cloud numbers its own builds. GitHub uses the commit count (about 1,700 now), so 3000 is safely above every
 upload so far.
 
-- [ ] Next build number set
+- [x] Next build number set
 
 ## 4. App Store Connect: an API key for Kraken
 
@@ -82,14 +82,14 @@ revoked alone.
 
 The key never goes in git or a chat.
 
-- [ ] Key made
+- [x] Key made
 
 ## 5. Merge and deploy Kraken
 
 Merge [kraken#16](https://github.com/skelstar/kraken/pull/16). Then in Kraken: refresh the `kraken` project and deploy
 the new release. Nothing looks different until step 6.
 
-- [ ] Kraken running the new release
+- [x] Kraken running the new release
 
 ## 6. Configure Kraken
 
@@ -133,19 +133,19 @@ In `deployments/kraken/k8s/kustomization.yaml`, add `kraken/kraken-asc` to the c
 
 Merging it restarts Kraken. The **Build on** dropdown then appears on the iOS build form.
 
-- [ ] Secret created
-- [ ] Config PR merged
+- [x] Secret created
+- [x] Config PR merged
 
 ## 7. Trial build, then merge dot-watcher
 
 In Kraken: dot-watcher → New TestFlight build → branch `xcode-cloud-builds` (PR #655) → **Build on: Xcode Cloud** →
 a version not used before. This is a real upload, built against the Production server.
 
-- [ ] The build reaches TestFlight
+- [x] The build reaches TestFlight
 - [ ] Its build number matches the one Kraken shows (3000 or so, not a commit count)
 - [ ] The map isn't blank (the LINZ key arrived)
-- [ ] Kraken tagged `ios-v<version>` and the `xcc-ios/…` tag is gone
-- [ ] Merge [dot-watcher#655](https://github.com/skelstar/dot-watcher/pull/655)
+- [x] Kraken tagged `ios-v<version>` and the `xcc-ios/…` tag is gone
+- [x] Merge [dot-watcher#655](https://github.com/skelstar/dot-watcher/pull/655)
 
 ## If something goes wrong
 
