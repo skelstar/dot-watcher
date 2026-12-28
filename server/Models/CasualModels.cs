@@ -73,8 +73,9 @@ public record CasualLiveResponse(
 /// <summary>A coded group's join area: its name, the join location and the radius in metres.</summary>
 public record GroupArea(string SessionId, string Name, double Latitude, double Longitude, int RadiusMeters);
 
-/// <summary>A route loaded by someone the viewer can see. <see cref="RunnerName"/> matches that person's
-/// entry in <see cref="CasualLiveResponse.Participants"/>.</summary>
+/// <summary>A route loaded by someone the viewer can see, where <see cref="RunnerName"/> matches that person's
+/// entry in <see cref="CasualLiveResponse.Participants"/>; or a group's route, where <see cref="RunId"/> is the
+/// group's and the name is the viewer's own if they organise it.</summary>
 public record CasualRouteRef(string RunnerName, string RunId, DateTimeOffset UploadedAt);
 
 /// <summary>One person currently out, as held in the store's live snapshot.</summary>

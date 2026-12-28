@@ -4,7 +4,7 @@ namespace DotWatcher.Server;
 
 // A GPX route for one casual run. Whoever can see the runner (themselves, their crew) and anyone
 // holding one of the run's watch links can fetch it; it lives only as long as the run. See
-// .ai/plans/casual-tracking.md. Named sessions keep their own route (session_routes).
+// .ai/plans/casual-tracking.md. A group keeps its own route (session_routes, SessionStore.GroupRoute.cs).
 public partial class SessionStore
 {
     /// <summary>Largest GPX body accepted for a run, in characters.</summary>
@@ -69,15 +69,18 @@ public partial class SessionStore
     }
 
     /// <summary>
-    /// The route for one run if <paramref name="viewerId"/> may see that runner right now (themselves
-    /// or a crew member who is visible to them), else null. Uses the same rules as the live map, so a
+    /// The route behind one ref in the viewer's live view (a run's, or a group's), else null. Uses the same rules as the live map, so a
     /// route is never reachable by someone who couldn't see the dot.
     /// </summary>
     public string? GetCasualRouteForViewer(
         string viewerId, string runId, CasualAccount account, DateTimeOffset now)
     {
         var live = GetCasualLive(viewerId, account.VisibleToNonCrew, account.VisibleToCrew, self: null, now);
-        return live.Routes?.Any(r => r.RunId == runId) == true ? GetCasualRouteGpx(runId) : null;
+        if (live.Routes?.Any(r => r.RunId == runId) != true)
+            return null;
+        return runId.StartsWith(GroupRouteIdPrefix, StringComparison.Ordinal)
+            ? GetRoute(runId[GroupRouteIdPrefix.Length..])
+            : GetCasualRouteGpx(runId);
     }
 
     /// <summary>When each of these runs' routes was uploaded; runs without a route are left out.</summary>

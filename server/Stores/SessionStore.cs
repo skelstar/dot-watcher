@@ -2483,12 +2483,13 @@ public partial class SessionStore(string connectionString) : IDisposable
         return cmd.ExecuteScalar() as string;
     }
 
-    public void SaveRoute(string sessionId, string gpxContent)
+    public void SaveRoute(string sessionId, string gpxContent, DateTimeOffset? now = null)
     {
         if (string.IsNullOrWhiteSpace(gpxContent))
             throw new ArgumentException("GPX content is required.", nameof(gpxContent));
 
         using var conn = Connect();
+        DeleteRunCopiesOfRoute(conn, sessionId);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO session_routes (session_id, gpx_content, uploaded_at)
@@ -2499,17 +2500,36 @@ public partial class SessionStore(string connectionString) : IDisposable
             """;
         cmd.Parameters.AddWithValue("@code", sessionId);
         cmd.Parameters.AddWithValue("@gpx", gpxContent);
-        cmd.Parameters.AddWithValue("@uploadedAt", DateTimeOffset.UtcNow.ToString("O"));
+        cmd.Parameters.AddWithValue("@uploadedAt", ToIso(now ?? DateTimeOffset.UtcNow));
         cmd.ExecuteNonQuery();
     }
 
     public bool DeleteRoute(string sessionId)
     {
         using var conn = Connect();
+        DeleteRunCopiesOfRoute(conn, sessionId);
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM session_routes WHERE session_id = @code";
         cmd.Parameters.AddWithValue("@code", sessionId);
         return cmd.ExecuteNonQuery() > 0;
+    }
+
+    // A route added on the Go map is on the organiser's run too, saved at the same moment (SaveGoRoute).
+    // Changing or removing the group's takes that copy with it, or the old line would stay on the map.
+    private static void DeleteRunCopiesOfRoute(NpgsqlConnection conn, string sessionId)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            DELETE FROM casual_run_routes rr
+            USING session_routes r, app_sessions s, casual_runs run
+            WHERE r.session_id = @code
+              AND s.id = r.session_id
+              AND run.user_id = s.owner_user_id
+              AND rr.run_id = run.id
+              AND rr.uploaded_at = r.uploaded_at
+            """;
+        cmd.Parameters.AddWithValue("@code", sessionId);
+        cmd.ExecuteNonQuery();
     }
 
     public int MergeSession(string sourceId, string targetId)

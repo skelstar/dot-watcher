@@ -478,12 +478,13 @@ public partial class SessionStore
         userIds.Add(viewerId);
         var organiserOnly = GetOrganiserOnlyMembers(conn, userIds.Where(id => id != viewerId).ToList(), now);
 
+        var blocked = GetBlockedPartyIds(conn, viewerId);
         var live = CasualVisibility.ForViewer(
             viewerId,
             viewerVisibleToNonCrew,
             viewerPosition,
             crewLabels,
-            GetBlockedPartyIds(conn, viewerId),
+            blocked,
             entries,
             now,
             viewerVisibleToCrew,
@@ -492,6 +493,8 @@ public partial class SessionStore
             organiserOnly,
             GetCasualPins(conn, viewerId, userIds, now),
             viewerSeesBots);
+
+        live = WithGroupRoutes(conn, live, viewerId, groupTies, blocked, now);
 
         var (pinsLeft, pinGroup) = GetCasualPinStatus(conn, viewerId, now);
         live = live with { PinsLeft = pinsLeft, PinGroup = pinGroup };
