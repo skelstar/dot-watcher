@@ -119,8 +119,9 @@ public class CasualController(
 
     /// <summary>
     /// Sets the GPX route for the caller's current run (raw XML in the body), replacing any they have.
-    /// The caller, their crew and anyone with a watch link then see it on the map, and so does their group when they
-    /// organise it. It is deleted when the run ends. 409 when the caller isn't out; 400 for an invalid or oversized body.
+    /// The caller, their crew and anyone with a watch link then see it on the map. It is deleted when the run ends.
+    /// When the caller organises a group (other than Organiser only) it is also saved as the group's route, which
+    /// members see until it is removed or the group ends. 409 when the caller isn't out; 400 for an invalid or oversized body.
     /// </summary>
     [HttpPost("/casual/route")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -138,14 +139,14 @@ public class CasualController(
         if (string.IsNullOrWhiteSpace(content) || content.Length > SessionStore.CasualRouteMaxLength)
             return BadRequest(new { error = "Invalid GPX route." });
 
-        if (store.SaveCasualRoute(user.UserId, content, timeProvider.GetUtcNow()) is not { } runId)
+        if (store.SaveGoRoute(user.UserId, content, timeProvider.GetUtcNow()) is not { } runId)
             return Conflict(new { error = "Start tracking before adding a route." });
 
         HttpContext.SetActivity(runId: runId);
         return NoContent();
     }
 
-    /// <summary>Removes the route from the caller's current run. Safe to repeat.</summary>
+    /// <summary>Removes the route from the caller's current run and from any group they organise. Safe to repeat.</summary>
     [HttpDelete("/casual/route")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -155,16 +156,17 @@ public class CasualController(
         if (Gate(out var user) is { } denied)
             return denied;
 
-        if (store.DeleteCasualRoute(user.UserId) is { } runId)
+        var (removed, runId) = store.DeleteGoRoute(user.UserId, timeProvider.GetUtcNow());
+        if (runId is not null)
             HttpContext.SetActivity(runId: runId);
-        else
+        else if (!removed)
             HttpContext.SkipActivity();
         return NoContent();
     }
 
     /// <summary>
-    /// The GPX route for a run listed in GET /casual/live's <c>routes</c>. 404 unless the caller can see
-    /// that person right now (themselves, or crew who haven't hidden from them) and the run has a route.
+    /// The GPX route for an id listed in GET /casual/live's <c>routes</c>: a run's, or a group's. 404 unless it
+    /// is in the caller's own list right now.
     /// </summary>
     [HttpGet("/casual/runs/{runId}/route")]
     [ProducesResponseType(typeof(string), StatusCodes.Status200OK, "application/gpx+xml")]
