@@ -48,6 +48,13 @@ struct CasualPosition: Decodable {
     var raceNumber: String? = nil
 }
 
+/// Someone in your crew who is out right now: whose dot the Go tile shows.
+struct CrewOutRunner: Equatable {
+    let userId: String
+    /// What the dot's initials are drawn from.
+    let name: String
+}
+
 /// Someone who is not in your crew: a position and nothing else, so there is no name or id to show.
 struct CasualNearbyDot: Decodable {
     let latitude: Double
@@ -123,8 +130,10 @@ final class CasualStore {
     private(set) var visibleToCrew = true
     /// Nobody sees this person on the map: neither their crew nor people nearby.
     var isPrivate: Bool { !visibleToCrew && !visibleToNonCrew }
-    /// How many of the person's crew are out right now; nil until first loaded.
-    private(set) var crewOut: Int?
+    /// The person's crew who are out right now; nil until first loaded.
+    private(set) var crewOutRunners: [CrewOutRunner]?
+    /// How many of them there are.
+    var crewOut: Int? { crewOutRunners?.count }
     var settingsError: String?
     var startError: String?
     private(set) var isStarting = false
@@ -204,7 +213,7 @@ final class CasualStore {
             // feature quietly.
             if status == 401 || status == 426 { return }
             availability = .unavailable
-            crewOut = nil
+            crewOutRunners = nil
         } catch {
             // Network trouble: keep what is already shown.
         }
@@ -223,7 +232,9 @@ final class CasualStore {
         pinGroup = live.pinGroup
         groupAreas = live.groupAreas ?? []
         if location.hasServerAlerts { ServerAlerts.shared.handle(count: live.alerts, location: location) }
-        crewOut = everyone.filter { $0.isSelf != true && $0.inGroup != true }.count
+        crewOutRunners = everyone
+            .filter { $0.isSelf != true && $0.inGroup != true }
+            .map { CrewOutRunner(userId: $0.userId ?? $0.runnerName, name: $0.displayName ?? $0.runnerName) }
         await syncRoutes(live.routes ?? [], selfName: everyone.first { $0.isSelf == true }?.runnerName)
     }
 
@@ -318,7 +329,7 @@ final class CasualStore {
         UserDefaults.standard.removeObject(forKey: Self.visibleKey)
         hideStartArea = true
         visibleToCrew = true
-        crewOut = nil
+        crewOutRunners = nil
         people = []
         nearby = []
         pins = []
@@ -453,10 +464,10 @@ final class CasualStore {
 
 #if DEBUG
 extension CasualStore {
-    /// Demo mode (`DemoMode`): Go is on for the account, with this many of the crew out.
-    func applyDemo(crewOut: Int) {
+    /// Demo mode (`DemoMode`): Go is on for the account, with these crew out.
+    func applyDemo(crewOut: [CrewMember]) {
         availability = .available
-        self.crewOut = crewOut
+        crewOutRunners = crewOut.map { CrewOutRunner(userId: $0.userId, name: $0.displayName) }
     }
 }
 #endif

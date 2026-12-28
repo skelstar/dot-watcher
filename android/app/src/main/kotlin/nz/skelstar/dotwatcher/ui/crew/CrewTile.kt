@@ -60,7 +60,6 @@ fun CrewTile(state: CrewUiState, crewOut: Int?, span: TileSpan, onClick: () -> U
     val notes = crewRowNotes(state.newMemberIds.size, state.pendingInvites)
     val label = crewTileLabel(state.members.size, crewOut, notes)
     val news = if (state.members.isEmpty()) 0 else state.newMemberIds.size + state.pendingInvites
-    val out = crewOut ?: 0
 
     Box(propagateMinConstraints = true) {
         val tile = Modifier
@@ -70,14 +69,13 @@ fun CrewTile(state: CrewUiState, crewOut: Int?, span: TileSpan, onClick: () -> U
             .signClickable(colors.altFg, onClickLabel = "Open your crew", onClick = onClick)
             .semantics { contentDescription = label }
         if (span.h == 1) CrewRow(state, notes, colors, tile) else CrewBlock(state, crewOut, span.w >= 4, colors, tile)
-        if (news > 0 || out > 0) {
+        if (news > 0) {
             Row(
                 modifier = Modifier.offset(x = 7.dp, y = (-7).dp),
-                horizontalArrangement = Arrangement.spacedBy((-2).dp, Alignment.End),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.Top,
             ) {
-                if (news > 0) TileBadge(news, colors.accent, colors.accentDotInk())
-                if (out > 0) TileBadge(out, colors.goBg, colors.goFg)
+                TileBadge(news, colors.accent, colors.accentDotInk())
             }
         }
     }

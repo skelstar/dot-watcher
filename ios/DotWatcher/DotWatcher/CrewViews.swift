@@ -60,13 +60,13 @@ private func crewDot(for member: CrewMember, color: Color, size: CGFloat, ringed
 /// - 6x1: up to four faces, "+N" for the rest, "Your crew", and the news on one line under it.
 /// - 2x2: up to three faces, "Crew" and a short line ("2 of 5 out").
 /// - 4x2: up to five faces, "Crew" and a longer line ("2 of your crew are out").
-/// Two badges on the corner at every size: the crew out on Go (the Go colours), and beside it the news, new people
-/// plus waiting invites (the accent); below 6x1 that badge is the only sign of the news. Tapping opens the crew
+/// One badge on the corner at every size, the news: new people plus waiting invites (the accent); below 6x1 it is the
+/// only sign of the news. No badge for who is out: the Go tile shows their dots. Tapping opens the crew
 /// sheet. Draws nothing until the server has said it has crew, so an app running against an older server shows no
-/// trace of it. The badges are hidden from VoiceOver: the tile's label says the same in words.
+/// trace of it. The badge is hidden from VoiceOver: the tile's label says the same in words.
 struct CrewTile: View {
     var crew: CrewStore
-    /// How many of the crew are out on Go; nil (no casual) or 0 shows no badge.
+    /// How many of the crew are out on Go, for the line on the 2x2 and 4x2 and for VoiceOver; nil without casual.
     var crewOut: Int? = nil
     let span: TileSpan
 
@@ -78,7 +78,6 @@ struct CrewTile: View {
             let colors = SignColors.current
             let notes = CrewFormat.rowNotes(newMembers: crew.newMemberIds.count, pendingInvites: crew.pendingInvites)
             let news = crew.members.isEmpty ? 0 : crew.newMemberIds.count + crew.pendingInvites
-            let out = crewOut ?? 0
             Button {
                 crew.isFlowPresented = true
             } label: {
@@ -93,11 +92,10 @@ struct CrewTile: View {
             }
             .buttonStyle(.signTile(SignColors.current.altFg))
             .overlay(alignment: .topTrailing) {
-                HStack(spacing: -2) {
-                    if news > 0 { TileBadge(count: news, style: .accent) }
-                    if out > 0 { TileBadge(count: out) }
+                if news > 0 {
+                    TileBadge(count: news, style: .accent)
+                        .offset(x: 7, y: -7)
                 }
-                .offset(x: 7, y: -7)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
