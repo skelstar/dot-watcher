@@ -214,6 +214,12 @@ fun CasualMapScreen(
             }
         }
     }
+    // The first poll above usually runs before the run's first position has reached the server, which would leave
+    // the person's own dot missing until the next one. Fetch again as soon as that position is sent.
+    val hasSent = tracking?.lastSentAt != null
+    LaunchedEffect(hasSent) {
+        if (hasSent) loadLive()
+    }
     // The groups list changes rarely (join, leave, end), so it is fetched when the map comes to the front, and
     // the clock for the chip ticks once a minute.
     if (groups != null) {

@@ -20,7 +20,9 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 
 private const val TAG = "LocationTracker"
@@ -32,6 +34,9 @@ private const val FIX_TIMEOUT_MS = 10_000L
  *  handed back, which would otherwise be posted as if the runner were still standing there.
  *  Must exceed [UPDATE_INTERVAL_MS] so the latest streamed fix is still usable at the next tick. */
 private const val MAX_FIX_AGE_MS = 15_000L
+
+/** Oldest cached location a run may start from, as on iOS (`maxFirstFixAge`). */
+private const val MAX_CACHED_FIRST_FIX_AGE_MS = 10_000L
 
 /** How often the fused provider streams fixes while tracking. Kept running between ticks so the
  *  GPS stays warm — a cold one-shot request each tick often missed its window under tree cover. */
@@ -103,14 +108,22 @@ class LocationTracker(
 
     /** Most recent fix streamed by [startLocationUpdates]; read by [captureOnce]. */
     @Volatile private var latestLocation: Location? = null
+    /** Completed by the first fix good enough to post since updates (re)started. */
+    @Volatile private var firstUsableFix = CompletableDeferred<Unit>()
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            result.lastLocation?.let {
-                latestLocation = it
-                onCoordinate(it.latitude to it.longitude)
-            }
+            result.lastLocation?.let(::take)
         }
     }
+
+    private fun take(location: Location) {
+        latestLocation = location
+        onCoordinate(location.latitude to location.longitude)
+        if (isAccurateEnough(location)) firstUsableFix.complete(Unit)
+    }
+
+    private fun isAccurateEnough(location: Location) =
+        location.hasAccuracy() && location.accuracy <= MAX_ACCURACY_METRES
     private var updatesActive = false
     private val plausibility = FixPlausibilityFilter()
 
@@ -129,9 +142,27 @@ class LocationTracker(
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, UPDATE_INTERVAL_MS)
             .setMinUpdateIntervalMillis(MIN_UPDATE_INTERVAL_MS)
             .setGranularity(Granularity.GRANULARITY_FINE)
+            // Don't hold back early fixes: captureOnce applies its own accuracy limit.
+            .setWaitForAccurateLocation(false)
             .build()
+        firstUsableFix = CompletableDeferred()
         fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
         updatesActive = true
+        // A recent, accurate cached location lets a run's first position go at once, as on iOS.
+        fusedLocationClient.lastLocation.addOnSuccessListener { cached ->
+            if (cached != null && updatesActive && latestLocation == null &&
+                ageMillis(cached) <= MAX_CACHED_FIRST_FIX_AGE_MS && isAccurateEnough(cached)
+            ) {
+                take(cached)
+            }
+        }
+    }
+
+    /** Waits until there is a fix worth posting, so a run's first [captureOnce] can use it the moment it arrives
+     *  instead of sitting in a one-shot request. Gives up after [FIX_TIMEOUT_MS]; returns at once when updates
+     *  aren't running. */
+    suspend fun awaitUsableFix() {
+        if (updatesActive) withTimeoutOrNull(FIX_TIMEOUT_MS) { firstUsableFix.await() }
     }
 
     fun stopLocationUpdates() {
@@ -191,7 +222,7 @@ class LocationTracker(
         if (ageMs > MAX_FIX_AGE_MS) {
             skip("Only an old location (${ageMs / 1000}s) was available — will retry.")
         }
-        if (!location.hasAccuracy() || location.accuracy > MAX_ACCURACY_METRES) {
+        if (!isAccurateEnough(location)) {
             val detail = if (location.hasAccuracy()) "${location.accuracy.toInt()} m" else "unknown"
             skip("GPS accuracy too low ($detail) — will retry.")
         }
