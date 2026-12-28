@@ -131,7 +131,66 @@ public class CasualRouteTests
         Assert.Empty((await GetLiveAsync(client, alice.AccessToken)).Routes!);
     }
 
+    [Fact]
+    public async Task AnOrganisersRoute_StaysWithTheGroup_AfterTheirRunEnds()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var (alice, bob) = await GroupAsync(client);
+        await StartAndPostAsync(client, alice);
+        await PostRouteAsync(client, alice, Gpx);
+        using var stop = AuthTestHelpers.WithUserToken(HttpMethod.Post, "/casual/stop", alice);
+        await client.SendAsync(stop);
+
+        var route = Assert.Single((await GetLiveAsync(client, bob)).Routes!);
+        var fetched = await GetAsync(client, $"/casual/runs/{route.RunId}/route", bob);
+
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+        Assert.Equal(Gpx, await fetched.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task AnOrganiserWhoIsOut_HasTheRouteListedOnce_AndCanRemoveItForTheGroup()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var (alice, bob) = await GroupAsync(client);
+        await StartAndPostAsync(client, alice);
+        await PostRouteAsync(client, alice, Gpx);
+
+        Assert.Equal("AL", Assert.Single((await GetLiveAsync(client, alice)).Routes!).RunnerName);
+        Assert.Single((await GetLiveAsync(client, bob)).Routes!);
+
+        using var delete = AuthTestHelpers.WithUserToken(HttpMethod.Delete, "/casual/route", alice);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(delete)).StatusCode);
+
+        Assert.Empty((await GetLiveAsync(client, alice)).Routes!);
+        Assert.Empty((await GetLiveAsync(client, bob)).Routes!);
+    }
+
+    [Fact]
+    public async Task AMembersRoute_IsNotSavedOnTheGroup()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var (alice, bob) = await GroupAsync(client);
+        await StartAndPostAsync(client, bob);
+        await PostRouteAsync(client, bob, Gpx);
+
+        Assert.Empty((await GetLiveAsync(client, alice)).Routes!);
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
+
+    /// <summary>AL's group with BO in it; their access tokens.</summary>
+    private static async Task<(string Organiser, string Member)> GroupAsync(HttpClient client)
+    {
+        var alice = await AuthTestHelpers.RegisterWithResponseAsync(client, "alice", "AL");
+        var bob = await AuthTestHelpers.RegisterWithResponseAsync(client, "bob", "BO");
+        var group = await AuthTestHelpers.CreateSessionAsync(client, alice.AccessToken);
+        await AuthTestHelpers.JoinSessionAsync(client, bob.AccessToken, group.InviteCode);
+        return (alice.AccessToken, bob.AccessToken);
+    }
 
     private static async Task<HttpResponseMessage> PostRouteAsync(HttpClient client, string accessToken, string gpx)
     {

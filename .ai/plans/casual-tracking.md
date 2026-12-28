@@ -150,7 +150,9 @@ account or app. The apps' buttons are in their own PRs (iOS #218, Android #219).
   and deleted when the run is stopped (and cascades if the run is purged). `GET /casual/live` gains
   `routes: [{ runnerName, runId, uploadedAt }]` for the caller and visible crew only (never anonymous nearby dots);
   `GET /casual/runs/{runId}/route` returns the GPX only if that run is in the caller's own `routes`, so a route is
-  never reachable by someone who couldn't see the dot. Watch links get `hasRoute` on `GET /watch/{token}` and the GPX
+  never reachable by someone who couldn't see the dot. A group's organiser adding a route also saves it on the group
+  (not under Organiser only), where it outlasts the run; `routes` lists it under a `group-` id for members who see
+  the organiser by name, and `DELETE /casual/route` removes it too. Watch links get `hasRoute` on `GET /watch/{token}` and the GPX
   from `GET /watch/{token}/route`. iOS: route button on the Go map (file picker); web: the watch page draws it.
   Android is not done yet.
 - The exact position is shown (no hidden 300 m near the start): the runner chose to send this link to a person.
