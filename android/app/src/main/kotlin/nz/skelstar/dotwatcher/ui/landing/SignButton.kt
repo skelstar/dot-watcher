@@ -35,9 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -167,8 +164,8 @@ internal fun FittedSignLine(text: String, color: Color, size: Int, minimum: Int,
  * The Go sign, filling its tile, with a sand bar across the top when [showsBar] (6x3 only). [compact] (2x2) is the
  * title and chevrons, smaller; TalkBack still reads [subtitle]. Held rather than tapped, as the round Go button
  * was: a lighter fill sweeps across while it is pressed and [onComplete] runs when full, so a pocket can't start
- * tracking. TalkBack gets a long-press action. [crewOut] is how many of your crew are out, as the group icon and a
- * number in the top corner; 0 hides it.
+ * tracking. TalkBack gets a long-press action. [crewOut] is your crew who are out, as their dots stacked in the top
+ * corner; empty hides them.
  */
 @Composable
 fun HoldSignButton(
@@ -176,7 +173,7 @@ fun HoldSignButton(
     subtitle: String,
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
-    crewOut: Int = 0,
+    crewOut: List<GoCrewDot> = emptyList(),
     showsBar: Boolean = true,
     compact: Boolean = false,
 ) {
@@ -186,7 +183,7 @@ fun HoldSignButton(
     val colors = animatedSignColors()
     // Read through derivedStateOf so the fill's frames don't recompose the sign, only the start and end.
     val held by remember { derivedStateOf { progress.value > 0f } }
-    val crewOutSpoken = if (crewOut > 0) "$crewOut of your crew out" else null
+    val crewOutSpoken = if (crewOut.isNotEmpty()) "${crewOut.size} of your crew out" else null
 
     Box(
         modifier = modifier
@@ -245,25 +242,44 @@ fun HoldSignButton(
                 }
             }
         }
-        if (crewOut > 0) {
-            // White where it stands out from Go's colour, else Go's own ink, so a pale palette still reads.
-            val ink = if (contrastRatio(Color.White, colors.goBg) >= 3f) Color.White else colors.goFg
+        if (crewOut.isNotEmpty()) {
             Row(
-                modifier = Modifier.padding(top = if (showsBar) GoBarHeight + 10.dp else 10.dp, end = 12.dp).clearAndSetSemantics { },
+                modifier = Modifier.padding(top = if (showsBar) GoBarHeight + 13.dp else 13.dp, end = 12.dp).clearAndSetSemantics { },
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.Top,
             ) {
-                Icon(Icons.Filled.Group, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = "$crewOut",
-                    color = ink,
-                    style = TextStyle(
-                        fontFamily = UiFontFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold,
-                    ),
-                )
+                GoCrewStack(crewOut, colors.goBg, colors.goFg)
             }
         }
+    }
+}
+
+/** One crew dot on the Go sign. */
+data class GoCrewDot(val initials: String, val color: Color)
+
+private const val MAX_GO_DOTS = 5
+
+/** Small overlapping crew dots: up to five, then a "+N" dot for the rest. The edge in the sign's ink keeps them
+ *  apart, and dark dots clear of a dark Go colour. */
+@Composable
+private fun GoCrewStack(dots: List<GoCrewDot>, goBg: Color, goFg: Color) {
+    val face = @Composable { text: String, fill: Color, ink: Color ->
+        Box(
+            modifier = Modifier.background(goFg, CircleShape).padding(1.5.dp).size(24.dp).background(fill, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                color = ink,
+                maxLines = 1,
+                style = TextStyle(fontFamily = UiFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+            )
+        }
+    }
+    val extra = dots.size - MAX_GO_DOTS
+    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+        dots.take(MAX_GO_DOTS).forEach { face(it.initials, it.color, Color.White) }
+        if (extra > 0) face("+$extra", goFg, goBg)
     }
 }
 
