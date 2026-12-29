@@ -39,7 +39,6 @@
   .grp { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px 14px; padding: 14px 0; border-top: 1px solid var(--line); }
   .grp.first { border-top: 0; padding-top: 4px; }
   .grp-title { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
-  .grp-title .tools { flex: 1 1 auto; min-width: 0; margin-left: auto; display: flex; justify-content: flex-end; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
   .grp-note { color: var(--muted); font-size: 13px; }
   /* The tile as tall as its colour rows, so it reads as a sign rather than a thumbnail. */
   .grp-tile { display: flex; gap: 8px; align-items: stretch; min-height: 84px; }
@@ -50,8 +49,15 @@
   .seg button:hover { background: var(--soft); }
   .seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
   .seg button:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-  .ctls { display: grid; grid-template-columns: minmax(100px, 170px) auto minmax(56px, 1fr) auto auto; gap: 8px 10px; align-items: center; align-content: start; }
+  .ctls { display: grid; grid-template-columns: minmax(100px, 170px) auto 64px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; align-content: start; }
   .ctl { display: contents; }
+  /* Swap, slipped in between a tile's background and text, under their colour squares. */
+  .grp-swap { grid-column: 2; justify-self: start; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 22px; margin: -4px 0 -4px 4px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+  /* The button takes a line of its own: the row after it starts again in the first column. */
+  .grp-swap + .ctl > .ctl-name { grid-column-start: 1; }
+  .grp-swap:hover { border-color: var(--ink); color: var(--ink); }
+  .grp-swap:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .grp-swap svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   /* The colour and its hex, one button: it opens the swatch panel, where the hex can be typed. */
   .ctl-sw { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 10px 3px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: 13px ui-monospace, Menlo, Consolas, monospace; cursor: pointer; }
   .ctl-sw:hover { border-color: var(--ink); }
@@ -61,7 +67,7 @@
   .ctl-name { font-size: 14px; }
   .ctl .ctl-native { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
   .keep { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; }
-  /* Lock: open until pressed, then Random and Shuffle leave the colour alone. */
+  /* Lock: open until pressed, then Random and Import leave the colour alone. */
   .lock { justify-self: start; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
   .lock:hover { border-color: var(--ink); color: var(--ink); }
   .lock:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -71,8 +77,6 @@
   .lock[aria-pressed="true"] .shut { display: inline; }
   .edge-on { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
   .ctl .tok-reset[hidden] { display: inline; visibility: hidden; }
-  #tokens.picking .ctl > * { cursor: copy; }
-  #tokens.picking .ctls { border-radius: 6px; }
   /* The tile pictures: drawn in the palette's colours, not buttons. */
   .mt { position: relative; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 10px 12px; font: 24px/1 "Space Mono", ui-monospace, Menlo, monospace; overflow: hidden; }
   .mt-go { font-size: 34px; background: var(--go-bg); color: var(--go-fg); outline: 1px solid var(--go-edge, transparent); outline-offset: -1px; }
@@ -178,16 +182,9 @@
   .alt b { display: block; font-weight: 400; font-size: 26px; line-height: 1; }
   .alt span { display: block; font-size: 11px; margin-top: 6px; white-space: nowrap; }
 
-  /* Colours toolbar: Coolors import, Random, Undo; the imported colours under it. */
+  /* Colours toolbar: Coolors import, Random, Undo. */
   .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
   .toolbar .field { flex: 1; min-width: 220px; margin: 0; }
-  .coolors-after { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted); }
-  .coolors-after[hidden] { display: none; }
-  .sw { display: flex; gap: 4px; }
-  .sw:empty { display: none; }
-  .sw button { all: unset; box-sizing: border-box; width: 44px; height: 32px; border-radius: 5px; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2px; font: 9px ui-monospace, Menlo, monospace; }
-  .sw button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .sw button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 
   /* saved snapshots */
@@ -358,11 +355,6 @@
           <button class="btn" id="coolors-toggle" aria-expanded="false" aria-controls="coolors-pane">Show Coolors</button>
           <a class="link" id="coolors-open" href="https://coolors.co/generate" target="_blank" rel="noopener">Open in Coolors</a>
         </div>
-        <div class="coolors-after" id="coolors-after" hidden>
-          <div class="sw" id="coolors-sw"></div>
-          <span>Click a colour, then the row it should go to.</span>
-          <button class="link" id="coolors-shuffle" disabled>Shuffle roles</button>
-        </div>
         <p class="hint" id="coolors-msg" role="status"></p>
         <input type="checkbox" id="linked" hidden>
         <p class="hint" id="linked-hint" hidden></p>
@@ -521,11 +513,13 @@
   var GROUPS = [
     { name: 'Go', tiles: ['go'], ctl: [['goBg', 'Background'], ['goFg', 'Text'], ['goBar', 'Top bar'], ['goBorderColor', 'Border']] },
     { name: 'Groups, nearby, Back to the map', tiles: ['sgn'], ctl: [['accent', 'Background'], ['accentInk', 'Text'], ['accentBorderColor', 'Border']] },
-    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], ctl: [['altBg', 'Background'], ['altFg', 'Text'], ['altBorderColor', 'Join, Create border'], ['smallBorderColor', 'Small tiles border']] },
+    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], ctl: [['altBg', 'Background'], ['altFg', 'Text'], ['smallBorderColor', 'Small tiles border'], ['altBorderColor', 'Join, Create border']] },
     { name: 'Screen', tiles: ['screen'], note: 'Behind every tile. Until you choose, a tile has a border when it is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
   ];
   var LOCK_ICONS = '<svg viewBox="0 0 16 16" aria-hidden="true" class="open"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V4.5a2.5 2.5 0 0 1 4.9-.7"/></svg>'
     + '<svg viewBox="0 0 16 16" aria-hidden="true" class="shut"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V4.5a2.5 2.5 0 0 1 5 0V7"/></svg>';
+  var SWAP_BUTTON = '<button type="button" class="grp-swap" aria-label="Swap text and background" title="Swap text and background">'
+    + '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5"/></svg></button>';
   var TILE_WORD = { go: 'go', alt: 'join', small: '?', sgn: 'group', screen: 'screen' };
   // Contrast badges only on text: a background's ratio with the screen only decides its tile's edge.
   var TEXT_KEYS = { goFg: 1, altFg: 1, accentInk: 1 };
@@ -535,10 +529,9 @@
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   GROUPS.forEach(function (g, gi) {
     var grp = document.createElement('div'); grp.className = 'grp' + (gi ? '' : ' first');
-    var swap = g.ctl.length > 1 ? '<button type="button" class="link grp-swap">Swap text and background</button>' : '';
     var tiles = g.tiles.map(function (t) { return '<div class="mt mt-' + t + '" aria-hidden="true">' + TILE_WORD[t] + '</div>'; }).join('');
     grp.innerHTML = '<div class="grp-title"><h3>' + esc(g.name) + '</h3>' + (g.note ? '<span class="grp-note">' + esc(g.note) + '</span>' : '')
-      + '<div class="tools">' + swap + '</div></div><div class="grp-tile">' + tiles + '</div><div class="ctls"></div>';
+      + '</div><div class="grp-tile">' + tiles + '</div><div class="ctls"></div>';
     tokensEl.appendChild(grp);
     var list = grp.querySelector('.ctls');
     g.ctl.forEach(function (pair) {
@@ -547,10 +540,11 @@
       el.innerHTML = '<span class="ctl-name">' + pair[1] + '</span>'
         + '<button type="button" class="ctl-sw" aria-haspopup="dialog"><span class="ctl-dot"></span><span class="ctl-hex"></span></button>'
         + '<span class="ratio none"></span>'
-        + '<button type="button" class="lock" aria-pressed="false" aria-label="Lock ' + esc(label.toLowerCase()) + '" title="Lock: Random and Shuffle leave this colour as it is">' + LOCK_ICONS + '</button>'
+        + '<button type="button" class="lock" aria-pressed="false" aria-label="Lock ' + esc(label.toLowerCase()) + '" title="Lock: Random and Import leave this colour as it is">' + LOCK_ICONS + '</button>'
         + '<button type="button" class="link tok-reset" hidden title="Put this colour back to how it was when the palette was opened, imported or saved">Reset</button>'
         + '<input type="color" class="ctl-native" tabindex="-1" aria-hidden="true">';
       list.appendChild(el);
+      if (pair === g.ctl[0] && g.ctl.length > 1) list.insertAdjacentHTML('beforeend', SWAP_BUTTON);
       // A border's row: its checkbox turns the border on and off, and in place of the lock is the way back to its
       // usual colour.
       var edgeOf = EDGE_COLOURS[k];
@@ -646,7 +640,7 @@
   var deriveGoBarEl = document.getElementById('derive-gobar');
   deriveGoBarEl.addEventListener('change', function () { render(); });
   var linkedEl = document.getElementById('linked');
-  linkedEl.addEventListener('change', function () { render(); refreshArrangements(); });
+  linkedEl.addEventListener('change', function () { render(); });
 
   function render(from) {
     var linked = linkedEl.checked;
@@ -806,10 +800,8 @@
     if (!prev) { updateUndo(); return; }
     Object.assign(state, prev.state);
     deriveEl.checked = prev.derive[0]; deriveGoFgEl.checked = prev.derive[1]; deriveGoBarEl.checked = prev.derive[2];
-    var relink = linkedEl.checked !== prev.linked;
     linkedEl.checked = prev.linked;
     render();
-    if (relink) refreshArrangements();
   }
   undoBtns.forEach(function (b) { b.addEventListener('click', undo); });
   document.addEventListener('keydown', function (e) {
@@ -848,21 +840,13 @@
     render();
   });
 
-  // ---- From Coolors: import a coolors.co link (or any list of hex codes), give the colours roles, shuffle them.
+  // ---- From Coolors: import a coolors.co link (or any list of hex codes) and give the colours roles.
   // Roles are picked as three readable text-on-background pairs (Go, event sign, Invite / Create), a white screen
-  // and a Go bar. Arrangements are scored on contrast and on how many of the imported
-  // colours they use, then ordered so that each Shuffle changes the Go colour where it can.
+  // and a Go bar. Arrangements are scored on contrast and on how many of the imported colours they use, and Import
+  // applies the best one.
   var coolorsIn = document.getElementById('coolors-in');
   var coolorsMsg = document.getElementById('coolors-msg');
-  var coolorsSw = document.getElementById('coolors-sw');
-  var shuffleBtn = document.getElementById('coolors-shuffle');
   var coolorsOpen = document.getElementById('coolors-open');
-  var coolorsAfter = document.getElementById('coolors-after');
-  var imported = [];      // hex strings with '#'
-  var arrangementsList = [];
-  var arrangementAt = -1;
-  var picked = null;      // a swatch's hex while placing by hand
-
   function parseColours(text) {
     var found = [], re = /(?:^|[^0-9a-f])#?([0-9a-f]{6})(?=$|[^0-9a-f])/gi, m;
     while ((m = re.exec(text))) {
@@ -953,17 +937,8 @@
       });
     }); });
     out.sort(function (a, b) { return b.score - a.score; });
-    // Interleave by Go colour so successive shuffles look different.
+    // Interleave by Go colour.
     return interleaveByGo(out.slice(0, 80));
-  }
-
-  // The arrangements for the imported colours in the current mode (linked: four colours, else all eight).
-  function refreshArrangements() {
-    if (!imported.length) return;
-    arrangementsList = linkedEl.checked ? arrangements3(imported) : arrangements(imported);
-    arrangementAt = -1;
-    shuffleBtn.disabled = !arrangementsList.length;
-    coolorsMsg.textContent = arrangementsList.length + ' arrangements. Shuffle roles to apply one.';
   }
 
   // After loading colours from a snapshot or the library: linked only if they fit the links, so none are replaced.
@@ -971,77 +946,31 @@
   function adoptLinking() { linkedEl.checked = false; }
 
   function untickDerived() { deriveEl.checked = deriveGoFgEl.checked = deriveGoBarEl.checked = false; }
-  var DERIVE_FOR = { altBg: deriveEl, goFg: deriveGoFgEl, goBar: deriveGoBarEl };
 
-  function applyArrangement(i) {
-    if (!arrangementsList.length) return;
-    arrangementAt = i % arrangementsList.length;
-    var a = arrangementsList[arrangementAt];
+  function applyArrangement(a) {
     checkpoint();
     untickDerived();
     KEYS.forEach(function (k) { if (!locked[k]) state[k] = a[k]; });
     EDGE_KEYS.forEach(function (k) { state[k] = null; });
     render();
-    coolorsMsg.textContent = 'Arrangement ' + (arrangementAt + 1) + ' of ' + arrangementsList.length + '.';
   }
 
-  function renderSwatches() {
-    coolorsSw.textContent = '';
-    imported.forEach(function (h) {
-      var b = document.createElement('button');
-      b.style.background = h;
-      b.style.color = ratio(h, '#000000') >= ratio(h, '#ffffff') ? '#000' : '#fff';
-      b.textContent = h.slice(1);
-      b.title = 'Place ' + h + ' by hand: click, then click a colour row';
-      b.setAttribute('aria-pressed', picked === h);
-      b.addEventListener('click', function () { setPicked(picked === h ? null : h); });
-      coolorsSw.appendChild(b);
-    });
-    shuffleBtn.disabled = !arrangementsList.length;
-    coolorsAfter.hidden = !imported.length;
-  }
-
-  function setPicked(h) {
-    picked = h;
-    tokensEl.classList.toggle('picking', !!h);
-    renderSwatches();
-  }
-
-  function importColours(text, apply) {
+  function importColours(text) {
     var cols = parseColours(text);
     if (cols.length < 3) {
       coolorsMsg.textContent = 'Need at least 3 hex colours (found ' + cols.length + ').';
       coolorsMsg.classList.add('bad');
       return;
     }
+    coolorsMsg.textContent = '';
     coolorsMsg.classList.remove('bad');
-    imported = cols;
-    arrangementsList = linkedEl.checked ? arrangements3(cols) : arrangements(cols);
-    picked = null; tokensEl.classList.remove('picking');
+    // Kept for the colour picker's "From Coolors" row.
     try { localStorage.setItem('dw-coolors-import', cols.join('-')); } catch (e) {}
-    renderSwatches();
-    if (apply) applyArrangement(0);
-    else coolorsMsg.textContent = arrangementsList.length + ' arrangements. Shuffle roles to apply one.';
+    applyArrangement((linkedEl.checked ? arrangements3(cols) : arrangements(cols))[0]);
   }
 
-  document.getElementById('coolors-go').addEventListener('click', function () { importColours(coolorsIn.value, true); });
-  coolorsIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') importColours(coolorsIn.value, true); });
-  shuffleBtn.addEventListener('click', function () { applyArrangement(arrangementAt + 1); });
-
-  tokensEl.addEventListener('click', function (e) {
-    if (!picked) return;
-    var row = e.target.closest('.ctl');
-    if (!row) return;
-    e.preventDefault();
-    var k = row.dataset.k;
-    checkpoint();
-    if (DERIVE_FOR[k]) DERIVE_FOR[k].checked = false;
-    state[k] = picked;
-    render();
-    setPicked(null);   // one placement per pick
-  }, true);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && picked) setPicked(null); });
-
+  document.getElementById('coolors-go').addEventListener('click', function () { importColours(coolorsIn.value); });
+  coolorsIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') importColours(coolorsIn.value); });
   function updateCoolorsLink() {
     var cols = [];
     ORDER.forEach(function (k) { var h = state[k].slice(1).toLowerCase(); if (cols.indexOf(h) < 0) cols.push(h); });
@@ -1052,7 +981,7 @@
   (function restoreImport() {
     var saved = null;
     try { saved = localStorage.getItem('dw-coolors-import'); } catch (e) {}
-    if (saved) { coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, ''); importColours(saved, false); }
+    if (saved) coolorsIn.value = 'https://coolors.co/' + saved.replace(/#/g, '');
   })();
 
   // The Coolors site in a frame across the page above the form. Loaded the first time it is shown, opened on the current colours.
