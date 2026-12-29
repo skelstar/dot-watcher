@@ -1589,14 +1589,9 @@
   })();
 
   // Swatch panel: a colour row's square opens swatches instead of the browser's gradient picker. "Custom…" still
-  // opens that picker. Choosing one is one Undo step and goes into Recent.
+  // opens that picker. Choosing one is one Undo step.
   (function () {
-    var RECENT_KEY = 'dw-recent-colours', pop = null, forRow = null, allowNative = false;
-    function recent() { try { return (localStorage.getItem(RECENT_KEY) || '').split('-').filter(function (h) { return /^[0-9a-f]{6}$/.test(h); }).map(function (h) { return '#' + h; }); } catch (e) { return []; } }
-    function remember(hex) {
-      var list = [hex].concat(recent().filter(function (h) { return h !== hex; })).slice(0, 24);
-      try { localStorage.setItem(RECENT_KEY, list.map(function (h) { return h.slice(1); }).join('-')); } catch (e) {}
-    }
+    var pop = null, forRow = null, allowNative = false;
     function uniq(list) { var seen = {}; return list.filter(function (h) { h = h.toLowerCase(); if (seen[h] || !valid(h)) return false; seen[h] = 1; return true; }); }
     function shades(hex) {
       var o = hexToOklch(hex);
@@ -1653,13 +1648,10 @@
         hexSw.style.background = h;
         set(k, h);
       });
-      hexIn.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { var h = norm(hexIn.value); if (valid(h)) remember(h); close(); }
-      });
-      [['In this palette', KEYS.map(function (x) { return state[x]; })],
+      hexIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') close(); });
+      [['From Coolors', coolors()],
        ['Lighter and darker', shades(current)],
-       ['From Coolors', coolors()],
-       ['Recent', recent()],
+       ['In this palette', KEYS.map(function (x) { return state[x]; })],
        ['More colours', more()]].forEach(function (s) { var el = section(s[0], s[1], current); if (el) pop.appendChild(el); });
       var foot = document.createElement('div'), custom = document.createElement('button'), shut = document.createElement('button');
       foot.className = 'foot';
@@ -1678,7 +1670,6 @@
         if (!b.dataset.hex) return;
         checkpoint();
         set(k, b.dataset.hex);
-        remember(b.dataset.hex);
         close();
       });
       document.body.appendChild(pop);
@@ -1695,8 +1686,6 @@
         if (forRow === c && pop) { close(); return; }
         open(c);
       });
-      // The gradient picker, when chosen with Custom…, counts as a pick too.
-      c.color.addEventListener('change', function () { remember(c.color.value.toLowerCase()); });
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) close(); });
     document.addEventListener('mousedown', function (e) {
