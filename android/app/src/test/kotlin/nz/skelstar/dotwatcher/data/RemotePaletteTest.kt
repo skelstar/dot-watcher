@@ -52,6 +52,15 @@ class RemotePaletteTest {
         assertNull(parse(palette().replace("\"version\":1,", "")))
     }
 
+    @Test fun `a border colour is optional and a bad one is ignored`() {
+        assertNull(parse(palette())!!.borders.altColor)
+        assertEquals(Color(0xc4, 0x4b, 0x24), parse(palette("altBorderColor" to "#c44b24"))!!.borders.altColor)
+        assertNull(parse(palette("smallBorderColor" to "red"))!!.borders.smallColor)
+        val signs = parse(palette("goBorderColor" to "#c44b24", "accentBorderColor" to "#4c3e62"))!!.borders
+        assertEquals(Color(0xc4, 0x4b, 0x24), signs.goColor)
+        assertEquals(Color(0x4c, 0x3e, 0x62), signs.accentColor)
+    }
+
     @Test fun `low contrast is not a reason to reject a palette`() {
         assertNotNull(parse(palette("goFg" to "#7f2a17")))
         assertNotNull(parse(palette("altFg" to "#d0c8b0")))

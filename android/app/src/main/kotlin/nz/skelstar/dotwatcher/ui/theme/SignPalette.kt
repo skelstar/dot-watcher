@@ -71,6 +71,11 @@ data class SignBorders(
     val accent: Boolean? = null,
     val alt: Boolean? = null,
     val small: Boolean? = null,
+    /** The colour of the edge, null for the tile's text colour (for Go, its bar's). */
+    val goColor: Color? = null,
+    val accentColor: Color? = null,
+    val altColor: Color? = null,
+    val smallColor: Color? = null,
 )
 
 val BuiltInSignColors = SignColors(

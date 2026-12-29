@@ -857,7 +857,7 @@ struct JoinCodeSheet: View {
 
 /// The kinds of tile that can have an edge, each set on its own by the palette.
 enum SignEdgeKind {
-    /// The Go sign; its edge is the bar's colour.
+    /// The Go sign; its edge is the bar's colour unless the palette gives one.
     case go
     /// The orange signs: groups, nearby runs, Back to the map.
     case accent
@@ -873,6 +873,11 @@ struct SignBorders: Equatable {
     var accent: Bool? = nil
     var alt: Bool? = nil
     var small: Bool? = nil
+    /// The colour of the edge, nil for the tile's text colour (for Go, its bar's).
+    var goColor: Color? = nil
+    var accentColor: Color? = nil
+    var altColor: Color? = nil
+    var smallColor: Color? = nil
 }
 
 extension SignColors {
@@ -880,10 +885,10 @@ extension SignColors {
     /// gets one when it is too close to the screen to stand out (under the 3:1 that buttons need).
     func edge(for kind: SignEdgeKind) -> Color? {
         let (background, ink, setting): (Color, Color, Bool?) = switch kind {
-        case .go: (goBg, goBar, borders.go)
-        case .accent: (accent, accentInk, borders.accent)
-        case .alt: (altBg, altFg, borders.alt)
-        case .small: (altBg, altFg, borders.small)
+        case .go: (goBg, borders.goColor ?? goBar, borders.go)
+        case .accent: (accent, borders.accentColor ?? accentInk, borders.accent)
+        case .alt: (altBg, borders.altColor ?? altFg, borders.alt)
+        case .small: (altBg, borders.smallColor ?? altFg, borders.small)
         }
         if let setting { return setting ? ink : nil }
         return Color.contrastRatio(background, screen ?? .white) < 3 ? ink : nil
