@@ -497,8 +497,8 @@
   // Small tiles and Invite / Create share their two colours, so both rows change the same ones.
   var GROUPS = [
     { name: 'Go', tiles: ['go'], edges: [['go', 'Border']], ctl: [['goBg', 'Background'], ['goFg', 'Text'], ['goBar', 'Top bar']] },
-    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], edges: [['alt', 'Join, Create border'], ['small', 'Small tiles border']], ctl: [['altBg', 'Background'], ['altFg', 'Text']] },
     { name: 'Groups, nearby, Back to the map', tiles: ['sgn'], edges: [['accent', 'Border']], ctl: [['accent', 'Background'], ['accentInk', 'Text']] },
+    { name: 'Join, Create and small tiles', tiles: ['alt', 'small'], edges: [['alt', 'Join, Create border'], ['small', 'Small tiles border']], ctl: [['altBg', 'Background'], ['altFg', 'Text']] },
     { name: 'Screen', tiles: ['screen'], edges: [], note: 'Behind every tile. Until you choose, a tile has a border when it is under 3:1 against the screen.', ctl: [['screen', 'Background']] }
   ];
   var TILE_WORD = { go: 'go', alt: 'join', small: '?', sgn: 'group', screen: 'screen' };
@@ -815,8 +815,8 @@
   });
 
   // ---- From Coolors: import a coolors.co link (or any list of hex codes), give the colours roles, shuffle them.
-  // Roles are picked as three readable text-on-background pairs (Go, event sign, Invite / Create), a screen light
-  // enough for the black wordmark, and a Go bar. Arrangements are scored on contrast and on how many of the imported
+  // Roles are picked as three readable text-on-background pairs (Go, event sign, Invite / Create), a white screen
+  // and a Go bar. Arrangements are scored on contrast and on how many of the imported
   // colours they use, then ordered so that each Shuffle changes the Go colour where it can.
   var coolorsIn = document.getElementById('coolors-in');
   var coolorsMsg = document.getElementById('coolors-msg');
@@ -889,10 +889,6 @@
     if (good.length < 6) good = pairs.slice(0, 8);   // a palette with little contrast: take the best there is
     good = good.slice(0, 30);
     var chroma = cols.map(function (c) { return hexToOklch(c)[0]; });   // colourful fills make a livelier screen
-    // Screens: imported colours light enough for the black wordmark, or white.
-    var screens = [];
-    cols.forEach(function (c, i) { if (ratio(c, '#000000') >= 10) screens.push(i); });
-    screens.push(-1);
     var out = [], seen = {};
     good.forEach(function (go) { good.forEach(function (ac) {
       if (ac.bg === go.bg) return;
@@ -907,22 +903,19 @@
           var r = ratio(c, cols[go.bg]);
           if (r >= 1.4 && r > best) { best = r; bar = k; }
         });
-        screens.forEach(function (s) {
-          if (s === go.bg || s === ac.bg) return;
-          var all = used.concat([bar, s]), distinct = 0;
-          for (var k = 0; k < n; k++) if (all.indexOf(k) >= 0) distinct++;
-          var a = {
-            goBg: cols[go.bg], goFg: cols[go.fg], goBar: cols[bar],
-            altBg: cols[al.bg], altFg: cols[al.fg],
-            accent: cols[ac.bg], accentInk: cols[ac.fg],
-            screen: s < 0 ? '#ffffff' : cols[s]
-          };
-          var key = ORDER.map(function (k) { return a[k]; }).join();
-          if (seen[key]) return;
-          seen[key] = 1;
-          a.score = base + 6*distinct/n + (s === al.bg ? -0.5 : 0);
-          out.push(a);
-        });
+        var all = used.concat([bar]), distinct = 0;
+        for (var k = 0; k < n; k++) if (all.indexOf(k) >= 0) distinct++;
+        var a = {
+          goBg: cols[go.bg], goFg: cols[go.fg], goBar: cols[bar],
+          altBg: cols[al.bg], altFg: cols[al.fg],
+          accent: cols[ac.bg], accentInk: cols[ac.fg],
+          screen: '#ffffff'   // white until changed by hand, as with Random
+        };
+        var key = ORDER.map(function (k) { return a[k]; }).join();
+        if (seen[key]) return;
+        seen[key] = 1;
+        a.score = base + 6*distinct/n;
+        out.push(a);
       });
     }); });
     out.sort(function (a, b) { return b.score - a.score; });
@@ -1419,6 +1412,8 @@
     editing = null;
     nameEl.value = '';
     labelEl.value = '';
+    state.screen = '#ffffff';
+    render();
     resetBaseline();
     writeOut();
     renderLibrary();
