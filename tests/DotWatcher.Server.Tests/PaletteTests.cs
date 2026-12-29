@@ -55,6 +55,10 @@ public class PaletteTests
     [InlineData("Screen", "#fff")]       // short form
     [InlineData("Accent", "#zzzzzz")]    // not hex
     [InlineData("Version", "2")]         // a version this server doesn't know
+    [InlineData("AltBorderColor", "red")]      // optional, but a colour when given
+    [InlineData("SmallBorderColor", "#fff")]
+    [InlineData("GoBorderColor", "red")]
+    [InlineData("AccentBorderColor", "#fff")]
     public async Task AnInvalidPalette_IsNotServed_AndDoesNotFailTheResponse(string key, string value)
     {
         var palette = Good();

@@ -432,10 +432,10 @@ internal enum class SignEdgeKind { Go, Accent, Alt, Small }
  */
 internal fun SignColors.edgeFor(kind: SignEdgeKind): Color? {
     val (background, ink, setting) = when (kind) {
-        SignEdgeKind.Go -> Triple(goBg, goBar, borders.go)
-        SignEdgeKind.Accent -> Triple(accent, accentInk, borders.accent)
-        SignEdgeKind.Alt -> Triple(altBg, altFg, borders.alt)
-        SignEdgeKind.Small -> Triple(smallTileBg(), altFg, borders.small)
+        SignEdgeKind.Go -> Triple(goBg, borders.goColor ?: goBar, borders.go)
+        SignEdgeKind.Accent -> Triple(accent, borders.accentColor ?: accentInk, borders.accent)
+        SignEdgeKind.Alt -> Triple(altBg, borders.altColor ?: altFg, borders.alt)
+        SignEdgeKind.Small -> Triple(smallTileBg(), borders.smallColor ?: altFg, borders.small)
     }
     if (setting != null) return if (setting) ink else null
     return if (contrastRatio(background, screen ?: Color.White) < 3f) ink else null

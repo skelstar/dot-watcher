@@ -52,7 +52,14 @@ object RemotePalette {
             // Optional: a palette without a name is still usable.
             name = (obj["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() },
             // Optional: true or false sets a kind of tile's edge; left out, it is decided by contrast.
-            borders = SignBorders(flag(obj, "goBorder"), flag(obj, "accentBorder"), flag(obj, "altBorder"), flag(obj, "smallBorder")),
+            borders = SignBorders(
+                flag(obj, "goBorder"), flag(obj, "accentBorder"), flag(obj, "altBorder"), flag(obj, "smallBorder"),
+                // Optional: the colour of an edge; left out, it is the tile's text colour (for Go, its bar's).
+                goColor = colour("goBorderColor")?.let(::toColor),
+                accentColor = colour("accentBorderColor")?.let(::toColor),
+                altColor = colour("altBorderColor")?.let(::toColor),
+                smallColor = colour("smallBorderColor")?.let(::toColor),
+            ),
         )
     }
 
