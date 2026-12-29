@@ -298,6 +298,8 @@ fun NearbyTile(
     isRow: Boolean,
     onClick: () -> Unit,
     isOpen: Boolean? = null,
+    /** A nearby run's organiser, drawn as a dot in front of its name. */
+    organiser: String? = null,
 ) {
     val colors = animatedSignColors()
     val ink = colors.accentInk
@@ -318,6 +320,7 @@ fun NearbyTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SignGlyph(SignIcon.Pin, ink, 26.dp)
+                organiser?.let { OrganiserDot(it, colors) }
                 FittedSignLine(title, ink, size = 18, minimum = 12, Modifier.weight(1f))
                 SignGlyph(icon, ink, if (icon == SignIcon.Enter) 24.dp else 26.dp)
             }
@@ -329,12 +332,15 @@ fun NearbyTile(
                     SignGlyph(SignIcon.Pin, ink, 30.dp)
                 }
                 Spacer(Modifier.weight(1f))
-                Text(
-                    text = title,
-                    style = TextStyle(fontFamily = SignFontFamily, color = ink, fontSize = 15.sp, lineHeight = 19.sp),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    organiser?.let { OrganiserDot(it, colors) }
+                    Text(
+                        text = title,
+                        style = TextStyle(fontFamily = SignFontFamily, color = ink, fontSize = 15.sp, lineHeight = 19.sp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -348,8 +354,8 @@ internal fun Modifier.openState(isOpen: Boolean?): Modifier =
  * A public event happening near the runner, shown under Go in orange with ink text so it stands out from both
  * the navy Go and the cream signs. No bar along the top (taken off on 6 December 2026, with the nearby and group tiles').
  * No frame: it would make the sign look inset. [eyebrow] is the small caps line above the title
- * ("Happening near you . 2.3 km"). With an [organiser] (nearby runs) the line under the title is "Organised by"
- * and their dot; TalkBack still reads [subtitle], so the name is spoken in full. [nudging] gives the chevrons the Go
+ * ("Happening near you . 2.3 km"). With an [organiser] (nearby runs) their dot goes in front of the title in place
+ * of the line under it; TalkBack still reads [subtitle], so the name is spoken in full. [nudging] gives the chevrons the Go
  * sign's "this way" nudge, for a tile that leads somewhere (a run to join); the placeholder stays still.
  */
 @Composable
@@ -403,7 +409,7 @@ fun EventSignButton(
 }
 
 /**
- * The organiser of a nearby run, drawn small after "Organised by": a dot in the tile's ink with the initials in the
+ * The organiser of a nearby run, drawn small in front of its name: a dot in the tile's ink with the initials in the
  * Join / Create background, like the wordmark dot. Where those two colours are too close (under 4.5:1, the bar for
  * small text) the initials use the tile's own background instead, which always reads on its ink. The palette editor
  * previews the same rule (`orgInk` in client/public/palette-playground.html), as does iOS (`OrganiserDot`).
@@ -572,28 +578,24 @@ private fun SignContent(
     val subtitleStyle = base.merge(
         TextStyle(fontFamily = SignFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 17.sp),
     )
-    val placement = iconPlacement(icon.scale, eyebrow?.uppercase(), eyebrowStyle, title, titleStyle, subtitle.takeIf { showsSubtitle }, subtitleStyle)
+    val hasSubtitle = showsSubtitle && organiser == null
+    val placement = iconPlacement(icon.scale, eyebrow?.uppercase(), eyebrowStyle, title, titleStyle, subtitle.takeIf { hasSubtitle }, subtitleStyle)
     val mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl && icon != SignIcon.Plus
 
     Box(modifier = modifier, contentAlignment = Alignment.TopStart) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
                 eyebrow?.let { Text(text = it.uppercase(), color = ink, style = eyebrowStyle) }
-                FittedSignTitle(title = title, color = ink, style = titleStyle)
-                if (!showsSubtitle) {
-                    Unit
-                } else if (organiser != null) {
-                    Row(
-                        modifier = Modifier
-                            .padding(top = SubtitleGap)
-                            .clearAndSetSemantics { contentDescription = subtitle },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(text = "Organised by", color = ink, style = subtitleStyle)
-                        Spacer(Modifier.width(6.dp))
-                        organiser()
-                    }
-                } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    organiser?.invoke()
+                    FittedSignTitle(
+                        title = title, color = ink, style = titleStyle, modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                if (hasSubtitle) {
                     Text(
                         text = subtitle,
                         color = ink,

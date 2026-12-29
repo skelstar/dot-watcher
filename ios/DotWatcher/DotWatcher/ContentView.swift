@@ -901,7 +901,7 @@ struct ContentView: View {
         if span.h == 1 || span.w < 4 {
             NearbyTile(
                 title: span.h == 1 ? title : short ?? title, spokenLabel: "\(eyebrow). \(title). \(subtitle)",
-                icon: icon, isRow: span.h == 1, isOpen: isOpen, action: action
+                icon: icon, isRow: span.h == 1, isOpen: isOpen, organiser: organiser, action: action
             )
         } else {
             EventSignButton(
