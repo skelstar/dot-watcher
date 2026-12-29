@@ -406,7 +406,7 @@
       <div class="phone">
         <div class="screen">
           <div class="grid6">
-            <div class="tile wm brand" style="grid-area:1/1/2/5"><div class="w">d<span class="adot">SK</span>t-watchr</div><small>v1.5.0 · Navy and orange</small></div>
+            <div class="tile wm brand" style="grid-area:1/1/2/5"><div class="w">d<span class="adot">SK</span>t-watchr</div><small id="brand-line"></small></div>
             <div class="tile stat" style="grid-area:1/5/2/7">ready</div>
             <div class="tile small" style="grid-area:2/3"><svg width="22" height="22"><use href="#i-spark"/></svg></div>
             <div class="tile small" style="grid-area:2/4;font-size:24px">?</div>
@@ -1242,7 +1242,17 @@
   function isDirty() { return changes().length > 0; }
 
   // The palette panel: its heading, what's saved and who has it, and what each button will do.
+  // The line under the wordmark, as the phones write it ("v1.7.0 · name"). The version is the newest release this
+  // palette is given to; one given to none shows its name alone.
+  function updateBrandLine() {
+    if (!nameEl) return;   // the first render runs before the editor's fields are looked up
+    var top = editing && topVersion(editing), version = '';
+    if (top) version = 'v' + top[0] + (top[1].length === 2 ? '.0' : '');
+    document.getElementById('brand-line').textContent = [version, nameEl.value.trim()].filter(Boolean).join(' · ');
+  }
+
   function updateSaveUi() {
+    updateBrandLine();
     if (!libApi) return;
     var name = nameEl.value.trim();
     var named = name ? entriesNamed(name) : [];
