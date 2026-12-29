@@ -518,6 +518,16 @@ struct ContentView: View {
         }
     }
 
+    /// The Go tile's dots: the crew who are out, in the crew list's order so they hold still between polls, each in
+    /// the colour they have everywhere else.
+    private var goCrewDots: [GoCrewDot] {
+        guard casual.isAvailable else { return [] }
+        let order = Dictionary(uniqueKeysWithValues: crew.members.enumerated().map { ($1.userId, $0) })
+        return (casual.crewOutRunners ?? [])
+            .sorted { (order[$0.userId] ?? .max, $0.userId) < (order[$1.userId] ?? .max, $1.userId) }
+            .map { GoCrewDot(id: $0.userId, initials: RunnerCircle.initials(for: $0.name), color: crew.color(for: $0.userId)) }
+    }
+
     #if DEBUG
     /// Fills the start screen with a demo scene's sample data, for CI's screenshots (see `DemoMode`).
     private func applyDemo(_ scene: DemoMode.Scene) {
@@ -543,7 +553,7 @@ struct ContentView: View {
         crew.applyDemo(
             DemoMode.crew, newMembers: scene == .nearby || crewNews ? 1 : 0, pendingInvites: crewNews ? 2 : 0
         )
-        casual.applyDemo(crewOut: DemoMode.hasCrewOut(scene) ? 2 : 0)
+        casual.applyDemo(crewOut: DemoMode.hasCrewOut(scene) ? Array(DemoMode.crew.prefix(2)) : [])
         events.applyDemo(DemoMode.hasNearby(scene) ? DemoMode.nearbyRuns : [], available: DemoMode.hasNearby(scene))
         let layout: TileLayout = switch scene {
         case .edited: DemoMode.editedLayout
@@ -788,7 +798,7 @@ struct ContentView: View {
                 HoldSignButton(
                     title: "Go", subtitle: "Hold to start", fillsTile: true,
                     showsBar: tile.span.h >= 3, compact: tile.span.w < 4,
-                    crewOut: casual.isAvailable ? casual.crewOut ?? 0 : 0
+                    crewOut: goCrewDots
                 ) {
                     casual.isBeforeYouGoPresented = true
                 }

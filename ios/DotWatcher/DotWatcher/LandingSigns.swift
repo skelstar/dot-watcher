@@ -330,9 +330,8 @@ struct HoldSignButton: View {
     var showsBar = true
     /// The 2x2 Go tile: the title and chevrons only, smaller. The subtitle is still spoken.
     var compact = false
-    /// How many of your crew are out: the group icon and the count, white on the Go colour, in the tile's top
-    /// corner (under the bar). 0 hides it.
-    var crewOut = 0
+    /// Your crew who are out: their dots, stacked in the tile's top corner (under the bar). Empty hides them.
+    var crewOut: [GoCrewDot] = []
     let onComplete: () -> Void
     @State private var progress: CGFloat = 0
 
@@ -367,17 +366,11 @@ struct HoldSignButton: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if crewOut > 0 {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.2.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text("\(crewOut)")
-                            .font(.app(size: 14, weight: .bold))
-                    }
-                    .foregroundStyle(colors.goCountInk)
-                    .padding(.top, 10)
-                    .padding(.trailing, 12)
-                    .accessibilityHidden(true)
+                if !crewOut.isEmpty {
+                    GoCrewStack(dots: crewOut)
+                        .padding(.top, 13)
+                        .padding(.trailing, 12)
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
@@ -391,7 +384,7 @@ struct HoldSignButton: View {
         .defersSystemGestures(on: .bottom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            ([eyebrow, title, subtitle] + [crewOut > 0 ? "\(crewOut) of your crew out" : nil])
+            ([eyebrow, title, subtitle] + [crewOut.isEmpty ? nil : "\(crewOut.count) of your crew out"])
                 .compactMap { $0 }.joined(separator: ". ")
         )
         .accessibilityHint("Hold to start tracking")
@@ -426,6 +419,45 @@ struct HoldSignButton: View {
         .foregroundStyle(SignColors.current.goFg)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+}
+
+/// One crew dot on the Go sign.
+struct GoCrewDot: Identifiable {
+    let id: String
+    let initials: String
+    let color: Color
+}
+
+/// Small overlapping crew dots: up to five, then a "+N" dot for the rest.
+private struct GoCrewStack: View {
+    let dots: [GoCrewDot]
+    private static let maxDots = 5
+
+    var body: some View {
+        let colors = SignColors.current
+        let extra = dots.count - Self.maxDots
+        HStack(spacing: -8) {
+            ForEach(dots.prefix(Self.maxDots)) { dot in
+                face(dot.initials, fill: dot.color, ink: .white)
+            }
+            if extra > 0 {
+                face("+\(extra)", fill: colors.goFg, ink: colors.goBg)
+            }
+        }
+    }
+
+    /// The edge in the sign's ink keeps overlapped dots apart, and dark dots clear of a dark Go colour.
+    private func face(_ text: String, fill: Color, ink: Color) -> some View {
+        Text(text)
+            .font(.app(size: 10, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .foregroundStyle(ink)
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(fill))
+            .padding(1.5)
+            .background(Circle().fill(SignColors.current.goFg))
     }
 }
 
@@ -571,12 +603,6 @@ struct OrganiserDot: View {
 }
 
 extension SignColors {
-    /// The crew-out count on Go: white where it stands out from Go's colour by at least 3:1 (WCAG's bar for large
-    /// or bold text), else Go's own ink, so a pale server palette still reads.
-    var goCountInk: Color {
-        Color.contrastRatio(.white, goBg) >= 3 ? .white : goFg
-    }
-
     /// The initials on the accent-coloured dot (the wordmark's and the Account tile's): white when it stands out
     /// from the accent by at least 3:1, WCAG's bar for large or bold text, else the palette's accent ink.
     var accentDotInk: Color {

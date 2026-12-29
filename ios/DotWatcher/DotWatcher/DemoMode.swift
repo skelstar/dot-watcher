@@ -138,7 +138,7 @@ enum DemoMode {
         [.nearby, .nearbySmall, .nearbyWide, .nearbyTall, .newGroupNearby].contains(scene)
     }
 
-    /// Whether a scene has two of the crew out (the badges on Go and Crew).
+    /// Whether a scene has two of the crew out (their dots on Go, and the Crew tile's line).
     static func hasCrewOut(_ scene: Scene) -> Bool {
         scene == .nearby || hasCrewNews(scene) || scene == .goSmall || scene == .goWide
     }

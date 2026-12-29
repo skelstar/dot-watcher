@@ -69,6 +69,10 @@ import nz.skelstar.dotwatcher.InviteLookup
 import nz.skelstar.dotwatcher.SessionUiState
 import nz.skelstar.dotwatcher.groups.RaceEntry
 import nz.skelstar.dotwatcher.casual.CasualModel
+import nz.skelstar.dotwatcher.ui.colorFor
+import nz.skelstar.dotwatcher.ui.landing.GoCrewDot
+import nz.skelstar.dotwatcher.crew.CrewUiState
+import nz.skelstar.dotwatcher.casual.CrewOutRunner
 import nz.skelstar.dotwatcher.crew.CrewModel
 import nz.skelstar.dotwatcher.data.TileLayoutStore
 import nz.skelstar.dotwatcher.events.EventsModel
@@ -437,7 +441,11 @@ fun SessionScreen(
                                 HoldSignButton(
                                     title = "Go",
                                     subtitle = "Hold to start",
-                                    crewOut = if (casualState.isAvailable) casualState.crewOut ?: 0 else 0,
+                                    crewOut = if (casualState.isAvailable) {
+                                        goCrewDots(casualState.crewOutRunners.orEmpty(), crewState)
+                                    } else {
+                                        emptyList()
+                                    },
                                     showsBar = span.h >= 3,
                                     compact = span.w < 4,
                                     onComplete = { showBeforeYouGo = true },
@@ -928,3 +936,10 @@ internal fun JoinSessionDialog(
     }
 }
 
+/** The Go tile's dots: the crew who are out, in the crew list's order so they hold still between polls, each in the
+ *  colour they have everywhere else. Matches iOS's `goCrewDots`. */
+private fun goCrewDots(out: List<CrewOutRunner>, crew: CrewUiState): List<GoCrewDot> {
+    val order = crew.members.withIndex().associate { (index, member) -> member.userId to index }
+    return out.sortedWith(compareBy<CrewOutRunner> { order[it.userId] ?: Int.MAX_VALUE }.thenBy { it.userId })
+        .map { GoCrewDot(initialsFor(it.name), crew.colorFor(it.userId)) }
+}

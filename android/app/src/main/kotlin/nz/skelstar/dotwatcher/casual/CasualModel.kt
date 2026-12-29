@@ -17,6 +17,9 @@ fun watchLinkUrl(webBaseUrl: String, path: String): String = webBaseUrl.trimEnd(
  *  and the UI then shows nothing rather than an error. Same approach as crew. */
 enum class CasualAvailability { Unknown, Available, Unavailable }
 
+/** Someone in your crew who is out right now: whose dot the Go tile shows. [name] is what the initials come from. */
+data class CrewOutRunner(val userId: String, val name: String)
+
 data class CasualUiState(
     val availability: CasualAvailability = CasualAvailability.Unknown,
     /** "Show me to people nearby". Off until the person turns it on, then remembered. */
@@ -27,11 +30,14 @@ data class CasualUiState(
     /** "My crew": whether the person's crew see them. On unless the person turns it off; with this and
      *  [visibleToNonCrew] both off nobody sees them, though a watch link still works. */
     val visibleToCrew: Boolean = true,
-    /** How many of the person's crew are out right now; null until first loaded. */
-    val crewOut: Int? = null,
+    /** The person's crew who are out right now; null until first loaded. */
+    val crewOutRunners: List<CrewOutRunner>? = null,
     val error: String? = null,
 ) {
     val isAvailable: Boolean get() = availability == CasualAvailability.Available
+
+    /** How many of the crew are out. */
+    val crewOut: Int? get() = crewOutRunners?.size
 
     /** Nobody sees this person on the map: neither their crew nor people nearby. */
     val isPrivate: Boolean get() = !visibleToCrew && !visibleToNonCrew
@@ -78,14 +84,17 @@ class CasualModel(
             // whether the server has casual. Anything else (404) hides the feature quietly.
             settings.code() == 401 || settings.code() == 426 -> return
             else -> {
-                _state.update { it.copy(availability = CasualAvailability.Unavailable, crewOut = null) }
+                _state.update { it.copy(availability = CasualAvailability.Unavailable, crewOutRunners = null) }
                 return
             }
         }
         val live = runCatching { repository.casualLive() }.getOrNull()
         if (live != null && live.isSuccessful) {
-            val crewOut = live.body()?.positions.orEmpty().count { group -> group.firstOrNull()?.let { !it.isSelf && !it.inGroup } == true }
-            _state.update { it.copy(crewOut = crewOut) }
+            val out = live.body()?.positions.orEmpty()
+                .mapNotNull { it.firstOrNull() }
+                .filter { !it.isSelf && !it.inGroup }
+                .map { CrewOutRunner(it.userId ?: it.runnerName, it.displayName ?: it.runnerName) }
+            _state.update { it.copy(crewOutRunners = out) }
         }
     }
 

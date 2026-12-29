@@ -260,6 +260,8 @@ class LocationTrackingService : Service() {
                 applyBatteryPause(pause)
 
                 if (!pause) {
+                    // The first position goes as soon as the stream has a fix worth sending.
+                    if (!haveFirstFix) locationTracker.awaitUsableFix()
                     runCatching {
                         val capture = locationTracker.captureOnce()
                         QueuedCapture(
