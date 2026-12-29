@@ -55,10 +55,16 @@ struct PaletteWire: Codable {
     private(set) var accentBorder: Bool?
     private(set) var altBorder: Bool?
     private(set) var smallBorder: Bool?
+    /// Optional: the colour of an edge; left out, it is the tile's text colour (for Go, its bar's).
+    private(set) var goBorderColor: String?
+    private(set) var accentBorderColor: String?
+    private(set) var altBorderColor: String?
+    private(set) var smallBorderColor: String?
 
     private enum CodingKeys: String, CodingKey {
         case version, goBg, goFg, goBar, altBg, altFg, accent, accentInk, screen, name
         case goBorder, accentBorder, altBorder, smallBorder
+        case goBorderColor, accentBorderColor, altBorderColor, smallBorderColor
     }
 
     init(from decoder: Decoder) throws {
@@ -77,6 +83,10 @@ struct PaletteWire: Codable {
         accentBorder = try? c.decode(Bool.self, forKey: .accentBorder)
         altBorder = try? c.decode(Bool.self, forKey: .altBorder)
         smallBorder = try? c.decode(Bool.self, forKey: .smallBorder)
+        goBorderColor = try? c.decode(String.self, forKey: .goBorderColor)
+        accentBorderColor = try? c.decode(String.self, forKey: .accentBorderColor)
+        altBorderColor = try? c.decode(String.self, forKey: .altBorderColor)
+        smallBorderColor = try? c.decode(String.self, forKey: .smallBorderColor)
     }
 
     /// The colours if this palette is complete and readable, else nil.
@@ -94,7 +104,11 @@ struct PaletteWire: Codable {
             accent: accent.color, accentInk: accentInk.color,
             screen: screen.color,
             name: name.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 },
-            borders: SignBorders(go: goBorder, accent: accentBorder, alt: altBorder, small: smallBorder)
+            borders: SignBorders(
+                go: goBorder, accent: accentBorder, alt: altBorder, small: smallBorder,
+                goColor: RGB(hex: goBorderColor)?.color, accentColor: RGB(hex: accentBorderColor)?.color,
+                altColor: RGB(hex: altBorderColor)?.color, smallColor: RGB(hex: smallBorderColor)?.color
+            )
         )
     }
 }

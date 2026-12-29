@@ -28,7 +28,13 @@ public record Palette(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? GoBorder = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AccentBorder = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AltBorder = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SmallBorder = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SmallBorder = null,
+    // The colour of the Join and Create edge, and of the small tiles' edge. Left out, each is drawn in AltFg.
+    // (The Go edge is drawn in GoBar and the signs' edge in AccentInk; see the last two.)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AltBorderColor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SmallBorderColor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GoBorderColor = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AccentBorderColor = null
 );
 
 /// <summary>Server-driven settings returned with the user. A later setting is another property here.</summary>
@@ -101,7 +107,11 @@ public sealed partial class PaletteProvider
             section.GetValue<bool?>("GoBorder"),
             section.GetValue<bool?>("AccentBorder"),
             section.GetValue<bool?>("AltBorder"),
-            section.GetValue<bool?>("SmallBorder"));
+            section.GetValue<bool?>("SmallBorder"),
+            section["AltBorderColor"],
+            section["SmallBorderColor"],
+            section["GoBorderColor"],
+            section["AccentBorderColor"]);
 
         var problem = Validate(candidate);
         if (problem is null)
@@ -363,6 +373,17 @@ public sealed partial class PaletteProvider
         };
         foreach (var (name, value) in colours)
             if (value is null || !HexColour().IsMatch(value))
+                return $"{name} is not a #rrggbb colour";
+
+        var optional = new (string Name, string? Value)[]
+        {
+            (nameof(palette.AltBorderColor), palette.AltBorderColor),
+            (nameof(palette.SmallBorderColor), palette.SmallBorderColor),
+            (nameof(palette.GoBorderColor), palette.GoBorderColor),
+            (nameof(palette.AccentBorderColor), palette.AccentBorderColor),
+        };
+        foreach (var (name, value) in optional)
+            if (value is not null && !HexColour().IsMatch(value))
                 return $"{name} is not a #rrggbb colour";
 
         return null;
