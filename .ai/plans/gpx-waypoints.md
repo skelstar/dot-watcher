@@ -79,6 +79,13 @@ Drink).
   `SessionMapPage`, `GroupAdminPage`, `GroupReplayPage`, `RouteUploadPage` and `CreateGroupPage`. Click opens a
   MapLibre popup with the name and description (as text), except while `CreateGroupPage`'s map is placing the join pin.
 
+### 4b. Adding points on the group admin page
+- [x] "Points of interest" on `GroupAdminPage`: Add, click the map, choose a kind (aid station, food, water, other), and
+  give a name and details. Each can be removed; there is no editing yet.
+- They are saved as `<wpt>` in the group's GPX file (`addGpxWaypoint`, `removeGpxWaypoint` in `gpx.ts`), uploaded again
+  through `POST /sessions/{id}/route`, so there is no server change. The rest of the file is left as it was.
+- Replacing the GPX replaces the points too; the page asks first.
+
 ### 5. Help and check
 - [ ] One line in the help about waypoints: "Waypoints in a route's GPX file show on the map, with icons for food,
   water and aid stations. Tap one for its details."
@@ -88,7 +95,7 @@ Drink).
 - More kinds (toilet, checkpoint, hazard, viewpoint).
 - A spoken cue when nearing an aid station (ties into [audio-cues.md](audio-cues.md)).
 - Distance to the next aid station along the route.
-- Adding or editing waypoints in the app.
+- Adding waypoints in the app, and editing them anywhere (the group admin page adds and removes).
 - Waypoints in a file with no track.
 
 ## Open questions
