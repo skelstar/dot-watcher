@@ -10,8 +10,9 @@ import { MAP_STYLES, DEFAULT_MAP_STYLE_ID, LINZ_ATTRIBUTION, LEGAL_LINKS_ATTRIBU
 import SignInPanel from './SignInPanel.tsx'
 import { readAdminToken } from './adminToken.ts'
 import { lastSeenWords, mapName, type Entrant } from './entrants.ts'
-import { parseGpxCoordinates } from './gpx.ts'
+import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
+import { useWaypointLayer } from './useWaypointLayer.ts'
 import { indexRoute, kilometres, progressAlongRoute } from './routeProgress.ts'
 
 interface Props {
@@ -57,6 +58,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   const [roster, setRoster] = useState<RosterEntry[]>([])
   const [editing, setEditing] = useState<{ bib: string; name: string; shortName: string; listed: boolean; isNew: boolean } | null>(null)
   const [route, setRoute] = useState<[number, number][] | null>(null)
+  const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
   const [routeBusy, setRouteBusy] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
@@ -106,7 +108,9 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
 
   const loadRoute = useCallback(async (sessionId: string) => {
     const res = await fetch(`${serverUrl}/sessions/${sessionId}/route`, { headers: authHeaders() })
-    setRoute(res.ok ? parseGpxCoordinates(await res.text()) : null)
+    const gpx = res.ok ? await res.text() : null
+    setRoute(gpx === null ? null : parseGpxCoordinates(gpx))
+    setWaypoints(gpx === null ? null : parseGpxWaypoints(gpx))
   }, [serverUrl, authHeaders])
 
   const sessionId = group?.sessionId
@@ -162,6 +166,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   // Route on the map; it frames the map only until runners have positions.
   const anyPosition = entrants?.some(e => e.latitude !== null) ?? false
   useRouteLayer(mapRef, mapReady ? route : null, !anyPosition)
+  useWaypointLayer(mapRef, mapReady ? waypoints : null)
 
   // One marker per runner with a position, labelled with the bib (or whoever they go by). Tapping the label adds
   // the name, and tapping it again takes the name away.
@@ -303,7 +308,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   async function removeRoute() {
     if (!group || !window.confirm('Remove the route?')) return
     const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/route`, { method: 'DELETE', headers: authHeaders() }).catch(() => null)
-    if (res?.ok) setRoute(null)
+    if (res?.ok) { setRoute(null); setWaypoints(null) }
     else setError('Couldn’t remove the route. Try again.')
   }
 

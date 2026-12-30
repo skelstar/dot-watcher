@@ -78,8 +78,9 @@ Drink).
 - [ ] Tapping one opens a card (`PinMessageCard`, without the trash can).
 
 ### 4. Web
-- [ ] A waypoint layer next to the route layer on `WatchPage` and `SessionMapPage`; click opens a MapLibre popup
-  with the name and description (as text).
+- [x] A waypoint layer (`useWaypointLayer.ts`) next to the route layer on every page that draws a route: `WatchPage`,
+  `SessionMapPage`, `GroupAdminPage`, `GroupReplayPage`, `RouteUploadPage` and `CreateGroupPage`. Click opens a
+  MapLibre popup with the name and description (as text), except while `CreateGroupPage`'s map is placing the join pin.
 
 ### 5. Help and check
 - [ ] One line in the help about waypoints: "Waypoints in a route's GPX file show on the map, with icons for food,

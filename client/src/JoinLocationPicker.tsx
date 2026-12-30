@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Map as MapLibreMap, LngLatBounds, Marker, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import type { GpxWaypoint } from './gpx.ts'
+import { useWaypointLayer } from './useWaypointLayer.ts'
 
 // A small map for the admin Groups tab: click (or drag the pin) to choose a group's join location, with the
 // join area drawn around it. OpenStreetMap tiles rather than the LINZ styles the rest of the site uses, since
@@ -31,20 +33,22 @@ const FALLBACK_ZOOM = 16
 export interface LatLon { latitude: number; longitude: number }
 
 /**
- * `route` is an optional GPX track ([longitude, latitude] pairs) drawn on the map and fitted into view. `placing` is
- * whether clicking the map chooses the join location; off, it's a plain map (the create page shows a route without
- * a join area).
+ * `route` is an optional GPX track ([longitude, latitude] pairs) drawn on the map and fitted into view, with the file's
+ * `waypoints`. `placing` is whether clicking the map chooses the join location, on a waypoint too; off, it's a plain map
+ * whose waypoints open when clicked (the create page shows a route without a join area).
  */
-export default function JoinLocationPicker({ value, radiusMeters, onChange, route = null, placing = true }: {
+export default function JoinLocationPicker({ value, radiusMeters, onChange, route = null, waypoints = null, placing = true }: {
   value: LatLon | null
   radiusMeters: number
   onChange: (point: LatLon) => void
   route?: [number, number][] | null
+  waypoints?: GpxWaypoint[] | null
   placing?: boolean
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
+  const [loaded, setLoaded] = useState(false)
   // The latest props for the map's event handlers, which are set up once.
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -73,6 +77,7 @@ export default function JoinLocationPicker({ value, radiusMeters, onChange, rout
       map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 7 } })
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#D0282F', 'line-width': 4 } })
       drawRoute(map, routeRef.current)
+      setLoaded(true)
     })
     map.on('click', e => {
       if (placingRef.current) onChangeRef.current({ latitude: round(e.lngLat.lat), longitude: round(e.lngLat.lng) })
@@ -118,6 +123,9 @@ export default function JoinLocationPicker({ value, radiusMeters, onChange, rout
     const map = mapRef.current
     if (map) map.getCanvas().style.cursor = placing ? 'crosshair' : ''
   }, [placing])
+
+  // Once the layers they go over are there.
+  useWaypointLayer(mapRef, loaded ? waypoints : null, !placing)
 
   // A new route is drawn and brought into view.
   useEffect(() => {

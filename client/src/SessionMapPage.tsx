@@ -9,9 +9,10 @@ import ReplayControls from './ReplayControls.tsx'
 import MapPlayButton from './MapPlayButton.tsx'
 import InitialsBadge from './components/InitialsBadge.tsx'
 import { useRouteLayer } from './useRouteLayer.ts'
+import { useWaypointLayer } from './useWaypointLayer.ts'
 import { useSignalTrailLayer } from './useSignalTrailLayer.ts'
 import { inviteTimelineSource, useSessionTimeline } from './useSessionTimeline.ts'
-import { parseGpxCoordinates } from './gpx.ts'
+import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
 import { useAdminReplayToken } from './useAdminReplayToken.ts'
 import { useTrails } from './useTrails.ts'
@@ -34,6 +35,7 @@ const INFO_POLL_MS = 30_000
 export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   const mapRef = useRef<MapLibreMap | null>(null)
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][] | null>(null)
+  const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
 
   // Optional viewer sign-in, reached only through the account button in the top-right column.
   // Anonymous viewing is unaffected; the panel just stores a session that apiHeaders() then sends.
@@ -73,6 +75,7 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
   const timeline = useSessionTimeline(inviteTimelineSource(serverUrl, inviteCode, adminToken))
 
   useRouteLayer(mapRef, routeCoordinates, timeline.runStartMs === null)
+  useWaypointLayer(mapRef, waypoints)
   // Admin signal trace (toggle button, or ?trace in the URL to start with it on): plots every position
   // up to the playhead — a blue dot for a normal connection, the runner dot's satellite badge for
   // an ultra-constrained path, and a red X where a satellite read probably failed.
@@ -96,6 +99,7 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
 
   useEffect(() => {
     setRouteCoordinates(null)
+    setWaypoints(null)
     if (!routeBase) return
 
     let cancelled = false
@@ -106,6 +110,7 @@ export default function SessionMapPage({ serverUrl, inviteCode }: Props) {
       if (cancelled || !response.ok) return
       const gpx = await response.text()
       setRouteCoordinates(parseGpxCoordinates(gpx))
+      setWaypoints(parseGpxWaypoints(gpx))
     }
 
     void loadRoute()
