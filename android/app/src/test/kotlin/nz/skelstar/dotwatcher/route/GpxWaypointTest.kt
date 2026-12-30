@@ -79,4 +79,32 @@ class GpxWaypointTest {
         assertEquals(WaypointKind.WATER, waypoints[0].kind)
         assertEquals(WaypointKind.OTHER, waypoints[1].kind)
     }
+
+    private fun waypoint(name: String?, description: String?, kind: WaypointKind = WaypointKind.WATER) =
+        RouteWaypoint(RoutePoint(-41.5, 174.5), kind, name, description)
+
+    @Test fun `the card says the name, then the description`() {
+        assertEquals("Tap\nBehind the hall", waypoint("Tap", "Behind the hall").cardText)
+        assertEquals("Tap", waypoint("Tap", null).cardText)
+        assertEquals("Tap", waypoint("Tap", "Tap").cardText)
+        assertEquals("Behind the hall", waypoint(null, "Behind the hall").cardText)
+        assertEquals("Waypoint", waypoint(null, null).cardText)
+    }
+
+    @Test fun `a long description is cut short on the card`() {
+        assertEquals("a".repeat(300), waypoint(null, "a".repeat(300)).cardText)
+        assertEquals("a".repeat(300) + "…", waypoint(null, "a".repeat(301)).cardText)
+    }
+
+    @Test fun `the id is the same for the same waypoint and differs by place, kind and name`() {
+        val tap = waypoint("Tap", null)
+        assertEquals("waypoint-water--41.5,174.5-Tap", tap.id)
+        assertEquals(tap.id, waypoint("Tap", "New details").id)
+        val others = listOf(
+            waypoint("Tap 2", null),
+            waypoint("Tap", null, WaypointKind.FOOD),
+            tap.copy(point = RoutePoint(-41.6, 174.5)),
+        )
+        assertEquals(4, (others + tap).map { it.id }.toSet().size)
+    }
 }

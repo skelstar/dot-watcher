@@ -284,10 +284,10 @@ internal fun DropPinSheet(
 }
 
 /**
- * Which pins' cards are open and where each was moved to (in dp, from just above its pin), kept on this phone so
- * they come back after leaving the map or restarting the app. Entries untouched for two weeks are dropped: Go pins
- * go when the run ends and session pins with the session. Compose state, so the maps redraw when a card opens,
- * closes or moves.
+ * Which pins' and waypoints' cards are open and where each was moved to (in dp, from just above it), kept on this
+ * phone so they come back after leaving the map or restarting the app. Entries untouched for two weeks are dropped:
+ * Go pins go when the run ends and session pins with the session. Compose state, so the maps redraw when a card
+ * opens, closes or moves.
  */
 internal object PinCards {
     private const val KEY = "pin_cards"
@@ -368,7 +368,7 @@ internal object PinCards {
 }
 
 /** How far the card's bottom edge sits above the pin's head, and its widest. */
-private val PIN_CARD_GAP = 6.dp
+internal val PIN_CARD_GAP = 6.dp
 private val PIN_CARD_MAX_WIDTH = 240.dp
 
 /** How far above the pin's spot (its needle's tip) a tapped pin's card ends, at the chosen pin size. */
@@ -381,12 +381,13 @@ internal fun pinHeadCentre(size: MessagePinSize): Dp = (PIN_NEEDLE_DP + PIN_HEAD
 internal val PIN_CARD_LINE_COLOR = Color(0xFF3C4149)
 
 /**
- * A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
- * tapped again ([onClose]), and several can be open at once. Pressing and holding it drags it (MapScreen.kt). The
- * person who dropped the pin also gets a trash can ([onDelete]).
+ * A tapped pin's message, or a tapped GPX waypoint's name and description, in a see-through white square above it.
+ * It stays until the pin or the card is tapped again ([onClose]), and several can be open at once. Pressing and
+ * holding it drags it (MapScreen.kt). The person who dropped the pin also gets a trash can ([onDelete]); it is null
+ * for everyone else, and for waypoints.
  */
 @Composable
-internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PinMessageCard(text: String, onClose: () -> Unit, onDelete: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .widthIn(max = PIN_CARD_MAX_WIDTH)
@@ -395,7 +396,7 @@ internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: (
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = pin.signedMessage(),
+            text = text,
             style = MaterialTheme.typography.bodyLarge,
             fontSize = 15.sp,
             lineHeight = 19.sp,
@@ -403,9 +404,9 @@ internal fun PinMessageCard(pin: MapMessagePin, onClose: () -> Unit, onDelete: (
             color = Color(0xFF14181F),
             modifier = Modifier
                 .weight(1f, fill = false)
-                .padding(start = 6.dp, top = 5.dp, bottom = 5.dp, end = if (pin.isMine) 0.dp else 6.dp),
+                .padding(start = 6.dp, top = 5.dp, bottom = 5.dp, end = if (onDelete != null) 0.dp else 6.dp),
         )
-        if (pin.isMine) {
+        if (onDelete != null) {
             // Slim, to match the card's padding; the card's own tap closes it, so the trash can takes its own taps.
             Box(
                 contentAlignment = Alignment.Center,

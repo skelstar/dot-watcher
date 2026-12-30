@@ -23,7 +23,8 @@
       "icon": "🔗",
       "shows": "line",
       "route": "POST /casual/watch-link",
-      "status": "recording"
+      "status": "recording",
+      "notes": "detail.days for a trip link, which can be made with no run open."
     },
     {
       "kind": "watch_link_opened",
@@ -33,7 +34,7 @@
       "branchFrom": "watch_link_made",
       "route": "GET /watch/{token}",
       "status": "recording",
-      "notes": "On the run owner's line. One per viewing: a run of polls from one browser (the page polls every 10 s while its tab is on screen) with no gap over 30 s. detail.watchedSeconds once the viewing ends. Not while the run has ended."
+      "notes": "On the run owner's line. One per viewing: a run of polls from one browser (the page polls every 10 s while its tab is on screen) with no gap over 30 s. detail.watchedSeconds once the viewing ends. Not while the run has ended, nor between runs on a trip link."
     },
     {
       "kind": "pin_dropped",

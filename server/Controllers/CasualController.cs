@@ -82,19 +82,33 @@ public class CasualController(
     }
 
     /// <summary>
-    /// Makes a secret link that lets someone with no account watch the caller's current run on the web.
-    /// Each call makes a new link. Every link stops working when the run ends. 409 when the caller
-    /// isn't out.
+    /// Makes a secret link that lets someone with no account watch the caller on the web. Each call makes a new
+    /// link. Without <paramref name="days"/> it is for the current run and stops working when the run ends; 409 when
+    /// the caller isn't out. With <paramref name="days"/> (3, 7 or 14) it is a trip link: it shows every run until
+    /// it expires, and can be made when not out; 409 when the caller has too many already.
     /// </summary>
     [HttpPost("/casual/watch-link")]
     [ProducesResponseType(typeof(CasualWatchLinkResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public IActionResult CreateWatchLink()
+    public IActionResult CreateWatchLink([FromQuery] int? days = null)
     {
         if (Gate(out var user) is { } denied)
             return denied;
+
+        if (days is { } tripDays)
+        {
+            if (!SessionStore.TripLinkDays.Contains(tripDays))
+                return BadRequest(new { error = $"A trip link lasts {string.Join(", ", SessionStore.TripLinkDays)} days." });
+
+            var link = store.CreateTripLink(user.UserId, tripDays, timeProvider.GetUtcNow(), out var openRunId);
+            if (link is null)
+                return Conflict(new { error = $"You already have {SessionStore.MaxTripLinks} trip links. Turn off links to make a new one." });
+            HttpContext.SetActivity(runId: openRunId, detail: new { days = tripDays });
+            return Ok(link);
+        }
 
         var token = store.CreateCasualWatchLink(user.UserId, timeProvider.GetUtcNow(), out var runId);
         HttpContext.SetActivity(runId: runId);
@@ -103,7 +117,20 @@ public class CasualController(
             : Ok(new CasualWatchLinkResponse(token, $"/watch/{token}"));
     }
 
-    /// <summary>Ends every watch link for the caller's current run now. Safe to repeat.</summary>
+    /// <summary>The caller's trip links that still work, for showing that one is on. The links themselves aren't returned.</summary>
+    [HttpGet("/casual/watch-links")]
+    [ProducesResponseType(typeof(IReadOnlyList<TripLink>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public IActionResult GetTripLinks()
+    {
+        if (Gate(out var user) is { } denied)
+            return denied;
+
+        return Ok(store.GetTripLinks(user.UserId, timeProvider.GetUtcNow()));
+    }
+
+    /// <summary>Ends every watch link for the caller's current run, and all their trip links, now. Safe to repeat.</summary>
     [HttpDelete("/casual/watch-link")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

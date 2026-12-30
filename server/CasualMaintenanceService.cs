@@ -2,7 +2,7 @@ namespace DotWatcher.Server;
 
 /// <summary>
 /// Keeps the never-ending casual session from growing without bound: closes abandoned runs and
-/// deletes positions and finished runs older than <c>Casual:RetentionDays</c> (default 7). Also deletes
+/// deletes positions and finished runs older than <c>Casual:RetentionDays</c> (default 7), and expired trip links. Also deletes
 /// activity events after <c>Activity:RetentionDays</c> (30), finished sessions' positions and routes after
 /// <c>Sessions:RetentionDays</c> (7, imported recordings are kept) and finished groups after
 /// <c>Groups:RetentionDays</c> (7, counted from when the group was over). Staging

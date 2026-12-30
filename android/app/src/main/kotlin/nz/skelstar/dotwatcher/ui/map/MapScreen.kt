@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -36,6 +37,8 @@ import nz.skelstar.dotwatcher.network.MapMessagePin
 import nz.skelstar.dotwatcher.network.NearbyDot
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.route.RoutePoint
+import nz.skelstar.dotwatcher.route.RouteWaypoint
+import nz.skelstar.dotwatcher.route.WaypointKind
 import nz.skelstar.dotwatcher.route.isDrawable
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -70,6 +73,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -81,6 +85,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private const val RUNNERS_SOURCE_ID = "runners-source"
@@ -120,6 +125,12 @@ private const val ROUTE_SOURCE_ID = "route-source"
 private const val ROUTE_LAYER_ID = "route-line"
 /** Strava orange, as on iOS (LinzMap.swift). */
 private const val ROUTE_COLOR = "#FC4C02"
+
+private const val WAYPOINTS_SOURCE_ID = "waypoints-source"
+private const val WAYPOINTS_LAYER_ID = "waypoints-layer"
+private const val ORDER_PROPERTY = "order"
+/** How far from a waypoint, in dp, a tap still opens it, as on iOS. */
+private const val WAYPOINT_TAP_RADIUS = 26f
 
 /** Images drawn with a dot are named for the dot size too, so a change in Settings picks up at once. */
 private fun chevronIconId(colorIndex: Int, size: MapDotSize) = "runner-chevron-$colorIndex-${size.name}"
@@ -176,6 +187,9 @@ fun MapScreen(
     /** GPX routes, drawn as orange lines under everything else: the session's one route, or on the
      *  casual map this person's own and their crew's. Lines with fewer than two points are skipped. */
     routes: List<List<RoutePoint>> = emptyList(),
+    /** The waypoints in those routes' GPX files, drawn as icons (WaypointIcon.kt) above the lines and under everyone.
+     *  They share the message pins' cards: a tap calls [onMessagePinTapped] with the waypoint's id. */
+    waypoints: List<RouteWaypoint> = emptyList(),
     /** A route to show whole, once per change of [routeFocusTick] (a just-added route). The caller
      *  stops following and fitting at the same time, so the next poll doesn't pull the camera back. */
     routeFocus: List<RoutePoint>? = null,
@@ -188,9 +202,9 @@ fun MapScreen(
     onMessagePinTapped: (String) -> Unit = {},
     /** Whether these are a group's pins, which are coloured by role rather than like their owners' dots. */
     pinsInGroup: Boolean = true,
-    /** Pins whose message cards are open (MessagePins.kt's [PinMessageCard]), each drawn above its pin. */
+    /** Pins and waypoints whose cards are open (MessagePins.kt's [PinMessageCard]), each drawn above it. */
     openPinIds: Set<String> = emptySet(),
-    /** Tapping an open card, with its pin's id: the caller closes it. */
+    /** Tapping an open card, with its pin's or waypoint's id: the caller closes it. */
     onPinCardTapped: (String) -> Unit = {},
     /** An open card's trash can, shown only on the person's own pins. */
     onDeletePinTapped: (MapMessagePin) -> Unit = {},
@@ -225,6 +239,9 @@ fun MapScreen(
     val pinSize = MessagePinSizeSetting.get(context)
     val dotSize = MapDotSizeSetting.get(context)
     val currentPinSize by rememberUpdatedState(pinSize)
+    // Crew sharing one file, or a file listing a point twice, still make one icon and one card.
+    val shownWaypoints = remember(waypoints) { waypoints.distinctBy { it.id } }
+    val currentWaypoints by rememberUpdatedState(shownWaypoints)
     // The route lines last sent to the map: `update` runs every second (the clock), and a long route
     // shouldn't be re-uploaded each time.
     val shownRoutes = remember { ShownRoutes() }
@@ -343,8 +360,21 @@ fun MapScreen(
                                 RectF(point.x - slop, point.y - slop, point.x + slop, point.y + slop),
                                 RUNNERS_LAYER_ID, RACE_TAGS_LAYER_ID,
                             ).firstOrNull()?.getStringProperty(RUNNER_NAME_PROPERTY)
-                            if (hit != null) currentOnRunnerTapped(hit)
-                            hit != null
+                            if (hit != null) {
+                                currentOnRunnerTapped(hit)
+                                return@addOnMapClickListener true
+                            }
+                            // Then the nearest waypoint within a finger's reach: a runner over one gets the tap.
+                            val waypointId = currentWaypoints
+                                .map { waypoint ->
+                                    val spot = map.projection.toScreenLocation(waypoint.point.toLatLng())
+                                    waypoint.id to hypot(spot.x - point.x, spot.y - point.y)
+                                }
+                                .filter { (_, distance) -> distance <= WAYPOINT_TAP_RADIUS * density }
+                                .minByOrNull { (_, distance) -> distance }
+                                ?.first
+                            if (waypointId != null) currentOnMessagePinTapped(waypointId)
+                            waypointId != null
                         }
                         map.addOnMapLongClickListener { latLng ->
                             val drop = currentOnLongPress ?: return@addOnMapLongClickListener false
@@ -376,6 +406,19 @@ fun MapScreen(
                                 CHEVRONS_LAYER_ID,
                             )
                             shownRoutes.lines = null
+                            // Added after the route line and under the chevrons, so above the one and below everyone.
+                            loadedStyle.addSource(GeoJsonSource(WAYPOINTS_SOURCE_ID))
+                            loadedStyle.addLayerBelow(
+                                SymbolLayer(WAYPOINTS_LAYER_ID, WAYPOINTS_SOURCE_ID).withProperties(
+                                    iconImage(get(ICON_PROPERTY)),
+                                    // Every waypoint shows, however close together; "other" goes under the rest.
+                                    iconAllowOverlap(true),
+                                    iconIgnorePlacement(true),
+                                    symbolSortKey(get(ORDER_PROPERTY)),
+                                ),
+                                CHEVRONS_LAYER_ID,
+                            )
+                            shownRoutes.waypoints = null
                             loadedStyle.addSource(GeoJsonSource(NEARBY_SOURCE_ID))
                             loadedStyle.addLayer(
                                 SymbolLayer(NEARBY_LAYER_ID, NEARBY_SOURCE_ID).withProperties(
@@ -391,7 +434,8 @@ fun MapScreen(
                                     fillColor("#facc15"),
                                     fillOpacity(0.3f),
                                 ),
-                                NEARBY_LAYER_ID,
+                                // Under the waypoints, so it doesn't tint their white tiles.
+                                WAYPOINTS_LAYER_ID,
                             )
                             loadedStyle.addSource(GeoJsonSource(RUNNERS_SOURCE_ID))
                             loadedStyle.addLayer(
@@ -488,6 +532,19 @@ fun MapScreen(
                         shownRoutes.lines = drawable
                     }
                 }
+                if (shownRoutes.waypoints != shownWaypoints || shownRoutes.waypointSize != pinSize) {
+                    currentStyle.getSourceAs<GeoJsonSource>(WAYPOINTS_SOURCE_ID)?.let { waypointSource ->
+                        shownWaypoints.map { it.kind }.distinct().forEach { kind ->
+                            val image = waypointImageId(kind, pinSize)
+                            if (currentStyle.getImage(image) == null) {
+                                currentStyle.addImage(image, waypointBitmap(kind, density * pinSize.scale))
+                            }
+                        }
+                        waypointSource.setGeoJson(shownWaypoints.toWaypointFeatures(pinSize))
+                        shownRoutes.waypoints = shownWaypoints
+                        shownRoutes.waypointSize = pinSize
+                    }
+                }
                 val joinRangeSource = currentStyle.getSourceAs<GeoJsonSource>(JOIN_RANGE_SOURCE_ID)
                 val spots = listOfNotNull(joinRange) + otherJoinRanges
                 joinRangeSource?.setGeoJson(FeatureCollection.fromFeatures(spots.map { Feature.fromGeometry(it.toPolygon()) }))
@@ -507,44 +564,65 @@ fun MapScreen(
         )
 
         val map = mapRef[0]
-        val openPins = if (map != null && style != null) messagePins.filter { it.id in openPinIds } else emptyList()
-        for (openPin in openPins) {
-            key(openPin.id) {
-                val spot = remember(cameraTick, openPin.latitude, openPin.longitude) {
-                    map!!.projection.toScreenLocation(LatLng(openPin.latitude, openPin.longitude))
-                }
-                val lift = pinCardLift(pinSize)
-                val headCentre = pinHeadCentre(pinSize)
+        // Waypoints' cards first, so a message pin's card is on top of them.
+        val openCards = if (map != null && style != null) {
+            shownWaypoints.filter { it.id in openPinIds }.map { waypoint ->
+                OpenCard(
+                    id = waypoint.id,
+                    spot = waypoint.point.toLatLng(),
+                    text = waypoint.cardText,
+                    lift = waypointCardLift(pinSize),
+                    lineStart = 0.dp,
+                    onDelete = null,
+                )
+            } + messagePins.filter { it.id in openPinIds }.map { pin ->
+                OpenCard(
+                    id = pin.id,
+                    spot = LatLng(pin.latitude, pin.longitude),
+                    text = pin.signedMessage(),
+                    lift = pinCardLift(pinSize),
+                    lineStart = pinHeadCentre(pinSize),
+                    onDelete = if (pin.isMine) ({ onDeletePinTapped(pin) }) else null,
+                )
+            }
+        } else {
+            emptyList()
+        }
+        for (openCard in openCards) {
+            key(openCard.id) {
+                val spot = remember(cameraTick, openCard.spot) { map!!.projection.toScreenLocation(openCard.spot) }
+                val lift = openCard.lift
+                val lineStart = openCard.lineStart
                 // Where the card was left (dp, from just above the pin), and the finger's movement while dragging (px).
-                val saved = PinCards.offset(context, openPin.id)
+                val saved = PinCards.offset(context, openCard.id)
                 var dragged by remember { mutableStateOf(Offset.Zero) }
                 // The card's size from its last layout, for the line's end.
                 val cardSize = remember { CardSize() }
                 fun letGo() {
-                    val moved = PinCards.offset(context, openPin.id) + dragged / density
+                    val moved = PinCards.offset(context, openCard.id) + dragged / density
                     dragged = Offset.Zero
-                    PinCards.move(context, openPin.id, moved)
+                    PinCards.move(context, openCard.id, moved)
                 }
                 PinMessageCard(
-                    pin = openPin,
-                    onClose = { onPinCardTapped(openPin.id) },
-                    onDelete = { onDeletePinTapped(openPin) },
+                    text = openCard.text,
+                    onClose = { onPinCardTapped(openCard.id) },
+                    onDelete = openCard.onDelete,
                     modifier = Modifier
-                        // A moved card: a thin line from the pin's head to the card's nearest edge.
+                        // A moved card: a thin line from the pin's head (or the waypoint) to the card's nearest edge.
                         .drawBehind {
                             val dx = saved.x.dp.toPx() + dragged.x
                             val dy = saved.y.dp.toPx() + dragged.y
                             if (dx == 0f && dy == 0f) return@drawBehind
                             val left = spot.x - cardSize.width / 2f + dx
                             val top = spot.y - lift.toPx() - cardSize.height + dy
-                            val head = Offset(spot.x, spot.y - headCentre.toPx())
+                            val head = Offset(spot.x, spot.y - lineStart.toPx())
                             val end = Offset(
                                 head.x.coerceIn(left, left + cardSize.width),
                                 head.y.coerceIn(top, top + cardSize.height),
                             )
                             drawLine(PIN_CARD_LINE_COLOR, head, end, strokeWidth = 1.dp.toPx())
                         }
-                        // Centred over the pin with its bottom edge just above the pin's head, then moved.
+                        // Centred over the pin with its bottom edge just above it, then moved.
                         .layout { measurable, constraints ->
                             val card = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
                             cardSize.width = card.width
@@ -557,7 +635,7 @@ fun MapScreen(
                             }
                         }
                         // Press and hold, then drag; let go and it stays (or goes back, if let go near its usual place).
-                        .pointerInput(openPin.id) {
+                        .pointerInput(openCard.id) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { mapView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) },
                                 onDrag = { change, amount ->
@@ -604,9 +682,36 @@ internal fun JoinRange.toPolygon(): Polygon {
 /** A card's size from its last layout, for drawing its line: not Compose state, as layout comes before drawing. */
 private class CardSize(var width: Int = 0, var height: Int = 0)
 
+/** One open card: a message pin's or a waypoint's. [lift] is how far its bottom edge sits above [spot], and
+ *  [lineStart] how far above it a moved card's line starts. */
+private class OpenCard(
+    val id: String,
+    val spot: LatLng,
+    val text: String,
+    val lift: Dp,
+    val lineStart: Dp,
+    val onDelete: (() -> Unit)?,
+)
+
 /** Not Compose state: only read and written inside the map's `update`. Null until a style has had
- *  its route source filled. */
-private class ShownRoutes(var lines: List<List<RoutePoint>>? = null)
+ *  its route and waypoint sources filled. */
+private class ShownRoutes(
+    var lines: List<List<RoutePoint>>? = null,
+    var waypoints: List<RouteWaypoint>? = null,
+    var waypointSize: MessagePinSize? = null,
+)
+
+private fun RoutePoint.toLatLng() = LatLng(latitude, longitude)
+
+private fun List<RouteWaypoint>.toWaypointFeatures(size: MessagePinSize): FeatureCollection =
+    FeatureCollection.fromFeatures(
+        map { waypoint ->
+            Feature.fromGeometry(Point.fromLngLat(waypoint.point.longitude, waypoint.point.latitude)).apply {
+                addStringProperty(ICON_PROPERTY, waypointImageId(waypoint.kind, size))
+                addNumberProperty(ORDER_PROPERTY, if (waypoint.kind == WaypointKind.OTHER) 0 else 1)
+            }
+        }
+    )
 
 private fun List<List<RoutePoint>>.toRouteFeatures(): FeatureCollection =
     FeatureCollection.fromFeatures(

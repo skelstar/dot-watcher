@@ -638,6 +638,7 @@ public partial class SessionStore
         }
 
         DeleteExpiredCasualPins(conn, now);
+        DeleteExpiredTripLinks(conn, now);
 
         var cutoff = ToIso(now - retention);
 

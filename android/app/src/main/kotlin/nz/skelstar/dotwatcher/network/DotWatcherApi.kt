@@ -347,7 +347,7 @@ data class UpdateCasualSettingsRequest(
 
 /** A public event shown on the start screen. [eyebrow] is the small line above the title. [sessionId] is set
  *  when this is a session the person can join from where they are; null for the placeholder. [organiser] is the
- *  organiser's display name, drawn as a small dot after "Organised by"; null from servers that don't send it, and
+ *  organiser's display name, drawn as a small dot in front of the event's name; null from servers that don't send it, and
  *  on the placeholder, when the sign shows [subtitle] as text. */
 @Serializable
 data class NearbyEvent(

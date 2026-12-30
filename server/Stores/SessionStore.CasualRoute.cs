@@ -108,18 +108,23 @@ public partial class SessionStore
         return cmd.ExecuteScalar() is not null;
     }
 
-    /// <summary>The route for a watch link's run, or null (no such link, run ended, or no route).</summary>
-    public string? GetCasualWatchRoute(string token)
+    /// <summary>
+    /// The route for a watch link's run, or for a trip link's open run. Null when there's no such link, no run open,
+    /// or no route.
+    /// </summary>
+    public string? GetCasualWatchRoute(string token, DateTimeOffset now)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT rr.gpx_content
-            FROM casual_watch_links w
-            JOIN casual_runs r ON r.id = w.run_id AND r.ended_at IS NULL
+            FROM casual_runs r
             JOIN casual_run_routes rr ON rr.run_id = r.id
-            WHERE w.token_hash = @hash
+            WHERE r.ended_at IS NULL
+              AND (r.id = (SELECT run_id FROM casual_watch_links WHERE token_hash = @hash)
+                   OR r.user_id = (SELECT user_id FROM casual_trip_links WHERE token_hash = @hash AND expires_at > @now))
             """;
+        cmd.Parameters.AddWithValue("@now", ToIso(now));
         cmd.Parameters.AddWithValue("@hash", HashWatchToken(token));
         return cmd.ExecuteScalar() as string;
     }

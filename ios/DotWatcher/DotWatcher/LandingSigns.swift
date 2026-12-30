@@ -134,7 +134,7 @@ private struct SignContent: View {
     let ink: Color
     /// Whether the icon nudges to the right now and then (Go only).
     var nudging = false
-    /// When set, the subtitle is "Organised by" and this dot instead of the `subtitle` text (nearby tiles).
+    /// When set, this dot goes in front of the title, and there is no line under it (nearby tiles).
     var organiser: OrganiserDot?
     /// False leaves the subtitle line out (a tile too short for it); VoiceOver still reads it from the sign's label.
     var showsSubtitle = true
@@ -142,8 +142,9 @@ private struct SignContent: View {
     var subtitleLineLimit: Int? = nil
 
     var body: some View {
+        let hasSubtitle = showsSubtitle && organiser == nil
         let placement = IconPlacement(
-            icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize, hasSubtitle: showsSubtitle
+            icon: icon, hasEyebrow: eyebrow != nil, titleSize: titleSize, hasSubtitle: hasSubtitle
         )
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: signLineSpacing) {
@@ -152,16 +153,11 @@ private struct SignContent: View {
                         .font(SignFont.font(size: 11))
                         .tracking(1)
                 }
-                FittedSignTitle(title: title, size: titleSize)
-                if !showsSubtitle {
-                    EmptyView()
-                } else if let organiser {
-                    HStack(spacing: 6) {
-                        Text("Organised by")
-                            .font(SignFont.font(size: signSubtitleSize))
-                        organiser
-                    }
-                } else {
+                HStack(spacing: 8) {
+                    if let organiser { organiser }
+                    FittedSignTitle(title: title, size: titleSize)
+                }
+                if hasSubtitle {
                     Text(subtitle)
                         .font(SignFont.font(size: signSubtitleSize))
                         .lineLimit(subtitleLineLimit)
@@ -578,7 +574,7 @@ private struct MapPeek: View {
     private static let street = Color(red: 0xE2 / 255, green: 0xD6 / 255, blue: 0xBF / 255)
 }
 
-/// The organiser of a nearby run, drawn small after "Organised by": a dot in the tile's ink with the initials in
+/// The organiser of a nearby run, drawn small in front of its name: a dot in the tile's ink with the initials in
 /// the Join / Create background, like the wordmark dot. Where those two colours are too close (under 4.5:1, the bar
 /// for small text) the initials use the tile's own background instead, which always reads on its ink. The palette
 /// editor previews the same rule (`orgInk` in client/public/palette-playground.html).
@@ -631,8 +627,8 @@ extension Color {
 
 /// A public event happening near the runner, shown under Go in orange with ink text. No bar along the top (taken
 /// off on 6 December 2026, with the nearby and group tiles').
-/// `eyebrow` is the small caps line above the title. With an `organiser` (nearby runs) the subtitle is
-/// "Organised by" and their dot; `subtitle` stays the spoken label, so VoiceOver reads the name in full.
+/// `eyebrow` is the small caps line above the title. With an `organiser` (nearby runs) their dot goes in front of
+/// the title in place of the subtitle; `subtitle` stays in the spoken label, so VoiceOver reads the name in full.
 /// `nudging` gives the chevrons the Go sign's "this way" nudge, for a tile that leads somewhere (a run to join,
 /// the ask to allow location); the placeholder stays still.
 struct EventSignButton: View {
@@ -740,6 +736,8 @@ struct NearbyTile: View {
     let icon: SignIcon
     let isRow: Bool
     var isOpen: Bool? = nil
+    /// A nearby run's organiser, drawn as a dot in front of its name.
+    var organiser: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -766,6 +764,7 @@ struct NearbyTile: View {
     private var row: some View {
         HStack(spacing: 12) {
             glyph(.pin, 26)
+            if let organiser { OrganiserDot(name: organiser, colors: SignColors.current) }
             Text(title)
                 .font(SignFont.font(size: 18))
                 .lineLimit(1)
@@ -784,10 +783,13 @@ struct NearbyTile: View {
                 glyph(.pin, 30)
             }
             Spacer(minLength: 0)
-            Text(title)
-                .font(SignFont.font(size: 16))
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+            HStack(alignment: .top, spacing: 6) {
+                if let organiser { OrganiserDot(name: organiser, colors: SignColors.current) }
+                Text(title)
+                    .font(SignFont.font(size: 16))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+            }
         }
         .padding(10)
     }
