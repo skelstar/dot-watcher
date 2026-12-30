@@ -157,7 +157,8 @@ public record CasualWatchView(
     bool HasRoute = false,
     // The runner's message pins on this run, oldest first; empty once the run has ended.
     IReadOnlyList<MapMessagePin>? Pins = null,
-    // Set only for a trip link, which outlives each run (see .ai/plans/trip-links.md).
+    // Only for a trip link, which outlives each run (see .ai/plans/trip-links.md). Left out for a run's link.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     TripView? Trip = null
 );
 

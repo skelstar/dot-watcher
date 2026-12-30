@@ -253,6 +253,29 @@ public class CasualWatchTests
     }
 
     [Fact]
+    public async Task TripLink_BetweenRuns_SaysNothingAboutWhereTheyAre()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        var link = await CreateTripLinkAsync(client, alice.AccessToken, 3);
+        await SendAsync(client, HttpMethod.Post, "/casual/stop", alice.AccessToken);
+
+        var json = JsonSerializer.Deserialize<JsonElement>(await client.GetStringAsync(link.Path));
+
+        Assert.Equal(
+            ["ended", "hasRoute", "label", "live", "pins", "position", "trip"],
+            json.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("position").ValueKind);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("pins").ValueKind);
+        Assert.False(json.GetProperty("hasRoute").GetBoolean());
+        Assert.Equal(
+            ["expiresAt", "lastHeardAt", "runStartedAt"],
+            json.GetProperty("trip").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task TripLink_CarriesOnToTheRunAfterALongSilence()
     {
         using var factory = CasualFactory();

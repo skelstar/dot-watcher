@@ -16,9 +16,9 @@ public partial class SessionStore
 
     /// <summary>
     /// Makes a trip link, or returns null when the account already has <see cref="MaxTripLinks"/>. Unlike a run's
-    /// link it doesn't need an open run. The secret is only ever returned here.
+    /// link it doesn't need an open run; <paramref name="runId"/> is that run when there is one. The secret is only
+    /// ever returned here.
     /// </summary>
-    /// <param name="runId">The caller's open run, if they are out.</param>
     public CasualWatchLinkResponse? CreateTripLink(string userId, int days, DateTimeOffset now, out string? runId)
     {
         using var conn = Connect();
