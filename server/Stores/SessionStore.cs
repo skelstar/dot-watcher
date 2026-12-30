@@ -286,6 +286,17 @@ public partial class SessionStore(string connectionString) : IDisposable
             );
             CREATE INDEX IF NOT EXISTS idx_casual_watch_links_run ON casual_watch_links(run_id);
 
+            -- Watch links that last a whole trip: they belong to the person until expires_at, not to a run, so
+            -- they outlive each run (see .ai/plans/trip-links.md). Only a hash of the secret is stored.
+            CREATE TABLE IF NOT EXISTS casual_trip_links (
+                token_hash TEXT PRIMARY KEY,
+                id         TEXT NOT NULL UNIQUE,
+                user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_casual_trip_links_user ON casual_trip_links(user_id);
+
             -- The GPX route a runner loaded for their current casual run. One per run; cascades with the
             -- run, and is deleted as soon as the run stops.
             CREATE TABLE IF NOT EXISTS casual_run_routes (

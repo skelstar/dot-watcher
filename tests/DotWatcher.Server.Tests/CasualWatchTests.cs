@@ -223,6 +223,180 @@ public class CasualWatchTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(link.Path)).StatusCode);
     }
 
+    // ---- trip links (.ai/plans/trip-links.md) --------------------------------------------------
+
+    [Fact]
+    public async Task TripLink_FollowsTheNextRun_AndGivesNoPositionBetween()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        var link = await CreateTripLinkAsync(client, alice.AccessToken, 7);
+        Assert.NotNull((await client.GetFromJsonAsync<CasualWatchView>(link.Path))!.Position);
+
+        await SendAsync(client, HttpMethod.Post, "/casual/stop", alice.AccessToken);
+        var between = (await client.GetFromJsonAsync<CasualWatchView>(link.Path))!;
+        Assert.False(between.Ended);
+        Assert.False(between.Live);
+        Assert.Null(between.Position);
+        Assert.Null(between.Pins);
+        Assert.Null(between.Trip!.RunStartedAt);
+        Assert.Null(between.Trip.LastHeardAt); // she pressed Stop
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{link.Path}/route")).StatusCode);
+
+        await StartAndPostAsync(client, alice.AccessToken);
+        var next = (await client.GetFromJsonAsync<CasualWatchView>(link.Path))!;
+        Assert.True(next.Live);
+        Assert.NotNull(next.Position);
+        Assert.NotNull(next.Trip!.RunStartedAt);
+    }
+
+    [Fact]
+    public async Task TripLink_CarriesOnToTheRunAfterALongSilence()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        var runLink = await CreateLinkAsync(client, alice.AccessToken);
+        var tripLink = await CreateTripLinkAsync(client, alice.AccessToken, 3);
+        var (store, userId) = StoreFor(factory, "alice");
+
+        var later = DateTimeOffset.UtcNow.AddHours(2);
+        store.StartCasualRun(userId, later);
+
+        Assert.True(store.GetCasualWatchView(runLink.Token, later)!.Ended);
+        var trip = store.GetCasualWatchView(tripLink.Token, later)!;
+        Assert.False(trip.Ended);
+        Assert.NotNull(trip.Trip!.RunStartedAt);
+        Assert.Null(trip.Position); // the new run has none yet, and the old run's isn't shown
+    }
+
+    [Fact]
+    public async Task TripLink_AfterARunGoesSilent_SaysWhenTheyWereLastHeardFrom()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await SendAsync(client, HttpMethod.Post, "/casual/start", alice.AccessToken);
+        var link = await CreateTripLinkAsync(client, alice.AccessToken, 3);
+        await StartAndPostAsync(client, alice.AccessToken);
+        var (store, _) = StoreFor(factory, "alice");
+
+        var later = DateTimeOffset.UtcNow.AddHours(2);
+        store.PurgeCasualData(later, TimeSpan.FromDays(7));
+
+        var view = store.GetCasualWatchView(link.Token, later)!;
+        Assert.Null(view.Position);
+        Assert.Null(view.Trip!.RunStartedAt);
+        Assert.NotNull(view.Trip.LastHeardAt);
+    }
+
+    [Fact]
+    public async Task TripLink_DoesNotMentionARunFromBeforeItWasMade()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        var (store, userId) = StoreFor(factory, "alice");
+        var later = DateTimeOffset.UtcNow.AddHours(2);
+        store.PurgeCasualData(later, TimeSpan.FromDays(7));
+
+        var link = store.CreateTripLink(userId, 3, later, out _)!;
+
+        Assert.Null(store.GetCasualWatchView(link.Token, later)!.Trip!.LastHeardAt);
+    }
+
+    [Fact]
+    public async Task TripLink_OutlivesThePurgeOfItsFirstRun_UntilItExpires()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        var link = await CreateTripLinkAsync(client, alice.AccessToken, 14);
+        var (store, userId) = StoreFor(factory, "alice");
+
+        var day10 = DateTimeOffset.UtcNow.AddDays(10);
+        store.PurgeCasualData(day10, TimeSpan.FromDays(7));
+        Assert.NotNull(store.GetCasualWatchView(link.Token, day10));
+        Assert.Single(store.GetTripLinks(userId, day10));
+
+        var day15 = DateTimeOffset.UtcNow.AddDays(15);
+        Assert.Null(store.GetCasualWatchView(link.Token, day15));
+        Assert.Empty(store.GetTripLinks(userId, day15));
+        store.PurgeCasualData(day15, TimeSpan.FromDays(7));
+        Assert.Null(store.GetCasualWatchView(link.Token, day10)); // deleted, not only hidden
+    }
+
+    [Fact]
+    public async Task TurnOffLinks_EndsTripLinks_EvenWhenNotOut()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        var bob = await RegisterAsync(client, "bob", "BO");
+        var link = await CreateTripLinkAsync(client, alice.AccessToken, 3);
+        var bobs = await CreateTripLinkAsync(client, bob.AccessToken, 3);
+
+        var revoke = await SendAsync(client, HttpMethod.Delete, "/casual/watch-link", alice.AccessToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(link.Path)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(bobs.Path)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-3")]
+    [InlineData("30")]
+    [InlineData("week")]
+    public async Task TripLink_OfAnyOtherLength_IsRefused(string days)
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+
+        var response = await SendAsync(client, HttpMethod.Post, $"/casual/watch-link?days={days}", alice.AccessToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TripLinks_AreListedWithoutTheSecret_AndLimited()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        var tokens = new List<string>();
+        for (var i = 0; i < SessionStore.MaxTripLinks; i++)
+            tokens.Add((await CreateTripLinkAsync(client, alice.AccessToken, 3)).Token);
+
+        var oneMore = await SendAsync(client, HttpMethod.Post, "/casual/watch-link?days=3", alice.AccessToken);
+        Assert.Equal(HttpStatusCode.Conflict, oneMore.StatusCode);
+
+        var list = await SendAsync(client, HttpMethod.Get, "/casual/watch-links", alice.AccessToken);
+        var json = await list.Content.ReadAsStringAsync();
+        Assert.Equal(SessionStore.MaxTripLinks, JsonSerializer.Deserialize<JsonElement>(json).GetArrayLength());
+        Assert.All(tokens, t => Assert.DoesNotContain(t, json));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/casual/watch-links")).StatusCode);
+    }
+
+    [Fact]
+    public async Task DeletingTheAccount_RemovesItsTripLinks()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        var link = await CreateTripLinkAsync(client, alice.AccessToken, 3);
+
+        Assert.True((await SendAsync(client, HttpMethod.Delete, "/me", alice.AccessToken)).IsSuccessStatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(link.Path)).StatusCode);
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
 
     private static async Task<AuthResponse> RegisterAsync(HttpClient client, string username, string displayName) =>
@@ -246,6 +420,23 @@ public class CasualWatchTests
             new LocationUpdate("ignored", SessionStore.CasualSessionId, Latitude, Longitude, 90, DateTimeOffset.UtcNow),
             accessToken);
         Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+    }
+
+    private static (SessionStore Store, string UserId) StoreFor(DotWatcherApiFactory factory, string username)
+    {
+        var store = (SessionStore)factory.Services.GetService(typeof(SessionStore))!;
+        return (store, store.GetUserByUsername(username)!.Id);
+    }
+
+    private static async Task<CasualWatchLinkResponse> CreateTripLinkAsync(HttpClient client, string accessToken, int days)
+    {
+        var response = await SendAsync(client, HttpMethod.Post, $"/casual/watch-link?days={days}", accessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var link = (await response.Content.ReadFromJsonAsync<CasualWatchLinkResponse>())!;
+        Assert.Equal($"/watch/{link.Token}", link.Path);
+        Assert.NotNull(link.Id);
+        Assert.InRange(link.ExpiresAt!.Value, DateTimeOffset.UtcNow.AddDays(days).AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(days));
+        return link;
     }
 
     private static async Task<CasualWatchLinkResponse> CreateLinkAsync(HttpClient client, string accessToken)

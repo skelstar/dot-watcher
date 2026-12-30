@@ -10,7 +10,7 @@ import { useAuthSession } from './useAuthSession.ts'
 import { useTerrain3d, TERRAIN_MAX_PITCH } from './useTerrain3d.ts'
 import { page, card, icon, headline, body } from './cardPageStyles.ts'
 import { initialsFor } from './components/InitialsBadge.tsx'
-import { statusLine, watchState, type WatchViewDto } from './watchView.ts'
+import { clockText, statusLine, watchState, type WatchViewDto } from './watchView.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
 import { useWaypointLayer } from './useWaypointLayer.ts'
 import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
@@ -22,10 +22,13 @@ interface Props {
 }
 
 const POLL_MS = 10_000
+// A trip link between runs: nothing is moving, so ask less often.
+const POLL_NOT_OUT_MS = 60_000
 
 type Load = { kind: 'loading' } | { kind: 'notFound' } | { kind: 'ok'; view: WatchViewDto }
 
-// Shown at /watch/{token}: one casual runner on a map, for someone who was sent the link. No sign-in and
+// Shown at /watch/{token}: one casual runner on a map, for someone who was sent the link. A trip link stays the
+// same from run to run and shows a card between them (.ai/plans/trip-links.md). No sign-in and
 // no app. The secret in the address is the whole credential, so the page keeps it out of referrers and
 // search indexes. The server answers only with that runner's position (see WatchController).
 export default function WatchPage({ serverUrl, token }: Props) {
@@ -65,6 +68,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
     let cancelled = false
     let stopped = false
     let inFlight = false
+    let pollMs = POLL_MS
     let timer: number | undefined
 
     async function poll() {
@@ -83,7 +87,10 @@ export default function WatchPage({ serverUrl, token }: Props) {
           return // a link that doesn't exist won't start to; stop asking
         }
         if (response.ok) {
-          setLoad({ kind: 'ok', view: (await response.json()) as WatchViewDto })
+          const next = (await response.json()) as WatchViewDto
+          if (cancelled) return
+          pollMs = watchState(next, Date.now()).kind === 'notOut' ? POLL_NOT_OUT_MS : POLL_MS
+          setLoad({ kind: 'ok', view: next })
           setOffline(false)
         } else {
           setOffline(true)
@@ -97,7 +104,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
     }
 
     function schedule() {
-      if (!cancelled) timer = window.setTimeout(poll, POLL_MS)
+      if (!cancelled) timer = window.setTimeout(poll, pollMs)
     }
 
     // Back on screen: ask now rather than at the next tick, so the map is current at once.
@@ -129,6 +136,8 @@ export default function WatchPage({ serverUrl, token }: Props) {
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][] | null>(null)
   const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
   const hasRoute = view?.hasRoute === true && !view.ended
+  // A tab hidden overnight can go from one run to the next without seeing the gap, so a new run fetches again.
+  const runStartedAt = view?.trip?.runStartedAt ?? null
   useEffect(() => {
     if (!hasRoute) { setRouteCoordinates(null); setWaypoints(null); return }
     let cancelled = false
@@ -146,7 +155,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
       }
     })()
     return () => { cancelled = true }
-  }, [serverUrl, token, hasRoute])
+  }, [serverUrl, token, hasRoute, runStartedAt])
   useRouteLayer(mapRef, routeCoordinates)
   useWaypointLayer(mapRef, waypoints)
 
@@ -191,7 +200,18 @@ export default function WatchPage({ serverUrl, token }: Props) {
   const position = view?.position ?? null
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !position || !view) return
+    if (!map || !view) return
+    if (!position) {
+      // A trip link between runs, or a new run with no position yet: the last run's dot must not stay behind,
+      // as it may be where the person is staying. The next run is followed from its first position.
+      if (view.trip && markerRef.current) {
+        markerRef.current.marker.remove()
+        markerRef.current = null
+        followingRef.current = true
+        setFollowing(true)
+      }
+      return
+    }
     const lngLat: [number, number] = [position.longitude, position.latitude]
     if (!markerRef.current) {
       const element = document.createElement('div')
@@ -213,7 +233,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
     arrow.style.display = position.heading === null || !view.live ? 'none' : 'block'
     arrow.style.transform = `translate(-50%, -50%) rotate(${position.heading ?? 0}deg) translateY(-26px)`
     if (followingRef.current) map.easeTo({ center: lngLat, duration: 800 })
-  }, [position?.latitude, position?.longitude, position?.heading, view?.live, view?.label])
+  }, [position?.latitude, position?.longitude, position?.heading, view?.live, view?.label, runStartedAt])
 
   // Swaps the live map's style in place; the runner's dot is a DOM marker, so it is untouched.
   function handleToggleMapStyle(next: MapStyleId) {
@@ -234,7 +254,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
           <img src="/landing/assets/app-icon.png" alt="" style={icon} />
           <h1 style={headline}>This link isn't working</h1>
           <p style={body}>
-            The run may have ended, or the person turned the link off. Ask them for a new one if they are still out.
+            The run may have ended, or the link has run out or been turned off. Ask them for a new one if they are still out.
           </p>
         </div>
       </main>
@@ -244,9 +264,25 @@ export default function WatchPage({ serverUrl, token }: Props) {
   const state = view ? watchState(view, nowMs) : null
   const line = state && view ? statusLine(state, nowMs, view.position?.receivedAt ?? null) : 'Loading…'
 
+  // Between a trip link's runs a card covers the map, which stays mounted underneath for the next run.
+  const notOut = state?.kind === 'notOut' ? state : null
+  const showControls = !mapFailed && !notOut
+
   return (
     <>
-      {mapFailed ? (
+      {notOut && (
+        <main style={{ ...page, position: 'absolute', inset: 0, zIndex: 10 }}>
+          <div style={card}>
+            <img src="/landing/assets/app-icon.png" alt="" style={icon} />
+            <h1 style={headline}>{view?.label} isn't out right now</h1>
+            {notOut.lastHeardAt && <p style={body}>Last heard from: {clockText(notOut.lastHeardAt, nowMs)}.</p>}
+            <p style={{ ...body, margin: 0 }}>
+              When they next go out, they'll show up here. This link works until {clockText(notOut.expiresAt, nowMs)}.
+            </p>
+          </div>
+        </main>
+      )}
+      {mapFailed ? !notOut && (
         <main style={page}>
           <div style={card}>
             <img src="/landing/assets/app-icon.png" alt="" style={icon} />
@@ -267,18 +303,18 @@ export default function WatchPage({ serverUrl, token }: Props) {
       ) : (
         <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
       )}
-      {!mapFailed && <div style={bar}>
+      {showControls && <div style={bar}>
         <div style={barTitle}>{view ? `Watching ${view.label}` : 'Dot Watcher'}</div>
         <div style={{ ...chip, ...(state?.kind === 'ended' ? chipEnded : state?.kind === 'live' ? chipLive : null) }}>
           {line}
           {offline && state?.kind !== 'ended' ? ' · reconnecting…' : ''}
         </div>
       </div>}
-      {!mapFailed && <AccountButton displayName={authSession?.user.displayName ?? null} onClick={() => setAccountOpen(true)} />}
-      {!mapFailed && <MapStyleToggle styleId={mapStyleId} onToggle={handleToggleMapStyle} top={86} />}
-      {!mapFailed && <Terrain3DToggle enabled={terrainOn} onToggle={toggleTerrain} top={121} />}
+      {showControls && <AccountButton displayName={authSession?.user.displayName ?? null} onClick={() => setAccountOpen(true)} />}
+      {showControls && <MapStyleToggle styleId={mapStyleId} onToggle={handleToggleMapStyle} top={86} />}
+      {showControls && <Terrain3DToggle enabled={terrainOn} onToggle={toggleTerrain} top={121} />}
       {accountOpen && <SignInPanel serverUrl={serverUrl} onClose={() => setAccountOpen(false)} />}
-      {!mapFailed && !following && position && (
+      {showControls && !following && position && (
         <button type="button" style={recenterButton} onClick={recenter}>Recenter</button>
       )}
     </>

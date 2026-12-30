@@ -18,16 +18,30 @@ export interface WatchViewDto {
   position: WatchPositionDto | null
   // The runner has loaded a GPX route; fetch it from /watch/{token}/route. Absent from an older server.
   hasRoute?: boolean
+  // Set only for a trip link, which outlives each run (.ai/plans/trip-links.md).
+  trip?: TripDto | null
+}
+
+export interface TripDto {
+  expiresAt: string
+  // Null while the person isn't out; changes with each run.
+  runStartedAt: string | null
+  // Only when they aren't out because their last run went silent, not because they stopped it.
+  lastHeardAt: string | null
 }
 
 export type WatchState =
   | { kind: 'ended' }
+  | { kind: 'notOut'; lastHeardAt: string | null; expiresAt: string }
   | { kind: 'waiting' }
   | { kind: 'live' }
   | { kind: 'stale'; lastSeenMs: number }
 
 export function watchState(view: WatchViewDto, nowMs: number): WatchState {
   if (view.ended) return { kind: 'ended' }
+  if (view.trip && !view.trip.runStartedAt) {
+    return { kind: 'notOut', lastHeardAt: view.trip.lastHeardAt, expiresAt: view.trip.expiresAt }
+  }
   if (!view.position) return { kind: 'waiting' }
   if (view.live) return { kind: 'live' }
   return { kind: 'stale', lastSeenMs: nowMs - Date.parse(view.position.receivedAt) }
@@ -45,11 +59,25 @@ export function lastSeenText(ageMs: number): string {
   return rest === 0 ? `${hours} hr ago` : `${hours} hr ${rest} min ago`
 }
 
+/** "2:14 pm" today, "Tue, 30 Dec, 2:14 pm" on any other day, in the viewer's own time. */
+export function clockText(iso: string, nowMs: number, locale?: string, timeZone?: string): string {
+  const at = new Date(iso)
+  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone })
+  const time: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', timeZone }
+  return day(at) === day(new Date(nowMs))
+    ? at.toLocaleTimeString(locale, time)
+    : at.toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', ...time })
+}
+
 /** The status line under the map, from the state of the link. */
 export function statusLine(state: WatchState, nowMs: number, receivedAt: string | null): string {
   switch (state.kind) {
     case 'ended':
       return 'This run has ended'
+    case 'notOut':
+      return state.lastHeardAt
+        ? `Not out right now · last heard from ${lastSeenText(nowMs - Date.parse(state.lastHeardAt))}`
+        : 'Not out right now'
     case 'waiting':
       return 'Waiting for the first position…'
     case 'live':

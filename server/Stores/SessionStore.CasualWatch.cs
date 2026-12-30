@@ -6,7 +6,7 @@ namespace DotWatcher.Server;
 
 // Watch links: a secret link to one casual run, for someone with no account (and no app) to watch it
 // on the web. The link belongs to the run: it works while the run is open and says "ended" afterwards.
-// Only a hash of the secret is stored. See .ai/plans/casual-tracking.md.
+// Only a hash of the secret is stored. A link for a whole trip is in SessionStore.TripLinks.cs. See .ai/plans/casual-tracking.md.
 public partial class SessionStore
 {
     // 16 random bytes, base64url: 22 characters, 128 bits.
@@ -38,8 +38,7 @@ public partial class SessionStore
             return null;
         runId = run.Id;
 
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var token = NewWatchToken();
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "INSERT INTO casual_watch_links (token_hash, run_id, created_at) VALUES (@hash, @runId, @createdAt)";
@@ -50,25 +49,26 @@ public partial class SessionStore
         return token;
     }
 
-    /// <summary>Ends every watch link for the caller's open run. Safe to repeat.</summary>
+    /// <summary>Ends every watch link for the caller's open run, and all their trip links. Safe to repeat.</summary>
     public void RevokeCasualWatchLinks(string userId)
     {
         using var conn = Connect();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             DELETE FROM casual_watch_links
-            WHERE run_id IN (SELECT id FROM casual_runs WHERE user_id = @userId AND ended_at IS NULL)
+            WHERE run_id IN (SELECT id FROM casual_runs WHERE user_id = @userId AND ended_at IS NULL);
+            DELETE FROM casual_trip_links WHERE user_id = @userId;
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>What a watch link shows, or null for a link that doesn't exist (or was revoked).</summary>
+    /// <summary>What a watch link shows, or null for a link that doesn't exist (or was revoked, or has expired).</summary>
     public CasualWatchView? GetCasualWatchView(string token, DateTimeOffset now) =>
         GetCasualWatchView(token, now, out _, out _);
 
     /// <inheritdoc cref="GetCasualWatchView(string, DateTimeOffset)"/>
-    /// <param name="runId">The run behind the link, when it exists.</param>
+    /// <param name="runId">The run behind the link, when it exists. Null for a trip link whose owner isn't out.</param>
     /// <param name="ownerUserId">Whose run it is, when the link exists. Never part of the view.</param>
     public CasualWatchView? GetCasualWatchView(string token, DateTimeOffset now, out string? runId, out string? ownerUserId)
     {
@@ -76,9 +76,10 @@ public partial class SessionStore
         ownerUserId = null;
         using var conn = Connect();
 
-        bool ended;
-        string label;
-        DateTimeOffset startedAt;
+        var found = false;
+        var ended = false;
+        var label = "";
+        DateTimeOffset startedAt = default;
         using (var lookup = conn.CreateCommand())
         {
             lookup.CommandText = """
@@ -90,13 +91,34 @@ public partial class SessionStore
                 """;
             lookup.Parameters.AddWithValue("@hash", HashWatchToken(token));
             using var reader = lookup.ExecuteReader();
-            if (!reader.Read())
+            if (reader.Read())
+            {
+                found = true;
+                runId = reader.GetString(0);
+                ended = !reader.IsDBNull(1);
+                label = reader.GetString(2);
+                ownerUserId = reader.GetString(3);
+                startedAt = DateTimeOffset.Parse(reader.GetString(4));
+            }
+        }
+
+        TripView? trip = null;
+        if (!found)
+        {
+            if (FindTripLink(conn, token, now) is not { } link)
                 return null;
-            runId = reader.GetString(0);
-            ended = !reader.IsDBNull(1);
-            label = reader.GetString(2);
-            ownerUserId = reader.GetString(3);
-            startedAt = DateTimeOffset.Parse(reader.GetString(4));
+            label = link.Label;
+            ownerUserId = link.UserId;
+
+            // Not out: no position, route or pins, so the link doesn't say where they stopped for the night.
+            // Ended stays false: the link still works, and shows their next run.
+            if (FindOpenCasualRun(conn, link.UserId) is not { } run)
+                return new CasualWatchView(label, Ended: false, Live: false, Position: null, Trip: new TripView(
+                    link.ExpiresAt, RunStartedAt: null, LastHeardBeforeSilence(conn, link.UserId, link.CreatedAt)));
+
+            runId = run.Id;
+            startedAt = run.StartedAt;
+            trip = new TripView(link.ExpiresAt, run.StartedAt, LastHeardAt: null);
         }
 
         if (ended)
@@ -113,10 +135,10 @@ public partial class SessionStore
             ORDER BY received_at DESC
             LIMIT 1
             """;
-        latest.Parameters.AddWithValue("@runId", runId);
+        latest.Parameters.AddWithValue("@runId", runId!);
         using var row = latest.ExecuteReader();
         if (!row.Read())
-            return new CasualWatchView(label, Ended: false, Live: false, Position: null, HasRoute: hasRoute, Pins: pins);
+            return new CasualWatchView(label, Ended: false, Live: false, Position: null, HasRoute: hasRoute, Pins: pins, Trip: trip);
 
         var position = new RunnerPosition(
             label,
@@ -135,6 +157,7 @@ public partial class SessionStore
             live,
             new WatchPosition(position.Latitude, position.Longitude, position.Heading, position.Timestamp, receivedAt),
             hasRoute,
-            pins);
+            pins,
+            trip);
     }
 }

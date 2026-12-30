@@ -119,9 +119,20 @@ public record CasualAccount(
     bool HideStartArea = true,
     bool VisibleToCrew = true);
 
-/// <summary>A new watch link for the caller's current run. <see cref="Path"/> is relative to the web
+/// <summary>A new watch link: for the caller's current run, or for a trip, which has an <see cref="Id"/> and an
+/// <see cref="ExpiresAt"/>. <see cref="Path"/> is relative to the web
 /// site (<c>/watch/{token}</c>); each client builds the full link with its own web base URL.</summary>
-public record CasualWatchLinkResponse(string Token, string Path);
+public record CasualWatchLinkResponse(string Token, string Path, string? Id = null, DateTimeOffset? ExpiresAt = null);
+
+/// <summary>One of the caller's trip links. The link itself can't be given again: only a hash of it is stored.</summary>
+public record TripLink(string Id, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// The extra a trip link's viewer gets. <see cref="RunStartedAt"/> is null while the person isn't out, and changes
+/// with each run. <see cref="LastHeardAt"/> is set only when they aren't out because their last run went silent,
+/// not because they stopped it.
+/// </summary>
+public record TripView(DateTimeOffset ExpiresAt, DateTimeOffset? RunStartedAt, DateTimeOffset? LastHeardAt);
 
 /// <summary>Where the watched runner was last heard from, on the server's clock.</summary>
 public record WatchPosition(
@@ -145,7 +156,9 @@ public record CasualWatchView(
     // True while the runner has a route loaded; fetch it from GET /watch/{token}/route.
     bool HasRoute = false,
     // The runner's message pins on this run, oldest first; empty once the run has ended.
-    IReadOnlyList<MapMessagePin>? Pins = null
+    IReadOnlyList<MapMessagePin>? Pins = null,
+    // Set only for a trip link, which outlives each run (see .ai/plans/trip-links.md).
+    TripView? Trip = null
 );
 
 /// <summary>Admin: one casual ("Go") run, for picking one to replay. Times are ISO 8601. The position

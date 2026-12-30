@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { lastSeenText, statusLine, watchState, type WatchViewDto } from './watchView.ts'
+import { clockText, lastSeenText, statusLine, watchState, type WatchViewDto } from './watchView.ts'
 
 const NOW = Date.parse('2026-10-25T09:00:00Z')
 
@@ -44,6 +44,31 @@ test('a runner the server has stopped hearing from is stale, measured from when 
     },
   })
   assert.deepEqual(watchState(stale, NOW), { kind: 'stale', lastSeenMs: 13 * 60 * 1000 })
+})
+
+const trip = { expiresAt: '2026-10-31T09:00:00Z', runStartedAt: '2026-10-25T07:00:00Z', lastHeardAt: null }
+
+test('a trip link while the person is out is like any other link', () => {
+  assert.deepEqual(watchState(view({ trip }), NOW), { kind: 'live' })
+  assert.deepEqual(watchState(view({ trip, position: null, live: false }), NOW), { kind: 'waiting' })
+})
+
+test('a trip link between runs says they are not out', () => {
+  const state = watchState(view({ position: null, live: false, trip: { ...trip, runStartedAt: null } }), NOW)
+  assert.deepEqual(state, { kind: 'notOut', lastHeardAt: null, expiresAt: trip.expiresAt })
+  assert.equal(statusLine(state, NOW, null), 'Not out right now')
+})
+
+test('a trip link whose last run went silent says when they were last heard from', () => {
+  const lastHeardAt = '2026-10-25T07:00:00Z'
+  const state = watchState(view({ position: null, live: false, trip: { ...trip, runStartedAt: null, lastHeardAt } }), NOW)
+  assert.equal(statusLine(state, NOW, null), 'Not out right now · last heard from 2 hr ago')
+})
+
+test('a time is on its own today, and has its date on any other day', () => {
+  const at = (iso: string) => clockText(iso, NOW, 'en-GB', 'UTC')
+  assert.match(at('2026-10-25T07:05:00Z'), /^0?7:05$/)
+  assert.match(at('2026-10-31T07:05:00Z'), /Sat.*31 Oct.*7:05/)
 })
 
 test('last seen reads naturally at each scale', () => {
