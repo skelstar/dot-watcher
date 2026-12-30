@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" creator="CALTOPO" version="1.1">
+  <wpt lat="-41.3001" lon="174.7001">
+    <name><![CDATA[Food & drink <hall>]]></name>
+    <desc>Soup &amp; toast
+Open 9&#8211;5</desc>
+    <sym>point</sym>
+  </wpt>
+  <wpt lat="-41.3002" lon="174.7002">
+    <name>Stream</name>
+    <sym>Drinking Water</sym>
+  </wpt>
+  <wpt lat="-41.3003" lon="174.7003">
+    <name>Lookout</name>
+    <desc></desc>
+    <sym>point</sym>
+  </wpt>
+  <trk>
+    <name>Loop</name>
+    <trkseg>
+      <trkpt lat="-41.3001" lon="174.7001"/>
+      <trkpt lat="-41.3003" lon="174.7003"/>
+    </trkseg>
+  </trk>
+</gpx>
