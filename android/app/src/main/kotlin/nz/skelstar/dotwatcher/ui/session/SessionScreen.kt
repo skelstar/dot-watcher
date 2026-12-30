@@ -774,6 +774,7 @@ private fun NearbyTileContent(
             isRow = span.h == 1,
             onClick = onClick,
             isOpen = isOpen.takeIf { folds },
+            organiser = run?.organiser,
         )
     } else {
         EventSignButton(

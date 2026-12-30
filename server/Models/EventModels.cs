@@ -7,7 +7,7 @@ namespace DotWatcher.Server;
 /// An event shown on the start screen. <c>Eyebrow</c> is the small line above the title. <c>SessionId</c>
 /// is set when the entry is a session people nearby can join (see .ai/plans/nearby-join.md); it is
 /// absent on the placeholder, which can't be joined. <c>Organiser</c> is the organiser's display name (their
-/// initials, by design), which newer apps draw as a small dot after "Organised by"; <c>Subtitle</c> still
+/// initials, by design), which newer apps draw as a small dot in front of the title; <c>Subtitle</c> still
 /// carries "Organised by …" as text for builds that don't know the field. <c>NeedsCode</c> is true when
 /// joining needs the organiser's entry code (see .ai/plans/go-and-groups.md); <c>EndsAt</c> is when the group ends.
 /// </summary>

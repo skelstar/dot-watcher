@@ -14,7 +14,7 @@ struct NearbyEvent: Decodable, Identifiable, Equatable {
     let subtitle: String
     /// Set when this is a session the person can join from where they are; nil for the placeholder.
     let sessionId: String?
-    /// The organiser's display name, drawn as a small dot after "Organised by". Nil from servers that don't send
+    /// The organiser's display name, drawn as a small dot in front of the event's name. Nil from servers that don't send
     /// it, and on the placeholder; the sign then shows `subtitle` as text.
     let organiser: String?
     /// Groups: true when joining needs the organiser's entry code. Nil from older servers.
