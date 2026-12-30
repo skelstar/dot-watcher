@@ -27,7 +27,23 @@ data class RouteWaypoint(
     val kind: WaypointKind,
     val name: String?,
     val description: String?,
-)
+) {
+    /** The same for the same waypoint in another copy of the file, so its open card survives a restart and crew
+     *  sharing one route don't get a card each. */
+    val id: String = "waypoint-${kind.name.lowercase()}-${point.latitude},${point.longitude}-${name.orEmpty()}"
+
+    /** What its card says: the name, then the description on a new line. */
+    val cardText: String
+        get() {
+            val details = description?.takeIf { it != name }?.let {
+                if (it.length > MAX_CARD_DESCRIPTION) it.take(MAX_CARD_DESCRIPTION) + "…" else it
+            }
+            return listOfNotNull(name, details).joinToString("\n").ifEmpty { "Waypoint" }
+        }
+}
+
+/** A description can be any length; the card can't. */
+private const val MAX_CARD_DESCRIPTION = 300
 
 /** What the app draws from a GPX file. */
 data class GpxRoute(val points: List<RoutePoint>, val waypoints: List<RouteWaypoint>)

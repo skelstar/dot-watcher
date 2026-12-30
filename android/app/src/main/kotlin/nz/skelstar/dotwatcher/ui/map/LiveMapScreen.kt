@@ -77,9 +77,9 @@ import nz.skelstar.dotwatcher.network.RunnerPosition
 import nz.skelstar.dotwatcher.network.SessionMembership
 import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
-import nz.skelstar.dotwatcher.route.RoutePoint
+import nz.skelstar.dotwatcher.route.GpxRoute
 import nz.skelstar.dotwatcher.route.isDrawable
-import nz.skelstar.dotwatcher.route.parseGpxTrack
+import nz.skelstar.dotwatcher.route.parseGpx
 import nz.skelstar.dotwatcher.ui.casual.StopPill
 import nz.skelstar.dotwatcher.ui.crew.CrewFlow
 import nz.skelstar.dotwatcher.ui.crew.CrewStage
@@ -265,15 +265,17 @@ fun LiveMapScreen(
 
     // The session's one GPX route, shared by everyone in it. Loaded when the session changes and each
     // time the app comes back to the front, so a route someone else added shows up then.
-    var route by remember(membership.inviteCode) { mutableStateOf<List<RoutePoint>>(emptyList()) }
+    val noRoute = GpxRoute(emptyList(), emptyList())
+    var gpxRoute by remember(membership.inviteCode) { mutableStateOf(noRoute) }
+    val route = gpxRoute.points
     var routeFocusTick by remember { mutableStateOf(0) }
     suspend fun loadRoute() {
         val response = runCatching { repository.getSessionRoute(membership.inviteCode) }.getOrNull() ?: return
         when {
-            response.code() == 404 -> route = emptyList()
+            response.code() == 404 -> gpxRoute = noRoute
             response.isSuccessful -> {
                 val bytes = runCatching { response.body()?.bytes() }.getOrNull() ?: return
-                route = withContext(Dispatchers.Default) { parseGpxTrack(bytes) }
+                gpxRoute = withContext(Dispatchers.Default) { parseGpx(bytes) }
             }
             // Anything else keeps whatever route is already shown.
         }
@@ -304,7 +306,7 @@ fun LiveMapScreen(
                 response == null -> result.exceptionOrNull()?.networkMessage() ?: "Network error. Try again."
                 // 404: nothing to remove, the same end state.
                 response.isSuccessful || response.code() == 404 -> {
-                    route = emptyList()
+                    gpxRoute = noRoute
                     null
                 }
                 else -> response.errorMessageOrStatus()
@@ -392,6 +394,7 @@ fun LiveMapScreen(
             sendIntervalSeconds = POST_INTERVAL_SECONDS,
             ownPaused = pausedForBattery,
             routes = listOf(route),
+            waypoints = if (route.isDrawable()) gpxRoute.waypoints else emptyList(),
             routeFocus = route,
             routeFocusTick = routeFocusTick,
             joinRange = nearbyOrganiser

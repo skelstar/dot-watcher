@@ -72,8 +72,10 @@ Drink).
   It can be dragged and stays open after a restart, like a pin's.
 
 ### 3. Android
-- [ ] A waypoint symbol layer in `MapScreen`, added above the route line and below the runners.
-- [ ] Tapping one opens a card (`PinMessageCard`, without the trash can).
+- [x] A waypoint symbol layer in `MapScreen`, added above the route line and below the runners (icons in
+  `WaypointIcon.kt`, the web's glyphs).
+- [x] Tapping one opens a card (`PinMessageCard`, without the trash can). It can be dragged and stays open after a
+  restart, like a pin's.
 
 ### 4. Web
 - [x] A waypoint layer (`useWaypointLayer.ts`) next to the route layer on every page that draws a route: `WatchPage`,
