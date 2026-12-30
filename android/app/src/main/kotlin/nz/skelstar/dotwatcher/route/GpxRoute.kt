@@ -12,17 +12,13 @@ data class RoutePoint(val latitude: Double, val longitude: Double)
  *  away before it is read into memory and sent. */
 const val ROUTE_MAX_BYTES = 5_000_000
 
-/** What a waypoint marks. In order: the first kind that matches wins, so "Aid station (water and food)" is
- *  an aid station. Keep in step with GpxRouteParser.swift and client/src/gpx.ts; tests/gpx/kinds.json
- *  checks it. */
-enum class WaypointKind(internal val symbols: Set<String>, internal val words: Set<String>) {
-    AID(setOf("aidstation", "aid", "firstaid", "medicalfacility"), setOf("aid")),
-    FOOD(
-        setOf("food", "foodsource", "restaurant", "fastfood", "snack", "energygel"),
-        setOf("food", "feed"),
-    ),
-    WATER(setOf("water", "watersource", "drinkingwater", "sportsdrink"), setOf("water")),
-    OTHER(emptySet(), emptySet()),
+/** What a waypoint marks. In order, for when its symbol and type disagree: the first kind that matches wins.
+ *  Keep in step with GpxRouteParser.swift and client/src/gpx.ts; tests/gpx/kinds.json checks it. */
+enum class WaypointKind(internal val symbols: Set<String>) {
+    AID(setOf("aidstation", "aid", "firstaid", "medicalfacility")),
+    FOOD(setOf("food", "foodsource", "restaurant", "fastfood", "snack", "energygel")),
+    WATER(setOf("water", "watersource", "drinkingwater", "sportsdrink")),
+    OTHER(emptySet()),
 }
 
 /** A `<wpt>` in a GPX file: somewhere on the route the organiser marked. */
@@ -39,13 +35,10 @@ data class GpxRoute(val points: List<RoutePoint>, val waypoints: List<RouteWaypo
 /** The most waypoints drawn for one route. */
 const val MAX_WAYPOINTS = 200
 
-/** The kind from the symbol or type name, or failing that from a word in the waypoint's name. */
-internal fun waypointKind(sym: String?, type: String?, name: String?): WaypointKind {
+/** The kind, from the symbol or type name only: what a waypoint is called never changes its icon. */
+internal fun waypointKind(sym: String?, type: String?): WaypointKind {
     val symbols = listOfNotNull(sym, type).map { it.lowercase().filter(Char::isLetterOrDigit) }
-    val words = name.orEmpty().lowercase().map { if (it.isLetter()) it else ' ' }.joinToString("").split(' ')
-    return WaypointKind.entries.firstOrNull { kind -> symbols.any { it in kind.symbols } }
-        ?: WaypointKind.entries.firstOrNull { kind -> words.any { it in kind.words } }
-        ?: WaypointKind.OTHER
+    return WaypointKind.entries.firstOrNull { kind -> symbols.any { it in kind.symbols } } ?: WaypointKind.OTHER
 }
 
 /**
@@ -129,11 +122,10 @@ private class GpxHandler : DefaultHandler() {
         if (point.latitude !in -90.0..90.0 || point.longitude !in -180.0..180.0) return
         // gpx.studio leaves stray waypoints at exactly 0, 0.
         if (point.latitude == 0.0 && point.longitude == 0.0) return
-        val name = fields["name"]?.ifEmpty { null }
         waypoints += RouteWaypoint(
             point = point,
-            kind = waypointKind(fields["sym"], fields["type"], name),
-            name = name,
+            kind = waypointKind(fields["sym"], fields["type"]),
+            name = fields["name"]?.ifEmpty { null },
             description = fields["desc"]?.ifEmpty { null },
         )
     }
