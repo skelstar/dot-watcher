@@ -31,6 +31,9 @@ struct ContentView: View {
     @State private var createdGroupFromSheet = false
     /// Demo scenes only: the New group sheet opens on "Group created" with this group.
     @State private var demoCreatedGroup: SessionMembership?
+    #if DEBUG
+    @State private var demoShowsTripSheet = false
+    #endif
     @State private var noSessionCreateLengthHours = CreateSessionView.defaultLengthHours
     @State private var noSessionNearbyDraft = NearbyCreateDraft()
     /// The Create sheet's "Get a notification when someone joins (in app)" (off by default).
@@ -86,6 +89,15 @@ struct ContentView: View {
                 casualMapPresented: casual.isMapPresented,
                 showShareConsent: $showShareConsent
             ))
+            #if DEBUG
+            .sheet(isPresented: $demoShowsTripSheet) {
+                if DemoMode.scene == .whoTrip {
+                    WhoCanSeeMeSheet(casual: casual, me: "SK", crew: crew.members)
+                } else {
+                    ShareRunSheet(casual: casual, length: .week)
+                }
+            }
+            #endif
             .preferredColorScheme(location.appearanceMode.colorScheme)
             .onAppear {
                 #if DEBUG
@@ -609,7 +621,13 @@ struct ContentView: View {
         if scene == .organiserGroup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openGroup = DemoMode.organiserGroup }
         }
-        if scene == .beforeGoRace || scene == .beforeGoGuest {
+        if [.beforeGoTrip, .whoTrip, .shareTrip, .shareNewTrip].contains(scene) {
+            casual.applyDemoTripLink(on: scene != .shareNewTrip)
+        }
+        if [.whoTrip, .shareTrip, .shareNewTrip].contains(scene) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { demoShowsTripSheet = true }
+        }
+        if [.beforeGoRace, .beforeGoGuest, .beforeGoTrip].contains(scene) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { casual.isBeforeYouGoPresented = true }
         }
     }

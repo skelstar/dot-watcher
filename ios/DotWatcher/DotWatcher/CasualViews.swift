@@ -121,8 +121,10 @@ struct BeforeYouGoSheet: View {
     /// to fix it when it's off (.ai/plans/scan-and-run.md).
     var locationStatus: CLAuthorizationStatus = .authorizedAlways
     @State private var duration = CasualStore.defaultDuration
+    /// Normal every time: a long trip is chosen for each run, so a short one never gets it by accident.
+    @State private var pace = UpdatePace.normal
     @State private var expanded = false
-    let onGo: (TimeInterval) -> Void
+    let onGo: (TimeInterval, UpdatePace) -> Void
 
     var body: some View {
         ScrollView {
@@ -154,10 +156,15 @@ struct BeforeYouGoSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionHeader("UPDATES")
+                    UpdatePacePicker(pace: $pace)
+                }
+
                 LocationPermissionNote(status: locationStatus)
 
                 Button {
-                    onGo(duration)
+                    onGo(duration, pace)
                 } label: {
                     Text("Go")
                         .font(.app(.headline))
@@ -255,6 +262,10 @@ struct WhoCanSeeMeSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .sheetCloseButton()
+        .task {
+            casual.clearLinkErrors()
+            await casual.loadTripLinks()
+        }
     }
 }
 
@@ -336,6 +347,7 @@ struct WhoCanSeeMeControls: View {
             ForEach(groups) { group in
                 GroupSeesYouLine(group: group, now: now)
             }
+            TripLinkSeesYouLine(casual: casual)
             Toggle(isOn: Binding(
                 get: { casual.visibleToNonCrew },
                 set: { visible in Task { await casual.setVisibleToNonCrew(visible) } }
@@ -639,6 +651,11 @@ struct WhoSeesYouSummary: View {
                 }
             } else {
                 nearbyLine
+                if let until = casual.tripLinkUntil {
+                    line("Anyone with your trip link sees you, until \(WatchLinkLength.endText(until)).") {
+                        Image(systemName: "link").foregroundStyle(.secondary)
+                    }
+                }
             }
             if !isGuest {
                 Button(action: onChange) {
@@ -768,9 +785,9 @@ struct CasualHost: ViewModifier {
             .sheet(isPresented: $casual.isBeforeYouGoPresented) {
                 BeforeYouGoSheet(casual: casual, me: location.runnerName, crew: crew.members,
                                  groups: location.groupMemberships, isGuest: location.isGuest,
-                                 locationStatus: location.locationAuthorization) { duration in
+                                 locationStatus: location.locationAuthorization) { duration, pace in
                     casual.isBeforeYouGoPresented = false
-                    Task { await casual.start(duration: duration) }
+                    Task { await casual.start(duration: duration, pace: pace) }
                 }
                 .presentationDetents([.large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
@@ -846,6 +863,7 @@ struct CasualMapScreen: View {
                     isLocked: $0.inSession == true,
                     isFaint: $0.inGroup == true,
                     timestamp: positionTimestampParser.date(from: $0.timestamp),
+                    ageAllowance: MapPinAge.allowance(timestamp: $0.timestamp, nextExpectedAt: $0.nextExpectedAt),
                     raceNumber: $0.raceNumber
                 )
             }
@@ -897,7 +915,6 @@ struct CasualMapScreen: View {
                 } else {
                     MapRailButton(symbol: "square.and.arrow.up", label: "Share a link to watch me") {
                         showShare = true
-                        Task { await casual.makeWatchLink() }
                     }
                 }
             },
@@ -919,12 +936,14 @@ struct CasualMapScreen: View {
                 }
             }
         )
-        .task {
-            // Only while the app is visible: the tracking loop keeps sending this device's position
-            // regardless, and nobody is looking at the map with the screen locked. Skipped on satellite,
-            // where the map is frozen and every request costs.
+        // Only while the app is visible: the tracking loop keeps sending this device's position
+        // regardless, and nobody is looking at the map with the screen locked. The id restarts the task when
+        // that changes; `scenePhase` read inside a running loop can stay at the value it started with.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                if scenePhase == .active, !location.isUltraConstrained { await casual.loadLive() }
+                // Skipped on satellite, where the map is frozen and every request costs.
+                if !location.isUltraConstrained { await casual.loadLive() }
                 try? await Task.sleep(for: Self.pollInterval)
             }
         }
@@ -947,10 +966,7 @@ struct CasualMapScreen: View {
                 people: people,
                 me: location.runnerName,
                 followedId: map.followedId,
-                status: { person in
-                    guard let pin = pins.first(where: { $0.id == person.id }) else { return nil }
-                    return pin.timestamp.map { Date().timeIntervalSince($0) } ?? 0
-                },
+                pins: pins,
                 onSelect: { person in
                     showPeople = false
                     map.follow(person.id)
@@ -1191,12 +1207,26 @@ struct LastSentChip: View {
 }
 
 /// "Share your run": a secret link to a web map of just this person, for someone with no app or account.
-/// It can be sent through the share sheet, opened in the browser, or copied. The link stops working when
-/// the run ends, and "Turn off links" ends it sooner.
-private struct ShareRunSheet: View {
+/// It can be sent through the share sheet, opened in the browser, or copied. The person picks how long it works: this
+/// run, or a trip link for a number of days (see `TripLink`). "Turn off links" ends them all sooner.
+struct ShareRunSheet: View {
     var casual: CasualStore
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @State private var length: WatchLinkLength
+    /// With a trip link on, the sheet opens on it and the choice is that or this run.
+    @State private var showsTripLink: Bool
+    @State private var confirmingTurnOff = false
+
+    init(casual: CasualStore, length: WatchLinkLength = .run) {
+        self.casual = casual
+        _length = State(initialValue: length)
+        _showsTripLink = State(initialValue: casual.activeSavedTripLink != nil)
+    }
+
+    private var savedTrip: SavedTripLink? { casual.activeSavedTripLink }
+    /// Whether the sheet is on a link to this run, which is made as soon as it's shown.
+    private var isRunLink: Bool { savedTrip != nil ? !showsTripLink : length == .run }
 
     var body: some View {
         ScrollView {
@@ -1207,62 +1237,147 @@ private struct ShareRunSheet: View {
                     .font(.app(.subheadline))
                     .foregroundStyle(.secondary)
 
-                if let url = casual.watchLink {
-                    Text(url.absoluteString)
-                        .font(.system(.subheadline, design: .monospaced))
-                        .textSelection(.enabled)
-                    ShareLink(item: url, message: Text("Watch my run on Dot Watcher")) {
-                        Text("Share link")
-                            .font(.app(.headline))
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(goGreen)
-                    .controlSize(.large)
-                    Button { openURL(url) } label: {
-                        Text("Open in browser").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    Button { UIPasteboard.general.string = url.absoluteString } label: {
-                        Text("Copy link").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                } else if let error = casual.watchLinkError {
-                    Text(error).font(.app(.subheadline, weight: .semibold)).foregroundStyle(.red)
-                    Button { Task { await casual.makeWatchLink() } } label: {
-                        Text("Try again").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
+                if casual.hasTripLinks || savedTrip != nil {
+                    lengthPicker
                 }
 
-                point("Works until you stop", "The link goes dead when your run ends. A new run gets a new link.")
+                if isRunLink {
+                    runLink
+                } else if let savedTrip {
+                    linkButtons(savedTrip.url, message: "Watch my trip on Dot Watcher")
+                    tripPoints(until: savedTrip.expiresAt)
+                } else {
+                    newTripLink
+                }
+
                 point("Shows only you", "Not your crew, and not anyone nearby.")
 
-                if casual.watchLink != nil {
+                if savedTrip == nil, let until = casual.tripLinkUntil {
+                    point("A trip link is already on",
+                          "It was made on another phone and works until \(WatchLinkLength.endText(until)). Only that phone can show it again, but you can turn it off here.")
+                }
+
+                if let error = casual.turnOffError {
+                    Text(error).font(.app(.subheadline, weight: .semibold)).foregroundStyle(.red)
+                }
+                if casual.watchLink != nil || casual.tripLinkUntil != nil {
                     Button(role: .destructive) {
-                        Task {
-                            await casual.turnOffWatchLinks()
-                            dismiss()
-                        }
+                        if casual.tripLinkUntil != nil { confirmingTurnOff = true } else { turnOff() }
                     } label: {
                         Text("Turn off links").frame(maxWidth: .infinity)
                     }
+                    .disabled(casual.isTurningOffLinks)
+                    .turnOffLinksDialog(isPresented: $confirmingTurnOff, onTurnOff: turnOff)
                 }
             }
             .padding(24)
         }
         .sheetCloseButton()
+        .task(id: isRunLink) {
+            if isRunLink { await casual.makeWatchLink() }
+        }
+        .task {
+            casual.clearLinkErrors()
+            await casual.loadTripLinks()
+        }
+        // One just made shows at once, in place of the button that made it.
+        .onChange(of: savedTrip?.id) { _, id in showsTripLink = id != nil }
+    }
+
+    private func turnOff() {
+        Task { if await casual.turnOffWatchLinks() { dismiss() } }
+    }
+
+    @ViewBuilder
+    private var lengthPicker: some View {
+        if savedTrip != nil {
+            Picker("Which link", selection: $showsTripLink) {
+                Text("Trip link").tag(true)
+                Text("This run").tag(false)
+            }
+            .pickerStyle(.segmented)
+        } else {
+            Picker("Link works for", selection: $length) {
+                ForEach(WatchLinkLength.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .disabled(casual.isMakingTripLink)
+        }
+    }
+
+    @ViewBuilder
+    private var runLink: some View {
+        if let url = casual.watchLink {
+            linkButtons(url, message: "Watch my run on Dot Watcher")
+        } else if let error = casual.watchLinkError {
+            Text(error).font(.app(.subheadline, weight: .semibold)).foregroundStyle(.red)
+            Button { Task { await casual.makeWatchLink() } } label: {
+                Text("Try again").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        } else {
+            ProgressView().frame(maxWidth: .infinity)
+        }
+        point("Works until you stop", "The link goes dead when your run ends. A new run gets a new link.")
+    }
+
+    /// Before a trip link is made: what it does, then the button. Looking at the choices makes nothing.
+    @ViewBuilder
+    private var newTripLink: some View {
+        tripPoints(until: Date().addingTimeInterval(TimeInterval(length.rawValue) * 24 * 3600))
+        if let error = casual.tripLinkError {
+            Text(error).font(.app(.subheadline, weight: .semibold)).foregroundStyle(.red)
+        }
+        Button { Task { await casual.makeTripLink(length) } } label: {
+            Group {
+                if casual.isMakingTripLink { ProgressView() } else { Text("Make link").font(.app(.headline)) }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(goGreen)
+        .controlSize(.large)
+        .disabled(casual.isMakingTripLink)
+    }
+
+    @ViewBuilder
+    private func tripPoints(until: Date) -> some View {
+        point("Works until \(WatchLinkLength.endText(until))",
+              "Anyone with this link sees you whenever you're out on Go until then, on every run.")
+        point("Nothing between runs", "When you stop, your dot goes and they see that you're not out.")
+    }
+
+    @ViewBuilder
+    private func linkButtons(_ url: URL, message: String) -> some View {
+        Text(url.absoluteString)
+            .font(.system(.subheadline, design: .monospaced))
+            .textSelection(.enabled)
+        ShareLink(item: url, message: Text(message)) {
+            Text("Share link")
+                .font(.app(.headline))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(goGreen)
+        .controlSize(.large)
+        Button { openURL(url) } label: {
+            Text("Open in browser").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        Button { UIPasteboard.general.string = url.absoluteString } label: {
+            Text("Copy link").frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
     }
 
     private func point(_ title: String, _ body: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.app(.headline))
             Text(body).font(.app(.subheadline)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

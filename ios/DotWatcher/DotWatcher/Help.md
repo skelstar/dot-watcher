@@ -10,13 +10,13 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 ## Going out
 
-**Go** — hold **Go** on the start screen. In **Before you go**, check who can see you and pick how long to share for, then tap **Go**. Your position is sent every 15 seconds while you're tracking.
+**Go** — hold **Go** on the start screen. In **Before you go**, check who can see you and pick how long to share for, then tap **Go**. Your position is sent every 15 seconds while you're tracking, or every 5 minutes if you pick **Long trip**.
 
 **Stop** — hold the red **Stop** on the map. Sharing also stops on its own when the time you picked runs out.
 
 **Who can see me** — your crew and everyone in your groups see you by name, wherever you are. Nobody else sees you unless you turn it on: then people within 5 km who are tracking too see you as a dot with no name. Tap the eye on the map to change this while you're tracking.
 
-**Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop.
+**Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop. Going away for a few days? Choose **3 days**, **1 week** or **2 weeks** instead of **This run**, then **Make link**: anyone with that link sees you whenever you're out on Go until it runs out, and nothing between runs. **Turn off links** ends them all early, and so does **Turn off** in **Who can see me**.
 
 ## Runs near you
 
@@ -77,6 +77,8 @@ Your crew is the people you have chosen. It is mutual: when you add someone you 
 ## Battery
 
 Continuous GPS use drains the battery faster than normal. Keep an eye on the battery indicator on the map.
+
+**Long trip** — going out for many hours? Pick **Long trip** under **Updates** in **Before you go**. Your position is sent every 5 minutes instead of every 15 seconds, which uses less battery. Your dot moves in bigger steps, and alerts can be up to 5 minutes late. Locking your phone helps too.
 
 ## Privacy and Terms
 
