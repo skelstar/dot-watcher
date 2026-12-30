@@ -881,6 +881,7 @@ struct CasualMapScreen: View {
             pins: pins,
             nearby: nearby,
             routes: casual.routeLines,
+            waypoints: casual.routeWaypoints,
             joinRange: ownedGroupJoinRange(for: location),
             otherJoinRanges: casual.groupJoinRanges,
             route: routeActions,

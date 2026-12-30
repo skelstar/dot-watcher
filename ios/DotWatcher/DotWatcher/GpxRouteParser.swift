@@ -24,11 +24,36 @@ enum GpxWaypointKind: CaseIterable {
 }
 
 /// A `<wpt>` in a GPX file: somewhere on the route the organiser marked.
-struct GpxWaypoint {
+struct GpxWaypoint: Identifiable {
+    /// The same for the same waypoint in another copy of the file, so its open card survives a restart and crew
+    /// sharing one route don't get a card each.
+    let id: String
     let coordinate: CLLocationCoordinate2D
     let kind: GpxWaypointKind
     let name: String?
     let description: String?
+
+    static let idPrefix = "waypoint-"
+    /// A description can be any length; the card can't.
+    private static let maxDescriptionLength = 300
+
+    init(coordinate: CLLocationCoordinate2D, kind: GpxWaypointKind, name: String?, description: String?) {
+        id = "\(Self.idPrefix)\(kind)-\(coordinate.latitude),\(coordinate.longitude)-\(name ?? "")"
+        self.coordinate = coordinate
+        self.kind = kind
+        self.name = name
+        self.description = description
+    }
+
+    /// What its card says: the name, then the description on a new line.
+    var cardText: String {
+        var lines = [name].compactMap { $0 }
+        if let description, description != name {
+            lines.append(description.count > Self.maxDescriptionLength
+                ? description.prefix(Self.maxDescriptionLength) + "…" : description)
+        }
+        return lines.isEmpty ? "Waypoint" : lines.joined(separator: "\n")
+    }
 }
 
 /// What the app draws from a GPX file.

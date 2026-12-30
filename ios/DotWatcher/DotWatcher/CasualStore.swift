@@ -167,6 +167,8 @@ final class CasualStore {
     /// GPX routes to draw: this person's own and those of crew who are out, as lines. Kept in step with
     /// the live poll (`loadLive`), so a route someone adds or removes appears for everyone within a poll.
     var routeLines: [[CLLocationCoordinate2D]] { loadedRoutes.values.map(\.coordinates) }
+    /// The waypoints in those routes' files.
+    var routeWaypoints: [GpxWaypoint] { loadedRoutes.values.flatMap(\.waypoints) }
     /// Whether this person has a route on their run now (the menu offers Replace and Remove).
     private(set) var hasOwnRoute = false
     var routeError: String?
@@ -175,6 +177,7 @@ final class CasualStore {
     private struct LoadedRoute {
         let uploadedAt: String
         let coordinates: [CLLocationCoordinate2D]
+        let waypoints: [GpxWaypoint]
     }
     /// By run id.
     private var loadedRoutes: [String: LoadedRoute] = [:]
@@ -253,9 +256,10 @@ final class CasualStore {
             guard fetchingRoutes.insert(ref.runId).inserted else { continue }
             defer { fetchingRoutes.remove(ref.runId) }
             guard let data = try? await location.sendAuthorizedData(path: "/casual/runs/\(ref.runId)/route") else { continue }
-            let coordinates = GpxRouteParser.parse(data)
-            if coordinates.count > 1 {
-                loadedRoutes[ref.runId] = LoadedRoute(uploadedAt: ref.uploadedAt, coordinates: coordinates)
+            let route = GpxRouteParser.parseRoute(data)
+            if route.coordinates.count > 1 {
+                loadedRoutes[ref.runId] = LoadedRoute(
+                    uploadedAt: ref.uploadedAt, coordinates: route.coordinates, waypoints: route.waypoints)
             }
         }
     }

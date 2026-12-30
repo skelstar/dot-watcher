@@ -44,6 +44,7 @@ struct SessionMapScreen: View {
             controller: map,
             pins: pins,
             routes: [location.routeCoordinates],
+            waypoints: location.sessionRoute.waypoints,
             joinRange: joinRange,
             // Everyone sees the group's route; only its organiser adds, replaces or removes it.
             route: location.activeMembership?.isOwner == true ? routeActions : nil,

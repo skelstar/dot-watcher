@@ -183,6 +183,10 @@ struct LinzMapView: UIViewRepresentable {
     var route: [CLLocationCoordinate2D] = []
     /// More lines drawn the same way as `route`, for a map that shows several people's routes.
     var extraRoutes: [[CLLocationCoordinate2D]] = []
+    /// GPX waypoints, drawn as icons above the routes and under every marker. A tap on one reports its id through
+    /// `onMarkerTap`.
+    var waypoints: [GpxWaypoint] = []
+    var waypointSize: MessagePinSize = .medium
     var joinRange: LinzJoinRange?
     /// More join ranges drawn the same way: coded groups near the person (`CasualLive.groupAreas`).
     var otherJoinRanges: [LinzJoinRange] = []
@@ -250,6 +254,7 @@ struct LinzMapView: UIViewRepresentable {
         coordinator.onScaleChanged = onScaleChanged
         coordinator.update(markers: markers)
         coordinator.update(routes: [route] + extraRoutes, joinRanges: [joinRange].compactMap { $0 } + otherJoinRanges)
+        coordinator.update(waypoints: waypoints, size: waypointSize)
         coordinator.requestedCamera = camera
         coordinator.applyCameraIfNeeded()
     }
@@ -297,6 +302,16 @@ struct LinzMapView: UIViewRepresentable {
         private static let routeLayerID = "route-line"
         private static let joinRangeSourceID = "join-range-source"
         private static let joinRangeFillID = "join-range-fill"
+
+        private var waypoints: [GpxWaypoint] = []
+        private var waypointSize = MessagePinSize.medium
+        /// What the style's waypoint source holds now; nil until the first upload.
+        private var shownWaypoints: (ids: [String], size: MessagePinSize)?
+        private static let waypointSourceID = "waypoint-source"
+        private static let waypointLayerID = "waypoint-icons"
+        /// Where waypoints come among the markers for a tap: over the grey dots, which do nothing when tapped, and
+        /// under everyone else.
+        private static let waypointTapZIndex: CGFloat = 0.5
 
         // MARK: Camera
 
@@ -417,7 +432,23 @@ struct LinzMapView: UIViewRepresentable {
                 }
                 best = (id, zIndex, distance)
             }
-            if let best { onMarkerTap(best.id) }
+            if best == nil || best!.zIndex < Self.waypointTapZIndex, let id = waypoint(at: tapPoint) {
+                onMarkerTap(id)
+            } else if let best {
+                onMarkerTap(best.id)
+            }
+        }
+
+        /// The waypoint nearest the point, within a finger's reach.
+        private func waypoint(at point: CGPoint) -> String? {
+            guard let mapView else { return nil }
+            return waypoints
+                .map { waypoint -> (id: String, distance: CGFloat) in
+                    let spot = mapView.convert(waypoint.coordinate, toPointTo: mapView)
+                    return (waypoint.id, hypot(spot.x - point.x, spot.y - point.y))
+                }
+                .filter { $0.distance <= Self.tapRadius }
+                .min { $0.distance < $1.distance }?.id
         }
 
         /// A hold that starts on a draggable marker drags it, with the map held still; anywhere else it fires
@@ -496,9 +527,51 @@ struct LinzMapView: UIViewRepresentable {
             rangeFill.fillOpacity = NSExpression(forConstantValue: 0.3)
             style.addLayer(rangeFill)
 
+            for kind in GpxWaypointKind.allCases {
+                for size in MessagePinSize.allCases {
+                    style.setImage(WaypointIcon.image(of: kind, size: size), forName: WaypointIcon.name(of: kind, size: size))
+                }
+            }
+            let waypointSource = MLNShapeSource(identifier: Self.waypointSourceID, shape: nil, options: nil)
+            style.addSource(waypointSource)
+            let icons = MLNSymbolStyleLayer(identifier: Self.waypointLayerID, source: waypointSource)
+            icons.iconImageName = NSExpression(forKeyPath: "icon")
+            // Every waypoint shows, however close together; "other" goes under the rest.
+            icons.iconAllowsOverlap = NSExpression(forConstantValue: true)
+            icons.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+            icons.symbolSortKey = NSExpression(forKeyPath: "order")
+            style.addLayer(icons)
+
             self.style = style
             shapesShown = false
+            shownWaypoints = nil
             applyShapes()
+            applyWaypoints()
+        }
+
+        func update(waypoints: [GpxWaypoint], size: MessagePinSize) {
+            self.waypoints = waypoints
+            waypointSize = size
+            applyWaypoints()
+        }
+
+        /// Like `applyShapes`, only uploads when something changed.
+        private func applyWaypoints() {
+            guard let style else { return }
+            let ids = waypoints.map(\.id)
+            if let shown = shownWaypoints, shown.ids == ids, shown.size == waypointSize { return }
+            shownWaypoints = (ids, waypointSize)
+            let features = waypoints.map { waypoint in
+                let feature = MLNPointFeature()
+                feature.coordinate = waypoint.coordinate
+                feature.attributes = [
+                    "icon": WaypointIcon.name(of: waypoint.kind, size: waypointSize),
+                    "order": waypoint.kind == .other ? 0 : 1,
+                ]
+                return feature
+            }
+            let source = style.source(withIdentifier: Self.waypointSourceID) as? MLNShapeSource
+            source?.shape = features.isEmpty ? nil : MLNShapeCollectionFeature(shapes: features)
         }
 
         /// Only re-uploads a shape when it changed: this runs on every per-second update.

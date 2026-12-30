@@ -106,6 +106,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     /// Anonymous grey dots, drawn under the pins and included in fit-everyone; empty for a session.
     var nearby: [MapPin] = []
     var routes: [[CLLocationCoordinate2D]] = []
+    /// The waypoints in the routes' GPX files; tapping one opens its card.
+    var waypoints: [GpxWaypoint] = []
     var joinRange: LinzJoinRange?
     /// Coded groups' join areas near the person, drawn like `joinRange`.
     var otherJoinRanges: [LinzJoinRange] = []
@@ -134,7 +136,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
     @State private var showRemoveRoute = false
     @State private var routeError: String?
     @State private var pendingPin: PendingMessagePin?
-    /// Which pins' message cards are open, and where each was moved to; kept on the phone (`MessagePinCards`).
+    /// Which pins' and waypoints' cards are open, and where each was moved to; kept on the phone (`MessagePinCards`).
     @State private var pinCards = MessagePinCards.load()
     /// The card being dragged, and how far the finger has moved it so far.
     @State private var cardDrag: (id: String, translation: CGSize)?
@@ -189,6 +191,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             LinzMapView(
                 markers: markers(at: context.date),
                 extraRoutes: routes,
+                waypoints: waypoints,
+                waypointSize: location.messagePinSize,
                 joinRange: joinRange,
                 otherJoinRanges: otherJoinRanges,
                 camera: controller.camera,
@@ -291,36 +295,50 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                 MessagePinMarker(size: location.messagePinSize, color: MessagePinMarker.color(for: pin, inGroup: messagePins?.inGroup ?? true))
             }
         }
-        return greyDots + people + messages + openPinCards
+        return greyDots + people + messages + openCards
     }
 
-    /// Each open pin's message card, above the pin, and its trash can's tap area when the pin is this person's.
-    private var openPinCards: [LinzMapMarker] {
+    /// Each open pin's or waypoint's card, above it, and the trash can's tap area when the pin is this person's.
+    private var openCards: [LinzMapMarker] {
         let open = pinCards.openIds
-        return (messagePins?.pins ?? []).filter { open.contains($0.id) }.flatMap { cardMarkers(for: $0) }
+        guard !open.isEmpty else { return [] }
+        let size = location.messagePinSize
+        let messageCards = (messagePins?.pins ?? []).filter { open.contains($0.id) }.flatMap {
+            cardMarkers(
+                id: $0.id, coordinate: $0.coordinate, message: $0.signedMessage, canDelete: $0.isMine == true,
+                anchor: .pin(size))
+        }
+        let waypointCards = waypoints.filter { open.contains($0.id) }.flatMap {
+            cardMarkers(
+                id: $0.id, coordinate: $0.coordinate, message: $0.cardText, canDelete: false,
+                anchor: .waypoint(size))
+        }
+        return waypointCards + messageCards
     }
 
-    private func cardMarkers(for pin: MapMessagePin) -> [LinzMapMarker] {
-        let pinSize = location.messagePinSize
-        let canDelete = pin.isMine == true
-        let card = MessagePinCard.size(message: pin.signedMessage, canDelete: canDelete)
-        let offset = cardOffset(for: pin.id)
+    private func cardMarkers(
+        id: String, coordinate: CLLocationCoordinate2D, message: String, canDelete: Bool,
+        anchor: MessagePinCard.Anchor
+    ) -> [LinzMapMarker] {
+        let card = MessagePinCard.size(message: message, canDelete: canDelete)
+        let offset = cardOffset(for: id)
         var markers = [
             LinzMapMarker(
-                id: Self.messageCardMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 3,
-                size: MessagePinCard.markerSize(card: card, pinSize: pinSize, offset: offset),
-                tapArea: MessagePinCard.tapArea(card: card, pinSize: pinSize, offset: offset),
+                id: Self.messageCardMarkerPrefix + id, coordinate: coordinate, zIndex: 3,
+                size: MessagePinCard.markerSize(card: card, anchor: anchor, offset: offset),
+                tapArea: MessagePinCard.tapArea(card: card, anchor: anchor, offset: offset),
                 isDraggable: true
             ) {
-                MessagePinCardMarker(pin: pin, card: card, pinSize: pinSize, offset: offset)
+                MessagePinCardMarker(
+                    message: message, canDelete: canDelete, card: card, anchor: anchor, offset: offset)
             },
         ]
         if canDelete {
             // Draws nothing: only the trash can's end of the card, which wins over the card for a tap.
             markers.append(LinzMapMarker(
-                id: Self.messageTrashMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 4,
+                id: Self.messageTrashMarkerPrefix + id, coordinate: coordinate, zIndex: 4,
                 size: CGSize(width: 1, height: 1),
-                tapArea: MessagePinCard.trashArea(card: card, pinSize: pinSize, offset: offset)
+                tapArea: MessagePinCard.trashArea(card: card, anchor: anchor, offset: offset)
             ) {
                 Color.clear
             })
@@ -368,6 +386,10 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         if markerId.hasPrefix(Self.messagePinMarkerPrefix) {
             let id = String(markerId.dropFirst(Self.messagePinMarkerPrefix.count))
             pinCards.toggle(id)
+            return
+        }
+        if markerId.hasPrefix(GpxWaypoint.idPrefix) {
+            pinCards.toggle(markerId)
             return
         }
         guard markerId.hasPrefix(Self.runnerMarkerPrefix) else { return }
