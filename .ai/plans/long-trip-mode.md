@@ -32,8 +32,19 @@ it stays powered after each send (about 11.6 s on the US network measured in Hua
 - Switching pace during a run, or automatically at low battery.
 - Lower GPS accuracy on a long trip: test in the hills first.
 
+## To investigate later: the open map
+
+With the app open, the Go map loads `GET /casual/live` every 10 s and a session's map loads every 15 s, on Long trip too, so
+the radio rarely rests while someone is looking at the map. Left alone for now.
+
+- Measure first: how much an open map costs beyond the screen itself, and how long people keep it open on a long trip.
+- Option: load once a minute while this phone is sharing on Long trip, and straight away when the app is opened. The cost
+  is that other people's dots move less often.
+
 ## To check on a phone
 
 - Phone locked, 30+ minutes on Long trip: posts land every 5 minutes.
+- Phone locked with the map left open: `GET /casual/live` stops until the app is opened again. Up to 1.7.7 it
+  probably kept going every 10 s: the loop's `scenePhase` check could stay at the value it started with.
 - Stand still for 30+ minutes, then move without opening the app: the dot moves again.
 - Two similar runs, one at each pace: compare battery per hour (each post records the level).

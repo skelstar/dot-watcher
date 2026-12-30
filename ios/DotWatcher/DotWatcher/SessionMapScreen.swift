@@ -68,12 +68,14 @@ struct SessionMapScreen: View {
         ))
         // Who is in the session, so a member who hasn't sent a position yet still gets a dot. Then the
         // session's message pins, which don't come with this device's own posts, on a slow poll while
-        // the map is on screen.
-        .task {
+        // the map is on screen. The id restarts the task when the app is opened or left; `scenePhase` read
+        // inside a running loop can stay at the value it started with.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
             await location.loadLatestPositions()
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pinPollInterval)
-                guard scenePhase == .active else { continue }
+                guard !Task.isCancelled else { return }
                 if location.pace == .longTrip {
                     // Other people's positions normally come with this device's own posts, which are too far
                     // apart on a long trip. Loads the message pins too.

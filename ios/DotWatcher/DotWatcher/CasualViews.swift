@@ -927,12 +927,14 @@ struct CasualMapScreen: View {
                 }
             }
         )
-        .task {
-            // Only while the app is visible: the tracking loop keeps sending this device's position
-            // regardless, and nobody is looking at the map with the screen locked. Skipped on satellite,
-            // where the map is frozen and every request costs.
+        // Only while the app is visible: the tracking loop keeps sending this device's position
+        // regardless, and nobody is looking at the map with the screen locked. The id restarts the task when
+        // that changes; `scenePhase` read inside a running loop can stay at the value it started with.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                if scenePhase == .active, !location.isUltraConstrained { await casual.loadLive() }
+                // Skipped on satellite, where the map is frozen and every request costs.
+                if !location.isUltraConstrained { await casual.loadLive() }
                 try? await Task.sleep(for: Self.pollInterval)
             }
         }
