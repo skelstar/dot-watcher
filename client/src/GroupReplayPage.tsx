@@ -7,10 +7,11 @@ import SignInPanel from './SignInPanel.tsx'
 import { signOut } from './auth.ts'
 import { useSessionTimeline, type TimelineSource } from './useSessionTimeline.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
+import { useWaypointLayer } from './useWaypointLayer.ts'
 import { useSignalTrailLayer } from './useSignalTrailLayer.ts'
 import { runnerColour } from './useRunnerMarkers.ts'
 import { useAuthSession } from './useAuthSession.ts'
-import { parseGpxCoordinates } from './gpx.ts'
+import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
 import { readAdminToken } from './adminToken.ts'
 
@@ -135,18 +136,23 @@ function Replay({ serverUrl, inviteCode, name, adminToken }: Props & { name: str
   const timeline = useSessionTimeline(source)
 
   const [route, setRoute] = useState<[number, number][] | null>(null)
+  const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
   useEffect(() => {
     let cancelled = false
     fetch(`${serverUrl}/session-invites/${encodeURIComponent(inviteCode)}/route`, { headers: apiHeaders() })
       .then(async res => {
         if (!res.ok) return
-        const coordinates = parseGpxCoordinates(await res.text())
-        if (!cancelled) setRoute(coordinates)
+        const gpx = await res.text()
+        const coordinates = parseGpxCoordinates(gpx)
+        if (cancelled) return
+        setRoute(coordinates)
+        setWaypoints(parseGpxWaypoints(gpx))
       })
       .catch(() => undefined)
     return () => { cancelled = true }
   }, [serverUrl, inviteCode])
   useRouteLayer(mapRef, route, timeline.runStartMs === null)
+  useWaypointLayer(mapRef, waypoints)
 
   // A trace per person, switched on beside their name in the legend: every position they sent up to the
   // playhead, in their colour, with satellite badges and a red X where a satellite read probably failed.

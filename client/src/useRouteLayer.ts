@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 // maplibre-gl has no default export (unlike mapbox-gl) — named imports only.
 import { MapLibreMap, LngLatBounds, type GeoJSONSource } from 'maplibre-gl'
+import { WAYPOINT_LAYER_ID } from './useWaypointLayer.ts'
 
 const SOURCE_ID = 'gpx-route'
 const LAYER_ID = 'gpx-route-line'
@@ -139,6 +140,8 @@ export function useRouteLayer(
       if (!map!.hasImage(START_IMAGE_ID)) map!.addImage(START_IMAGE_ID, makeStartImage())
       if (!map!.hasImage(FINISH_IMAGE_ID)) map!.addImage(FINISH_IMAGE_ID, makeFinishImage())
 
+      // Under the file's waypoints, if they are on the map already.
+      const above = map!.getLayer(WAYPOINT_LAYER_ID) ? WAYPOINT_LAYER_ID : undefined
       map!.addSource(SOURCE_ID, { type: 'geojson', data })
       map!.addLayer({
         id: LAYER_ID,
@@ -146,7 +149,7 @@ export function useRouteLayer(
         source: SOURCE_ID,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#fc4c02', 'line-width': 5, 'line-opacity': 0.9 },
-      })
+      }, above)
       // Repeats an arrow icon along the line, auto-oriented to match its direction (symbol-placement:
       // 'line' + rotation-alignment: 'map' rotates each icon to the line's local bearing), so viewers
       // can see which way the route runs without relying on a start/end marker.
@@ -164,7 +167,7 @@ export function useRouteLayer(
           'icon-ignore-placement': true,
         },
         paint: { 'icon-opacity': 0.9 },
-      })
+      }, above)
 
       map!.addSource(ENDPOINTS_SOURCE_ID, { type: 'geojson', data: endpointsData })
       // A green dot for the start and a checkered finish-flag icon for the end, each point
@@ -180,7 +183,7 @@ export function useRouteLayer(
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
-      })
+      }, above)
     }
 
     // 'style.load' fires both for the map's initial style and for every later map.setStyle()
