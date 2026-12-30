@@ -69,9 +69,10 @@ Drink).
   waypoint with no name or description says "Waypoint" on its card.
 
 ### 2. iOS
-- [ ] Waypoint markers on `TrackingMapScreen` for the session's route and the Go routes (zIndex between the route
-  line and the runners).
-- [ ] Tapping one opens a card with its name and description (`MessagePinCard`, without the trash can).
+- [x] Waypoint markers on `TrackingMapScreen` for the session's route and the Go routes (a map layer between
+  the route line and the runners, icons in `WaypointIcon.swift`).
+- [x] Tapping one opens a card with its name and description (`MessagePinCard`, without the trash can).
+  It can be dragged and stays open after a restart, like a pin's.
 
 ### 3. Android
 - [ ] A waypoint symbol layer in `MapScreen`, added above the route line and below the runners.
