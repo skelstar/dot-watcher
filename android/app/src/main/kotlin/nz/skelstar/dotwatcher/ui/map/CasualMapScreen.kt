@@ -43,6 +43,7 @@ import nz.skelstar.dotwatcher.network.errorMessageOrStatus
 import nz.skelstar.dotwatcher.network.networkMessage
 import nz.skelstar.dotwatcher.route.CasualRouteCache
 import nz.skelstar.dotwatcher.route.RoutePoint
+import nz.skelstar.dotwatcher.route.RouteWaypoint
 import nz.skelstar.dotwatcher.ui.casual.StopPill
 import nz.skelstar.dotwatcher.groups.GroupsModel
 import nz.skelstar.dotwatcher.groups.GroupOrganiserActions
@@ -136,6 +137,7 @@ fun CasualMapScreen(
     // route someone adds or removes shows for everyone within one poll (as on iOS).
     val routeCache = remember { CasualRouteCache() }
     var routeLines by remember { mutableStateOf<List<List<RoutePoint>>>(emptyList()) }
+    var routeWaypoints by remember { mutableStateOf<List<RouteWaypoint>>(emptyList()) }
     var hasOwnRoute by remember { mutableStateOf(false) }
     var routeFocus by remember { mutableStateOf<List<RoutePoint>?>(null) }
     var routeFocusTick by remember { mutableStateOf(0) }
@@ -201,6 +203,7 @@ fun CasualMapScreen(
                 ?.let { response -> runCatching { response.body()?.bytes() }.getOrNull() }
         }
         routeLines = routeCache.lines
+        routeWaypoints = routeCache.waypoints
     }
 
     // Only while the app is visible: the foreground service keeps sending this device's position
@@ -489,6 +492,7 @@ fun CasualMapScreen(
             lockedRunners = locked,
             faintRunners = inGroup,
             routes = routeLines,
+            waypoints = routeWaypoints,
             joinRange = ownedGroupJoinRange(groupsState?.joined.orEmpty(), organiserActions),
             otherJoinRanges = groupAreas,
             routeFocus = routeFocus,

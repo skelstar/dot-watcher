@@ -90,6 +90,19 @@ class GpxRouteTest {
         assertEquals(1, cache.lines.size)
     }
 
+    @Test fun `the cache keeps each route's waypoints, and forgets them with the route`() = runBlocking {
+        val cache = CasualRouteCache()
+        val file = gpx("""
+            <wpt lat="1" lon="2"><name>Tap</name><sym>Water</sym></wpt>
+            <trk><trkseg><trkpt lat="1" lon="2"/><trkpt lat="3" lon="4"/></trkseg></trk>""")
+
+        cache.sync(listOf(CasualRouteRef("AL", "run-1", "t1"))) { file }
+        assertEquals(listOf(RouteWaypoint(RoutePoint(1.0, 2.0), WaypointKind.WATER, "Tap", null)), cache.waypoints)
+
+        cache.sync(emptyList()) { file }
+        assertTrue(cache.waypoints.isEmpty())
+    }
+
     @Test fun `the live response reads route references, and their absence`() {
         val json = Json { ignoreUnknownKeys = true }
         val live = json.decodeFromString<CasualLiveResponse>("""
