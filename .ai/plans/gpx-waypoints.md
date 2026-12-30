@@ -2,14 +2,14 @@
 
 An organiser's GPX file can hold waypoints (`<wpt>`) as well as the track. Today every parser reads only the track
 points (`<trkpt>`) and drops the rest. This draws three kinds of waypoint on the map with an icon each: **food**,
-**water** and **aid station**. Any other waypoint is drawn as a plain dot, and every waypoint can be tapped for its
+**water** and **aid station**. Any other waypoint gets an "i", and every waypoint can be tapped for its
 name and description.
 
 The server already stores and serves the uploaded GPX file whole (`session_routes`, `casual_run_routes`), so the
 waypoints are already there: this is client work only.
 
 ## Decisions (17 December 2026)
-- **Three kinds get an icon.** Food, water, aid station. A waypoint that matches none of them is a plain dot, so the
+- **Three kinds get an icon.** Food, water, aid station. A waypoint that matches none of them gets an "i", so the
   organiser still sees it on the map, and it can be tapped like the others. More kinds (toilet, hazard, checkpoint)
   can be added to the same table later.
 - **First Aid and Medical Facility count as an aid station**: both mean "help is here", until there's a separate
@@ -26,12 +26,9 @@ waypoints are already there: this is client work only.
   could already download.
 
 ## Matching a waypoint to a kind
-Case-insensitive, spaces and punctuation ignored. The first rule that matches wins, so a waypoint called "Aid
-station (water and food)" is an aid station.
-
-1. `<sym>` or `<type>` exactly one of the names below.
-2. Otherwise, a word in `<name>`: "aid" → aid station, "food" or "feed" → food, "water" → water. Many organisers
-   only name their waypoints, so this is what most hand-made files will need.
+By `<sym>` or `<type>` only: exactly one of the names below, case-insensitive, spaces and punctuation ignored. If the
+two disagree, the first in the table wins. **Its name never counts** (changed 30 December 2026: a word like "water" in the
+name used to set the icon). So a hand-made file that only names its waypoints shows them all as "other".
 
 | Kind | `<sym>` / `<type>` names |
 |---|---|
@@ -50,10 +47,10 @@ Drink).
   - Food: fork and knife (`fork.knife`, `Restaurant`).
   - Aid station: a tent (SF Symbols `tent.fill`). Material has no plain tent, so Android and the web draw our own
     tent glyph matched to it.
-- Any other waypoint: a plain 10 pt dark dot (#3C4149) with a white edge, smaller than a tile so the three kinds stand
-  out. Its tap area is finger-sized, like a pin's.
+- Any other waypoint: the same tile with an "i" (`info`). It was a small dark dot until 30 December 2026, which was too
+  small to notice or tap.
 - Follows the Pin size setting (Small, Medium, Large), like message pins.
-- The web pages draw the same three glyphs as inline SVG.
+- The web pages draw the same four glyphs as inline SVG.
 
 ## Steps
 
@@ -96,4 +93,4 @@ Drink).
 
 ## Open questions
 None. Answered 17 December 2026: First Aid and Medical Facility are aid stations; the aid-station icon is a tent;
-other waypoints are plain dots that can be tapped; no feature flag.
+other waypoints can be tapped too; no feature flag. Changed 30 December 2026: "other" is an "i" tile, not a dot.

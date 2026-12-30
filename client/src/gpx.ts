@@ -32,26 +32,18 @@ export interface GpxWaypoint {
 /** The most waypoints drawn for one route. */
 export const MAX_WAYPOINTS = 200
 
-// In order: the first kind that matches wins, so "Aid station (water and food)" is an aid station.
+// In order, for when a waypoint's symbol and type disagree: the first kind that matches wins.
 // Keep in step with GpxRoute.kt and GpxRouteParser.swift; tests/gpx/kinds.json checks it.
-const WAYPOINT_KINDS: { kind: WaypointKind; symbols: string[]; words: string[] }[] = [
-  { kind: 'aid', symbols: ['aidstation', 'aid', 'firstaid', 'medicalfacility'], words: ['aid'] },
-  {
-    kind: 'food',
-    symbols: ['food', 'foodsource', 'restaurant', 'fastfood', 'snack', 'energygel'],
-    words: ['food', 'feed'],
-  },
-  { kind: 'water', symbols: ['water', 'watersource', 'drinkingwater', 'sportsdrink'], words: ['water'] },
+const WAYPOINT_KINDS: { kind: WaypointKind; symbols: string[] }[] = [
+  { kind: 'aid', symbols: ['aidstation', 'aid', 'firstaid', 'medicalfacility'] },
+  { kind: 'food', symbols: ['food', 'foodsource', 'restaurant', 'fastfood', 'snack', 'energygel'] },
+  { kind: 'water', symbols: ['water', 'watersource', 'drinkingwater', 'sportsdrink'] },
 ]
 
-/** The kind from the symbol or type name, or failing that from a word in the waypoint's name. */
-export function waypointKind(sym: string | null, type: string | null, name: string | null): WaypointKind {
+/** The kind, from the symbol or type name only: what a waypoint is called never changes its icon. */
+export function waypointKind(sym: string | null, type: string | null): WaypointKind {
   const symbols = [sym, type].map(text => (text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
-  const words = (name ?? '').toLowerCase().split(/[^\p{L}]+/u)
-  return (
-    WAYPOINT_KINDS.find(k => k.symbols.some(s => symbols.includes(s))) ??
-    WAYPOINT_KINDS.find(k => k.words.some(w => words.includes(w)))
-  )?.kind ?? 'other'
+  return WAYPOINT_KINDS.find(k => k.symbols.some(s => symbols.includes(s)))?.kind ?? 'other'
 }
 
 /**
@@ -113,11 +105,10 @@ function toWaypoint(attrs: string, fields: Record<string, string>): GpxWaypoint 
   if (lat === 0 && lon === 0) return null
 
   const text = (field: string) => fields[field]?.trim() || null
-  const name = text('name')
   return {
     coordinate: [lon, lat],
-    kind: waypointKind(text('sym'), text('type'), name),
-    name,
+    kind: waypointKind(text('sym'), text('type')),
+    name: text('name'),
     description: text('desc'),
   }
 }

@@ -13,24 +13,13 @@
   { "sym": "Water Source", "kind": "water" },
   { "sym": "Drinking Water", "kind": "water" },
   { "sym": "Sports Drink", "kind": "water" },
-
   { "type": "First Aid", "kind": "aid" },
   { "type": "ENERGY_GEL", "kind": "food" },
   { "type": "drinking-water", "kind": "water" },
   { "sym": "Flag, Blue", "type": "Water", "kind": "water" },
   { "sym": "Water", "type": "Aid Station", "kind": "aid" },
-  { "sym": "Water", "name": "Aid station 3", "kind": "water" },
-
-  { "sym": "Flag, Blue", "name": "Aid Station 3", "kind": "aid" },
-  { "name": "Aid station (water and food)", "kind": "aid" },
-  { "name": "FEED ZONE", "kind": "food" },
-  { "name": "Food/water", "kind": "food" },
-  { "name": "Water2", "kind": "water" },
-
-  { "name": "Waterfall lookout", "kind": "other" },
-  { "name": "Raiders Hut", "kind": "other" },
-  { "name": "Wātertank", "kind": "other" },
   { "sym": "Water Tower", "kind": "other" },
-  { "sym": "Summit", "name": "Mt Kaukau", "kind": "other" },
+  { "sym": "Summit", "kind": "other" },
+  { "sym": "Information", "kind": "other" },
   { "kind": "other" }
 ]

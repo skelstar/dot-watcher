@@ -18,7 +18,7 @@ class GpxWaypointTest {
         assertTrue(rows.isNotEmpty())
         for (row in rows) {
             fun field(name: String) = row.jsonObject[name]?.jsonPrimitive?.content
-            val kind = waypointKind(field("sym"), field("type"), field("name"))
+            val kind = waypointKind(field("sym"), field("type"))
             assertEquals(row.toString(), field("kind"), kind.name.lowercase())
         }
     }
@@ -41,7 +41,7 @@ class GpxWaypointTest {
         assertEquals(
             listOf(
                 RouteWaypoint(
-                    RoutePoint(-41.3001, 174.7001), WaypointKind.FOOD,
+                    RoutePoint(-41.3001, 174.7001), WaypointKind.OTHER,
                     "Food & drink <hall>", "Soup & toast\nOpen 9–5",
                 ),
                 RouteWaypoint(RoutePoint(-41.3002, 174.7002), WaypointKind.WATER, "Stream", null),
@@ -51,13 +51,13 @@ class GpxWaypointTest {
         )
     }
 
-    @Test fun `reads a hand-named file, skipping comments and bad coordinates`() {
+    @Test fun `reads a hand-named file, whose names do not set the kind, skipping comments and bad coordinates`() {
         assertEquals(
             listOf(
                 RouteWaypoint(
-                    RoutePoint(-41.1001, 174.1001), WaypointKind.AID, "Aid Station 1 (water, food)", null,
+                    RoutePoint(-41.1001, 174.1001), WaypointKind.OTHER, "Aid Station 1 (water, food)", null,
                 ),
-                RouteWaypoint(RoutePoint(-41.1002, 174.1002), WaypointKind.WATER, "Water at the school", null),
+                RouteWaypoint(RoutePoint(-41.1002, 174.1002), WaypointKind.OTHER, "Water at the school", null),
                 RouteWaypoint(RoutePoint(-41.1003, 174.1003), WaypointKind.OTHER, null, null),
             ),
             parseGpx(sample("hand-named.gpx")).waypoints,

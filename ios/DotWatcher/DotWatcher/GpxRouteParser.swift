@@ -1,9 +1,9 @@
 import CoreLocation
 import Foundation
 
-/// What a waypoint marks. In order: the first kind that matches wins, so "Aid station (water and food)"
-/// is an aid station. Keep in step with `GpxRoute.kt` and `client/src/gpx.ts`; there are no iOS tests, so
-/// `tests/gpx/kinds.json` (which those two are tested against) is the reference.
+/// What a waypoint marks. In order, for when its symbol and type disagree: the first kind that matches wins.
+/// Keep in step with `GpxRoute.kt` and `client/src/gpx.ts`; there are no iOS tests, so `tests/gpx/kinds.json`
+/// (which those two are tested against) is the reference.
 enum GpxWaypointKind: CaseIterable {
     case aid, food, water, other
 
@@ -16,22 +16,10 @@ enum GpxWaypointKind: CaseIterable {
         }
     }
 
-    private var words: Set<String> {
-        switch self {
-        case .aid: ["aid"]
-        case .food: ["food", "feed"]
-        case .water: ["water"]
-        case .other: []
-        }
-    }
-
-    /// The kind from the symbol or type name, or failing that from a word in the waypoint's name.
-    static func matching(sym: String?, type: String?, name: String?) -> GpxWaypointKind {
+    /// The kind, from the symbol or type name only: what a waypoint is called never changes its icon.
+    static func matching(sym: String?, type: String?) -> GpxWaypointKind {
         let symbols = [sym, type].compactMap { $0?.lowercased().filter { $0.isLetter || $0.isNumber } }
-        let words = (name ?? "").lowercased().split { !$0.isLetter }.map(String.init)
-        return allCases.first { !$0.symbols.isDisjoint(with: symbols) }
-            ?? allCases.first { !$0.words.isDisjoint(with: words) }
-            ?? .other
+        return allCases.first { !$0.symbols.isDisjoint(with: symbols) } ?? .other
     }
 }
 
@@ -167,7 +155,7 @@ final class GpxRouteParser: NSObject, XMLParserDelegate {
         if coordinate.latitude == 0, coordinate.longitude == 0 { return }
         route.waypoints.append(GpxWaypoint(
             coordinate: coordinate,
-            kind: .matching(sym: fields["sym"], type: fields["type"], name: fields["name"]),
+            kind: .matching(sym: fields["sym"], type: fields["type"]),
             name: fields["name"],
             description: fields["desc"]
         ))

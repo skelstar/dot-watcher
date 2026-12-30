@@ -7,9 +7,9 @@ import { MAX_WAYPOINTS, parseGpxWaypoints, waypointKind } from './gpx.ts'
 const sample = (file: string) => readFileSync(new URL(`../../tests/gpx/${file}`, import.meta.url), 'utf8')
 
 test('waypointKind follows the shared table', () => {
-  const rows: { sym?: string; type?: string; name?: string; kind: string }[] = JSON.parse(sample('kinds.json'))
+  const rows: { sym?: string; type?: string; kind: string }[] = JSON.parse(sample('kinds.json'))
   for (const row of rows) {
-    assert.equal(waypointKind(row.sym ?? null, row.type ?? null, row.name ?? null), row.kind, JSON.stringify(row))
+    assert.equal(waypointKind(row.sym ?? null, row.type ?? null), row.kind, JSON.stringify(row))
   }
 })
 
@@ -25,7 +25,7 @@ test('reads a CalTopo export, with CDATA, entities and an empty description', ()
   assert.deepEqual(parseGpxWaypoints(sample('caltopo.gpx')), [
     {
       coordinate: [174.7001, -41.3001],
-      kind: 'food',
+      kind: 'other',
       name: 'Food & drink <hall>',
       description: 'Soup & toast\nOpen 9–5',
     },
@@ -34,10 +34,10 @@ test('reads a CalTopo export, with CDATA, entities and an empty description', ()
   ])
 })
 
-test('reads a hand-named file, skipping comments and bad coordinates', () => {
+test('reads a hand-named file, whose names do not set the kind, skipping comments and bad coordinates', () => {
   assert.deepEqual(parseGpxWaypoints(sample('hand-named.gpx')), [
-    { coordinate: [174.1001, -41.1001], kind: 'aid', name: 'Aid Station 1 (water, food)', description: null },
-    { coordinate: [174.1002, -41.1002], kind: 'water', name: 'Water at the school', description: null },
+    { coordinate: [174.1001, -41.1001], kind: 'other', name: 'Aid Station 1 (water, food)', description: null },
+    { coordinate: [174.1002, -41.1002], kind: 'other', name: 'Water at the school', description: null },
     { coordinate: [174.1003, -41.1003], kind: 'other', name: null, description: null },
   ])
 })
