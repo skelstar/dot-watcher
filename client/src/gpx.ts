@@ -51,26 +51,76 @@ export function waypointKind(sym: string | null, type: string | null): WaypointK
  * Doesn't check that the file is valid XML: parseGpxCoordinates does, so call that first.
  */
 export function parseGpxWaypoints(xml: string): GpxWaypoint[] {
+  const waypoints = scanWaypoints(xml).found.flatMap(f => f.waypoint ?? [])
+  if (waypoints.length <= MAX_WAYPOINTS) return waypoints
+  return [...waypoints.filter(w => w.kind !== 'other'), ...waypoints.filter(w => w.kind === 'other')].slice(
+    0,
+    MAX_WAYPOINTS,
+  )
+}
+
+/** The symbol written for each kind, one that `waypointKind` and other GPX apps read back as it. */
+const KIND_SYMBOLS: Record<WaypointKind, string> = {
+  aid: 'Aid Station', food: 'Food', water: 'Drinking Water', other: 'Information',
+}
+
+/** The file with a waypoint added after its others, or before the route if it has none. The rest is left as it was. */
+export function addGpxWaypoint(xml: string, waypoint: GpxWaypoint): string {
+  const { found, route } = scanWaypoints(xml)
+  if (!route) throw new Error('That file has no route in it.')
+  const element = (tag: string, text: string | null) =>
+    text ? `<${route.prefix}${tag}>${encodeText(text)}</${route.prefix}${tag}>` : ''
+  const [lon, lat] = waypoint.coordinate
+  // The order the GPX format asks for.
+  const added = `<${route.prefix}wpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}">`
+    + element('name', waypoint.name) + element('desc', waypoint.description) + element('sym', KIND_SYMBOLS[waypoint.kind])
+    + `</${route.prefix}wpt>`
+  const last = found[found.length - 1]
+  return last ? `${xml.slice(0, last.end)}\n${added}${xml.slice(last.end)}` : `${xml.slice(0, route.start)}${added}\n${xml.slice(route.start)}`
+}
+
+/** The file without a waypoint, or null when it isn't in there (someone else changed the file). */
+export function removeGpxWaypoint(xml: string, waypoint: GpxWaypoint): string | null {
+  const match = scanWaypoints(xml).found.find(({ waypoint: w }) =>
+    w && w.kind === waypoint.kind && w.name === waypoint.name && w.description === waypoint.description
+    && w.coordinate[0] === waypoint.coordinate[0] && w.coordinate[1] === waypoint.coordinate[1])
+  return match ? xml.slice(0, match.start).replace(/\r?\n[ \t]*$/, '') + xml.slice(match.end) : null
+}
+
+interface WaypointScan {
+  /** Every `<wpt>` and where it is in the file; `waypoint` is null for one that can't be drawn. */
+  found: { waypoint: GpxWaypoint | null; start: number; end: number }[]
+  /** Where the first track or route starts, and the namespace prefix its tag has (`gpx:`, or nothing). */
+  route: { start: number; prefix: string } | null
+}
+
+function scanWaypoints(xml: string): WaypointScan {
   // Comment | CDATA | processing instruction | tag | text
   const tokenRe =
     /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?[\s\S]*?\?>|<(\/?)([^\s/>!?]+)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)/g
 
-  const waypoints: GpxWaypoint[] = []
+  const scan: WaypointScan = { found: [], route: null }
+  let start = 0
   let attrs = ''
   let fields: Record<string, string> = {}
   let field: string | null = null // the child of <wpt> being read
   let depth = 0 // 0 outside a waypoint, 1 in <wpt>, 2 in one of its children
 
-  for (const [, cdata, slash, tag, tagAttrs, text] of xml.replace(/\r\n?/g, '\n').matchAll(tokenRe)) {
+  for (const token of xml.matchAll(tokenRe)) {
+    const [whole, cdata, slash, tag, tagAttrs, text] = token
     if (tag === undefined) {
-      if (field) fields[field] += cdata ?? decodeEntities(text ?? '')
+      if (field) fields[field] += cdata === undefined ? decodeEntities(newlines(text ?? '')) : newlines(cdata)
       continue
     }
 
     const name = tag.slice(tag.indexOf(':') + 1)
     if (!slash) {
       if (depth === 0) {
+        if (name === 'trk' || name === 'rte') {
+          scan.route ??= { start: token.index, prefix: tag.slice(0, tag.length - name.length) }
+        }
         if (name !== 'wpt') continue
+        start = token.index
         attrs = tagAttrs
         fields = {}
       } else if (depth === 1 && ['name', 'desc', 'sym', 'type'].includes(name)) {
@@ -82,18 +132,22 @@ export function parseGpxWaypoints(xml: string): GpxWaypoint[] {
     if ((slash || tagAttrs.endsWith('/')) && depth > 0) {
       depth -= 1
       if (depth === 1) field = null
-      if (depth === 0) {
-        const waypoint = toWaypoint(attrs, fields)
-        if (waypoint) waypoints.push(waypoint)
-      }
+      if (depth === 0) scan.found.push({ waypoint: toWaypoint(attrs, fields), start, end: token.index + whole.length })
     }
   }
+  return scan
+}
 
-  if (waypoints.length <= MAX_WAYPOINTS) return waypoints
-  return [...waypoints.filter(w => w.kind !== 'other'), ...waypoints.filter(w => w.kind === 'other')].slice(
-    0,
-    MAX_WAYPOINTS,
-  )
+/** Line endings as an XML parser reads them. */
+function newlines(text: string): string {
+  return text.replace(/\r\n?/g, '\n')
+}
+
+/** Text safe inside an element: escaped, without the control characters XML can't hold. */
+function encodeText(text: string): string {
+  return text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 function toWaypoint(attrs: string, fields: Record<string, string>): GpxWaypoint | null {

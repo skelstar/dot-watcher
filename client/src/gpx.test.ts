@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { MAX_WAYPOINTS, parseGpxWaypoints, waypointKind } from './gpx.ts'
+import { addGpxWaypoint, MAX_WAYPOINTS, parseGpxWaypoints, removeGpxWaypoint, waypointKind, type GpxWaypoint } from './gpx.ts'
 
 // Shared with Android's GpxWaypointTest.kt.
 const sample = (file: string) => readFileSync(new URL(`../../tests/gpx/${file}`, import.meta.url), 'utf8')
@@ -53,4 +53,40 @@ test('over the limit, aid, food and water are kept first', () => {
   assert.equal(waypoints.length, MAX_WAYPOINTS)
   assert.equal(waypoints[0].kind, 'water')
   assert.equal(waypoints[1].kind, 'other')
+})
+
+const added: GpxWaypoint = {
+  coordinate: [174.75, -41.26], kind: 'water', name: 'Tap & "trough" <east>', description: 'Boil it\nfirst',
+}
+
+test('an added waypoint reads back the same, after the others, and removing it restores the file', () => {
+  for (const file of ['garmin-course.gpx', 'caltopo.gpx', 'hand-named.gpx']) {
+    const before = sample(file)
+    const after = addGpxWaypoint(before, added)
+    assert.deepEqual(parseGpxWaypoints(after), [...parseGpxWaypoints(before), added], file)
+    assert.equal(removeGpxWaypoint(after, added), before, file)
+  }
+})
+
+test('every kind reads back as itself', () => {
+  for (const kind of ['aid', 'food', 'water', 'other'] as const) {
+    const waypoint = { ...added, kind, name: null, description: null }
+    assert.deepEqual(parseGpxWaypoints(addGpxWaypoint('<gpx><trk/></gpx>', waypoint)), [waypoint])
+  }
+})
+
+test('the first waypoint goes before the track, with the file\'s namespace prefix', () => {
+  const plain = { ...added, name: 'Tap', description: null }
+  assert.equal(
+    addGpxWaypoint('<g:gpx><!-- <trk> --><g:trk></g:trk></g:gpx>', plain),
+    '<g:gpx><!-- <trk> --><g:wpt lat="-41.260000" lon="174.750000"><g:name>Tap</g:name><g:sym>Drinking Water</g:sym></g:wpt>\n<g:trk></g:trk></g:gpx>',
+  )
+  assert.throws(() => addGpxWaypoint('<gpx></gpx>', plain))
+})
+
+test('removing a waypoint from the middle leaves the others, and one that is not there gives null', () => {
+  const file = sample('garmin-course.gpx')
+  const [first, second, third] = parseGpxWaypoints(file)
+  assert.deepEqual(parseGpxWaypoints(removeGpxWaypoint(file, second)!), [first, third])
+  assert.equal(removeGpxWaypoint(file, added), null)
 })
