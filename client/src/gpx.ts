@@ -109,6 +109,8 @@ function toWaypoint(attrs: string, fields: Record<string, string>): GpxWaypoint 
   const lon = numberAttribute(attrs, 'lon')
   // Out of range counts as unreadable: MapLibre throws on a latitude past the poles.
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null
+  // gpx.studio leaves stray waypoints at exactly 0, 0.
+  if (lat === 0 && lon === 0) return null
 
   const text = (field: string) => fields[field]?.trim() || null
   const name = text('name')

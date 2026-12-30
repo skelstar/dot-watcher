@@ -138,6 +138,8 @@ final class GpxRouteParser: NSObject, XMLParserDelegate {
     private func addWaypoint() {
         // Out of range counts as unreadable, as on Android and the web.
         guard let coordinate = waypointCoordinate, CLLocationCoordinate2DIsValid(coordinate) else { return }
+        // gpx.studio leaves stray waypoints at exactly 0, 0.
+        if coordinate.latitude == 0, coordinate.longitude == 0 { return }
         route.waypoints.append(GpxWaypoint(
             coordinate: coordinate,
             kind: .matching(sym: fields["sym"], type: fields["type"], name: fields["name"]),

@@ -6,6 +6,7 @@
   <gpx:wpt lat="-41.1003" lon="174.1003"/>
   <gpx:wpt lat="north" lon="174.1004"><gpx:name>Food, bad latitude</gpx:name></gpx:wpt>
   <gpx:wpt lat="-141.1" lon="174.1005"><gpx:name>Food, off the globe</gpx:name></gpx:wpt>
+  <gpx:wpt lat="0" lon="0"><gpx:name>Aid station, stray at 0 0</gpx:name></gpx:wpt>
   <gpx:trk><gpx:trkseg>
     <gpx:trkpt lat="-41.1001" lon="174.1001"/>
     <gpx:trkpt lat="-41.1003" lon="174.1003"/>

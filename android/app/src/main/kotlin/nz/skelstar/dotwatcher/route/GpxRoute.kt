@@ -127,6 +127,8 @@ private class GpxHandler : DefaultHandler() {
         val point = waypointPoint ?: return
         // Out of range counts as unreadable: MapLibre throws on a latitude past the poles.
         if (point.latitude !in -90.0..90.0 || point.longitude !in -180.0..180.0) return
+        // gpx.studio leaves stray waypoints at exactly 0, 0.
+        if (point.latitude == 0.0 && point.longitude == 0.0) return
         val name = fields["name"]?.ifEmpty { null }
         waypoints += RouteWaypoint(
             point = point,
