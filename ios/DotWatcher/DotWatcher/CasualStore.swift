@@ -14,6 +14,14 @@ struct CasualStartResponse: Decodable {
 private struct CasualWatchLinkResponse: Decodable {
     let token: String
     let path: String
+    /// Only for a trip link.
+    let id: String?
+    let expiresAt: String?
+}
+
+private struct TripLinkResponse: Decodable {
+    let id: String
+    let expiresAt: String
 }
 
 private struct CasualSettings: Decodable {
@@ -145,6 +153,25 @@ final class CasualStore {
     private(set) var isMakingWatchLink = false
     private(set) var watchLinkError: String?
 
+    /// The account's trip links that still work, whichever phone made them (see `TripLink`).
+    private(set) var tripLinks: [TripLink] = []
+    /// The trip link this phone made, so it can be shared again. Kept across runs and restarts.
+    private(set) var savedTripLink: SavedTripLink?
+    /// Whether the server has trip links. Without them "Share your run" offers a link to this run only.
+    private(set) var hasTripLinks = false
+    private(set) var isMakingTripLink = false
+    private(set) var tripLinkError: String?
+    private(set) var isTurningOffLinks = false
+    /// Why "Turn off links" didn't work. The links still do, so this must be shown.
+    private(set) var turnOffError: String?
+    /// Goes up when a trip link is made or turned off, so a list asked for before that is ignored.
+    @ObservationIgnored private var tripLinkChanges = 0
+
+    /// When the account's last trip link stops working; nil when none is on.
+    var tripLinkUntil: Date? { tripLinks.map(\.expiresAt).filter { $0 > Date() }.max() }
+    /// This phone's trip link while it still works.
+    var activeSavedTripLink: SavedTripLink? { savedTripLink.flatMap { $0.expiresAt > Date() ? $0 : nil } }
+
     /// What the map shows: this person and their crew by name, and anonymous dots nearby.
     private(set) var people: [CasualPosition] = []
     private(set) var nearby: [CasualNearbyDot] = []
@@ -209,6 +236,7 @@ final class CasualStore {
             UserDefaults.standard.set(settings.visibleToNonCrew, forKey: Self.visibleKey)
             hideStartArea = settings.hideStartArea ?? true
             visibleToCrew = settings.visibleToCrew ?? true
+            await loadTripLinks()
             await loadLive()
         } catch DotWatcherAPIError.badResponse(let status, _) {
             // 401 means the session ended and 426 is handled app-wide; neither says anything about
@@ -343,6 +371,13 @@ final class CasualStore {
         forgetRoutes()
         watchLink = nil
         watchLinkError = nil
+        tripLinkChanges += 1
+        tripLinks = []
+        savedTripLink = nil
+        SavedTripLink.store(nil)
+        hasTripLinks = false
+        tripLinkError = nil
+        turnOffError = nil
         settingsError = nil
         startError = nil
         isBeforeYouGoPresented = false
@@ -404,26 +439,115 @@ final class CasualStore {
     /// Makes a link to the current run (if there isn't one yet). The server gives a path, which is
     /// joined to the web site's address here, as the invite links are.
     func makeWatchLink() async {
+        #if DEBUG
+        if DemoMode.scene != nil { return } // the phone may be signed in for real
+        #endif
         guard let location, watchLink == nil, !isMakingWatchLink else { return }
         isMakingWatchLink = true
         watchLinkError = nil
         defer { isMakingWatchLink = false }
         do {
             let link: CasualWatchLinkResponse = try await location.send(path: "/casual/watch-link", method: "POST")
-            let base = location.webBaseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            watchLink = URL(string: base + link.path)
+            watchLink = webURL(link.path, location)
             if watchLink == nil { watchLinkError = "Couldn't make a link." }
         } catch {
             watchLinkError = error.localizedDescription
         }
     }
 
-    /// Ends every watch link for the current run now. The next time the sheet opens it makes a new one.
-    func turnOffWatchLinks() async {
-        guard let location else { return }
-        try? await location.sendAuthorizedEmpty(path: "/casual/watch-link", method: "DELETE")
+    private func webURL(_ path: String, _ location: LocationManager) -> URL? {
+        URL(string: location.webBaseURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path)
+    }
+
+    /// Makes a link that lasts `length` rather than this run, and remembers it on this phone.
+    func makeTripLink(_ length: WatchLinkLength) async {
+        #if DEBUG
+        if DemoMode.scene != nil { return } // the phone may be signed in for real
+        #endif
+        guard let location, let userId = location.currentUser?.userId, length != .run, !isMakingTripLink else { return }
+        isMakingTripLink = true
+        tripLinkError = nil
+        defer { isMakingTripLink = false }
+        do {
+            let link: CasualWatchLinkResponse = try await location.send(
+                path: "/casual/watch-link?days=\(length.rawValue)", method: "POST")
+            // Signed out or switched account while it was being made: it isn't theirs to keep.
+            guard location.currentUser?.userId == userId else { return }
+            guard let id = link.id, let expiresAt = link.expiresAt.flatMap(CrewFormat.parseServerDate),
+                  let url = webURL(link.path, location) else {
+                tripLinkError = "Couldn't make a trip link."
+                return
+            }
+            tripLinkChanges += 1
+            let saved = SavedTripLink(id: id, url: url, expiresAt: expiresAt, userId: userId)
+            savedTripLink = saved
+            SavedTripLink.store(saved)
+            tripLinks.append(TripLink(id: id, expiresAt: expiresAt))
+        } catch {
+            tripLinkError = error.localizedDescription
+        }
+    }
+
+    /// Which trip links are on. This phone's is forgotten once the server no longer has it (it ran out, or another
+    /// phone turned it off). A network failure keeps what is already shown.
+    func loadTripLinks() async {
+        #if DEBUG
+        if DemoMode.scene != nil { return } // the phone may be signed in for real
+        #endif
+        guard let location, location.isAuthenticated, !location.isGuest else { return }
+        if savedTripLink == nil, let saved = SavedTripLink.read(), saved.userId == location.currentUser?.userId {
+            savedTripLink = saved
+        }
+        let changes = tripLinkChanges
+        do {
+            let links: [TripLinkResponse] = try await location.send(path: "/casual/watch-links")
+            guard changes == tripLinkChanges else { return }
+            hasTripLinks = true
+            tripLinks = links.compactMap { link in
+                CrewFormat.parseServerDate(link.expiresAt).map { TripLink(id: link.id, expiresAt: $0) }
+            }
+            if let saved = savedTripLink, !tripLinks.contains(where: { $0.id == saved.id }) {
+                savedTripLink = nil
+                SavedTripLink.store(nil)
+            }
+        } catch DotWatcherAPIError.badResponse(404, _) {
+            hasTripLinks = false // an older server
+        } catch {
+            // Keep what is already shown.
+        }
+    }
+
+    /// Ends every watch link now: this run's and any trip link. False when the server couldn't be told, and then the
+    /// links still work, so nothing is forgotten here.
+    @discardableResult
+    func turnOffWatchLinks() async -> Bool {
+        #if DEBUG
+        if DemoMode.scene != nil { return false } // the phone may be signed in for real
+        #endif
+        guard let location, !isTurningOffLinks else { return false }
+        isTurningOffLinks = true
+        turnOffError = nil
+        defer { isTurningOffLinks = false }
+        do {
+            try await location.sendAuthorizedEmpty(path: "/casual/watch-link", method: "DELETE")
+        } catch {
+            turnOffError = "Your links are still on. \(error.localizedDescription)"
+            return false
+        }
+        tripLinkChanges += 1
         watchLink = nil
         watchLinkError = nil
+        tripLinks = []
+        savedTripLink = nil
+        SavedTripLink.store(nil)
+        tripLinkError = nil
+        return true
+    }
+
+    /// The sheets show an error from the last try only until they are next opened.
+    func clearLinkErrors() {
+        turnOffError = nil
+        tripLinkError = nil
     }
 
     // MARK: - Starting and stopping
@@ -472,6 +596,15 @@ extension CasualStore {
     func applyDemo(crewOut: [CrewMember]) {
         availability = .available
         crewOutRunners = crewOut.map { CrewOutRunner(userId: $0.userId, name: $0.displayName) }
+    }
+
+    /// Demo mode: trip links are offered, and one made on this phone is on when `on`.
+    func applyDemoTripLink(on: Bool) {
+        hasTripLinks = true
+        guard on, let url = URL(string: "https://dot-watcher.skelstar.io/watch/demo-trip-link-000000") else { return }
+        let expiresAt = Date().addingTimeInterval(5 * 24 * 3600)
+        savedTripLink = SavedTripLink(id: "demo", url: url, expiresAt: expiresAt, userId: "demo")
+        tripLinks = [TripLink(id: "demo", expiresAt: expiresAt)]
     }
 }
 #endif

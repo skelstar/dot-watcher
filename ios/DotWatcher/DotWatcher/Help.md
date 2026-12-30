@@ -16,7 +16,7 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 **Who can see me** — your crew and everyone in your groups see you by name, wherever you are. Nobody else sees you unless you turn it on: then people within 5 km who are tracking too see you as a dot with no name. Tap the eye on the map to change this while you're tracking.
 
-**Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop.
+**Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop. Going away for a few days? Choose **3 days**, **1 week** or **2 weeks** instead of **This run**, then **Make link**: anyone with that link sees you whenever you're out on Go until it runs out, and nothing between runs. **Turn off links** ends them all early, and so does **Turn off** in **Who can see me**.
 
 ## Runs near you
 
