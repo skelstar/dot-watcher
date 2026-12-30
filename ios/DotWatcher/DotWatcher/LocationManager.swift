@@ -340,8 +340,10 @@ final class LocationManager {
     }
     /// A guest whose group has ended: the server's list came back with nothing in it. Set by `loadSessions`.
     private(set) var guestGroupHasEnded = false
-    /// The active session's GPX route (track points), empty when it has none. Kept in sync by `loadRoute()`.
-    private(set) var routeCoordinates: [CLLocationCoordinate2D] = []
+    /// The active session's GPX route (track points and waypoints), empty when it has none. Kept in sync by
+    /// `loadRoute()`.
+    private(set) var sessionRoute = GpxRoute()
+    var routeCoordinates: [CLLocationCoordinate2D] { sessionRoute.coordinates }
     var hasRoute: Bool { !routeCoordinates.isEmpty }
     private(set) var isOffline = false
     private(set) var rawIsUltraConstrained = false
@@ -1165,7 +1167,7 @@ final class LocationManager {
         } catch DotWatcherAPIError.badResponse(404, _) {
             // Nothing to remove — same end state.
         }
-        routeCoordinates = []
+        sessionRoute = GpxRoute()
     }
 
     /// Fetches the active session's GPX route by invite code (no auth needed). A 404 means the
@@ -1174,7 +1176,7 @@ final class LocationManager {
         guard let inviteCode = activeMembership?.inviteCode,
               let url = URL(string: serverBaseURL.absoluteString + "/session-invites/\(inviteCode)/route")
         else {
-            routeCoordinates = []
+            sessionRoute = GpxRoute()
             return
         }
 
@@ -1190,9 +1192,9 @@ final class LocationManager {
         else { return }
 
         if statusCode == 404 {
-            routeCoordinates = []
+            sessionRoute = GpxRoute()
         } else if (200..<300).contains(statusCode) {
-            routeCoordinates = GpxRouteParser.parse(data)
+            sessionRoute = GpxRouteParser.parseRoute(data)
         }
     }
 

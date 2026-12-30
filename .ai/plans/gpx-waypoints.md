@@ -2,14 +2,14 @@
 
 An organiser's GPX file can hold waypoints (`<wpt>`) as well as the track. Today every parser reads only the track
 points (`<trkpt>`) and drops the rest. This draws three kinds of waypoint on the map with an icon each: **food**,
-**water** and **aid station**. Any other waypoint is drawn as a plain dot, and every waypoint can be tapped for its
+**water** and **aid station**. Any other waypoint gets an "i", and every waypoint can be tapped for its
 name and description.
 
 The server already stores and serves the uploaded GPX file whole (`session_routes`, `casual_run_routes`), so the
 waypoints are already there: this is client work only.
 
 ## Decisions (17 December 2026)
-- **Three kinds get an icon.** Food, water, aid station. A waypoint that matches none of them is a plain dot, so the
+- **Three kinds get an icon.** Food, water, aid station. A waypoint that matches none of them gets an "i", so the
   organiser still sees it on the map, and it can be tapped like the others. More kinds (toilet, hazard, checkpoint)
   can be added to the same table later.
 - **First Aid and Medical Facility count as an aid station**: both mean "help is here", until there's a separate
@@ -26,12 +26,9 @@ waypoints are already there: this is client work only.
   could already download.
 
 ## Matching a waypoint to a kind
-Case-insensitive, spaces and punctuation ignored. The first rule that matches wins, so a waypoint called "Aid
-station (water and food)" is an aid station.
-
-1. `<sym>` or `<type>` exactly one of the names below.
-2. Otherwise, a word in `<name>`: "aid" → aid station, "food" or "feed" → food, "water" → water. Many organisers
-   only name their waypoints, so this is what most hand-made files will need.
+By `<sym>` or `<type>` only: exactly one of the names below, case-insensitive, spaces and punctuation ignored. If the
+two disagree, the first in the table wins. **Its name never counts** (changed 30 December 2026: a word like "water" in the
+name used to set the icon). So a hand-made file that only names its waypoints shows them all as "other".
 
 | Kind | `<sym>` / `<type>` names |
 |---|---|
@@ -50,35 +47,45 @@ Drink).
   - Food: fork and knife (`fork.knife`, `Restaurant`).
   - Aid station: a tent (SF Symbols `tent.fill`). Material has no plain tent, so Android and the web draw our own
     tent glyph matched to it.
-- Any other waypoint: a plain 10 pt dark dot (#3C4149) with a white edge, smaller than a tile so the three kinds stand
-  out. Its tap area is finger-sized, like a pin's.
+- Any other waypoint: the same tile with an "i" (`info`). It was a small dark dot until 30 December 2026, which was too
+  small to notice or tap.
 - Follows the Pin size setting (Small, Medium, Large), like message pins.
-- The web pages draw the same three glyphs as inline SVG.
+- The web pages draw the same four glyphs as inline SVG.
 
 ## Steps
 
 ### 1. Parsers
-- [ ] iOS `GpxRouteParser.swift`: also return waypoints `{ coordinate, kind, name, description }`, where kind is
+- [x] iOS `GpxRouteParser.swift`: also return waypoints `{ coordinate, kind, name, description }`, where kind is
   food, water, aid station or other. (The iOS app has no test target, so its matching is checked against the Android and web tests' table.)
-- [ ] Android `route/GpxRoute.kt`: the same, with unit tests (`app/src/test/.../route/`) for the matching table, name
+- [x] Android `route/GpxRoute.kt`: the same, with unit tests (`app/src/test/.../route/`) for the matching table, name
   words, an unmatched waypoint (other), and a file with no waypoints.
-- [ ] Web `client/src/gpx.ts`: the same, with tests (`gpx.test.ts`).
-- The same three sample files in both test suites: a Garmin course export, a CalTopo export, and a hand-named file.
+- [x] Web `client/src/gpx.ts`: the same, with tests (`gpx.test.ts`).
+- The same three sample files in both test suites (`tests/gpx/`): Garmin course, CalTopo and hand-named, all written
+  by hand in those styles, plus the matching table (`kinds.json`).
 - Cap at 200 drawn waypoints per route, the three kinds first. Text is shown as plain text, never markup. A
   waypoint with no name or description says "Waypoint" on its card.
 
 ### 2. iOS
-- [ ] Waypoint markers on `TrackingMapScreen` for the session's route and the Go routes (zIndex between the route
-  line and the runners).
-- [ ] Tapping one opens a card with its name and description (`MessagePinCard`, without the trash can).
+- [x] Waypoint markers on `TrackingMapScreen` for the session's route and the Go routes (a map layer between
+  the route line and the runners, icons in `WaypointIcon.swift`).
+- [x] Tapping one opens a card with its name and description (`MessagePinCard`, without the trash can).
+  It can be dragged and stays open after a restart, like a pin's.
 
 ### 3. Android
 - [ ] A waypoint symbol layer in `MapScreen`, added above the route line and below the runners.
 - [ ] Tapping one opens a card (`PinMessageCard`, without the trash can).
 
 ### 4. Web
-- [ ] A waypoint layer next to the route layer on `WatchPage` and `SessionMapPage`; click opens a MapLibre popup
-  with the name and description (as text).
+- [x] A waypoint layer (`useWaypointLayer.ts`) next to the route layer on every page that draws a route: `WatchPage`,
+  `SessionMapPage`, `GroupAdminPage`, `GroupReplayPage`, `RouteUploadPage` and `CreateGroupPage`. Click opens a
+  MapLibre popup with the name and description (as text), except while `CreateGroupPage`'s map is placing the join pin.
+
+### 4b. Adding points on the group admin page
+- [x] "Points of interest" on `GroupAdminPage`: Add, click the map, choose a kind (aid station, food, water, other), and
+  give a name and details. Each can be removed; there is no editing yet.
+- They are saved as `<wpt>` in the group's GPX file (`addGpxWaypoint`, `removeGpxWaypoint` in `gpx.ts`), uploaded again
+  through `POST /sessions/{id}/route`, so there is no server change. The rest of the file is left as it was.
+- Replacing the GPX replaces the points too; the page asks first.
 
 ### 5. Help and check
 - [ ] One line in the help about waypoints: "Waypoints in a route's GPX file show on the map, with icons for food,
@@ -89,9 +96,9 @@ Drink).
 - More kinds (toilet, checkpoint, hazard, viewpoint).
 - A spoken cue when nearing an aid station (ties into [audio-cues.md](audio-cues.md)).
 - Distance to the next aid station along the route.
-- Adding or editing waypoints in the app.
+- Adding waypoints in the app, and editing them anywhere (the group admin page adds and removes).
 - Waypoints in a file with no track.
 
 ## Open questions
 None. Answered 17 December 2026: First Aid and Medical Facility are aid stations; the aid-station icon is a tent;
-other waypoints are plain dots that can be tapped; no feature flag.
+other waypoints can be tapped too; no feature flag. Changed 30 December 2026: "other" is an "i" tile, not a dot.

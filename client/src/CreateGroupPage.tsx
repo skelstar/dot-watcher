@@ -3,7 +3,7 @@ import { apiHeaders } from './apiHeaders.ts'
 import { useAuthSession } from './useAuthSession.ts'
 import SignInPanel from './SignInPanel.tsx'
 import JoinLocationPicker, { type LatLon } from './JoinLocationPicker.tsx'
-import { parseGpxCoordinates } from './gpx.ts'
+import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
 import { InitialsPicture, NumberPicture, RulePicture, type RuleValue } from './GroupPictures.tsx'
 
 interface Props {
@@ -105,7 +105,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
   const [copied, setCopied] = useState<string | null>(null)
   const [madeEntryCode, setMadeEntryCode] = useState<string | null>(null)
   // An optional route: the file's text and name, kept until the group exists and the route can go to it.
-  const [gpx, setGpx] = useState<{ name: string; text: string; coords: [number, number][] } | null>(null)
+  const [gpx, setGpx] = useState<{ name: string; text: string; coords: [number, number][]; waypoints: GpxWaypoint[] } | null>(null)
   const [gpxError, setGpxError] = useState<string | null>(null)
   const [routeResult, setRouteResult] = useState<'uploaded' | 'failed' | null>(null)
 
@@ -137,7 +137,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
       const text = await file.text()
       const coords = parseGpxCoordinates(text)
       if (coords.length < 2) throw new Error('That file has no route in it.')
-      setGpx({ name: file.name, text, coords })
+      setGpx({ name: file.name, text, coords, waypoints: parseGpxWaypoints(text) })
     } catch (e) {
       setGpx(null)
       setGpxError(e instanceof Error ? e.message : 'Couldn’t read that file.')
@@ -197,7 +197,7 @@ export default function CreateGroupPage({ serverUrl }: Props) {
       <div style={{ position: 'relative' }}>
         <JoinLocationPicker
           value={nearby ? point : null} radiusMeters={radius} onChange={setPoint}
-          route={gpx ? gpx.coords : null} placing={nearby}
+          route={gpx ? gpx.coords : null} waypoints={gpx ? gpx.waypoints : null} placing={nearby}
         />
         {nearby && !point && <div style={mapHint}><span style={mapHintText}>Click the map to place the pin</span></div>}
       </div>

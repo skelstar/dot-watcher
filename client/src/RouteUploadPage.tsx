@@ -3,7 +3,8 @@ import { MapLibreMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { MAP_STYLES, DEFAULT_MAP_STYLE_ID, LINZ_ATTRIBUTION } from './map/mapStyle.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
-import { parseGpxCoordinates } from './gpx.ts'
+import { useWaypointLayer } from './useWaypointLayer.ts'
+import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
 
 interface Props {
@@ -41,6 +42,7 @@ export default function RouteUploadPage({ serverUrl, sessionId }: Props) {
   const [gpx, setGpx] = useState<string | null>(null)
   const [fileName, setFileName] = useState<string | null>(null)
   const [coordinates, setCoordinates] = useState<[number, number][] | null>(null)
+  const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [state, setState] = useState<UploadState>('idle')
 
@@ -65,6 +67,7 @@ export default function RouteUploadPage({ serverUrl, sessionId }: Props) {
   }, [])
 
   useRouteLayer(mapRef, coordinates, true)
+  useWaypointLayer(mapRef, waypoints)
 
   async function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -75,6 +78,7 @@ export default function RouteUploadPage({ serverUrl, sessionId }: Props) {
     setState('idle')
     setGpx(null)
     setCoordinates(null)
+    setWaypoints(null)
     setFileName(file.name)
 
     try {
@@ -83,6 +87,7 @@ export default function RouteUploadPage({ serverUrl, sessionId }: Props) {
       if (parsed.length < 2) throw new Error('No route found — this GPX file has no track points.')
       setGpx(text)
       setCoordinates(parsed)
+      setWaypoints(parseGpxWaypoints(text))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read that file.')
     }

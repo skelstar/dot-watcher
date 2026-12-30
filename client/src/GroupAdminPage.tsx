@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
-import { Map as MapLibreMap, LngLatBounds, Marker } from 'maplibre-gl'
+import { Map as MapLibreMap, LngLatBounds, Marker, type MapMouseEvent } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { apiHeaders } from './apiHeaders.ts'
 import { useAuthSession } from './useAuthSession.ts'
@@ -10,8 +10,12 @@ import { MAP_STYLES, DEFAULT_MAP_STYLE_ID, LINZ_ATTRIBUTION, LEGAL_LINKS_ATTRIBU
 import SignInPanel from './SignInPanel.tsx'
 import { readAdminToken } from './adminToken.ts'
 import { lastSeenWords, mapName, type Entrant } from './entrants.ts'
-import { parseGpxCoordinates } from './gpx.ts'
+import {
+  addGpxWaypoint, MAX_WAYPOINTS, parseGpxCoordinates, parseGpxWaypoints, removeGpxWaypoint,
+  type GpxWaypoint, type WaypointKind,
+} from './gpx.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
+import { useWaypointLayer, WAYPOINT_GLYPHS } from './useWaypointLayer.ts'
 import { indexRoute, kilometres, progressAlongRoute } from './routeProgress.ts'
 
 interface Props {
@@ -57,7 +61,11 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   const [roster, setRoster] = useState<RosterEntry[]>([])
   const [editing, setEditing] = useState<{ bib: string; name: string; shortName: string; listed: boolean; isNew: boolean } | null>(null)
   const [route, setRoute] = useState<[number, number][] | null>(null)
+  const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
   const [routeBusy, setRouteBusy] = useState(false)
+  // Adding a point of interest: first the map waits for a click, then the dialog asks what is there.
+  const [placing, setPlacing] = useState(false)
+  const [newPoint, setNewPoint] = useState<[number, number] | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -106,7 +114,9 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
 
   const loadRoute = useCallback(async (sessionId: string) => {
     const res = await fetch(`${serverUrl}/sessions/${sessionId}/route`, { headers: authHeaders() })
-    setRoute(res.ok ? parseGpxCoordinates(await res.text()) : null)
+    const gpx = res.ok ? await res.text() : null
+    setRoute(gpx === null ? null : parseGpxCoordinates(gpx))
+    setWaypoints(gpx === null ? null : parseGpxWaypoints(gpx))
   }, [serverUrl, authHeaders])
 
   const sessionId = group?.sessionId
@@ -162,6 +172,35 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   // Route on the map; it frames the map only until runners have positions.
   const anyPosition = entrants?.some(e => e.latitude !== null) ?? false
   useRouteLayer(mapRef, mapReady ? route : null, !anyPosition)
+  useWaypointLayer(mapRef, mapReady ? waypoints : null, !placing)
+
+  // The next click on the map says where the new point goes. Escape gives up.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !placing) return
+    const place = (event: MapMouseEvent) => {
+      const { lng, lat } = event.lngLat.wrap()
+      setPlacing(false)
+      setNewPoint([Number(lng.toFixed(6)), Number(lat.toFixed(6))])
+    }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPlacing(false) }
+    map.getCanvas().style.cursor = 'crosshair'
+    map.on('click', place)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      map.getCanvas().style.cursor = ''
+      map.off('click', place)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [placing])
+
+  // A pin where it will go, while the dialog is open.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !newPoint) return
+    const marker = new Marker({ color: NAVY }).setLngLat(newPoint).addTo(map)
+    return () => { marker.remove() }
+  }, [newPoint])
 
   // One marker per runner with a position, labelled with the bib (or whoever they go by). Tapping the label adds
   // the name, and tapping it again takes the name away.
@@ -281,6 +320,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
 
   async function pickRoute(file: File | undefined) {
     if (!file || !group) return
+    if (waypoints?.length && !window.confirm('The new file replaces the route and all its points of interest, including any you added here. Replace it?')) return
     setRouteBusy(true)
     setError(null)
     try {
@@ -301,10 +341,45 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
   }
 
   async function removeRoute() {
-    if (!group || !window.confirm('Remove the route?')) return
+    const points = waypoints?.length ? ' Its points of interest go with it.' : ''
+    if (!group || !window.confirm(`Remove the route?${points}`)) return
     const res = await fetch(`${serverUrl}/sessions/${group.sessionId}/route`, { method: 'DELETE', headers: authHeaders() }).catch(() => null)
-    if (res?.ok) setRoute(null)
+    if (res?.ok) { setRoute(null); setWaypoints(null); setPlacing(false) }
     else setError('Couldn’t remove the route. Try again.')
+  }
+
+  // Points of interest live in the route's GPX file, so changing them is uploading the file again with that change.
+  // It starts from the server's copy, in case the route was replaced somewhere else. Returns an error, or null.
+  async function changeWaypoints(change: (gpx: string) => string | null): Promise<string | null> {
+    if (!group || routeBusy) return 'Still saving. Try again in a moment.'
+    const url = `${serverUrl}/sessions/${group.sessionId}/route`
+    setRouteBusy(true)
+    try {
+      const current = await fetch(url, { headers: authHeaders(), cache: 'no-store' })
+      const changed = current.ok ? change(await current.text()) : null
+      if (current.status === 404 || (current.ok && changed === null)) return 'The route has changed since this page loaded. Reload the page.'
+      if (changed === null) return 'Couldn’t save that. Try again.'
+      const saved = await fetch(url, {
+        method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/gpx+xml' }, body: changed,
+      })
+      if (!saved.ok) return 'Couldn’t save that. Try again.'
+      setWaypoints(parseGpxWaypoints(changed)) // Not the route: setting it again would move the map.
+      return null
+    } catch {
+      return 'No connection. Try again.'
+    } finally {
+      setRouteBusy(false)
+    }
+  }
+
+  async function removeWaypoint(waypoint: GpxWaypoint) {
+    if (!window.confirm(`Remove ${waypoint.name ?? KIND_LABELS[waypoint.kind]}?`)) return
+    setError(await changeWaypoints(gpx => removeGpxWaypoint(gpx, waypoint)))
+  }
+
+  function startPlacing() {
+    setPlacing(true)
+    containerRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
   if (!group) {
@@ -327,6 +402,7 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
 
   const sharing = entrants?.filter(e => e.state === 'sharing').length ?? 0
   const notSeen = entrants?.filter(e => e.notSeen).length ?? 0
+  const canAddPoint = mapReady && !placing && !routeBusy && (waypoints?.length ?? 0) < MAX_WAYPOINTS
 
   return (
     <div style={scroller}>
@@ -347,6 +423,12 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
             <div ref={containerRef} style={{ width: '100%', height: '100%' }} role="img" aria-label="Map of the runners" />
             <MapStyleToggle styleId={mapStyleId} onToggle={changeMapStyle} top={10} />
             <Terrain3DToggle enabled={terrain.enabled} onToggle={terrain.toggle} top={45} />
+            {placing && (
+              <div style={placingBar} role="status">
+                Click the map where the point goes
+                <button type="button" style={{ ...linkButton, color: '#fff', fontSize: 14 }} onClick={() => setPlacing(false)}>Cancel</button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -422,8 +504,45 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
             </label>
             {route && <button type="button" style={removeButton} onClick={() => void removeRoute()}>Remove route</button>}
           </div>
+
+          {route && (
+            <div style={block}>
+              <div style={headingRow}>
+                <h2 style={{ ...heading, margin: 0 }}>Points of interest</h2>
+                <button
+                  type="button" style={{ ...primaryButton, marginTop: 0, padding: '9px 18px', opacity: canAddPoint ? 1 : 0.6 }}
+                  disabled={!canAddPoint} onClick={startPlacing} aria-label="Add a point of interest"
+                >
+                  Add
+                </button>
+              </div>
+              {!waypoints?.length && <p style={note}>None yet. Add aid stations, food, water or anything else runners should know about.</p>}
+              {(waypoints?.length ?? 0) >= MAX_WAYPOINTS && <p style={note}>A route can show {MAX_WAYPOINTS} points. Remove one to add another.</p>}
+              <ul style={pointList}>
+                {waypoints?.map((w, i) => (
+                  <li key={i} style={pointRow}>
+                    <button type="button" style={pointButton} onClick={() => mapRef.current?.flyTo({ center: w.coordinate, zoom: Math.max(mapRef.current.getZoom(), 14) })}>
+                      <KindIcon kind={w.kind} />
+                      <span style={{ minWidth: 0 }}>
+                        <span style={{ fontWeight: 600 }}>{w.name ?? KIND_LABELS[w.kind]}</span>
+                        {w.description && <span style={pointDescription}>{w.description}</span>}
+                      </span>
+                    </button>
+                    <button type="button" style={linkButton} disabled={routeBusy} aria-label={`Remove ${w.name ?? KIND_LABELS[w.kind]}`} onClick={() => void removeWaypoint(w)}>Remove</button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </div>
+
+      {newPoint && (
+        <AddWaypointDialog
+          onSave={point => changeWaypoints(gpx => addGpxWaypoint(gpx, { ...point, coordinate: newPoint }))}
+          onClose={() => setNewPoint(null)}
+        />
+      )}
 
       {editing && (
         <EditNameDialog
@@ -439,6 +558,81 @@ export default function GroupAdminPage({ serverUrl, inviteCode }: Props) {
       )}
     </main>
     </div>
+  )
+}
+
+const KIND_LABELS: Record<WaypointKind, string> = { aid: 'Aid station', food: 'Food', water: 'Water', other: 'Other' }
+
+/** A waypoint's map icon, for the list and the dialog (useWaypointLayer draws the map's own). */
+function KindIcon({ kind }: { kind: WaypointKind }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" style={{ flex: 'none' }}>
+      <rect x="0.5" y="0.5" width="21" height="21" rx="4" fill="#fff" stroke="#3C4149" />
+      <path d={WAYPOINT_GLYPHS[kind]} fill="#3C4149" fillRule="evenodd" transform="translate(4 4) scale(0.5833)" />
+    </svg>
+  )
+}
+
+/** What is at the point just clicked on the map: its kind, and a name and details if the organiser gives them. */
+function AddWaypointDialog({ onSave, onClose }: {
+  onSave: (point: Omit<GpxWaypoint, 'coordinate'>) => Promise<string | null>
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [kind, setKind] = useState<WaypointKind>('aid')
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+
+  const cleanName = name.trim() || null
+  // An "i" with nothing to say is no use to anyone; the others speak for themselves.
+  const canSave = !busy && (kind !== 'other' || cleanName !== null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!canSave) return
+    setBusy(true)
+    const error = await onSave({ kind, name: cleanName, description: description.trim() || null })
+    setBusy(false)
+    if (error) setProblem(error)
+    else onClose()
+  }
+
+  return (
+    <dialog ref={ref} style={dialogBox} onClose={onClose} aria-label="Add a point of interest">
+      <form onSubmit={e => void submit(e)}>
+        <h2 style={heading}>Add a point of interest</h2>
+        <div style={kindGrid} role="radiogroup" aria-label="Kind">
+          {(['aid', 'food', 'water', 'other'] as const).map(k => (
+            <label key={k} style={{ ...kindChoice, borderColor: k === kind ? NAVY : '#c6c6c8', boxShadow: k === kind ? `inset 0 0 0 1px ${NAVY}` : 'none' }}>
+              <input type="radio" name="kind" checked={k === kind} onChange={() => setKind(k)} style={{ margin: 0 }} />
+              <KindIcon kind={k} />
+              {KIND_LABELS[k]}
+            </label>
+          ))}
+        </div>
+        <input
+          style={{ ...field, width: '100%', marginTop: 10 }} value={name} onChange={e => setName(e.target.value)}
+          placeholder={kind === 'other' ? 'Name' : 'Name (optional)'} aria-label="Name" maxLength={60} autoComplete="off" autoFocus
+        />
+        <textarea
+          style={{ ...field, width: '100%', marginTop: 10, resize: 'vertical', fontFamily: 'inherit' }} value={description}
+          onChange={e => setDescription(e.target.value)} placeholder="Details (optional)" aria-label="Details" maxLength={300} rows={3}
+        />
+        <p style={{ ...note, margin: '6px 0 0' }}>Everyone who can see the route sees this.</p>
+        {problem && <p style={errorText}>{problem}</p>}
+        <div style={{ ...dialogButtons, justifyContent: 'flex-end' }}>
+          <button type="button" style={cancelButton} onClick={() => ref.current?.close()}>Cancel</button>
+          <button type="submit" style={{ ...primaryButton, marginTop: 0, opacity: canSave ? 1 : 0.6 }} disabled={!canSave}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 
@@ -604,6 +798,21 @@ const dialogBox: CSSProperties = { margin: 'auto', width: 'min(360px, calc(100vw
 const dialogButtons: CSSProperties = { display: 'flex', gap: 8, alignItems: 'center', marginTop: 16 }
 const cancelButton: CSSProperties = { padding: '11px 16px', fontSize: 15, background: 'none', color: NAVY, border: '1px solid #c6c6c8', borderRadius: 10, cursor: 'pointer' }
 const linkButton: CSSProperties = { background: 'none', border: 'none', color: '#4A5568', fontSize: 13, cursor: 'pointer', textDecoration: 'underline' }
+const placingBar: CSSProperties = {
+  position: 'absolute', top: 10, left: 10, right: 54, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px',
+  width: 'fit-content', padding: '9px 14px', borderRadius: 10, background: NAVY, color: '#fff', fontSize: 14, fontWeight: 600,
+}
+const pointList: CSSProperties = { listStyle: 'none', margin: 0, padding: 0, maxHeight: 360, overflowY: 'auto' }
+const pointRow: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(31,51,80,.15)' }
+const pointButton: CSSProperties = {
+  flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, padding: '10px 6px', border: 'none', background: 'none',
+  color: 'inherit', font: 'inherit', fontSize: 15, textAlign: 'left', cursor: 'pointer', overflowWrap: 'anywhere',
+}
+const pointDescription: CSSProperties = { display: 'block', marginTop: 2, fontSize: 13, color: '#4A5568', whiteSpace: 'pre-line' }
+const kindGrid: CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }
+const kindChoice: CSSProperties = {
+  display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', border: '1px solid', borderRadius: 10, fontSize: 15, cursor: 'pointer',
+}
 const notSeenRow: CSSProperties = { background: 'rgba(224,120,0,.12)' }
 const selectedRow: CSSProperties = { outline: `2px solid ${NAVY}`, outlineOffset: -2 }
 const notSeenText: CSSProperties = { color: NOT_SEEN, fontWeight: 700 }

@@ -12,7 +12,8 @@ import { page, card, icon, headline, body } from './cardPageStyles.ts'
 import { initialsFor } from './components/InitialsBadge.tsx'
 import { statusLine, watchState, type WatchViewDto } from './watchView.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
-import { parseGpxCoordinates } from './gpx.ts'
+import { useWaypointLayer } from './useWaypointLayer.ts'
+import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
 import { apiHeaders } from './apiHeaders.ts'
 
 interface Props {
@@ -126,16 +127,20 @@ export default function WatchPage({ serverUrl, token }: Props) {
 
   // The runner's GPX route, fetched when the poll says they have one and dropped when they remove it.
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][] | null>(null)
+  const [waypoints, setWaypoints] = useState<GpxWaypoint[] | null>(null)
   const hasRoute = view?.hasRoute === true && !view.ended
   useEffect(() => {
-    if (!hasRoute) { setRouteCoordinates(null); return }
+    if (!hasRoute) { setRouteCoordinates(null); setWaypoints(null); return }
     let cancelled = false
     void (async () => {
       try {
         const response = await fetch(`${serverUrl}/watch/${encodeURIComponent(token)}/route`, { cache: 'no-store' })
         if (!response.ok || cancelled) return
-        const coordinates = parseGpxCoordinates(await response.text())
-        if (!cancelled) setRouteCoordinates(coordinates.length > 1 ? coordinates : null)
+        const gpx = await response.text()
+        const coordinates = parseGpxCoordinates(gpx)
+        if (cancelled) return
+        setRouteCoordinates(coordinates.length > 1 ? coordinates : null)
+        setWaypoints(coordinates.length > 1 ? parseGpxWaypoints(gpx) : null)
       } catch {
         // A route that won't load leaves the map as it was; the runner's dot is what matters.
       }
@@ -143,6 +148,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
     return () => { cancelled = true }
   }, [serverUrl, token, hasRoute])
   useRouteLayer(mapRef, routeCoordinates)
+  useWaypointLayer(mapRef, waypoints)
 
   useEffect(() => {
     document.title = view ? `${view.label} on Dot Watcher` : 'Dot Watcher'

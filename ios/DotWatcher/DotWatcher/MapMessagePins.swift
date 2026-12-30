@@ -249,8 +249,8 @@ struct DropMessagePinSheet: View {
     }
 }
 
-/// A tapped pin's message, in a see-through white square above the pin. It stays until the pin or the card is
-/// tapped again, and several can be open at once. The person who dropped the pin also gets a trash can. Pressing
+/// A tapped pin's message, or a tapped GPX waypoint's name and description, in a see-through white square above it.
+/// It stays until the pin or the card is tapped again, and several can be open at once. The person who dropped the pin also gets a trash can. Pressing
 /// and holding a card drags it away from its pin; a thin line then joins them. Map markers take no touches, so the
 /// map finds taps on the card and the trash can from `tapArea` and `trashArea`.
 struct MessagePinCard: View {
@@ -284,24 +284,36 @@ struct MessagePinCard: View {
         return CGSize(width: width, height: max(ceil(text.height), 20) + 2 * verticalPadding)
     }
 
-    /// How far above the pin's spot (its needle's tip) the card's bottom edge sits when it hasn't been moved.
-    static func lift(for size: MessagePinSize) -> CGFloat { MessagePinMarker.pinHeight * size.scale + gap }
+    /// What a card belongs to: a message pin or a GPX waypoint. Distances are in points from its spot on the map.
+    struct Anchor {
+        /// How far above the spot the card's bottom edge sits when it hasn't been moved.
+        let lift: CGFloat
+        /// Where a moved card's line starts.
+        let lineStart: CGPoint
 
-    /// The middle of the pin's head, in points from its spot: where a moved card's line starts.
-    static func headCentre(for size: MessagePinSize) -> CGPoint {
-        CGPoint(x: 0, y: -(MessagePinMarker.pinHeight - MessagePinMarker.headSize / 2) * size.scale)
+        /// Above the pin's head, the line starting at the head's middle (the needle's tip is on the spot).
+        static func pin(_ size: MessagePinSize) -> Anchor {
+            Anchor(
+                lift: MessagePinMarker.pinHeight * size.scale + gap,
+                lineStart: CGPoint(x: 0, y: -(MessagePinMarker.pinHeight - MessagePinMarker.headSize / 2) * size.scale))
+        }
+
+        /// Above the waypoint's icon, which is centred on the spot.
+        static func waypoint(_ size: MessagePinSize) -> Anchor {
+            Anchor(lift: WaypointIcon.side(for: size) / 2 + gap, lineStart: .zero)
+        }
     }
 
     /// The whole card, in points from the pin's spot on screen, moved by `offset` from just above the pin.
-    static func tapArea(card: CGSize, pinSize: MessagePinSize, offset: CGSize = .zero) -> CGRect {
-        CGRect(x: -card.width / 2, y: -(lift(for: pinSize) + card.height), width: card.width, height: card.height)
+    static func tapArea(card: CGSize, anchor: Anchor, offset: CGSize = .zero) -> CGRect {
+        CGRect(x: -card.width / 2, y: -(anchor.lift + card.height), width: card.width, height: card.height)
             .offsetBy(dx: offset.width, dy: offset.height)
     }
 
     /// The card's marker frame, centred on the pin's spot, big enough for the card wherever it has been moved.
-    static func markerSize(card: CGSize, pinSize: MessagePinSize, offset: CGSize = .zero) -> CGSize {
-        let area = tapArea(card: card, pinSize: pinSize, offset: offset)
-        let head = headCentre(for: pinSize)
+    static func markerSize(card: CGSize, anchor: Anchor, offset: CGSize = .zero) -> CGSize {
+        let area = tapArea(card: card, anchor: anchor, offset: offset)
+        let head = anchor.lineStart
         return CGSize(
             width: 2 * max(abs(area.minX), abs(area.maxX)),
             height: 2 * max(abs(area.minY), abs(area.maxY), abs(head.y)))
@@ -310,8 +322,8 @@ struct MessagePinCard: View {
     /// The trash can's end of the card, reaching a little past its top and right edges so a finger finds it on a
     /// slim card. Not past its bottom: on a short message the trash can sits right above the pin, which must still
     /// close the card.
-    static func trashArea(card: CGSize, pinSize: MessagePinSize, offset: CGSize = .zero) -> CGRect {
-        let whole = tapArea(card: card, pinSize: pinSize, offset: offset)
+    static func trashArea(card: CGSize, anchor: Anchor, offset: CGSize = .zero) -> CGRect {
+        let whole = tapArea(card: card, anchor: anchor, offset: offset)
         let reach: CGFloat = 8
         return CGRect(
             x: whole.maxX - trashWidth - 4, y: whole.minY - reach,
@@ -343,17 +355,18 @@ struct MessagePinCard: View {
 /// A `MessagePinCard` placed in its marker frame (`MessagePinCard.markerSize`): just above the pin, or moved by
 /// `offset` with a thin line from the pin's head to the card's nearest edge.
 struct MessagePinCardMarker: View {
-    let pin: MapMessagePin
+    let message: String
+    let canDelete: Bool
     let card: CGSize
-    let pinSize: MessagePinSize
+    let anchor: MessagePinCard.Anchor
     var offset: CGSize = .zero
 
     var body: some View {
-        let frame = MessagePinCard.markerSize(card: card, pinSize: pinSize, offset: offset)
+        let frame = MessagePinCard.markerSize(card: card, anchor: anchor, offset: offset)
         let centre = CGPoint(x: frame.width / 2, y: frame.height / 2)
-        let area = MessagePinCard.tapArea(card: card, pinSize: pinSize, offset: offset)
+        let area = MessagePinCard.tapArea(card: card, anchor: anchor, offset: offset)
             .offsetBy(dx: centre.x, dy: centre.y)
-        let head = MessagePinCard.headCentre(for: pinSize)
+        let head = anchor.lineStart
         let start = CGPoint(x: centre.x + head.x, y: centre.y + head.y)
         ZStack(alignment: .topLeading) {
             if offset != .zero {
@@ -365,7 +378,7 @@ struct MessagePinCardMarker: View {
                 }
                 .stroke(MessagePinCard.lineColor, lineWidth: 1)
             }
-            MessagePinCard(message: pin.signedMessage, canDelete: pin.isMine == true)
+            MessagePinCard(message: message, canDelete: canDelete)
                 .frame(width: card.width)
                 .position(x: area.midX, y: area.midY)
         }
@@ -373,8 +386,8 @@ struct MessagePinCardMarker: View {
     }
 }
 
-/// Which pins' cards are open and where each was moved to, kept on this phone (UserDefaults) so they come back
-/// after leaving the map or restarting the app. Entries untouched for two weeks are dropped; Go pins go when the
+/// Which pins' and waypoints' cards are open and where each was moved to, kept on this phone (UserDefaults) so they
+/// come back after leaving the map or restarting the app. Entries untouched for two weeks are dropped; Go pins go when the
 /// run ends and session pins with the session, so nothing needs them longer.
 struct MessagePinCards: Codable, Equatable {
     struct Entry: Codable, Equatable {

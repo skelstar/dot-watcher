@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx creator="Garmin Connect" version="1.1"
+  xmlns="http://www.topografix.com/GPX/1/1"
+  xmlns:gpxx="http://www.garmin.com/xmlschemas/GpxExtensions/v3">
+  <metadata>
+    <name>Skyline 30k</name>
+  </metadata>
+  <wpt lat="-41.2510" lon="174.7480">
+    <ele>120.5</ele>
+    <name>Johnsonville Park</name>
+    <sym>Water</sym>
+    <type>WATER</type>
+  </wpt>
+  <wpt lat="-41.2700" lon="174.7300">
+    <name>Gel 1</name>
+    <type>ENERGY GEL</type>
+  </wpt>
+  <wpt lat="-41.2890" lon="174.7210">
+    <name>Makara Saddle</name>
+    <desc>Doctor on site</desc>
+    <sym>First Aid</sym>
+    <extensions>
+      <gpxx:WaypointExtension>
+        <gpxx:name>Not the name</gpxx:name>
+      </gpxx:WaypointExtension>
+    </extensions>
+  </wpt>
+  <trk>
+    <name>Skyline 30k</name>
+    <trkseg>
+      <trkpt lat="-41.2510" lon="174.7480"><ele>120.5</ele></trkpt>
+      <trkpt lat="-41.2890" lon="174.7210"><ele>210.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
