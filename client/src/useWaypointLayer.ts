@@ -8,46 +8,38 @@ export const WAYPOINT_LAYER_ID = 'gpx-waypoints-layer'
 
 const INK = '#3C4149'
 const TILE_SIDE = 22
-const DOT_SIDE = 10
-/** How far from a waypoint's centre a click still counts as on it: a tile and a bit, so a finger finds the small dots. */
+/** How far from a waypoint's centre a click still counts as on it: a tile and a bit, for fingers. */
 const CLICK_RADIUS = 18
 
-// Glyphs on a 24 x 24 grid, matching the iPhone's (WaypointIcon.swift): a tent, a fork and knife, and a drop.
-const GLYPHS: Record<Exclude<WaypointKind, 'other'>, string> = {
+// Glyphs on a 24 x 24 grid, matching the iPhone's (WaypointIcon.swift): a tent, a fork and knife, a drop,
+// and an "i" for anything else.
+export const WAYPOINT_GLYPHS: Record<WaypointKind, string> = {
   aid: 'M12 3 L22.5 21 H1.5 Z M12 12.5 L7.5 21 H16.5 Z',
   food: 'M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7z M16 6v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z',
   water: 'M12 2 C12 2 5 10.4 5 15 a7 7 0 0 0 14 0 C19 10.4 12 2 12 2 Z',
+  other: 'M12 2 a2.7 2.7 0 1 0 0 5.4 a2.7 2.7 0 1 0 0 -5.4 Z M9.6 9.8 H14.4 V22 H9.6 Z',
 }
 
 const imageId = (kind: WaypointKind) => `gpx-waypoint-${kind}`
 
-/** A white tile with a dark glyph, or for any other waypoint a small dark dot. Drawn at twice the size, to stay sharp. */
+/** A white tile with a dark glyph. Drawn at twice the size, to stay sharp. */
 function makeWaypointImage(kind: WaypointKind): ImageData {
-  const side = kind === 'other' ? DOT_SIDE : TILE_SIDE
+  const side = TILE_SIDE
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = side * 2
   const ctx = canvas.getContext('2d')!
   ctx.scale(2, 2)
-  if (kind === 'other') {
-    for (const [radius, color] of [[side / 2, '#fff'], [side / 2 - 1.5, INK]] as const) {
-      ctx.beginPath()
-      ctx.arc(side / 2, side / 2, radius, 0, Math.PI * 2)
-      ctx.fillStyle = color
-      ctx.fill()
-    }
-  } else {
-    ctx.beginPath()
-    ctx.roundRect(0.5, 0.5, side - 1, side - 1, 4)
-    ctx.fillStyle = '#fff'
-    ctx.fill()
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 1
-    ctx.stroke()
-    ctx.translate(4, 4)
-    ctx.scale((side - 8) / 24, (side - 8) / 24)
-    ctx.fillStyle = INK
-    ctx.fill(new Path2D(GLYPHS[kind]), 'evenodd')
-  }
+  ctx.beginPath()
+  ctx.roundRect(0.5, 0.5, side - 1, side - 1, 4)
+  ctx.fillStyle = '#fff'
+  ctx.fill()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 1
+  ctx.stroke()
+  ctx.translate(4, 4)
+  ctx.scale((side - 8) / 24, (side - 8) / 24)
+  ctx.fillStyle = INK
+  ctx.fill(new Path2D(WAYPOINT_GLYPHS[kind]), 'evenodd')
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 
@@ -72,7 +64,7 @@ function popupContent(waypoint: GpxWaypoint): HTMLElement {
 }
 
 /**
- * Draws a GPX file's waypoints: an icon for aid stations, food and water, a dot for anything else, above the route line
+ * Draws a GPX file's waypoints: an icon for aid stations, food, water and anything else, above the route line
  * and under the runners' dots. Clicking one opens a popup with its name and description; clicking it again, or the map,
  * closes it. `clickable` off is for a map where a click already does something else.
  */
@@ -110,7 +102,7 @@ export function useWaypointLayer(
         source: SOURCE_ID,
         layout: {
           'icon-image': ['get', 'icon'],
-          // Every waypoint shows, however close together; the plain dots go under the icons.
+          // Every waypoint shows, however close together; "other" goes under the rest.
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
           'symbol-sort-key': ['get', 'order'],
@@ -165,7 +157,7 @@ export function useWaypointLayer(
       if (!waypoint || waypoint === wasShown) return
       popup
         .setLngLat(waypoint.coordinate)
-        .setOffset((waypoint.kind === 'other' ? DOT_SIDE : TILE_SIDE) / 2 + 2)
+        .setOffset(TILE_SIDE / 2 + 2)
         .setDOMContent(popupContent(waypoint))
         .addTo(map!)
       shown = waypoint
