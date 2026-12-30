@@ -536,7 +536,7 @@ struct LinzMapView: UIViewRepresentable {
             style.addSource(waypointSource)
             let icons = MLNSymbolStyleLayer(identifier: Self.waypointLayerID, source: waypointSource)
             icons.iconImageName = NSExpression(forKeyPath: "icon")
-            // Every waypoint shows, however close together; the plain dots go under the icons.
+            // Every waypoint shows, however close together; "other" goes under the rest.
             icons.iconAllowsOverlap = NSExpression(forConstantValue: true)
             icons.iconIgnoresPlacement = NSExpression(forConstantValue: true)
             icons.symbolSortKey = NSExpression(forKeyPath: "order")

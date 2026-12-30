@@ -311,7 +311,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
         let waypointCards = waypoints.filter { open.contains($0.id) }.flatMap {
             cardMarkers(
                 id: $0.id, coordinate: $0.coordinate, message: $0.cardText, canDelete: false,
-                anchor: .waypoint($0.kind, size))
+                anchor: .waypoint(size))
         }
         return waypointCards + messageCards
     }

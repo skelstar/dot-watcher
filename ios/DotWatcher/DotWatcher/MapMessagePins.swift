@@ -299,8 +299,8 @@ struct MessagePinCard: View {
         }
 
         /// Above the waypoint's icon, which is centred on the spot.
-        static func waypoint(_ kind: GpxWaypointKind, _ size: MessagePinSize) -> Anchor {
-            Anchor(lift: WaypointIcon.side(of: kind, size: size) / 2 + gap, lineStart: .zero)
+        static func waypoint(_ size: MessagePinSize) -> Anchor {
+            Anchor(lift: WaypointIcon.side(for: size) / 2 + gap, lineStart: .zero)
         }
     }
 
