@@ -4,7 +4,7 @@ interface Props {
   kind: LegalPageKind
 }
 
-const lastUpdated = '12 Dec 2026'
+const lastUpdated = '30 Dec 2026'
 const contactEmail = 'dotwatchr@skelstar.io'
 
 export default function LegalPage({ kind }: Props) {
@@ -77,7 +77,7 @@ const privacyPage = {
         'Your crew: by default your crew sees you by name, wherever you are, while you are out. You can turn this off in "Who can see me". While you are in an "Organiser only" group, your crew does not see you.',
         'Groups: what the other members of a group see depends on the rule its organiser chose, which the app shows you before you join. "Everyone": every member sees you by name, wherever you are, while you are out. "No names": every member sees your dot but not your name; the organiser and your crew still see your name. "Organiser only": only the organiser sees you, and nobody else does, not even your crew or people nearby. An organiser can make a group\'s rule stricter later, but never looser. Leaving the group stops this. Anyone with a group\'s invite code can join it, and a group that its creator has opened to people nearby can be joined by anyone close to its join location, so the members may be people you do not know.',
         'People outside your crew and groups: they cannot see you unless you allow it. If you do, they see you only as an anonymous dot, only while they are out themselves and within 5 km of you, and by default not until you are 300 m from where your run began. You can turn off every setting so that nobody sees you.',
-        'Watching on the web: anyone with a group\'s or session\'s invite code can watch, on the web and without an account, the live positions of members who are tracking in that session (not people out on Go), and can turn on a trail showing each person\'s last 30 minutes. They cannot see anything after the group or session has ended. Anyone you give a watch link to can see your run on the web until the run ends.',
+        'Watching on the web: anyone with a group\'s or session\'s invite code can watch, on the web and without an account, the live positions of members who are tracking in that session (not people out on Go), and can turn on a trail showing each person\'s last 30 minutes. They cannot see anything after the group or session has ended. Anyone who has a watch link you made can see you on the web, without an account. A link for one run works until that run ends. A link for a trip works for the time you choose, up to 14 days, and shows every run you make with Go in that time, but no location between runs, only when you were last heard from if a run ended because your phone lost contact. You can turn off all your links at any time.',
         '"Find new crew": while you have it on, people within about 50 m who also have it on can see that you are nearby, by name, so you can add each other as crew.',
         'Groups near you: to show you groups and runs you can join, the app sends your location to the server. If you let people nearby join a group you created, its join location is shown on the map to people near it.',
         'Battery level is visible to the same people who can see your location. A route added to a session can be downloaded by anyone with that session\'s invite code. A route added to a run started with Go is visible to you, your crew, your groups, and anyone with a watch link, and is deleted when the run ends.',

@@ -14,7 +14,7 @@ public class WatchController(
     WatchViewingTracker viewings,
     TimeProvider timeProvider) : ControllerBase
 {
-    /// <summary>Where the runner behind a watch link is now, by initials. 404 for a link that doesn't exist or was revoked.</summary>
+    /// <summary>Where the runner behind a watch link is now, by initials. 404 for a link that doesn't exist, was revoked or has expired.</summary>
     [HttpGet("/watch/{token}")]
     [ProducesResponseType(typeof(CasualWatchView), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -34,12 +34,13 @@ public class WatchController(
         if (view is not null)
         {
             // "Someone watched", on the runner's line: one event per viewing, a run of polls from one
-            // browser (see WatchViewingTracker). Polls after the run ended aren't watching it. Only a
+            // browser (see WatchViewingTracker). Polls after the run ended, or of a
+            // trip link between runs, aren't watching it. Only a
             // hash of the browser id (or, without one, the IP) is kept.
             var viewer = Request.Headers.TryGetValue("X-Browser-Id", out var browserId) && !string.IsNullOrWhiteSpace(browserId)
                 ? browserId.ToString()
                 : "ip:" + key;
-            var newViewing = view.Ended ? null : viewings.Poll(runId!, ActivityContext.ViewerKey(viewer), timeProvider.GetUtcNow());
+            var newViewing = view.Ended || runId is null ? null : viewings.Poll(runId, ActivityContext.ViewerKey(viewer), timeProvider.GetUtcNow());
             if (newViewing is null)
                 HttpContext.SkipActivity();
             else
@@ -64,7 +65,7 @@ public class WatchController(
         Response.Headers.CacheControl = "no-store";
 
         var key = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        var gpx = SessionStore.LooksLikeWatchToken(token) ? store.GetCasualWatchRoute(token) : null;
+        var gpx = SessionStore.LooksLikeWatchToken(token) ? store.GetCasualWatchRoute(token, timeProvider.GetUtcNow()) : null;
         if (gpx is not null)
             return Content(gpx, "application/gpx+xml");
 
