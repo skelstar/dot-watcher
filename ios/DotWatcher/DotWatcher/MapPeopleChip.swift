@@ -49,7 +49,6 @@ struct MapPeopleChip: View {
             let chip = HStack(spacing: overlapped ? -10 : 6) {
                 ForEach(Array(shown)) { person in
                     let pin = pins.first { $0.id == person.id }
-                    let age = pin?.timestamp.map { context.date.timeIntervalSince($0) }
                     let dot = RunnerCircle(
                         name: person.id,
                         label: person.dotLabel,
@@ -57,7 +56,7 @@ struct MapPeopleChip: View {
                         fontSize: 11,
                         fillColor: person.colors(me: me).fill,
                         labelColor: person.colors(me: me).label,
-                        isDisconnected: pin == nil || (age.map { $0 > MapPinAge.disconnectedAfter } ?? false),
+                        isDisconnected: pin?.isDisconnected(at: context.date) ?? true,
                         showsWholeLabel: person.isRaceNumber
                     )
                     .overlay(
@@ -115,8 +114,8 @@ struct MapPeopleSheet: View {
     let people: [MapPerson]
     let me: String
     let followedId: String?
-    /// Seconds since the person's last position, or nil if they have none.
-    let status: (MapPerson) -> TimeInterval?
+    /// The dots on the map; someone without one has no position yet.
+    let pins: [MapPin]
     let onSelect: (MapPerson) -> Void
     /// Block or report, offered on a touch and hold of someone else; nil for none.
     var onBlock: ((MapPerson) -> Void)? = nil
@@ -130,7 +129,10 @@ struct MapPeopleSheet: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(people) { person in
-                        let age = status(person)
+                        let pin = pins.first { $0.id == person.id }
+                        let now = Date()
+                        // This device's own pin has no timestamp: it's always current.
+                        let age = pin.map { $0.age(at: now) ?? 0 }
                         Button { onSelect(person) } label: {
                             HStack(spacing: 14) {
                                 RunnerCircle(
@@ -140,7 +142,7 @@ struct MapPeopleSheet: View {
                                     fontSize: 13,
                                     fillColor: person.colors(me: me).fill,
                                     labelColor: person.colors(me: me).label,
-                                    isDisconnected: age == nil || (age ?? 0) > MapPinAge.disconnectedAfter,
+                                    isDisconnected: pin?.isDisconnected(at: now) ?? true,
                                     showsWholeLabel: person.isRaceNumber
                                 )
                                 VStack(alignment: .leading, spacing: 2) {

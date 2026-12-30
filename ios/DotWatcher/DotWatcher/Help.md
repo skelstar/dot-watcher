@@ -10,7 +10,7 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 ## Going out
 
-**Go** — hold **Go** on the start screen. In **Before you go**, check who can see you and pick how long to share for, then tap **Go**. Your position is sent every 15 seconds while you're tracking.
+**Go** — hold **Go** on the start screen. In **Before you go**, check who can see you and pick how long to share for, then tap **Go**. Your position is sent every 15 seconds while you're tracking, or every 5 minutes if you pick **Long trip**.
 
 **Stop** — hold the red **Stop** on the map. Sharing also stops on its own when the time you picked runs out.
 
@@ -77,6 +77,8 @@ Your crew is the people you have chosen. It is mutual: when you add someone you 
 ## Battery
 
 Continuous GPS use drains the battery faster than normal. Keep an eye on the battery indicator on the map.
+
+**Long trip** — going out for many hours? Pick **Long trip** under **Updates** in **Before you go**. Your position is sent every 5 minutes instead of every 15 seconds, which uses less battery. Your dot moves in bigger steps, and alerts can be up to 5 minutes late. Locking your phone helps too.
 
 ## Privacy and Terms
 

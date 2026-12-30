@@ -32,6 +32,8 @@ struct CasualPosition: Decodable {
     let longitude: Double
     let heading: Double?
     let timestamp: String
+    /// When their phone expects to send next (see `MapPinAge.allowance`). Nil from older clients.
+    let nextExpectedAt: String?
     let inSession: Bool?
     let isSelf: Bool?
     /// The account's display name (its initials), for the letters on the dot. `runnerName` can be a crew nickname, which
@@ -430,14 +432,14 @@ final class CasualStore {
 
     /// Holding Go, then Go on "Before you go": start the casual run on the server, then tracking,
     /// then show the map. A failure stays on the start screen with the reason.
-    func start(duration: TimeInterval) async {
+    func start(duration: TimeInterval, pace: UpdatePace) async {
         guard let location, !isStarting else { return }
         isStarting = true
         startError = nil
         defer { isStarting = false }
         do {
             let started: CasualStartResponse = try await location.send(path: "/casual/start", method: "POST")
-            location.startCasual(sessionId: started.sessionId, duration: duration)
+            location.startCasual(sessionId: started.sessionId, duration: duration, pace: pace)
             guard location.isTracking else { return }
             people = []
             nearby = []

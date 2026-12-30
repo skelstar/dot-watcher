@@ -19,6 +19,8 @@ struct MapPin: Identifiable {
     var isInGroup = false
     /// When the position was taken; nil for this device's own live pin, which is never stale.
     var timestamp: Date? = nil
+    /// Extra seconds before the pin counts as stale or disconnected (`MapPinAge.allowance`).
+    var ageAllowance: TimeInterval = 0
     /// In a group shown by number: drawn as a small dot with this number on a tag, not an initials dot.
     var raceNumber: String? = nil
 }
@@ -252,7 +254,6 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
             return RaceTagLayout.offsets(RaceTagLayout.screenPoints(numbered, metersPerPoint: scale * Double(tagScale)))
         } ?? [:]
         let people = pins.map { pin in
-            let age = pin.timestamp.map { date.timeIntervalSince($0) }
             let isTagged = !(pin.raceNumber ?? "").isEmpty
             return LinzMapMarker(
                 id: Self.runnerMarkerPrefix + pin.id, coordinate: pin.coordinate, zIndex: 1,
@@ -266,7 +267,7 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                         number: number,
                         color: pin.isSelf ? RunnerColorPalette.currentUser : RunnerColorPalette.color(for: pin.id),
                         tagOffset: tagOffsets[pin.id] ?? RaceTagLayout.alone,
-                        isStale: age.map { $0 > MapPinAge.staleAfter } ?? false)
+                        isStale: pin.isStale(at: date))
                     // The whole marker about its middle, which is the dot.
                     .scaleEffect(tagScale)
                 } else {
@@ -277,8 +278,8 @@ struct TrackingMapScreen<RailTop: View, RailMiddle: View, BottomLeading: View>: 
                         isHighlighted: pin.isSelf,
                         isFaint: pin.isFaint,
                         heading: pin.heading,
-                        isStale: age.map { $0 > MapPinAge.staleAfter } ?? false,
-                        isDisconnected: age.map { $0 > MapPinAge.disconnectedAfter } ?? false,
+                        isStale: pin.isStale(at: date),
+                        isDisconnected: pin.isDisconnected(at: date),
                         sendCountdown: pin.isSelf ? sendCountdown : nil
                     )
                     .overlay(alignment: .bottomTrailing) {
