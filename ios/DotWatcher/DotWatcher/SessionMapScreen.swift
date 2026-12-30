@@ -26,7 +26,8 @@ struct SessionMapScreen: View {
                 MapPin(
                     id: $0.runnerName,
                     coordinate: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude),
-                    heading: $0.heading, timestamp: $0.parsedTimestamp)
+                    heading: $0.heading, timestamp: $0.parsedTimestamp,
+                    ageAllowance: MapPinAge.allowance(timestamp: $0.timestamp, nextExpectedAt: $0.nextExpectedAt))
             }
         // This device's own position straight from CoreLocation, so the dot is current without waiting
         // for the server.
@@ -67,12 +68,21 @@ struct SessionMapScreen: View {
         ))
         // Who is in the session, so a member who hasn't sent a position yet still gets a dot. Then the
         // session's message pins, which don't come with this device's own posts, on a slow poll while
-        // the map is on screen.
-        .task {
+        // the map is on screen. The id restarts the task when the app is opened or left; `scenePhase` read
+        // inside a running loop can stay at the value it started with.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
             await location.loadLatestPositions()
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pinPollInterval)
-                if scenePhase == .active { await location.loadSessionPins() }
+                guard !Task.isCancelled else { return }
+                if location.pace == .longTrip {
+                    // Other people's positions normally come with this device's own posts, which are too far
+                    // apart on a long trip. Loads the message pins too.
+                    await location.loadLatestPositions()
+                } else {
+                    await location.loadSessionPins()
+                }
             }
         }
         // The crew sheet lives here, not on `ContentView`, because this map is a full-screen cover (as on
@@ -91,10 +101,7 @@ struct SessionMapScreen: View {
                 people: sessionPeople,
                 me: location.runnerName,
                 followedId: map.followedId,
-                status: { person in
-                    guard let pin = pins.first(where: { $0.id == person.id }) else { return nil }
-                    return pin.timestamp.map { Date().timeIntervalSince($0) } ?? 0
-                },
+                pins: pins,
                 onSelect: { person in
                     showParticipants = false
                     map.follow(person.id)
@@ -326,13 +333,13 @@ struct SessionMapCover: ViewModifier {
                         if let membership = location.activeMembership {
                             ShareLocationConsentView(
                                 sessionName: membership.sessionName,
-                                onShare: { duration in
+                                onShare: { duration, pace in
                                     location.recordSharingConsent(sessionId: membership.sessionId)
-                                    location.start(duration: duration)
+                                    location.start(duration: duration, pace: pace)
                                 },
                                 onDecline: { leave(membership) }
                             )
-                            .presentationDetents([.medium, .large])
+                            .presentationDetents([.large])
                             .preferredColorScheme(location.appearanceMode.colorScheme)
                         }
                     }

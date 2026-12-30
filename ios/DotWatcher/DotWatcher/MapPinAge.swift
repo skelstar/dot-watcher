@@ -8,6 +8,28 @@ enum MapPinAge {
     /// A runner with no position update for longer than this is considered disconnected —
     /// rendered with a dashed outline and transparent fill instead of the pulsing sleep style.
     static let disconnectedAfter: TimeInterval = 60
+
+    /// Extra time to allow someone who sends less often than the usual 15 seconds (a long trip, satellite), from what
+    /// their phone said it would do. 0 for the usual pace, or when it didn't say.
+    static func allowance(timestamp: String, nextExpectedAt: String?) -> TimeInterval {
+        guard let nextExpectedAt,
+              let sent = positionTimestampParser.date(from: timestamp),
+              let next = positionTimestampParser.date(from: nextExpectedAt)
+        else { return 0 }
+        return max(0, next.timeIntervalSince(sent) - UpdatePace.normal.interval)
+    }
+}
+
+extension MapPin {
+    func age(at date: Date) -> TimeInterval? { timestamp.map { date.timeIntervalSince($0) } }
+
+    func isStale(at date: Date) -> Bool {
+        age(at: date).map { $0 > MapPinAge.staleAfter + ageAllowance } ?? false
+    }
+
+    func isDisconnected(at date: Date) -> Bool {
+        age(at: date).map { $0 > MapPinAge.disconnectedAfter + ageAllowance } ?? false
+    }
 }
 
 /// Shown over the map while `LocationManager.isUltraConstrained` — mirrors `ContentView`'s

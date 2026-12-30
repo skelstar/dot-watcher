@@ -121,8 +121,10 @@ struct BeforeYouGoSheet: View {
     /// to fix it when it's off (.ai/plans/scan-and-run.md).
     var locationStatus: CLAuthorizationStatus = .authorizedAlways
     @State private var duration = CasualStore.defaultDuration
+    /// Normal every time: a long trip is chosen for each run, so a short one never gets it by accident.
+    @State private var pace = UpdatePace.normal
     @State private var expanded = false
-    let onGo: (TimeInterval) -> Void
+    let onGo: (TimeInterval, UpdatePace) -> Void
 
     var body: some View {
         ScrollView {
@@ -154,10 +156,15 @@ struct BeforeYouGoSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionHeader("UPDATES")
+                    UpdatePacePicker(pace: $pace)
+                }
+
                 LocationPermissionNote(status: locationStatus)
 
                 Button {
-                    onGo(duration)
+                    onGo(duration, pace)
                 } label: {
                     Text("Go")
                         .font(.app(.headline))
@@ -768,9 +775,9 @@ struct CasualHost: ViewModifier {
             .sheet(isPresented: $casual.isBeforeYouGoPresented) {
                 BeforeYouGoSheet(casual: casual, me: location.runnerName, crew: crew.members,
                                  groups: location.groupMemberships, isGuest: location.isGuest,
-                                 locationStatus: location.locationAuthorization) { duration in
+                                 locationStatus: location.locationAuthorization) { duration, pace in
                     casual.isBeforeYouGoPresented = false
-                    Task { await casual.start(duration: duration) }
+                    Task { await casual.start(duration: duration, pace: pace) }
                 }
                 .presentationDetents([.large])
                 .preferredColorScheme(location.appearanceMode.colorScheme)
@@ -846,6 +853,7 @@ struct CasualMapScreen: View {
                     isLocked: $0.inSession == true,
                     isFaint: $0.inGroup == true,
                     timestamp: positionTimestampParser.date(from: $0.timestamp),
+                    ageAllowance: MapPinAge.allowance(timestamp: $0.timestamp, nextExpectedAt: $0.nextExpectedAt),
                     raceNumber: $0.raceNumber
                 )
             }
@@ -919,12 +927,14 @@ struct CasualMapScreen: View {
                 }
             }
         )
-        .task {
-            // Only while the app is visible: the tracking loop keeps sending this device's position
-            // regardless, and nobody is looking at the map with the screen locked. Skipped on satellite,
-            // where the map is frozen and every request costs.
+        // Only while the app is visible: the tracking loop keeps sending this device's position
+        // regardless, and nobody is looking at the map with the screen locked. The id restarts the task when
+        // that changes; `scenePhase` read inside a running loop can stay at the value it started with.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                if scenePhase == .active, !location.isUltraConstrained { await casual.loadLive() }
+                // Skipped on satellite, where the map is frozen and every request costs.
+                if !location.isUltraConstrained { await casual.loadLive() }
                 try? await Task.sleep(for: Self.pollInterval)
             }
         }
@@ -947,10 +957,7 @@ struct CasualMapScreen: View {
                 people: people,
                 me: location.runnerName,
                 followedId: map.followedId,
-                status: { person in
-                    guard let pin = pins.first(where: { $0.id == person.id }) else { return nil }
-                    return pin.timestamp.map { Date().timeIntervalSince($0) } ?? 0
-                },
+                pins: pins,
                 onSelect: { person in
                     showPeople = false
                     map.follow(person.id)

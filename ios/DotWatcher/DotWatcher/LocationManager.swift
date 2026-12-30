@@ -497,9 +497,13 @@ final class LocationManager {
     /// Direct-to-Cell is designed for infrequent, small-payload bursts rather than a steady
     /// stream. Reverts automatically once back on a normal path; `trackingLoop()` re-reads this
     /// every iteration via `nextPostAt()`, so no separate retry/backoff wiring is needed.
-    private let normalInterval: TimeInterval = 15
+    ///
+    /// `pace` is the runner's choice for this run (`UpdatePace`); satellite only ever slows it down.
     private let ultraConstrainedInterval: TimeInterval = 90
-    var interval: TimeInterval { isUltraConstrained ? ultraConstrainedInterval : normalInterval }
+    private(set) var pace: UpdatePace = .normal
+    var interval: TimeInterval {
+        isUltraConstrained ? max(ultraConstrainedInterval, pace.interval) : pace.interval
+    }
 
     // Matches the client's CRITICAL_BATTERY_THRESHOLD in useSessionTimelineLogic.ts — same number,
     // kept in sync manually (no shared source between the two codebases). Below this, GPS itself
@@ -515,6 +519,7 @@ final class LocationManager {
     /// Reverts to the normal distance filter once above this threshold or once charging.
     private static let lowBatteryThreshold = 30
     private static let normalDistanceFilter: CLLocationDistance = 20.0
+    /// Also used for the whole of a long trip, where a position goes out only every few minutes.
     private static let lowBatteryDistanceFilter: CLLocationDistance = 50.0
     /// True once battery has dropped to/below `criticalBatteryThreshold` and automatic tracking has
     /// been paused (GPS stopped, no more automatic posts) to save power. Surfaces a banner
@@ -618,12 +623,11 @@ final class LocationManager {
         clManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         clManager.distanceFilter = Self.normalDistanceFilter
         clManager.activityType = .fitness
-        // Lets the OS pause GPS during a genuine standstill (e.g. a break, left in a car) and
-        // resume automatically once movement resumes — `.fitness` activity type tunes that
-        // heuristic for exercise rather than, say, automotive navigation. Previously disabled
-        // (false) to avoid any risk of a stale-looking map during a pause; re-enabled since the
-        // battery cost of keeping GPS hot through every standstill outweighs that.
-        clManager.pausesLocationUpdatesAutomatically = true
+        // Never let iOS pause updates at a standstill (a café stop, an aid station). It doesn't restart
+        // them when you move again: Apple leaves that to the app, which can't do it while suspended in
+        // the background, so a long stop could end tracking until the app was next opened. Keeping GPS
+        // on through stops costs some battery. See .ai/plans/long-trip-mode.md.
+        clManager.pausesLocationUpdatesAutomatically = false
         clManager.allowsBackgroundLocationUpdates = true
         clManager.showsBackgroundLocationIndicator = true
 
@@ -1298,7 +1302,7 @@ final class LocationManager {
         }
     }
 
-    func start(duration: TimeInterval? = nil) {
+    func start(duration: TimeInterval? = nil, pace: UpdatePace = .normal) {
         guard !isTracking else { return }
         guard isAuthenticated else {
             status = "Sign in required"
@@ -1312,23 +1316,24 @@ final class LocationManager {
             status = "Owner/runner required"
             return
         }
-        beginTracking(duration: duration)
+        beginTracking(duration: duration, pace: pace)
     }
 
     /// Starts tracking a casual run (see `CasualStore`): the same loop, cadence, battery and
     /// satellite handling as a session, posting to the casual session `casualId` instead. The
     /// caller has already called `POST /casual/start`. Always bounded by `duration`, like a session.
-    func startCasual(sessionId casualId: String, duration: TimeInterval) {
+    func startCasual(sessionId casualId: String, duration: TimeInterval, pace: UpdatePace) {
         guard !isTracking else { return }
         guard isAuthenticated else {
             status = "Sign in required"
             return
         }
         casualSessionId = casualId
-        beginTracking(duration: duration)
+        beginTracking(duration: duration, pace: pace)
     }
 
-    private func beginTracking(duration: TimeInterval?) {
+    private func beginTracking(duration: TimeInterval?, pace: UpdatePace) {
+        self.pace = pace
         if satelliteAlertsEnabled || (casualSessionId != nil && crewOutAlertsEnabled) {
             SatelliteAlerts.shared.requestAuthorizationIfNeeded()
         }
@@ -1487,13 +1492,17 @@ final class LocationManager {
                 stop()
                 break
             }
-            let delay = nextPostAt().timeIntervalSinceNow
-            try? await Task.sleep(for: .seconds(delay))
+            let postAt = nextPostAt()
+            // Wake for the auto-stop too: on a long trip the next post can be minutes after it.
+            let wakeAt = min(postAt, trackingExpiresAt ?? postAt)
+            try? await Task.sleep(for: .seconds(wakeAt.timeIntervalSinceNow))
             guard !Task.isCancelled else { break }
             if let expiresAt = trackingExpiresAt, Date() >= expiresAt {
                 stop()
                 break
             }
+            // Woken for an auto-stop that has since been extended: no post is due yet.
+            guard wakeAt == postAt else { continue }
             captureAndPost(trigger: .tick)
         }
     }
@@ -1528,6 +1537,10 @@ final class LocationManager {
 
     private static let retryBaseDelay: TimeInterval = 5
     private static let retryMaxDelay: TimeInterval = 40
+    /// On a long trip the next tick is minutes away, so a failed post is retried on any network, but further apart:
+    /// 30s -> 60s -> 120s.
+    private static let longTripRetryBaseDelay: TimeInterval = 30
+    private static let longTripRetryMaxDelay: TimeInterval = 120
     private static let pathTriggerMinSpacing: TimeInterval = 5
 
     /// At most one automatic post in flight; a hung satellite request must not stack with the
@@ -1551,11 +1564,13 @@ final class LocationManager {
         nextRetryAt = nil
     }
 
-    /// Quick retry after a failed post, backing off 5s -> 10s -> 20s -> 40s. Skipped when the
+    /// Quick retry after a failed post, backing off 5s -> 10s -> 20s -> 40s (slower on a long trip). Skipped when the
     /// retry would land at or after the next regular tick — that tick is the retry.
     private func scheduleRetry() {
         guard isTracking else { return }
-        let delay = min(Self.retryBaseDelay * pow(2, Double(retryAttempt)), Self.retryMaxDelay)
+        let base = pace == .longTrip ? Self.longTripRetryBaseDelay : Self.retryBaseDelay
+        let longest = pace == .longTrip ? Self.longTripRetryMaxDelay : Self.retryMaxDelay
+        let delay = min(base * pow(2, Double(retryAttempt)), longest)
         guard Date().addingTimeInterval(delay) < nextPostAt() else { return }
         retryAttempt += 1
         retryTask?.cancel()
@@ -1579,6 +1594,10 @@ final class LocationManager {
             SatelliteAlerts.shared.notifyEnteredSatellite(playSound: satelliteAlertSound)
         }
         guard cameBack || enteredSatellite else { return }
+        // On a long trip, signal that comes and goes mustn't bring back frequent posts: only post now if
+        // the last one is still owed.
+        if pace == .longTrip, !enteredSatellite, !postInFlight, retryAttempt == 0,
+           let lastSent, Date().timeIntervalSince(lastSent) < interval { return }
         if let last = lastPathTriggerAt, Date().timeIntervalSince(last) < Self.pathTriggerMinSpacing { return }
         lastPathTriggerAt = Date()
         captureAndPost(trigger: .pathChange)
@@ -1622,7 +1641,8 @@ final class LocationManager {
             return
         }
 
-        if !isCharging, let level = batteryPercentage, level <= Self.lowBatteryThreshold {
+        let isBatteryLow = !isCharging && (batteryPercentage ?? 100) <= Self.lowBatteryThreshold
+        if isBatteryLow || pace == .longTrip {
             clManager.distanceFilter = Self.lowBatteryDistanceFilter
         } else {
             clManager.distanceFilter = Self.normalDistanceFilter
@@ -1667,9 +1687,9 @@ final class LocationManager {
             case .success:
                 cancelRetries()
             case .transportFailure:
-                // Satellite only: on normal cellular the regular 15s tick is already frequent
+                // Satellite or a long trip only: otherwise the regular 15s tick is already frequent
                 // enough, and this keeps dead-zone behaviour there unchanged.
-                if isUltraConstrained || self.isUltraConstrained { scheduleRetry() }
+                if isUltraConstrained || self.isUltraConstrained || pace == .longTrip { scheduleRetry() }
             case .rejected, .superseded:
                 break
             }
@@ -1771,6 +1791,10 @@ final class LocationManager {
             // Only transport failures are worth a quick retry; a 4xx/426 from the server won't
             // fix itself in a few seconds and is handled by the next regular tick as before.
             if case DotWatcherAPIError.network = error { return .transportFailure }
+            // On a long trip the next tick is minutes away, so a server hiccup is worth a retry too.
+            if pace == .longTrip, case DotWatcherAPIError.badResponse(let code, _) = error, code >= 500 {
+                return .transportFailure
+            }
             return .rejected
         }
     }
@@ -2214,6 +2238,8 @@ struct RunnerPositionResponse: Codable {
     let longitude: Double
     let heading: Double?
     let timestamp: String
+    /// When their phone expects to send next, so a slow pace isn't drawn as a lost connection. Nil from older clients.
+    let nextExpectedAt: String?
     /// Only in a Go post's reply (a `CasualLiveResponse`): in a named session rather than on a Go run,
     /// and this account's own position. Nil in a session reply.
     let inSession: Bool?

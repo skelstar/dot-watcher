@@ -5,15 +5,16 @@ import SwiftUI
 /// a session (each session has a different set of viewers). Declining leaves the session: there is no
 /// view-only map, and they rejoin with the invite code.
 ///
-/// Also collects how long to share for, capped at `LocationManager.maxTrackingDuration`: sharing
+/// Also collects how often to send (`UpdatePace`) and how long to share for, capped at `LocationManager.maxTrackingDuration`: sharing
 /// always auto-stops on its own, the user just picks how soon (this is a cap on automatic
 /// sharing, not an automatic/manual mode switch — every option here still auto-stops).
 struct ShareLocationConsentView: View {
     let sessionName: String
-    let onShare: (TimeInterval) -> Void
+    let onShare: (TimeInterval, UpdatePace) -> Void
     let onDecline: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selectedDuration: TimeInterval = LocationManager.trackingDurationOptions.last ?? 24 * 60 * 60
+    @State private var pace = UpdatePace.normal
 
     var body: some View {
         VStack(spacing: 24) {
@@ -47,9 +48,16 @@ struct ShareLocationConsentView: View {
                     .foregroundStyle(.tertiary)
             }
 
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Updates")
+                    .font(.app(.caption, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                UpdatePacePicker(pace: $pace)
+            }
+
             VStack(spacing: 10) {
                 Button {
-                    onShare(selectedDuration)
+                    onShare(selectedDuration, pace)
                     dismiss()
                 } label: {
                     Text("Share My Location")
