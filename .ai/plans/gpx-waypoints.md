@@ -58,12 +58,13 @@ Drink).
 ## Steps
 
 ### 1. Parsers
-- [ ] iOS `GpxRouteParser.swift`: also return waypoints `{ coordinate, kind, name, description }`, where kind is
+- [x] iOS `GpxRouteParser.swift`: also return waypoints `{ coordinate, kind, name, description }`, where kind is
   food, water, aid station or other. (The iOS app has no test target, so its matching is checked against the Android and web tests' table.)
-- [ ] Android `route/GpxRoute.kt`: the same, with unit tests (`app/src/test/.../route/`) for the matching table, name
+- [x] Android `route/GpxRoute.kt`: the same, with unit tests (`app/src/test/.../route/`) for the matching table, name
   words, an unmatched waypoint (other), and a file with no waypoints.
-- [ ] Web `client/src/gpx.ts`: the same, with tests (`gpx.test.ts`).
-- The same three sample files in both test suites: a Garmin course export, a CalTopo export, and a hand-named file.
+- [x] Web `client/src/gpx.ts`: the same, with tests (`gpx.test.ts`).
+- The same three sample files in both test suites (`tests/gpx/`): Garmin course, CalTopo and hand-named, all written
+  by hand in those styles, plus the matching table (`kinds.json`).
 - Cap at 200 drawn waypoints per route, the three kinds first. Text is shown as plain text, never markup. A
   waypoint with no name or description says "Waypoint" on its card.
 

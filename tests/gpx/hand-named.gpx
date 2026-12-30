@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<gpx:gpx xmlns:gpx="http://www.topografix.com/GPX/1/1" version="1.1" creator="by hand">
+  <!-- <gpx:wpt lat="-41.0" lon="174.0"><gpx:name>Old water stop</gpx:name></gpx:wpt> -->
+  <gpx:wpt lat='-41.1001' lon='174.1001'><gpx:name>  Aid Station 1 (water, food)  </gpx:name></gpx:wpt>
+  <gpx:wpt lon="174.1002" lat="-41.1002"><gpx:name>Water at the school</gpx:name></gpx:wpt>
+  <gpx:wpt lat="-41.1003" lon="174.1003"/>
+  <gpx:wpt lat="north" lon="174.1004"><gpx:name>Food, bad latitude</gpx:name></gpx:wpt>
+  <gpx:wpt lat="-141.1" lon="174.1005"><gpx:name>Food, off the globe</gpx:name></gpx:wpt>
+  <gpx:trk><gpx:trkseg>
+    <gpx:trkpt lat="-41.1001" lon="174.1001"/>
+    <gpx:trkpt lat="-41.1003" lon="174.1003"/>
+  </gpx:trkseg></gpx:trk>
+</gpx:gpx>
