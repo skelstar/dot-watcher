@@ -1,6 +1,7 @@
 # Trip links: one watch link for a whole trip
 
-Status: decisions agreed 30 December 2026. Server and web built on branch `trip-links`; the phones are not started.
+Status: decisions agreed 30 December 2026. Server and web built on branch `trip-links` (PR #678); iPhone
+built on `trip-links-ios`, on top of it. Android not started.
 
 ## The ask
 
@@ -159,8 +160,11 @@ The current trip will probably be over by then, so use the group workaround for 
 - [x] Answer the open questions
 - [x] Server: table, endpoints, view, clean-up, tests
 - [x] Web: "not out" state, clearing the map, wording, tests
-- [ ] iPhone: length choice, remembered link, "Who can see me" row, failed turn-off
+- [x] iPhone: length choice, remembered link, "Who can see me" row, failed turn-off
 - [ ] Android: the same
 - [x] Privacy policy
-- [ ] Landing page and in-app help, when the phones offer trip links
+- [x] In-app help on iPhone
+- [ ] Landing page, and in-app help on Android
+- [ ] By hand on an iPhone, once the server is out: make a trip link, stop, restart the app, Go, and share it again; turn it
+      off with no signal and see the error
 - [ ] By hand: Go, Stop, Go again with the page open; the dot disappears at Stop

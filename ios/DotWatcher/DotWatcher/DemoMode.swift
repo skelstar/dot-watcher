@@ -43,6 +43,9 @@ enum DemoMode {
         case guestStart
         /// "Before you go" in a race shown by number: signed in (crew and people nearby too), and as a guest.
         case beforeGoRace, beforeGoGuest
+        /// A trip link (.ai/plans/trip-links.md): "Before you go", "Who can see me" and "Share your run" with one on,
+        /// and "Share your run" about to make one.
+        case beforeGoTrip, whoTrip, shareTrip, shareNewTrip
 
         /// Whether the scene is a guest's.
         var isGuest: Bool { self == .guestStart || self == .beforeGoGuest }
