@@ -9,6 +9,10 @@ export interface WatchPositionDto {
   // The server's clock when it last heard from the runner; "last seen" is measured from this, never
   // from the phone's own timestamp, which can be wrong.
   receivedAt: string
+  // Seconds until the next position is due when the server answered (0 once late), and the whole wait it
+  // counts down from. Null when the phone didn't say; absent from an older server.
+  nextUpdateInSeconds?: number | null
+  updateIntervalSeconds?: number | null
 }
 
 export interface WatchViewDto {
@@ -45,6 +49,18 @@ export function watchState(view: WatchViewDto, nowMs: number): WatchState {
   if (!view.position) return { kind: 'waiting' }
   if (view.live) return { kind: 'live' }
   return { kind: 'stale', lastSeenMs: nowMs - Date.parse(view.position.receivedAt) }
+}
+
+/**
+ * How much of the wait for the next position is left: 1 just after one, 0 once the next is due. Null when there
+ * is nothing to count down to. Counted from when this browser got the answer, so its clock needn't be right.
+ */
+export function nextUpdateFraction(view: WatchViewDto, loadedAtMs: number, nowMs: number): number | null {
+  const position = view.position
+  if (view.ended || !view.live || !position) return null
+  if (position.nextUpdateInSeconds == null || !position.updateIntervalSeconds) return null
+  const elapsed = Math.max(0, nowMs - loadedAtMs) / 1000
+  return Math.min(1, Math.max(0, (position.nextUpdateInSeconds - elapsed) / position.updateIntervalSeconds))
 }
 
 /** "just now", "42 s ago", "3 min ago", "2 hr 5 min ago". */

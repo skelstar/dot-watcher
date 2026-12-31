@@ -134,13 +134,20 @@ public record TripLink(string Id, DateTimeOffset CreatedAt, DateTimeOffset Expir
 /// </summary>
 public record TripView(DateTimeOffset ExpiresAt, DateTimeOffset? RunStartedAt, DateTimeOffset? LastHeardAt);
 
-/// <summary>Where the watched runner was last heard from, on the server's clock.</summary>
+/// <summary>
+/// Where the watched runner was last heard from, on the server's clock. <see cref="NextUpdateInSeconds"/> is how
+/// long until their next position is due (0 once it is late), and <see cref="UpdateIntervalSeconds"/> the whole wait
+/// it counts down from. Lengths of time rather than times, so neither the runner's nor the viewer's clock has to be
+/// right. Both are null when the phone didn't say.
+/// </summary>
 public record WatchPosition(
     double Latitude,
     double Longitude,
     double? Heading,
     DateTimeOffset Timestamp,
-    DateTimeOffset ReceivedAt
+    DateTimeOffset ReceivedAt,
+    double? NextUpdateInSeconds = null,
+    double? UpdateIntervalSeconds = null
 );
 
 /// <summary>
