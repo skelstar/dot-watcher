@@ -506,6 +506,8 @@ data class LocationUpdate(
     val timestamp: String,
     /** 0-100 battery percentage at capture time; null when unknown. Server persists it. */
     val batteryLevel: Int? = null,
+    /** When the next position is due (see `nextExpectedAt()`); null when none is known to be coming. */
+    val nextExpectedAt: String? = null,
 )
 
 @Serializable
