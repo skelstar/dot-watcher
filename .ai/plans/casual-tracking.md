@@ -164,6 +164,8 @@ account or app. The apps' buttons are in their own PRs (iOS #218, Android #219).
   The dot's white border shrinks away towards the next position, from `position.nextUpdateInSeconds` and
   `updateIntervalSeconds` (worked out by the server from the phone's `nextExpectedAt`). Android versions
   from before #685 don't send `nextExpectedAt`, so their runners' border stays whole.
+  While that countdown runs the status is just "Live"; the "updated …" part shows once a position is 15 s late, or when
+  there is no countdown.
 
 ---
 

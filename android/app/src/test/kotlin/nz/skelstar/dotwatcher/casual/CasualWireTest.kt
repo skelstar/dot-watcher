@@ -46,12 +46,14 @@ class CasualWireTest {
         assertEquals(listOf("AL", "Bobby"), live.participants)
         val self = live.positions[0][0]
         assertTrue(self.isSelf)
+        assertEquals("2026-10-24T09:00:15+00:00", self.nextExpectedAt)
         assertFalse(self.inSession)
         val bobby = live.positions[1][0]
         assertFalse(bobby.isSelf)
         assertTrue(bobby.inSession)
         assertTrue(bobby.isUltraConstrained)
         assertNull(bobby.heading)
+        assertNull(bobby.nextExpectedAt)
         assertEquals(2, live.nearby.size)
         assertTrue(live.nearby[0].inSession)
         assertFalse(live.nearby[1].inSession)

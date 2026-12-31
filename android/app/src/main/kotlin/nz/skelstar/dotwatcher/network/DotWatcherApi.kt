@@ -422,6 +422,8 @@ data class CasualPosition(
     /** Shown because of a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on
      *  a tag. Absent for crew (who see initials), initials groups, and from older servers. */
     val raceNumber: String? = null,
+    /** When their phone expects to send next (see `ageAllowance`). Null from older clients. */
+    val nextExpectedAt: String? = null,
 )
 
 /** Someone who is not in your crew: a position and nothing else, so there is no name or id to show. */
@@ -531,6 +533,8 @@ data class RunnerPosition(
     val inGroup: Boolean = false,
     /** In a group shown by number (.ai/plans/scan-and-run.md): drawn as a small dot with this number on a tag. */
     val raceNumber: String? = null,
+    /** When their phone expects to send next (see `ageAllowance`). Null from older clients. */
+    val nextExpectedAt: String? = null,
 )
 
 /** A crash saved by [nz.skelstar.dotwatcher.crash.CrashReporter] and uploaded on the next launch.

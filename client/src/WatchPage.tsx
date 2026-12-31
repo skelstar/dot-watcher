@@ -272,7 +272,9 @@ export default function WatchPage({ serverUrl, token }: Props) {
   }
 
   const state = view ? watchState(view, nowMs) : null
-  const line = state && view ? statusLine(state, nowMs, view.position?.receivedAt ?? null) : 'Loading…'
+  // Without the map there is no ring, so the line always says when the last position came.
+  const ringInterval = mapFailed ? null : view?.position?.updateIntervalSeconds ?? null
+  const line = state && view ? statusLine(state, nowMs, view.position?.receivedAt ?? null, ringInterval) : 'Loading…'
 
   // Between a trip link's runs a card covers the map, which stays mounted underneath for the next run.
   const notOut = state?.kind === 'notOut' ? state : null
