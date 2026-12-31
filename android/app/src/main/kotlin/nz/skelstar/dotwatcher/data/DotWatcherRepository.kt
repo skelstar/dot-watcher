@@ -258,6 +258,7 @@ class DotWatcherRepository(
         heading: Double?,
         timestamp: String,
         batteryLevel: Int? = null,
+        nextExpectedAt: String? = null,
     ): Response<LocationPostResponse> {
         val token = requireToken()
         val update = LocationUpdate(
@@ -267,6 +268,7 @@ class DotWatcherRepository(
             heading = heading,
             timestamp = timestamp,
             batteryLevel = batteryLevel,
+            nextExpectedAt = nextExpectedAt,
         )
         return api.postLocation(bearer(token), update)
     }
