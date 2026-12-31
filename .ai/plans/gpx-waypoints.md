@@ -90,7 +90,7 @@ Drink).
 - Replacing the GPX replaces the points too; the page asks first.
 
 ### 5. Help and check
-- [ ] One line in the help about waypoints: "Waypoints in a route's GPX file show on the map, with icons for food,
+- [x] One line in the help about waypoints: "Waypoints in a route's GPX file show on the map, with icons for food,
   water and aid stations. Tap one for its details."
 - [ ] Try a real organiser's file on both phones and the web.
 

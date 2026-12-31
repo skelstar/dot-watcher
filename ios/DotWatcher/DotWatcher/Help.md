@@ -18,6 +18,8 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 **Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop. Going away for a few days? Choose **3 days**, **1 week** or **2 weeks** instead of **This run**, then **Make link**: anyone with that link sees you whenever you're out on Go until it runs out, and nothing between runs. **Turn off links** ends them all early, and so does **Turn off** in **Who can see me**.
 
+**Waypoints on a route** — waypoints in a route's GPX file show on the map, with icons for food, water and aid stations. Tap one for its details.
+
 ## Runs near you
 
 **Join a run near you** — tap **Find runs near you** on the start screen. DotWatcher asks for your location, then lists runs whose organiser has let people nearby join, if you are close enough to the start. Tap one, then **Join this run**. No invite code needed. Pull down to refresh the list.

@@ -18,6 +18,8 @@ The start screen is made of tiles: **Go**, your crew, your groups, runs near you
 
 **Share a link** — on the map, tap the share button to send someone a link to a web map of your run. They don't need the app or an account. The link stops working when you stop.
 
+**Waypoints on a route** — waypoints in a route's GPX file show on the map, with icons for food, water and aid stations. Tap one for its details.
+
 ## Runs near you
 
 **Join a run near you** — the start screen lists runs whose organiser has let people nearby join, if you are close enough to the start. Tap one, then **Join this run**. No invite code needed. Pull down to refresh the list.
