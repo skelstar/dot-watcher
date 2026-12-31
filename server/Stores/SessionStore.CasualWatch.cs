@@ -151,11 +151,19 @@ public partial class SessionStore
         var live = CasualVisibility.IsLive(
             new CasualLiveEntry("", position, InSession: false, VisibleToNonCrew: false, null, null, receivedAt), now);
 
+        // Both times are the phone's, so a wrong phone clock cancels out; the wait is counted from when we heard.
+        double? interval = position.NextExpectedAt is { } next && next > position.Timestamp
+            ? (next - position.Timestamp).TotalSeconds
+            : null;
+        double? nextIn = interval is { } wait
+            ? Math.Clamp(wait - (now - receivedAt).TotalSeconds, 0, wait)
+            : null;
+
         return new CasualWatchView(
             label,
             Ended: false,
             live,
-            new WatchPosition(position.Latitude, position.Longitude, position.Heading, position.Timestamp, receivedAt),
+            new WatchPosition(position.Latitude, position.Longitude, position.Heading, position.Timestamp, receivedAt, nextIn, interval),
             hasRoute,
             pins,
             trip);

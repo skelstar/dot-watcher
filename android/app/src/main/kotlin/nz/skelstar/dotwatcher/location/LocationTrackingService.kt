@@ -264,6 +264,7 @@ class LocationTrackingService : Service() {
                     if (!haveFirstFix) locationTracker.awaitUsableFix()
                     runCatching {
                         val capture = locationTracker.captureOnce()
+                        val nextDue = nextExpectedAt(capture.fixedAt, Instant.now(), POST_INTERVAL_SECONDS)
                         QueuedCapture(
                             sessionId = sessionId,
                             latitude = capture.latitude,
@@ -271,11 +272,11 @@ class LocationTrackingService : Service() {
                             heading = capture.heading,
                             timestamp = capture.fixedAt.toString(),
                             batteryLevel = battery.level,
-                        )
+                        ) to nextDue.toString()
                     }.fold(
-                        onSuccess = { captured ->
+                        onSuccess = { (captured, nextExpectedAt) ->
                             haveFirstFix = true
-                            postOrEnqueue(captured)
+                            postOrEnqueue(captured, nextExpectedAt)
                         },
                         onFailure = { error -> recordError(error.message) },
                     )
@@ -300,9 +301,12 @@ class LocationTrackingService : Service() {
      * post is also the trigger to flush anything already queued from an earlier outage — no
      * separate connectivity check is needed, since a live post succeeding is itself the signal
      * that the path to the server is back.
+     *
+     * [nextExpectedAt] is when the next position is due. Null for a manual "Send now" while paused, as none is
+     * coming. It isn't queued: by the time a queued position is sent, that moment has passed.
      */
-    private suspend fun postOrEnqueue(captured: QueuedCapture) {
-        val result = runCatching { repository.postCapture(captured) }
+    private suspend fun postOrEnqueue(captured: QueuedCapture, nextExpectedAt: String? = null) {
+        val result = runCatching { repository.postCapture(captured, nextExpectedAt) }
         var response = result.getOrNull()
 
         // A casual post is refused (403) once its run has closed (stopped on another device, or
@@ -310,7 +314,7 @@ class LocationTrackingService : Service() {
         // and send this position once more rather than losing it.
         if (response != null && response.code() == 403 && captured.sessionId == CASUAL_SESSION_ID) {
             val restarted = runCatching { repository.casualStart() }.getOrNull()?.isSuccessful == true
-            if (restarted) response = runCatching { repository.postCapture(captured) }.getOrNull()
+            if (restarted) response = runCatching { repository.postCapture(captured, nextExpectedAt) }.getOrNull()
         }
 
         when {
@@ -370,7 +374,7 @@ class LocationTrackingService : Service() {
         }
     }
 
-    private suspend fun DotWatcherRepository.postCapture(captured: QueuedCapture) =
+    private suspend fun DotWatcherRepository.postCapture(captured: QueuedCapture, nextExpectedAt: String? = null) =
         postLocation(
             sessionId = captured.sessionId,
             latitude = captured.latitude,
@@ -378,6 +382,7 @@ class LocationTrackingService : Service() {
             heading = captured.heading,
             timestamp = captured.timestamp,
             batteryLevel = captured.batteryLevel,
+            nextExpectedAt = nextExpectedAt,
         )
 
     private fun recordSuccess() {

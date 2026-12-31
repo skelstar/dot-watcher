@@ -10,7 +10,7 @@ import { useAuthSession } from './useAuthSession.ts'
 import { useTerrain3d, TERRAIN_MAX_PITCH } from './useTerrain3d.ts'
 import { page, card, icon, headline, body } from './cardPageStyles.ts'
 import { initialsFor } from './components/InitialsBadge.tsx'
-import { clockText, statusLine, watchState, type WatchViewDto } from './watchView.ts'
+import { clockText, nextUpdateFraction, statusLine, watchState, type WatchViewDto } from './watchView.ts'
 import { useRouteLayer } from './useRouteLayer.ts'
 import { useWaypointLayer } from './useWaypointLayer.ts'
 import { parseGpxCoordinates, parseGpxWaypoints, type GpxWaypoint } from './gpx.ts'
@@ -25,7 +25,7 @@ const POLL_MS = 10_000
 // A trip link between runs: nothing is moving, so ask less often.
 const POLL_NOT_OUT_MS = 60_000
 
-type Load = { kind: 'loading' } | { kind: 'notFound' } | { kind: 'ok'; view: WatchViewDto }
+type Load = { kind: 'loading' } | { kind: 'notFound' } | { kind: 'ok'; view: WatchViewDto; loadedAtMs: number }
 
 // Shown at /watch/{token}: one casual runner on a map, for someone who was sent the link. A trip link stays the
 // same from run to run and shows a card between them (.ai/plans/trip-links.md). No sign-in and
@@ -34,7 +34,7 @@ type Load = { kind: 'loading' } | { kind: 'notFound' } | { kind: 'ok'; view: Wat
 export default function WatchPage({ serverUrl, token }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
-  const markerRef = useRef<{ marker: Marker; arrow: HTMLElement; badge: HTMLElement } | null>(null)
+  const markerRef = useRef<{ marker: Marker; ring: HTMLElement; arrow: HTMLElement; badge: HTMLElement } | null>(null)
   const followingRef = useRef(true)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [following, setFollowing] = useState(true)
@@ -90,7 +90,7 @@ export default function WatchPage({ serverUrl, token }: Props) {
           const next = (await response.json()) as WatchViewDto
           if (cancelled) return
           pollMs = watchState(next, Date.now()).kind === 'notOut' ? POLL_NOT_OUT_MS : POLL_MS
-          setLoad({ kind: 'ok', view: next })
+          setLoad({ kind: 'ok', view: next, loadedAtMs: Date.now() })
           setOffline(false)
         } else {
           setOffline(true)
@@ -215,6 +215,8 @@ export default function WatchPage({ serverUrl, token }: Props) {
     const lngLat: [number, number] = [position.longitude, position.latitude]
     if (!markerRef.current) {
       const element = document.createElement('div')
+      const ring = document.createElement('div')
+      Object.assign(ring.style, ringStyle)
       const arrow = document.createElement('div')
       Object.assign(arrow.style, arrowStyle)
       const badge = document.createElement('div')
@@ -222,8 +224,8 @@ export default function WatchPage({ serverUrl, token }: Props) {
       // MapLibre positions the marker element itself (absolutely), so only its size is set here.
       element.style.width = '36px'
       element.style.height = '36px'
-      element.append(arrow, badge)
-      markerRef.current = { marker: new Marker({ element }).setLngLat(lngLat).addTo(map), arrow, badge }
+      element.append(ring, arrow, badge)
+      markerRef.current = { marker: new Marker({ element }).setLngLat(lngLat).addTo(map), ring, arrow, badge }
       map.jumpTo({ center: lngLat })
     }
     const { marker, arrow, badge } = markerRef.current
@@ -234,6 +236,14 @@ export default function WatchPage({ serverUrl, token }: Props) {
     arrow.style.transform = `translate(-50%, -50%) rotate(${position.heading ?? 0}deg) translateY(-26px)`
     if (followingRef.current) map.easeTo({ center: lngLat, duration: 800 })
   }, [position?.latitude, position?.longitude, position?.heading, view?.live, view?.label, runStartedAt])
+
+  // The dot's white border shrinks away towards the next position, as the runner's own dot does in the app.
+  // With nothing to count down to, the border is whole. Runs after the effect above, which makes the marker.
+  const remaining = load.kind === 'ok' ? nextUpdateFraction(load.view, load.loadedAtMs, nowMs) : null
+  useEffect(() => {
+    if (!markerRef.current) return
+    markerRef.current.ring.style.background = ringBackground(remaining ?? 1)
+  }, [remaining, position])
 
   // Swaps the live map's style in place; the runner's dot is a DOM marker, so it is untouched.
   function handleToggleMapStyle(next: MapStyleId) {
@@ -321,12 +331,28 @@ export default function WatchPage({ serverUrl, token }: Props) {
   )
 }
 
+// A disc behind the badge, showing 3px all round as its border.
+const ringStyle: Partial<CSSStyleDeclaration> = {
+  position: 'absolute',
+  inset: '-3px',
+  borderRadius: '50%',
+  boxShadow: '0 1px 6px rgba(0,0,0,0.35)',
+}
+
+// White for what is left of the wait, clockwise from the top; the rest is the dot's blue with a little white in it.
+function ringBackground(remaining: number): string {
+  if (remaining >= 1) return '#fff'
+  const left = `${remaining * 360}deg`
+  return `conic-gradient(#fff ${left}, #629af4 ${left})`
+}
+
 const badgeStyle: Partial<CSSStyleDeclaration> = {
   width: '36px',
   height: '36px',
   borderRadius: '50%',
   background: '#1f6feb',
-  boxShadow: '0 0 0 3px #fff, 0 1px 6px rgba(0,0,0,0.35)',
+  // Above the ring and arrow, which are absolutely positioned.
+  position: 'relative',
   color: '#fff',
   fontFamily: 'system-ui, sans-serif',
   fontWeight: '700',

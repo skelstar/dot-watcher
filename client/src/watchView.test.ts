@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { clockText, lastSeenText, statusLine, watchState, type WatchViewDto } from './watchView.ts'
+import { clockText, lastSeenText, nextUpdateFraction, statusLine, watchState, type WatchViewDto } from './watchView.ts'
 
 const NOW = Date.parse('2026-10-25T09:00:00Z')
 
@@ -69,6 +69,24 @@ test('a time is on its own today, and has its date on any other day', () => {
   const at = (iso: string) => clockText(iso, NOW, 'en-GB', 'UTC')
   assert.match(at('2026-10-25T07:05:00Z'), /^0?7:05$/)
   assert.match(at('2026-10-31T07:05:00Z'), /Sat.*31 Oct.*7:05/)
+})
+
+test('the countdown to the next position runs from 1 to 0 and stays there', () => {
+  const due = (nextUpdateInSeconds: number | null, overrides: Partial<WatchViewDto> = {}) =>
+    view({ position: { ...view().position!, nextUpdateInSeconds, updateIntervalSeconds: 300 }, ...overrides })
+  assert.equal(nextUpdateFraction(due(300), NOW, NOW), 1)
+  assert.equal(nextUpdateFraction(due(180), NOW, NOW + 30_000), 0.5)
+  assert.equal(nextUpdateFraction(due(5), NOW, NOW + 60_000), 0)
+  assert.equal(nextUpdateFraction(due(300), NOW, NOW - 500), 1) // the once-a-second clock can be behind the answer
+})
+
+test('there is no countdown when no next position is known or expected', () => {
+  const position = { ...view().position!, nextUpdateInSeconds: 10, updateIntervalSeconds: 15 }
+  assert.equal(nextUpdateFraction(view(), NOW, NOW), null) // an older server
+  assert.equal(nextUpdateFraction(view({ position: { ...position, nextUpdateInSeconds: null } }), NOW, NOW), null)
+  assert.equal(nextUpdateFraction(view({ position, live: false }), NOW, NOW), null)
+  assert.equal(nextUpdateFraction(view({ position, ended: true }), NOW, NOW), null)
+  assert.equal(nextUpdateFraction(view({ position: null }), NOW, NOW), null)
 })
 
 test('last seen reads naturally at each scale', () => {

@@ -51,6 +51,48 @@ public class CasualWatchTests
     }
 
     [Fact]
+    public async Task Link_SaysWhenTheNextPositionIsDue_EvenIfThePhonesClockIsWrong()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await SendAsync(client, HttpMethod.Post, "/casual/start", alice.AccessToken);
+        var phoneNow = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var post = await LocationsApiTests.PostLocationAsync(
+            client,
+            new LocationUpdate("ignored", SessionStore.CasualSessionId, Latitude, Longitude, 90, phoneNow, phoneNow.AddMinutes(5)),
+            alice.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode);
+        var link = await CreateLinkAsync(client, alice.AccessToken);
+        var (store, _) = StoreFor(factory, "alice");
+        var token = link.Path["/watch/".Length..];
+
+        var position = (await client.GetFromJsonAsync<CasualWatchView>(link.Path))!.Position!;
+        var later = store.GetCasualWatchView(token, position.ReceivedAt.AddMinutes(2))!.Position!;
+        var overdue = store.GetCasualWatchView(token, position.ReceivedAt.AddMinutes(6))!.Position!;
+
+        Assert.Equal(300, position.UpdateIntervalSeconds!.Value, precision: 1);
+        Assert.InRange(position.NextUpdateInSeconds!.Value, 240, 300);
+        Assert.Equal(180, later.NextUpdateInSeconds!.Value, precision: 1);
+        Assert.Equal(0d, overdue.NextUpdateInSeconds!.Value);
+    }
+
+    [Fact]
+    public async Task Link_WhenThePhoneDoesntSayWhenItsNextPositionIsDue_LeavesItOut()
+    {
+        using var factory = CasualFactory();
+        using var client = factory.CreateClient();
+        var alice = await RegisterAsync(client, "alice", "AL");
+        await StartAndPostAsync(client, alice.AccessToken);
+        var link = await CreateLinkAsync(client, alice.AccessToken);
+
+        var position = (await client.GetFromJsonAsync<CasualWatchView>(link.Path))!.Position!;
+
+        Assert.Null(position.NextUpdateInSeconds);
+        Assert.Null(position.UpdateIntervalSeconds);
+    }
+
+    [Fact]
     public async Task Link_ShowsOnlyOneRunner_AndNothingElse()
     {
         using var factory = CasualFactory();
