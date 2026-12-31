@@ -108,3 +108,14 @@ test('the status line says what is happening', () => {
     'Not updating · last seen 13 min ago',
   )
 })
+
+test('while the ring counts down the line is just Live, until a position is late', () => {
+  const line = (ageSeconds: number, interval: number | null) =>
+    statusLine({ kind: 'live' }, NOW, new Date(NOW - ageSeconds * 1000).toISOString(), interval)
+  assert.equal(line(180, 300), 'Live')
+  assert.equal(line(310, 300), 'Live') // due, but the page may not have asked yet
+  assert.equal(line(360, 300), 'Live · updated 6 min ago')
+  assert.equal(line(25, 15), 'Live')
+  assert.equal(line(42, 15), 'Live · updated 42 s ago')
+  assert.equal(line(12, null), 'Live · updated 12 s ago') // no ring
+})

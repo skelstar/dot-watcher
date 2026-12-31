@@ -85,8 +85,17 @@ export function clockText(iso: string, nowMs: number, locale?: string, timeZone?
     : at.toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', ...time })
 }
 
-/** The status line under the map, from the state of the link. */
-export function statusLine(state: WatchState, nowMs: number, receivedAt: string | null): string {
+// How late a position may be before the status line says when the last one came. The page polls every 10 s, so
+// most positions show up a little after they are due.
+const LATE_AFTER_MS = 15_000
+
+/**
+ * The status line under the map, from the state of the link. While the dot's ring is counting down
+ * (`ringIntervalSeconds`, the whole wait; null when there is no ring) the line is just "Live", until a position is late.
+ */
+export function statusLine(
+  state: WatchState, nowMs: number, receivedAt: string | null, ringIntervalSeconds: number | null = null,
+): string {
   switch (state.kind) {
     case 'ended':
       return 'This run has ended'
@@ -96,8 +105,12 @@ export function statusLine(state: WatchState, nowMs: number, receivedAt: string 
         : 'Not out right now'
     case 'waiting':
       return 'Waiting for the first position…'
-    case 'live':
-      return receivedAt ? `Live · updated ${lastSeenText(nowMs - Date.parse(receivedAt))}` : 'Live'
+    case 'live': {
+      if (!receivedAt) return 'Live'
+      const ageMs = nowMs - Date.parse(receivedAt)
+      if (ringIntervalSeconds && ageMs < ringIntervalSeconds * 1000 + LATE_AFTER_MS) return 'Live'
+      return `Live · updated ${lastSeenText(ageMs)}`
+    }
     case 'stale':
       return `Not updating · last seen ${lastSeenText(state.lastSeenMs)}`
   }
