@@ -182,6 +182,7 @@ fun CasualMapScreen(
                 displayName = it.displayName,
                 // In a group shown by number your own dot is drawn as the group sees it: your number on a tag.
                 raceNumber = if (it.isSelf) ownRaceNumber() else it.raceNumber,
+                nextExpectedAt = it.nextExpectedAt,
             )
         }
         locked = everyone.filter { it.inSession }.map { it.runnerName }.toSet()

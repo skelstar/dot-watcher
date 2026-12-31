@@ -12,18 +12,32 @@ import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import nz.skelstar.dotwatcher.R
+import nz.skelstar.dotwatcher.location.POST_INTERVAL_SECONDS
 import nz.skelstar.dotwatcher.network.RunnerPosition
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 
-/** No position update for longer than this → [PinState.Stale], matching iOS's
- *  `NativeMapView.staleAfter` (ios/DotWatcher/DotWatcher/NativeMapView.swift). */
+/** No position update for longer than this (plus [ageAllowance]) → [PinState.Stale], matching iOS's
+ *  `MapPinAge.staleAfter` (ios/DotWatcher/DotWatcher/MapPinAge.swift). */
 private val STALE_AFTER: Duration = Duration.ofSeconds(30)
 
-/** No position update for longer than this → [PinState.Disconnected], matching iOS's
- *  `NativeMapView.disconnectedAfter`. */
-private val DISCONNECTED_AFTER: Duration = Duration.ofSeconds(60)
+/** No position update for longer than this (plus [ageAllowance]) → [PinState.Disconnected], matching iOS's
+ *  `MapPinAge.disconnectedAfter`. */
+internal val DISCONNECTED_AFTER: Duration = Duration.ofSeconds(60)
+
+/**
+ * Extra time to allow someone who sends less often than the usual 15 seconds (Long trip mode, satellite), from what
+ * their phone said it would do. Zero for the usual pace, or when it didn't say. iOS: `MapPinAge.allowance`.
+ */
+internal fun ageAllowance(position: RunnerPosition): Duration {
+    val next = position.nextExpectedAt ?: return Duration.ZERO
+    return runCatching {
+        Duration.between(OffsetDateTime.parse(position.timestamp), OffsetDateTime.parse(next))
+            .minusSeconds(POST_INTERVAL_SECONDS)
+            .coerceAtLeast(Duration.ZERO)
+    }.getOrDefault(Duration.ZERO)
+}
 
 /** Granularity of the own-dot send-countdown ring. One cached bitmap per step per color, so this
  *  stays small; 15 matches the 15 s post cadence (one step per second). */
@@ -100,10 +114,11 @@ fun pinSpecFor(
     val age = if (isMe) null else runCatching {
         Duration.between(OffsetDateTime.parse(position.timestamp).toInstant(), now)
     }.getOrNull()
+    val allowance = ageAllowance(position)
     val state = when {
         age == null -> PinState.Live
-        age > DISCONNECTED_AFTER -> PinState.Disconnected
-        age > STALE_AFTER -> PinState.Stale
+        age > DISCONNECTED_AFTER + allowance -> PinState.Disconnected
+        age > STALE_AFTER + allowance -> PinState.Stale
         else -> PinState.Live
     }
     return PinSpec(
