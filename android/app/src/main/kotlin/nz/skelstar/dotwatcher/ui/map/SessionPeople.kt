@@ -60,7 +60,11 @@ private fun positionAge(name: String, me: String, positions: List<RunnerPosition
     return runCatching { Duration.between(OffsetDateTime.parse(position.timestamp).toInstant(), now) }.getOrNull()
 }
 
-private val NoRecentPosition: Duration = Duration.ofSeconds(60)
+/** Whether [name]'s dot should say they have no recent position, by the same limit as their pin. */
+private fun hasNoRecentPosition(name: String, age: Duration?, positions: List<RunnerPosition>): Boolean {
+    val allowance = positions.firstOrNull { it.runnerName == name }?.let(::ageAllowance) ?: Duration.ZERO
+    return age == null || age > DISCONNECTED_AFTER + allowance
+}
 
 /** A runner as a dot in their pin colour (blue for you). A dashed edge means no recent position. The letters
  *  come from [label] when given (the account's initials on the Go map, as on its pins), else from [name]. */
@@ -156,7 +160,7 @@ internal fun MapPeopleChip(
     ) {
         shown.forEach { name ->
             val age = positionAge(name, me, positions, now)
-            val noPosition = age == null || age > NoRecentPosition
+            val noPosition = hasNoRecentPosition(name, age, positions)
             PersonDot(
                 name = name,
                 me = me,
@@ -223,7 +227,7 @@ internal fun MapPeopleSheet(
         LazyColumn(modifier = Modifier.navigationBarsPadding()) {
             items(names, key = { it }) { name ->
                 val age = positionAge(name, me, positions, now)
-                val noPosition = age == null || age > NoRecentPosition
+                val noPosition = hasNoRecentPosition(name, age, positions)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

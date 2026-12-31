@@ -27,7 +27,7 @@ it stays powered after each send (about 11.6 s on the US network measured in Hua
 
 ## Not done
 
-- Android: no Long trip mode, and its map doesn't allow for a slower pace yet. Older iPhone versions don't either.
+- Android: no Long trip mode. Its maps allow for a slower pace like the iPhone's; older versions of either app don't.
 - A smoother trail: collect points between posts and send them together. Needs a server change.
 - Switching pace during a run, or automatically at low battery.
 - Lower GPS accuracy on a long trip: test in the hills first.
