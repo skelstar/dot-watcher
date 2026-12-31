@@ -162,8 +162,8 @@ account or app. The apps' buttons are in their own PRs (iOS #218, Android #219).
   "Not updating · last seen 13 min ago", "Waiting for the first position…", or "This run has ended"; an unknown link gets
   a plain "This link isn't working" card. A browser with no WebGL gets a text view with an "Open in Maps" link.
   The dot's white border shrinks away towards the next position, from `position.nextUpdateInSeconds` and
-  `updateIntervalSeconds` (worked out by the server from the phone's `nextExpectedAt`). Android doesn't send
-  `nextExpectedAt`, so its runners' border stays whole.
+  `updateIntervalSeconds` (worked out by the server from the phone's `nextExpectedAt`). Android versions
+  from before #685 don't send `nextExpectedAt`, so their runners' border stays whole.
 
 ---
 
