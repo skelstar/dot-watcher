@@ -47,4 +47,37 @@ the radio rarely rests while someone is looking at the map. Left alone for now.
 - Phone locked with the map left open: `GET /casual/live` stops until the app is opened again. Up to 1.7.7 it
   probably kept going every 10 s: the loop's `scenePhase` check could stay at the value it started with.
 - Stand still for 30+ minutes, then move without opening the app: the dot moves again.
-- Two similar runs, one at each pace: compare battery per hour (each post records the level).
+- Battery use at each pace: see the battery test below.
+
+## Battery test
+
+Not run yet. How much less battery does Long trip use than Normal, and is it enough for 20 hours?
+
+Same iPhone, 4 hours each, all in the same week:
+
+| Run | Start time | Start % | End % | % per hour |
+|---|---|---|---|---|
+| Long trip (5 min) | | | | |
+| Normal (15 s) | | | | |
+| App closed, not sharing (optional) | | | | |
+
+The third run is what the phone uses anyway. Take it off the other two to get the cost of sharing itself.
+
+Keep the same for every run:
+
+- Wi-Fi off, on mobile data. The saving is the mobile radio resting, so Wi-Fi would hide it.
+- Phone locked and the app left alone; watch from another device. An open map loads every 10 s at either pace.
+- Start at about 90%, unplugged: 100% can stick for a while before it drops.
+- Same route or activity, similar signal and temperature, Low Power Mode off.
+
+Start with the phone on a windowsill for each pace, which is easy to repeat. Then do one real outing at each pace, as GPS
+may use more when moving.
+
+Reading the result:
+
+- Use the percentage in the status bar. Each position also records the level, but recent iPhones are thought to give apps
+  only 5% steps (not checked; a recording will show it).
+- 1-2% either way is noise. If the runs are that close, repeat them or run for 8 hours.
+- Check in the run's recording that positions arrived at the right pace. Recordings are deleted after 7 days.
+- Target: 20 hours from 90% needs under 4.5% an hour, or 18% in 4 hours. The earlier Normal run was right on that.
+- Don't expect 20 times better for sending 20 times less often: GPS stays on at both paces.
